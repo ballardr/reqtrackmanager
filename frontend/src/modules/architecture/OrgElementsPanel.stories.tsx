@@ -8,7 +8,7 @@ import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "..
 import { buildElement, buildFolder, mockArchitectureReads, ORG_ID } from "./architectureFixtures";
 import { OrgElementsPanel } from "./OrgElementsPanel";
 
-const ORG_ELEMENT = buildElement({ id: "oel-1", project_id: null, organization_id: ORG_ID, unique_code: "ELM-001", name: "Identity service", ports: [], status: "proposed" });
+const ORG_ELEMENT = buildElement({ id: "oel-1", project_id: null, organization_id: ORG_ID, unique_code: "ELM-001", name: "Identity service", ports: [], status: "under_review" });
 
 const meta: Meta<typeof OrgElementsPanel> = {
   title: "Modules/Architecture/OrgElementsPanel",
@@ -30,11 +30,10 @@ export const ListsTheOrganisationsOwnElements: Story = {
     const table = await canvas.findByRole("table", { name: "Organisation elements" });
     await expect(within(table).getByText("Identity service")).toBeInTheDocument();
     // One actions menu per row, never a row of buttons.
-    await expect(within(table).getAllByRole("button").filter((b) => /^(Edit|Archive|Change status)/.test(b.textContent ?? ""))).toHaveLength(0);
+    await expect(within(table).getAllByRole("button").filter((b) => /^(Edit|Change status)/.test(b.textContent ?? ""))).toHaveLength(0);
     await userEvent.click(within(table).getByRole("button", { name: "Actions for Identity service" }));
     const menu = within(await within(document.body).findByRole("menu"));
     await expect(menu.getByRole("menuitem", { name: "Edit" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Archive" })).toBeVisible();
     // The first parent row ("Change status") starts open, listing the server's allowed moves.
     await expect((await menu.findAllByRole("menuitem", { name: /^Move from / })).length).toBeGreaterThan(0);
     await expectTextRows(within(document.body).getByRole("menu"));

@@ -1,16 +1,16 @@
 /**
  * Module: modules/compliance/VersionWorkspace
  *
- * The drill-down view for one `ComplianceStandardVersion`: status, publish and retire (§4's lifecycle), a "Compare versions"
+ * The drill-down view for one `ComplianceStandardVersion`: status, publish and withdraw (§4's lifecycle), a "Compare versions"
  * entry into `VersionDiffModal` (§27) and the version's requirement tree (`RequirementTree.tsx`, §5/§6). It renders full width
  * in place of the Standards tab's list, not in a `SidePanel` (420px is too narrow for a tree editor), as `RequirementsPage`'s
  * detail view does for a content-heavy child.
  * - An always-editable "Version summary" field, distinct from `change_note` (what changed relative to the previous version),
  *   editable whatever the status, unlike the `isDraft`-gated rest. The backend enforces the stage-dependent roles
- *   (`standards_contributor` while `DRAFT`, `standards_manager` or override once published or retired); the component shows every
+ *   (`standards_contributor` while `DRAFT`, `standards_manager` or override once active or withdrawn); the component shows every
  *   action and surfaces a 403 as a toast.
  * - The title row has one primary button (Publish, while a draft) and one actions menu holding Compare versions, the requirement
- *   export and import rows and Retire (docs/ux-style-guide.md, "Pattern: page actions menu").
+ *   export and import rows and Withdraw (docs/ux-style-guide.md, "Pattern: page actions menu").
  * - The `EntitySwitcher` chevron beside the version heading jumps to a sibling version; its list is the `versions` prop that
  *   `StandardNavSection` and `StandardVersionsSection` already load.
  */
@@ -74,7 +74,7 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
         confirming === "publish"
           ? await complianceApi.publishStandardVersion(orgId, standard.id, version.id)
           : await complianceApi.retireStandardVersion(orgId, standard.id, version.id);
-      showToast(confirming === "publish" ? "Version published." : "Version retired.");
+      showToast(confirming === "publish" ? "Version published." : "Version withdrawn.");
       onVersionChanged(updated);
     } catch (err) {
       showToast(toErrorMessage(err, "Could not update version status."), "error");
@@ -85,13 +85,13 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
 
   const isDraft = version.status === "draft";
   // The page's one primary button is Publish; every other action is a row of the one actions menu ("Compare versions" needs a
-  // second version to compare with, so it is absent until there is one; "Retire" is last as the destructive row).
+  // second version to compare with, so it is absent until there is one; "Withdraw" is last as the destructive row).
   const compareItems = useMemo<ActionMenuItem[]>(
     () => (versions.length < 2 ? [] : [{ label: "Compare versions", onSelect: () => setShowDiff(true) }]),
     [versions.length],
   );
   const retireItems = useMemo<ActionMenuItem[]>(
-    () => (version.status === "retired" ? [] : [{ label: "Retire", danger: true, onSelect: () => setConfirming("retire") }]),
+    () => (version.status === "withdrawn" ? [] : [{ label: "Withdraw", danger: true, onSelect: () => setConfirming("retire") }]),
     [version.status],
   );
 
@@ -150,7 +150,7 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
           label="Version summary"
           value={summary}
           onChange={setSummary}
-          inputProps={{ placeholder: "This version's current standing — e.g. note that a retired version is deprecated." }}
+          inputProps={{ placeholder: "This version's current standing — e.g. note that a withdrawn version is deprecated." }}
         />
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button className="btn btn-primary" disabled={summary === version.summary || savingSummary} onClick={handleSaveSummary}>
@@ -164,19 +164,19 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
         standardId={standard.id}
         versionId={version.id}
         isDraft={isDraft}
-        isPublished={version.status === "published"}
+        isPublished={version.status === "active"}
         actionTypes={actionTypes}
       />
 
       {confirming && (
         <ConfirmDialog
-          title={confirming === "publish" ? "Publish this version?" : "Retire this version?"}
+          title={confirming === "publish" ? "Publish this version?" : "Withdraw this version?"}
           message={
             confirming === "publish"
               ? "Once published, this version's requirements become immutable — further changes require a new version."
-              : "A retired version can no longer be assigned to new projects. Projects already assigned to it are unaffected."
+              : "A withdrawn version can no longer be assigned to new projects. Projects already assigned to it are unaffected."
           }
-          confirmLabel={confirming === "publish" ? "Publish" : "Retire"}
+          confirmLabel={confirming === "publish" ? "Publish" : "Withdraw"}
           onConfirm={handleConfirm}
           onCancel={() => setConfirming(null)}
         />

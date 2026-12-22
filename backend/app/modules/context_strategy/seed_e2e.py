@@ -104,9 +104,9 @@ def seed_records(ctx: SeedContext) -> None:
         f"{BASE}/orgs/{gamma['id']}/modules/context_strategy/pain-point-types/{pp_type_id}",
         json={"definition": "People who run, deploy or maintain the product."}, headers=h_g, timeout=30,
     ).raise_for_status()
-    # Gamma requires Proposed on Guiding Principles, so the Lifecycles settings show a required state; no seeded record
+    # Gamma requires Under review on Guiding Principles, so the Lifecycles settings show a required state; no seeded record
     # of that type exists, so no existing specification depends on it.
-    require_lifecycle_states(h_g, gamma["id"], "guiding_principle", ["proposed"])
+    require_lifecycle_states(h_g, gamma["id"], "guiding_principle", ["under_review"])
     pp_levels = pain_point_levels(h_g, gamma3["id"])
     multi = create_pain_point(
         h_g, gamma3["id"], pp_type_id, PAIN_POINT_MULTI_PERSONA_NAME, description="Hits personas differently.",

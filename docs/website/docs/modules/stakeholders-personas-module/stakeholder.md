@@ -80,11 +80,11 @@ flowchart TD
 
 ## Lifecycle
 
-Draft → Active → Withdrawn (a reason such as Retired; reinstated within the reinstate window, or restarted as a Draft), with no approval step, full version history, and a separate reversible **Archive**, exactly as for a [Persona](./persona.md#lifecycle).
+Draft → Active → Withdrawn (a reason such as Retired; reinstated within the reinstate window, or restarted as a new Draft copy) with **Abandoned** for a Draft that is dropped, no approval step and full version history, exactly as for a [Persona](./persona.md#lifecycle).
 
 ## Permanent deletion
 
-Retiring or archiving a Stakeholder keeps their data. When a person must be removed, an owner can choose **Delete permanently**. It is a two-step confirmation that requires typing the Stakeholder's exact name, and cannot be undone. It deletes the record, every version of it (contact information included), its comments, its attachments and files, and every link to or from it. Needs and Requirements they were linked to remain. The audit trail records only that a deletion happened and who did it, not who the person was. This is available only in the app, never through an AI assistant.
+Withdrawing or abandoning a Stakeholder keeps their data. When a person must be removed, an owner can choose **Delete permanently**. It is a two-step confirmation that requires typing the Stakeholder's exact name, and cannot be undone. It deletes the record, every version of it (contact information included), its comments, its attachments and files, and every link to or from it. Needs and Requirements they were linked to remain. The audit trail records only that a deletion happened and who did it, not who the person was. This is available only in the app, never through an AI assistant.
 
 ## Where this fits
 

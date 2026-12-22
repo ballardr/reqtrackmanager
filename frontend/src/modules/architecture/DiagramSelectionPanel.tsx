@@ -288,7 +288,7 @@ export function DiagramSelectionPanel({
           <div className="stack" style={{ gap: "var(--space-1)" }}>
             <FieldCaption label="Ports" help={ARCHITECTURE_HELP.elementPorts} />
             <PortList
-              ports={element.ports} connectionTypes={connectionTypes} readOnly={!editable || box.shared || element.is_archived}
+              ports={element.ports} connectionTypes={connectionTypes} readOnly={!editable || box.shared || element.is_ended}
               onAdd={(values) => onAddPort(element.id, values)} onChange={(id, change) => onChangePort(element.id, id, change)}
               onRemove={(id) => onRemovePort(element.id, id)}
             />

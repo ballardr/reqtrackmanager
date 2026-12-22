@@ -31,6 +31,7 @@ class RiskStatus(str, enum.Enum):
     REJECTED = "rejected"
     COMPLETED = "completed"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> RiskStatus | None:
@@ -39,7 +40,7 @@ class RiskStatus(str, enum.Enum):
 
 
 #: Statuses in which a risk is no longer live: no review is due, no alert is sent and its rating is not edited.
-ENDED_STATUSES = frozenset({RiskStatus.COMPLETED, RiskStatus.WITHDRAWN})
+ENDED_STATUSES = frozenset({RiskStatus.COMPLETED, RiskStatus.WITHDRAWN, RiskStatus.ABANDONED})
 
 
 class TreatmentStrategy(str, enum.Enum):

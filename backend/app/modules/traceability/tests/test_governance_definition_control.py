@@ -200,8 +200,8 @@ def test_every_kind_is_allowed_until_the_organisation_says_otherwise(world):
 
 def test_disallowed_lifecycle_settings_are_kept_refused_and_not_applied(world):
     project_id = world.project["id"]
-    world.set_lifecycle(project_id, ["reviewed"])
-    assert world.disabled(project_id) == ["reviewed"]
+    world.set_lifecycle(project_id, ["under_review"])
+    assert world.disabled(project_id) == ["under_review"]
     world.disallow("lifecycle")
     assert world.disabled(project_id) == []
     refused = world.set_lifecycle(project_id, [], status=409)
@@ -210,7 +210,7 @@ def test_disallowed_lifecycle_settings_are_kept_refused_and_not_applied(world):
     entry = world.status(project_id)["lifecycle"]
     assert (entry["allowed"], entry["has_own"], entry["decided_by"]) == (False, True, "the organisation setting")
     world.disallow()
-    assert world.disabled(project_id) == ["reviewed"]
+    assert world.disabled(project_id) == ["under_review"]
     # Removing is accepted while disallowed.
     world.disallow("lifecycle")
     world.set_lifecycle(project_id, None)
@@ -474,7 +474,7 @@ def test_a_part_the_organisation_switches_off_lifts_the_refusal(world):
     )
     assert resp.status_code == 200, resp.text
     assert world.status(project_id)["lifecycle"]["allowed"] is True
-    world.set_lifecycle(project_id, ["reviewed"])
+    world.set_lifecycle(project_id, ["under_review"])
 
 
 def test_an_exempt_project_is_not_held(world):

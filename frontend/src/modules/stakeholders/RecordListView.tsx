@@ -337,7 +337,7 @@ export function RecordListView<R extends ListedRecord, V>({
           {tagFilter && <TagFilterField projectId={tagFilter.projectId} artefactType={mixedRecordTypes?.types ?? placementType ?? ""} filter={tagFilter.filter} />}
           <SortField list={listSort} columns={columns} titleKey="name" />
           {onIncludeArchivedChange && (
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={onIncludeArchivedChange} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={onIncludeArchivedChange} />
           )}
           {onIncludeHiddenChange && (
             <FilterCheckbox label="Show hidden" checked={includeHidden} onChange={onIncludeHiddenChange} />

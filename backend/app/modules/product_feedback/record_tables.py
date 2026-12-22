@@ -43,6 +43,7 @@ from app.modules.product_feedback.service import (
     filter_requests,
     list_organization_requests,
     list_project_requests,
+    live_requests,
     version_levels,
 )
 from app.modules.registry import (
@@ -422,7 +423,7 @@ REQUEST_TABLE = RecordTableProvider(
         can_create=_may_create_organization,
         can_update=_may_manage_organization,
     ),
-    count=lambda db, user, project_id: count_rows(db, EnhancementRequest, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, EnhancementRequest, project_id, live=live_requests()),
 )
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {REQUEST_ARTEFACT_TYPE: REQUEST_TABLE}

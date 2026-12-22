@@ -123,7 +123,9 @@ export function useWorkflowLifecycle({
       { descriptions: WORKFLOW_STATUS_DESCRIPTION },
     ),
     current: status,
-    offPath: { key: "withdrawn", label: WORKFLOW_STATUS_LABEL.withdrawn, description: WORKFLOW_STATUS_DESCRIPTION.withdrawn, after: "approved" },
+    offPath: status === "abandoned"
+      ? { key: "abandoned", label: WORKFLOW_STATUS_LABEL.abandoned, description: WORKFLOW_STATUS_DESCRIPTION.abandoned, after: "draft" }
+      : { key: "withdrawn", label: WORKFLOW_STATUS_LABEL.withdrawn, description: WORKFLOW_STATUS_DESCRIPTION.withdrawn, after: "approved" },
     promote,
   };
 
@@ -151,7 +153,7 @@ export function useWorkflowLifecycle({
         showToast(copy.done);
         for (const outcome of moved.archive_outcomes ?? []) {
           if (!outcome.archived) {
-            showToast(`${code(outcome.workflow.unique_code ?? "")} was not archived: ${outcome.reason}`, "error");
+            showToast(`${code(outcome.workflow.unique_code ?? "")} was not withdrawn: ${outcome.reason}`, "error");
           }
         }
       } else {
@@ -199,7 +201,7 @@ export function useWorkflowLifecycle({
     const copy = MOVES[move];
     const replaced = move === "approve" ? workflow.replaces.filter((ref) => ref.unique_code !== null) : [];
     const archives = replaced.length > 0
-      ? ` Approving also archives ${replaced.map((ref) => code(ref.unique_code ?? "")).join(", ")}, which this workflow replaces, unless another workflow calls ${replaced.length === 1 ? "it" : "one"}.`
+      ? ` Approving also withdraws ${replaced.map((ref) => code(ref.unique_code ?? "")).join(", ")}, which this workflow replaces, unless another workflow calls ${replaced.length === 1 ? "it" : "one"}.`
       : "";
     dialog = (
       <CommentConfirmDialog

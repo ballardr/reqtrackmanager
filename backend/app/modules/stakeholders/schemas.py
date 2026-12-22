@@ -94,9 +94,6 @@ class PersonaOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -280,9 +277,6 @@ class StakeholderOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -428,9 +422,6 @@ class NeedOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     description: str
@@ -550,7 +541,7 @@ class RelationshipOut(BaseModel):
     target_id: UUID
     label: str
     status: str | None = None
-    is_archived: bool = False
+    is_ended: bool = False
 
 
 class RelationshipTargetOut(BaseModel):

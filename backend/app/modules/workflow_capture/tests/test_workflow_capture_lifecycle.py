@@ -457,7 +457,7 @@ def test_discarding_a_revision_returns_the_approved_content(client, admin_token)
     assert again.status_code == 409
 
 
-def test_archiving_ends_a_revision_and_reinstating_gives_a_draft(client, admin_token):
+def test_withdrawing_ends_a_revision_and_restarting_gives_a_draft(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Archive Co")
     base = project_base(project["id"])
     workflow, first, _ = built_workflow(client, token, base)
@@ -466,11 +466,13 @@ def test_archiving_ends_a_revision_and_reinstating_gives_a_draft(client, admin_t
     assert started["has_pending_revision"] is True
     _rename_step(client, token, base, first["id"], "Changed")
     archived = _moved(client, token, base, workflow["id"], "archived")
-    assert (archived["status"], archived["has_pending_revision"], archived["is_archived"]) == ("withdrawn", False, True)
+    assert (archived["status"], archived["has_pending_revision"]) == ("withdrawn", False)
     restarted = _end_move(client, token, project["id"], workflow["id"], "restart")
     assert restarted.status_code == 200, restarted.text
-    reinstated = detail(client, token, base, workflow["id"])
-    assert (reinstated["status"], reinstated["has_pending_revision"], reinstated["is_archived"]) == ("draft", False, False)
+    original = detail(client, token, base, workflow["id"])
+    assert (original["status"], original["has_pending_revision"]) == ("withdrawn", False)
+    copy = detail(client, token, base, restarted.json()["restarted_as"]["id"])
+    assert (copy["status"], copy["has_pending_revision"]) == ("draft", False)
     assert [a for a in _actions(workflow["id"]) if a in ("revision_started", "revision_discarded", "withdrawn", "restarted")] == [
         "revision_started", "revision_discarded", "withdrawn", "restarted",
     ]

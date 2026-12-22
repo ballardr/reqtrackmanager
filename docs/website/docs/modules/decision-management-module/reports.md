@@ -22,8 +22,8 @@ Click **Reports** at the top of the project overview, and pick a report from the
 
 | Report | Answers | Options |
 | --- | --- | --- |
-| **Decision register** | Every Decision with its type, status, decision date, decision maker, owner, and which Decisions it supersedes or is superseded by; totals by status and by type | Status, Decision type (by name), Decided from, Decided to, Include archived |
-| **Approval ageing** | Proposed and Under review Decisions by days waiting, longest first, with **Overdue** and **No decision maker** lists | Overdue after (days), default 14 |
+| **Decision register** | Every Decision with its type, status, decision date, decision maker, owner, and which Decisions it supersedes or is superseded by; totals by status and by type | Status, Decision type (by name), Decided from, Decided to, Include ended |
+| **Approval ageing** | Under review Decisions by days waiting, longest first, with **Overdue** and **No decision maker** lists | Overdue after (days), default 14 |
 | **Decision log** | Approved and Withdrawn (Superseded) Decisions made in a period, with context, chosen option and rationale: the view for a status meeting | Decided from (default 90 days before the end), Decided to (default today) |
 | **Rationale coverage** | Live Decisions with no linked record, and Requirements with no linked Decision | none |
 
@@ -31,7 +31,7 @@ Things worth knowing:
 
 - Rows that name a record lead with its code and end with its tags; see [Reports and export → How reports name records](../../core-features/reports-and-export.md#how-reports-name-records).
 - A group owner or decision maker prints as its name with its kind, for example `Platform Architecture (Organisation group)`, in the web view, PDF and CSV.
-- **Days waiting** counts from when the Decision entered its current status (Proposed, or Under review), not from when it was last edited.
+- **Days waiting** counts from when the Decision entered its current status (Under review), not from when it was last edited.
 - **Overdue** is only a waiting-time threshold, because a Decision has no due date. **No decision maker** lists waiting Decisions whose decision maker is blank.
 - **Decision log** lists decisions that were *made*; a Rejected Decision appears in the register, not the log. Free-text fields are cut to 400 characters; open the Decision for the full text.
 - **Rationale coverage** counts a link to a Requirement or another record, not a link to another Decision (supersession and "depends on" are not a reason). Rejected and Withdrawn Decisions are history and are not listed. Links to records you cannot read count as missing, so the gap list can over-report but never reveals a record you cannot see.

@@ -24,7 +24,7 @@ import enum
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import Boolean, func, literal, select
+from sqlalchemy import func, select
 
 from app.models.change_request import ChangeRequest, ChangeRequestVersion
 from app.models.enums import ArtefactType, RequirementStatus
@@ -62,13 +62,12 @@ def versioned_provider(
     status_labels: Mapping[str, str] | None = None,
     organization_owned: bool = False,
     organization_subcomponent: str | None = None,
-    is_archived: Any | None = None,
     comments: SearchComments | None = None,
 ) -> ArtefactSearchProvider:
     """Provider for a record whose content lives in versions (`valid_to IS NULL` is current).
 
     Args:
-        model: The record model (`id`, `project_id`, `unique_code`, `is_archived`, `updated_at`;
+        model: The record model (`id`, `project_id`, `unique_code`, `updated_at`;
             `organization_id` when `organization_owned`).
         version_model: Its version model (`valid_to`, `status`).
         fk_name: The version model's foreign-key attribute to the record.
@@ -81,7 +80,6 @@ def versioned_provider(
             projects (with per-project hiding).
         organization_subcomponent: Whether it may be owned by the organisation and has an organisation-level
             surface instead (`ArtefactSearchProvider.organization_subcomponent`).
-        is_archived: Override for the archived expression (default `model.is_archived`).
         comments: Where the type's comments live, if it has any.
 
     Returns:
@@ -96,7 +94,6 @@ def versioned_provider(
             code=code if code is not None else model.unique_code,
             title=title,
             status=status if status is not None else version_model.status,
-            is_archived=is_archived if is_archived is not None else model.is_archived,
             updated_at=func.greatest(model.updated_at, getattr(version_model, "created_at", model.updated_at)),
             organization_id=model.organization_id if (organization_owned or organization_subcomponent) else None,
             version=version_model.version_number,
@@ -150,7 +147,6 @@ def _change_request_provider() -> ArtefactSearchProvider:
             code=ChangeRequest.unique_code,
             title=title,
             status=ChangeRequest.status,
-            is_archived=literal(False, type_=Boolean),
             updated_at=ChangeRequest.updated_at,
             version=latest(ChangeRequestVersion.version_number),
         ),
@@ -185,8 +181,7 @@ CORE_SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             project_id=RequirementAction.project_id,
             code=RequirementAction.unique_code,
             title=RequirementAction.title,
-            status=literal("active"),
-            is_archived=RequirementAction.is_archived,
+            status=RequirementAction.status,
             updated_at=RequirementAction.updated_at,
         ),
         fields=(SearchField("description", "Description", RequirementAction.description, markdown=True),),

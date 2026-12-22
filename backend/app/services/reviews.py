@@ -49,6 +49,7 @@ from app.services.principals import (
     principal_ref,
 )
 from app.services.rbac import project_group_ids_for_user
+from app.services.requirement_state import live_requirement
 from app.services.stage_phase_plans import PHASE_SCHEDULE_TYPE, STAGE_PHASE_REVIEW_ADAPTER
 from app.services.stages import STAGE_REVIEW_ADAPTER, STAGE_REVIEW_TYPE
 
@@ -79,7 +80,7 @@ def _due_versions_query(project_id: UUID | None = None, as_of: date | None = Non
             RequirementVersion.valid_to.is_(None),
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_date <= (as_of or effective_today()),
-            Requirement.is_archived.is_(False),
+            live_requirement(),
             ~already_reviewed,
         )
     )
@@ -141,7 +142,7 @@ def _project_group_ids_with_due_reviews(db: Session, user_id: UUID) -> set[UUID]
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_date <= effective_today(),
             RequirementVersion.reviewer_type == PrincipalType.PROJECT_GROUP.value,
-            Requirement.is_archived.is_(False),
+            live_requirement(),
         )
         .distinct()
     ).all()
@@ -175,7 +176,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
             RequirementVersion.valid_to.is_(None),
             RequirementVersion.review_date.is_not(None),
             RequirementVersion.review_reminder_sent_at.is_(None),
-            Requirement.is_archived.is_(False),
+            live_requirement(),
         )
     ).all()
     return [

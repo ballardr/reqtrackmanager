@@ -185,7 +185,7 @@ flowchart LR
 
 ## Actions and ordering
 
-The `actions` toolset has tools to list action types and actions, create, edit, complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
+The `actions` toolset has tools to list action types and actions, create, edit, complete, withdraw and reinstate an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
 
 
 ## Write mode
@@ -205,7 +205,7 @@ Every approval/decision/completion performed this way is visibly marked "(via MC
 
 **Still exactly the same pass-through authentication and authorization as every read tool** — write mode doesn't add a second permission model. The caller's own account still needs a requirement-editing project role for `create_requirement`/`update_requirement`, and the project-manager role for the three approval-type tools, exactly as the UI would require.
 
-**What's still not exposed, in any configuration** — a deliberately narrow set, not an oversight: submitting a change request, voting, commenting, recording a review outcome, archiving/deleting, and uploading attachments.
+**What's still not exposed, in any configuration** — a deliberately narrow set, not an oversight: submitting a change request, voting, commenting, recording a review outcome, withdrawing or abandoning, deleting, and uploading attachments.
 
 ## Default organisation/project scope
 

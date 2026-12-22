@@ -3,10 +3,11 @@ Module: routers.withdrawal
 
 The standard end-state moves for every record type that declares `StateAccess` on its lifecycle, one set of routes
 instead of one per type:
-- `GET .../artefacts/{type}/{id}/end-state`: the record's state kind, its withdrawal overlay (reason, note, successor,
+- `GET .../artefacts/{type}/{id}/end-state`: the record's state kind, its end overlay (reason, note, successor,
   window) and which moves the caller may make now.
-- `POST .../withdraw`, `.../archive`, `.../reinstate`, `.../restart`, `.../reopen`: the moves of `services.withdrawal`.
-- The withdrawal reason lists (organisation tier, and a project's view with hide, restore and own reasons) and the
+- `POST .../withdraw`, `.../abandon`, `.../archive` (the released call, accepted as Abandon or Withdraw), `.../reinstate`,
+  `.../restart`, `.../reopen`: the moves of `services.withdrawal`.
+- The end reason lists (organisation tier, and a project's view with hide, restore and own reasons) and the
   reinstate window settings of an organisation and of a project.
 Project routes sit under `/projects/{project_id}`, and the same moves for a record the organisation owns under
 `/orgs/{organization_id}`.
@@ -32,11 +33,13 @@ from app.models.project import Project
 from app.models.record_outcome import OrganizationReinstateWindow, ProjectReinstateWindow, RecordOutcome
 from app.models.user import User
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
-    STATE_KIND_CANCELLED,
     STATE_KIND_REJECTED,
     STATE_KIND_WITHDRAWN,
+    get_not_abandonable_types,
     get_organization_artefact_summary,
+    working_states,
 )
 from app.schemas.withdrawal import (
     ArchiveIn,
@@ -52,11 +55,13 @@ from app.schemas.withdrawal import (
     ReasonProjectOverride,
     ReinstateWindowIn,
     ReinstateWindowOut,
+    RestartedOut,
     WithdrawIn,
 )
 from app.services import link_review
 from app.services import withdrawal as svc
 from app.services.audit import change_detail, log_event
+from app.services.end_reasons import END_REASONS, seed_org_reasons
 from app.services.lifecycles import validated_type
 from app.services.link_graph import ArtefactResolver
 from app.services.lookups import project_or_404
@@ -69,7 +74,6 @@ from app.services.rbac import (
 )
 from app.services.tags import require_visible_record
 from app.services.vocabulary_endpoints import VocabularySchemas, register_org_vocabulary, register_project_vocabulary
-from app.services.withdrawal_reasons import WITHDRAWAL_REASONS, seed_org_reasons
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["withdrawal"])
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}", tags=["withdrawal"])
@@ -88,7 +92,7 @@ def _outcome_out(db: Session, owner: svc.RecordOwner, row: RecordOutcome, *, may
     """The overlay with the window it is in."""
     window = svc.reinstate_window(db, owner)
     closes = svc.window_closes_at(row, window)
-    open_now = window.days != 0 and (closes is None or datetime.now(UTC) <= closes)
+    open_now = row.end_kind == STATE_KIND_WITHDRAWN and window.days != 0 and (closes is None or datetime.now(UTC) <= closes)
     return OutcomeOut(
         end_kind=row.end_kind, reason_kind=row.reason_kind, reason_name=row.reason_name, note=row.note,
         successor_type=row.successor_type, successor_id=row.successor_id, previous_state=row.previous_state,
@@ -118,7 +122,11 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
     kind = definition.state_kinds.get(state)
     outcome = svc.outcome_of(db, artefact_type, record_id)
     withdraw_target = svc._target_of_kind(definition, state, STATE_KIND_WITHDRAWN) if kind == STATE_KIND_APPROVED else None
-    restart_ok = kind in (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_CANCELLED) and (
+    abandon_target = (
+        svc._target_of_kind(definition, state, STATE_KIND_ABANDONED)
+        if state in working_states(definition) and artefact_type not in get_not_abandonable_types() else None
+    )
+    restart_ok = kind in (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_ABANDONED) and (
         definition.path[0] in definition.transitions.get(state, frozenset())
     )
     reinstate_target = None
@@ -131,6 +139,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
         state=state, kind=kind,
         outcome=None if outcome is None else _outcome_out(db, owner, outcome, may_reinstate=may_reinstate),
         can_withdraw=withdraw_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, withdraw_target),
+        can_abandon=abandon_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, abandon_target),
         can_reinstate=may_reinstate and outcome is not None and _outcome_out(db, owner, outcome, may_reinstate=True).can_reinstate,
         can_restart=restart_ok and _allowed(svc._guard, db, user, definition, owner, record_id, definition.path[0]),
         reopen_to=svc.reopen_targets(definition, state),
@@ -181,19 +190,25 @@ def get_org_end_state(
 # --- the moves ----------------------------------------------------------------------------------
 
 
-def _request(body: WithdrawIn) -> svc.WithdrawalRequest:
+def _request(body: WithdrawIn) -> svc.EndRequest:
     """The service request of a body."""
-    return svc.WithdrawalRequest(
+    return svc.EndRequest(
         reason_id=body.reason_id, reason_kind=body.reason_kind, note=body.note, successor_type=body.successor_type,
         successor_id=body.successor_id,
     )
 
 
 def _apply(db: Session, user: User, artefact_type: str, record_id: UUID, move) -> EndStateOut:
-    """Runs one move, commits and returns the record's end-state summary."""
-    move()
+    """Runs one move, commits and returns the record's end-state summary. A move that returns what a Restart produced adds
+    the new record to the answer."""
+    result = move()
     db.commit()
-    return _end_state(db, user, artefact_type, record_id)
+    out = _end_state(db, user, artefact_type, record_id)
+    if isinstance(result, svc.Restarted) and result.copy_id is not None and result.copy_code is not None:
+        out.restarted_as = RestartedOut(
+            id=result.copy_id, code=result.copy_code, links_copied=result.links_copied, links_skipped=result.links_skipped,
+        )
+    return out
 
 
 @router.post("/artefacts/{artefact_type}/{record_id}/withdraw", response_model=EndStateOut)
@@ -213,6 +228,17 @@ def withdraw_in_project(
                   lambda: svc.withdraw(db, current_user, artefact_type, record_id, _request(body)))
 
 
+@router.post("/artefacts/{artefact_type}/{record_id}/abandon", response_model=EndStateOut)
+def abandon_in_project(
+    project_id: UUID, artefact_type: str, record_id: UUID, body: WithdrawIn,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> EndStateOut:
+    """Abandons a record that is not yet in force, with a reason; a type with no Abandon is refused (409)."""
+    _project_record(db, project_id, current_user, artefact_type, record_id)
+    return _apply(db, current_user, artefact_type, record_id,
+                  lambda: svc.abandon(db, current_user, artefact_type, record_id, _request(body)))
+
+
 @router.post("/artefacts/{artefact_type}/{record_id}/archive", response_model=EndStateOut)
 def archive_in_project(
     project_id: UUID, artefact_type: str, record_id: UUID, body: ArchiveIn,
@@ -226,8 +252,8 @@ def archive_in_project(
     project = _project_record(db, project_id, current_user, artefact_type, record_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
-    return _apply(db, current_user, artefact_type, record_id, lambda: svc.withdraw(
-        db, current_user, artefact_type, record_id, svc.WithdrawalRequest(note=body.note), archive=True))
+    return _apply(db, current_user, artefact_type, record_id, lambda: svc.archive_record(
+        db, current_user, artefact_type, record_id, body.note))
 
 
 @router.post("/artefacts/{artefact_type}/{record_id}/reinstate", response_model=EndStateOut)
@@ -252,7 +278,7 @@ def restart_in_project(
     project_id: UUID, artefact_type: str, record_id: UUID, body: CommentIn,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> EndStateOut:
-    """Returns a withdrawn, rejected or cancelled record to Draft."""
+    """Starts a withdrawn record again as a copy that carries its links, or returns a rejected or abandoned one to Draft."""
     _project_record(db, project_id, current_user, artefact_type, record_id)
     return _apply(db, current_user, artefact_type, record_id,
                   lambda: svc.restart(db, current_user, artefact_type, record_id, body.comment))
@@ -280,6 +306,17 @@ def withdraw_in_organization(
                   lambda: svc.withdraw(db, current_user, artefact_type, record_id, _request(body)))
 
 
+@org_router.post("/artefacts/{artefact_type}/{record_id}/abandon", response_model=EndStateOut)
+def abandon_in_organization(
+    organization_id: UUID, artefact_type: str, record_id: UUID, body: WithdrawIn,
+    current_user: User = Depends(_ANY_ORG_MEMBER), db: Session = Depends(get_db),
+) -> EndStateOut:
+    """Abandons a record the organisation owns that is not yet in force."""
+    _org_record(db, organization_id, artefact_type, record_id)
+    return _apply(db, current_user, artefact_type, record_id,
+                  lambda: svc.abandon(db, current_user, artefact_type, record_id, _request(body)))
+
+
 @org_router.post("/artefacts/{artefact_type}/{record_id}/archive", response_model=EndStateOut)
 def archive_in_organization(
     organization_id: UUID, artefact_type: str, record_id: UUID, body: ArchiveIn,
@@ -287,8 +324,8 @@ def archive_in_organization(
 ) -> EndStateOut:
     """Archives an approved record the organisation owns."""
     _org_record(db, organization_id, artefact_type, record_id)
-    return _apply(db, current_user, artefact_type, record_id, lambda: svc.withdraw(
-        db, current_user, artefact_type, record_id, svc.WithdrawalRequest(note=body.note), archive=True))
+    return _apply(db, current_user, artefact_type, record_id, lambda: svc.archive_record(
+        db, current_user, artefact_type, record_id, body.note))
 
 
 @org_router.post("/artefacts/{artefact_type}/{record_id}/reinstate", response_model=EndStateOut)
@@ -307,7 +344,7 @@ def restart_in_organization(
     organization_id: UUID, artefact_type: str, record_id: UUID, body: CommentIn,
     current_user: User = Depends(_ANY_ORG_MEMBER), db: Session = Depends(get_db),
 ) -> EndStateOut:
-    """Restarts a withdrawn, rejected or cancelled record the organisation owns."""
+    """Restarts a withdrawn, rejected or abandoned record the organisation owns."""
     _org_record(db, organization_id, artefact_type, record_id)
     return _apply(db, current_user, artefact_type, record_id,
                   lambda: svc.restart(db, current_user, artefact_type, record_id, body.comment))
@@ -346,11 +383,11 @@ def _require_project_settings(db: Session, current_user: User, project: Project)
 
 
 register_org_vocabulary(
-    org_router, path="/withdrawal-reasons", vocabulary=WITHDRAWAL_REASONS, entity_type="withdrawal_reason_definition",
+    org_router, path="/end-reasons", vocabulary=END_REASONS, entity_type="end_reason_definition",
     view_dependency=_ANY_ORG_MEMBER, require_admin=_require_org_admin, schemas=_SCHEMAS,
 )
 register_project_vocabulary(
-    router, path="/withdrawal-reasons", vocabulary=WITHDRAWAL_REASONS, entity_type="withdrawal_reason",
+    router, path="/end-reasons", vocabulary=END_REASONS, entity_type="end_reason",
     view_dependency=require_project_view, require_manage=_require_project_settings, schemas=_SCHEMAS,
 )
 

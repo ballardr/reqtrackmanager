@@ -71,7 +71,7 @@ export function RecordExceptionsCard({ projectId, artefactType, artefactId }: { 
             key={exception.id}
             actions={
               <>
-                {exception.is_archived && <Badge tone="muted">Archived</Badge>}
+                {exception.is_ended && <Badge tone="muted">Ended</Badge>}
                 <Badge tone={exception.covers ? "accent" : "muted"}>{exceptionCoverLabel(exception)}</Badge>
                 <Badge tone={EXCEPTION_STATUS_TONE[exception.status]}>{EXCEPTION_STATUS_LABEL[exception.status]}</Badge>
               </>

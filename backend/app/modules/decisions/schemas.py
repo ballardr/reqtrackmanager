@@ -138,9 +138,6 @@ class DecisionOut(ProjectScopedRow):
     constraints: str | None
     document: str | None
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
     is_locked: bool
     created_at: datetime
     updated_at: datetime

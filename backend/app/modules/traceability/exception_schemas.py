@@ -131,7 +131,7 @@ class ExceptionOut(ProjectScopedRow):
     expired: bool
     rule_changed: bool
     needs_organisation_approval: bool
-    is_archived: bool
+    is_ended: bool
     created_at: datetime
     updated_at: datetime
 

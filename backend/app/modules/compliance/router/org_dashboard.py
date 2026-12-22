@@ -90,7 +90,7 @@ def create_project_compliance(
     is `project_router.create_project_compliance_self_service`, usable by a Project Manager."""
     _get_project_or_404(db, organization_id, project_id)
     _, version = _get_version_or_404(db, organization_id, payload.standard_id, payload.standard_version_id)
-    if version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Only a published standard version can be assigned to a project."
         )

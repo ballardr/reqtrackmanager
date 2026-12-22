@@ -53,7 +53,6 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    and_,
     case,
     text,
 )
@@ -97,8 +96,6 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         project_type_id / org_type_id: The workflow's type (at most one is set): a project type row for a project's
             workflow, an organisation type for an organisation's; both `None` for a workflow with no type.
         status: A `WorkflowStatus` value.
-        is_archived / archived_at / archived_by: The archive flag. A workflow that was never approved is archived with the
-            flag alone and keeps its status; an approved one is withdrawn with the reason Archived and flagged too.
         approved_version_id: While an approved workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
         row_version: Optimistic counter, starting at 1.
@@ -155,9 +152,6 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflow_type_definitions.id", ondelete="SET NULL"), nullable=True, index=True
     )
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", index=True)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     approved_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("workflow_versions.id", ondelete="SET NULL", use_alter=True, name="fk_workflows_approved_version"),
@@ -177,15 +171,15 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
 
     @hybrid_property
     def in_use(self) -> bool:
-        """Whether the workflow is neither archived nor withdrawn: the workflows the default lists, reports and pickers offer.
+        """Whether the workflow is neither withdrawn nor abandoned: the workflows the default lists, reports and pickers offer.
         In a query it is the matching SQL expression."""
-        return not self.is_archived and self.status != "withdrawn"
+        return self.status not in ("withdrawn", "abandoned")
 
     @in_use.inplace.expression
     @classmethod
     def _in_use_expression(cls) -> ColumnElement[bool]:
         """The SQL form of `in_use`."""
-        return and_(cls.is_archived.is_(False), cls.status != "withdrawn")
+        return cls.status.not_in(("withdrawn", "abandoned"))
 
     @served_status.inplace.expression
     @classmethod

@@ -64,15 +64,22 @@ def test_a_new_record_counts_in_its_category_and_is_not_done(client, admin_token
     assert _category(view, "context_strategy:open_question")["outstanding"] == 1
 
 
-def test_a_resolved_question_and_a_withdrawn_one_are_done(client, admin_token):
+def test_a_resolved_question_is_done_and_an_abandoned_one_is_left_out(client, admin_token):
     org, project, token = _world(client, admin_token, "Health Categories Questions Org")
     pid = project["id"]
     base = f"/api/v1/projects/{pid}/modules/context_strategy/open-questions"
-    first = _post(client, token, base, {"question": "Withdraw me"})
-    _post(client, token, base, {"question": "Keep me open"})
+    first = _post(client, token, base, {"question": "Abandon me"})
+    second = _post(client, token, base, {"question": "Keep me open"})
     moved = client.post(f"{base}/{first['id']}/investigate", json={}, headers=auth_headers(token))
     assert moved.status_code == 200, moved.text
-    resp = client.post(f"{base}/{first['id']}/withdraw", json={"comment": "Moot."}, headers=auth_headers(token))
+    resp = client.post(
+        f"/api/v1/projects/{pid}/artefacts/open_question/{first['id']}/abandon",
+        json={"reason_kind": "not_needed", "note": "Moot."}, headers=auth_headers(token),
+    )
     assert resp.status_code == 200, resp.text
     figure = _category(_get_health(client, token, pid), "context_strategy:open_question")
-    assert (figure["total"], figure["done"], figure["outstanding"]) == (2, 1, 1)
+    assert (figure["total"], figure["done"], figure["outstanding"]) == (1, 0, 1)  # an abandoned question is out of the count
+    assert client.post(f"{base}/{second['id']}/investigate", json={}, headers=auth_headers(token)).status_code == 200
+    assert client.post(f"{base}/{second['id']}/resolve", json={}, headers=auth_headers(token)).status_code == 200
+    figure = _category(_get_health(client, token, pid), "context_strategy:open_question")
+    assert (figure["total"], figure["done"], figure["outstanding"]) == (1, 1, 0)

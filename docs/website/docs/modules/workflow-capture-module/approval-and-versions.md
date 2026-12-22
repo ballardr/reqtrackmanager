@@ -32,7 +32,7 @@ The lifecycle track in the header shows the steps and offers one move, **Promote
 
 ## Approved is read-only
 
-An Approved workflow shows a notice with one action, **Start revision**. The server refuses every other change to its content, settings, files and type with a message that names *Start revision*, whichever way it is requested (screen, API or MCP). Its owner, tags, components, links, comments and attachments can still change, and it can be archived. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
+An Approved workflow shows a notice with one action, **Start revision**. The server refuses every other change to its content, settings, files and type with a message that names *Start revision*, whichever way it is requested (screen, API or MCP). Its owner, tags, components, links, comments and attachments can still change, and it can be withdrawn. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
 
 ![The Details tab of an Approved workflow: the lifecycle track, the Start revision notice and the version pill](../../../static/img/screenshots/workflow-details.png)
 

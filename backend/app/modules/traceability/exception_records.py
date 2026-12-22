@@ -51,6 +51,7 @@ from app.modules.registry import (
     WriteCeilings,
     WriteStep,
     markdown_columns,
+    summary_is_dropped,
 )
 from app.modules.traceability import exception_views, exceptions
 from app.modules.traceability._shared import (
@@ -66,6 +67,7 @@ from app.modules.traceability.models import (
 )
 from app.services import record_summaries
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 from app.services.long_text_core import NOTE_LIMIT
 from app.services.principals import principal_ref
 from app.services.rbac import get_effective_permissions
@@ -91,7 +93,7 @@ def _summaries(rows: Sequence[TraceabilityException]) -> list[ArtefactSummary]:
     return [
         ArtefactSummary(
             id=r.id, project_id=r.project_id, label=f"{r.unique_code} {r.title}", status=r.status.value,
-            is_archived=r.is_archived, facets={"status": status_facet(r.status.value, EXCEPTION_STATUS_LABEL)},
+            facets={"status": status_facet(r.status.value, EXCEPTION_STATUS_LABEL)},
         )
         for r in rows
     ]
@@ -105,7 +107,7 @@ def _get(db: Session, record_id: uuid.UUID) -> ArtefactSummary | None:
 def _list_for_project(db: Session, project_id: uuid.UUID) -> list[ArtefactSummary]:
     return _summaries(list(db.scalars(
         select(TraceabilityException)
-        .where(TraceabilityException.project_id == project_id, TraceabilityException.is_archived.is_(False))
+        .where(TraceabilityException.project_id == project_id, live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
         .order_by(TraceabilityException.unique_code)
     )))
 
@@ -131,7 +133,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         columns=SearchColumns(
             id=TraceabilityException.id, project_id=TraceabilityException.project_id,
             code=TraceabilityException.unique_code, title=TraceabilityException.title,
-            status=TraceabilityException.status, is_archived=TraceabilityException.is_archived,
+            status=TraceabilityException.status,
             updated_at=TraceabilityException.updated_at,
         ),
         fields=(SearchField("reason", "Reason", TraceabilityException.reason, markdown=True),),
@@ -170,7 +172,7 @@ def _list_exceptions(db: Session, user: User, project_id: uuid.UUID, filters: Re
     """The rows the list page's filters keep."""
     query = select(TraceabilityException).where(TraceabilityException.project_id == project_id)
     if not filters.flag("include_archived"):
-        query = query.where(TraceabilityException.is_archived.is_(False))
+        query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
     state = enum_filter(filters, "status", ExceptionStatus)
     if state is not None:
         query = query.where(TraceabilityException.status == state)
@@ -237,7 +239,7 @@ def _record_by_code(ctx: RecordImportContext, artefact_type: str, code: str) -> 
         found: dict[str, uuid.UUID] = {}
         for summary in record_summaries.list_summaries(ctx.db, ctx.project.id, artefact_type):
             own = leading_code(summary.label)
-            if own and not summary.is_archived:
+            if own and not summary_is_dropped(artefact_type, summary):
                 found[own.upper()] = summary.id
         return found
 
@@ -340,7 +342,9 @@ RECORD_TABLES: dict[str, RecordTableProvider] = {
         can_create=_may_write,
         can_update=_may_write,
         approval_gated=True,
-        count=lambda db, user, project_id: count_rows(db, TraceabilityException, project_id, live_only=True),
+        count=lambda db, user, project_id: count_rows(
+            db, TraceabilityException, project_id, live=live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status),
+        ),
     ),
 }
 

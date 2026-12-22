@@ -155,10 +155,11 @@ def _seed_types(conn: Connection) -> None:
 def _copy_future_states(conn: Connection) -> None:
     """Copies the Future State record, version and file rows into the Strategy tables with their ids."""
     conn.execute(text(
-        "INSERT INTO strategies (id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id, "
-        "is_archived, archived_at, archived_by) SELECT id, created_at, updated_at, scope, organization_id, project_id, "
-        "unique_code, creator_id, is_archived, archived_at, archived_by FROM future_states ORDER BY id"
+        "INSERT INTO strategies (id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id) "
+        "SELECT id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id "
+        "FROM future_states ORDER BY id"
     ))
+    conn.execute(text("UPDATE record_outcomes SET artefact_type = 'strategy' WHERE artefact_type = 'future_state'"))
     conn.execute(text(
         "INSERT INTO strategy_versions (id, strategy_id, version_number, valid_from, valid_to, title, objective, current_state, "
         "desired_future_state, rationale, expected_outcomes, constraints, measures_of_success, target_date, assumptions, "
@@ -487,9 +488,6 @@ def _recreate_future_state_tables() -> None:
             project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
             unique_code VARCHAR(64) NOT NULL,
             creator_id UUID NOT NULL REFERENCES users(id),
-            is_archived BOOLEAN NOT NULL,
-            archived_at TIMESTAMPTZ,
-            archived_by UUID REFERENCES users(id),
             CONSTRAINT uq_future_states_project_unique_code UNIQUE (project_id, unique_code),
             CONSTRAINT uq_future_states_organization_unique_code UNIQUE (organization_id, unique_code),
             CONSTRAINT ck_future_states_scope_matches_owner CHECK (
@@ -557,9 +555,12 @@ def _restore_future_state_records(conn: Connection) -> str:
     ), {"fs": _SUBTYPE})
     selection = "SELECT id FROM _moved_future_states"
     conn.execute(text(
-        "INSERT INTO future_states (id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id, "
-        "is_archived, archived_at, archived_by) SELECT id, created_at, updated_at, scope, organization_id, project_id, "
-        f"unique_code, creator_id, is_archived, archived_at, archived_by FROM strategies WHERE id IN ({selection})"  # noqa: S608
+        "INSERT INTO future_states (id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id) "
+        "SELECT id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id "
+        f"FROM strategies WHERE id IN ({selection})"  # noqa: S608
+    ))
+    conn.execute(text(
+        f"UPDATE record_outcomes SET artefact_type = 'future_state' WHERE artefact_type = 'strategy' AND artefact_id IN ({selection})"  # noqa: S608
     ))
     conn.execute(text(
         "INSERT INTO future_state_versions (id, future_state_id, version_number, valid_from, valid_to, title, current_state, "

@@ -448,7 +448,7 @@ def test_a_policy_with_the_module_off_changes_nothing(client, admin_token):
 
 def test_a_decision_a_risk_acceptance_and_a_strategy_follow_the_policy(client, admin_token):
     from app.modules.decisions.models import Decision
-    from app.modules.decisions.service import propose_decision, submit_decision_for_review
+    from app.modules.decisions.service import submit_decision_for_review
     from app.modules.decisions.tests.test_decisions_api import _base as decision_base
     from app.modules.decisions.tests.test_decisions_workflow import _create_decision, _current_user_id, _first_decision_type_id
     from app.modules.risk_management.tests._helpers import create_risk
@@ -473,7 +473,6 @@ def test_a_decision_a_risk_acceptance_and_a_strategy_follow_the_policy(client, a
     try:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
     finally:

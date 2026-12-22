@@ -54,7 +54,7 @@ Three [sub-components](../overview.md#sub-component-enablement-finer-grained-tha
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Feedback Triager** | Project | Edits, moves, merges, archives and attaches evidence to the project's requests, changes their status and records who was told. |
+| **Feedback Triager** | Project | Edits, moves, merges, ends and attaches evidence to the project's requests, changes their status and records who was told. |
 | **Organisation Feedback Triager** | Organisation | The same for the organisation's inbox, and edits the organisation's scoring scheme. |
 | **Feedback List Admin** | Organisation | Edits the organisation's request channel list. |
 

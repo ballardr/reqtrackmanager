@@ -5,9 +5,9 @@ Revises: 0235
 Create Date: 2026-12-19
 
 A record whose current version is `retired` becomes `withdrawn` with the reason Retired when it was ever active, else it
-returns to `draft` with the archive flag (a draft that was retired). An active record that carries the archive flag becomes
-`withdrawn` with the reason Archived. Every other `retired` version is renamed `withdrawn`. The downgrade maps each back by
-the reason kind.
+becomes `abandoned` (reason Other). A record that carries the archive flag becomes `withdrawn` (Retired) from `active` and
+`abandoned` (Other) from `draft`; the archive columns are dropped. The downgrade maps each back by the reason kind and
+restores the flag.
 """
 
 from collections.abc import Sequence
@@ -30,14 +30,14 @@ def upgrade() -> None:
     for artefact_type, record_table, version_table, fk, has_org in _TYPES:
         esm.migrate_versioned(
             artefact_type=artefact_type, record_table=record_table, version_table=version_table, fk=fk,
-            approved_states=("active",), withdrawn_from={"retired": "retired"}, never_approved_to="draft",
+            approved_states=("active",), working_states=("draft",), withdrawn_from={"retired": "retired"},
             has_organization=has_org,
         )
 
 
 def downgrade() -> None:
-    for artefact_type, _record_table, version_table, fk, _has_org in _TYPES:
+    for artefact_type, record_table, version_table, fk, _has_org in _TYPES:
         esm.unmigrate_versioned(
-            artefact_type=artefact_type, version_table=version_table, fk=fk, by_kind={"retired": "retired"},
-            default="retired",
+            artefact_type=artefact_type, record_table=record_table, version_table=version_table, fk=fk,
+            by_kind={"retired": "retired"}, default="retired", abandoned_to="draft",
         )

@@ -2,14 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
-import type { ReinstateWindow } from "../api/withdrawalReasons";
+import type { ReinstateWindow } from "../api/endReasons";
 import { withToast } from "../testing/storybook-helpers";
-import { OrgWithdrawalReasonsPanel, ReinstateWindowPanel } from "./WithdrawalSettingsPanels";
+import { OrgEndReasonsPanel, ReinstateWindowPanel } from "./EndSettingsPanels";
 
 const INHERITED: ReinstateWindow = { has_setting: false, days: null, effective_days: 30, effective_source: "server default" };
 
 const meta: Meta<typeof ReinstateWindowPanel> = {
-  title: "Components/WithdrawalSettingsPanels",
+  title: "Components/EndSettingsPanels",
   component: ReinstateWindowPanel,
   decorators: [withToast(), (Story) => <div style={{ maxWidth: 640 }}><Story /></div>],
   args: { projectId: "project-1" },
@@ -77,8 +77,8 @@ export const BackToInherited: Story = {
 };
 
 /** The organisation's reasons list each reason with its kind. */
-export const OrganisationReasons: StoryObj<typeof OrgWithdrawalReasonsPanel> = {
-  render: () => <OrgWithdrawalReasonsPanel orgId="org-1" />,
+export const OrganisationReasons: StoryObj<typeof OrgEndReasonsPanel> = {
+  render: () => <OrgEndReasonsPanel orgId="org-1" />,
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue([
       { id: "t1", name: "Superseded", kind: "superseded", is_active: true, display_order: 1 },

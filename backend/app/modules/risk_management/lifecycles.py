@@ -23,9 +23,12 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
     STATE_KIND_COMPLETED,
+    STATE_KIND_DRAFT,
     STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
     STATE_KIND_WITHDRAWN,
     LifecycleDefinition,
     StateAccess,
@@ -72,21 +75,10 @@ def _access() -> StateAccess:
     def version_id(db: Session, record_id: uuid.UUID) -> uuid.UUID:
         return s.get_current_risk_version(db, record_id).id
 
-    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
-        risk = db.get(Risk, record_id)
-        return risk is not None and risk.is_archived
 
-    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-        risk = db.get(Risk, record_id)
-        if risk is None:
-            return
-        if archived:
-            s.archive_risk(risk, user)
-        else:
-            s.unarchive_risk(risk)
 
     return StateAccess(
-        current=current, move=move, version_id=version_id, is_archived=is_archived, set_archived=set_archived,
+        current=current, move=move, version_id=version_id
     )
 
 
@@ -98,8 +90,9 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         optional=("treatment_planned", "treatment_in_progress"), gated=("accepted",), entry_guard=_entry_guard,
         record_model=Risk, access=_access(),
         state_kinds={
-            "accepted": STATE_KIND_APPROVED, "completed": STATE_KIND_COMPLETED, "rejected": STATE_KIND_REJECTED,
-            "withdrawn": STATE_KIND_WITHDRAWN,
+            "identified": STATE_KIND_DRAFT, "assessed": STATE_KIND_UNDER_REVIEW, "accepted": STATE_KIND_APPROVED,
+            "completed": STATE_KIND_COMPLETED, "rejected": STATE_KIND_REJECTED, "withdrawn": STATE_KIND_WITHDRAWN,
+            "abandoned": STATE_KIND_ABANDONED,
         },
     ),
 }

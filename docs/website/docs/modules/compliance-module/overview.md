@@ -25,14 +25,14 @@ Compliance defines four of its own roles, module-contributed rather than new cor
 | --- | --- | --- |
 | **Compliance Manager** | Organisation | Creates and manages compliance standards, versions, requirements, and required actions; assigns standards to projects; views compliance across every project in the organisation. |
 | **Compliance Officer** | Project | Modifies a project's compliance assessments, applicability decisions, and evidence, and performs approval/sign-off for the projects they're assigned to. |
-| **Standards Manager** | One specific standard | Everything a Compliance Manager can do, but scoped to just this one standard — requirements, versions, publish/retire, and this standard's own "Members" roster. |
-| **Standards Contributor** | One specific standard | May edit a draft version's requirements and required actions on this one standard, and propose/discuss changes — may not publish/retire a version or manage the standard's own membership. |
+| **Standards Manager** | One specific standard | Everything a Compliance Manager can do, but scoped to just this one standard — requirements, versions, publish/withdraw, and this standard's own "Members" roster. |
+| **Standards Contributor** | One specific standard | May edit a draft version's requirements and required actions on this one standard, and propose/discuss changes — may not publish/withdraw a version or manage the standard's own membership. |
 
 Both Compliance Manager and Compliance Officer compose with the roles that already carry equivalent authority elsewhere in ReqTrackManager: an organisation's own org admin can do everything a Compliance Manager can; a project's Project Manager can do everything a Compliance Officer can, on that project. Every other project member (or org member, for standards) has read-only access — granted automatically once the module is enabled, with no role needed just to view.
 
 **Standards Manager/Contributor** (a standard's own dedicated working group, for organisations that maintain standards internally) are narrower still: scoped to one specific standard, not every standard in the organisation. A Compliance Manager already satisfies either check with no per-standard grant needed. A standard's creator is automatically granted Standards Manager on it, and a standard must always have at least one Standards Manager — the last one can't be removed unless another explicit grant, or the organisation's designated fallback compliance-managers group, covers the floor. Manage this roster from a standard's own "Members" section — either role can be granted directly to a person, or to an org group as a whole.
 
-For example, a security team that owns "ISO 27001:2022" end to end would typically hold Standards Manager on that one standard rather than the organisation-wide Compliance Manager role — they can author, publish, and retire its versions and manage its own membership, but can't touch a different team's standard, and don't automatically see every project's assessment the way a Compliance Manager would.
+For example, a security team that owns "ISO 27001:2022" end to end would typically hold Standards Manager on that one standard rather than the organisation-wide Compliance Manager role — they can author, publish, and withdraw its versions and manage its own membership, but can't touch a different team's standard, and don't automatically see every project's assessment the way a Compliance Manager would.
 
 ## Groups as owners and assignees
 
@@ -46,7 +46,7 @@ A standard's **Owner**, a required action's **Assignee** and a scheduled review'
 
 ## In this section
 
-- [Data model and standards lifecycle](./data-model-and-lifecycle.md) — how a standard, its versions, and a project's assessment relate to each other, and how a standard moves from draft to published to retired.
+- [Data model and standards lifecycle](./data-model-and-lifecycle.md) — how a standard, its versions, and a project's assessment relate to each other, and how a standard moves from draft to active to withdrawn.
 - [Assessing a project](./assessing-a-project.md) — assigning a standard, applicability, compliance status, required actions, evidence, approval/sign-off, and the resulting dashboards.
 - [Scheduled reviews and notifications](./reviews-and-notifications.md) — recurring reviews and the background sweeps that keep people informed of what needs attention.
 - [Cross-standard mapping and version migration](./mapping-and-migration.md) — relating requirements across standards, and moving a project's assignment onto a newer published version.

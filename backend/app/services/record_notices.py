@@ -157,6 +157,39 @@ def queue_move_notice(
     )
 
 
+def requests_on_creation(definition: LifecycleDefinition) -> bool:
+    """Whether a new record of the type already awaits approval: the gated state is the step right after the first one.
+
+    Args:
+        definition: The type's state path.
+
+    Returns:
+        `True` when the path's second state is gated and the type does not send its own notices.
+    """
+    return len(definition.path) > 1 and definition.path[1] in definition.gated and not definition.notifies_itself
+
+
+def queue_creation_notice(db: Session, *, project_id: uuid.UUID | None, artefact_type: str, record_id: uuid.UUID) -> None:
+    """Queues the approval request of a record created into the step before its gated state, to be sent once the request commits.
+
+    Does nothing for a type whose path does not put the gate straight after its first state (`requests_on_creation`).
+
+    Args:
+        db: The request's session; the work is released by its commit and dropped if it does not commit.
+        project_id: The record's project, `None` for a record the organisation owns.
+        artefact_type: The registered record type.
+        record_id: The new record.
+    """
+    found = get_lifecycles().get(artefact_type)
+    if found is None or not requests_on_creation(found[1]):
+        return
+    definition = found[1]
+    after_commit.defer(
+        db, send_move_notice, REQUESTED, definition.path[1], artefact_type, record_id, project_id, "", definition.path[0],
+        acting_user_id(db),
+    )
+
+
 def queue_comment_notice(db: Session, comment_id: uuid.UUID) -> None:
     """Subscribes the commenter on their first comment on the record and queues the notice of the comment, to be sent
     once the request commits.

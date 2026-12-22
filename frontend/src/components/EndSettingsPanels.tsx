@@ -1,23 +1,23 @@
 /**
- * Module: components/WithdrawalSettingsPanels
+ * Module: components/EndSettingsPanels
  *
  * Administration of how records leave force, at two tiers: the withdrawal reasons (a name over a closed kind) and the
  * reinstate window (the days after a withdrawal in which Reinstate is offered). The organisation's panels set the
  * defaults every project sees; a project's panels rename, hide or add reasons and may set its own window.
  *
  * Responsibilities:
- * - `OrgWithdrawalReasonsPanel` and `ProjectWithdrawalReasonsPanel`: thin wrappers over the shared type vocabulary
+ * - `OrgEndReasonsPanel` and `ProjectEndReasonsPanel`: thin wrappers over the shared type vocabulary
  *   panels (hide and restore of organisation defaults included), with the reason's kind as the extra text field.
  * - `ReinstateWindowPanel`: the window of one tier, as a mode (Inherited, a number of days, Never, No limit) and a day count.
  *
  * Design decisions: gating is server-side (an organisation administrator, or project settings authority), so the panels
  * render their controls and a refusal appears as a toast.
  *
- * External dependencies: `api/withdrawalReasons`, `TypeVocabularyPanels`, `LabeledSelect`, `FormFields`.
+ * External dependencies: `api/endReasons`, `TypeVocabularyPanels`, `LabeledSelect`, `FormFields`.
  */
 import { useState } from "react";
 
-import { reinstateWindowApi, withdrawalReasonApi, type ReinstateWindow } from "../api/withdrawalReasons";
+import { reinstateWindowApi, endReasonApi, type ReinstateWindow } from "../api/endReasons";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -28,27 +28,27 @@ import { OrgTypeVocabularyPanel, ProjectTypeVocabularyPanel, type VocabularyText
 /** The kind column both tiers carry. */
 function kindField(strings: ReturnType<typeof useStrings>): VocabularyTextField {
   return {
-    key: "kind", label: strings.withdrawalSettings.kind, placeholder: strings.withdrawalSettings.kindPlaceholder,
-    ariaLabel: strings.withdrawalSettings.kind, track: "minmax(10rem, 1fr)", help: strings.withdrawalSettings.kindHelp,
+    key: "kind", label: strings.endSettings.kind, placeholder: strings.endSettings.kindPlaceholder,
+    ariaLabel: strings.endSettings.kind, track: "minmax(10rem, 1fr)", help: strings.endSettings.kindHelp,
   };
 }
 
 /** @param orgId The organisation whose reasons to administer. */
-export function OrgWithdrawalReasonsPanel({ orgId }: { orgId: string }) {
+export function OrgEndReasonsPanel({ orgId }: { orgId: string }) {
   const strings = useStrings();
   return (
     <OrgTypeVocabularyPanel
-      orgId={orgId} noun={strings.withdrawalSettings.noun} api={withdrawalReasonApi.org} textField={kindField(strings)}
+      orgId={orgId} noun={strings.endSettings.noun} api={endReasonApi.org} textField={kindField(strings)}
     />
   );
 }
 
 /** @param projectId The project whose view of the reasons to administer. */
-export function ProjectWithdrawalReasonsPanel({ projectId }: { projectId: string }) {
+export function ProjectEndReasonsPanel({ projectId }: { projectId: string }) {
   const strings = useStrings();
   return (
     <ProjectTypeVocabularyPanel
-      projectId={projectId} noun={strings.withdrawalSettings.noun} api={withdrawalReasonApi.project} textField={kindField(strings)}
+      projectId={projectId} noun={strings.endSettings.noun} api={endReasonApi.project} textField={kindField(strings)}
     />
   );
 }
@@ -69,7 +69,7 @@ function modeOf(window: ReinstateWindow): Mode {
 export function ReinstateWindowPanel({ organizationId, projectId }: { organizationId?: string; projectId?: string }) {
   const strings = useStrings();
   const { showToast } = useToast();
-  const copy = strings.withdrawalSettings;
+  const copy = strings.endSettings;
   const calls = projectId ? reinstateWindowApi.project(projectId) : reinstateWindowApi.org(organizationId ?? "");
   const [window, setWindow] = useState<ReinstateWindow | null>(null);
   const [mode, setMode] = useState<Mode>("inherit");

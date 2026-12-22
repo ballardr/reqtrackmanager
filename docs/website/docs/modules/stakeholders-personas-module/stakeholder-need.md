@@ -40,7 +40,7 @@ Removing a link removes only the link; both records remain.
 
 ## Scope and lifecycle
 
-A Need is **project-scoped only**: it sits between people and the project's own Requirements, so there is no organisation-level Need. It has the same Draft → Active → Withdrawn lifecycle, version history and Archive as the other records, and no approval step. The **Stakeholder Need Owner** role manages it, including its links.
+A Need is **project-scoped only**: it sits between people and the project's own Requirements, so there is no organisation-level Need. It has the same Draft → Active → Withdrawn lifecycle (with Abandoned for a dropped Draft) and version history as the other records, and no approval step. The **Stakeholder Need Owner** role manages it, including its links.
 
 A Need can quote what a person said, so a project export that includes Needs should be handled as Confidential, like Stakeholder contact details. Permanently deleting a Stakeholder removes their "has need" links but leaves the Need itself.
 

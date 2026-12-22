@@ -18,7 +18,7 @@ export const NamesEverySymbol: Story = {
     const key = within(within(canvasElement).getByRole("list", { name: "Key" }));
     for (const entry of [
       "This record", "Upstream", "Downstream", "Related (no direction)", "Arrow points downstream",
-      "In another project", "Archived",
+      "In another project", "Ended",
     ]) {
       await expect(key.getByText(entry)).toBeInTheDocument();
     }

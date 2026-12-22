@@ -21,7 +21,7 @@ const MAX_BRIDGE_DEPTH = 12;
 
 /** The "is this record skipped" test for the trace views: never skips anything when `hide` is off. */
 export function inactiveFilter(hide: boolean): (node: LinkGraphNode) => boolean {
-  return (node) => hide && isArtefactInactive(node.type, node.status, node.is_archived);
+  return (node) => hide && isArtefactInactive(node.type, node.status, node.is_ended);
 }
 
 /**

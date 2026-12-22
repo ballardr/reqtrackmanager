@@ -36,6 +36,7 @@ from app.modules.risk_management.ratings import RatingContext, RiskRating, load_
 from app.modules.risk_management.scoring import CONSEQUENCE_AXIS_KEY, LIKELIHOOD_AXIS_KEY
 from app.modules.risk_management.service import RISK_ARTEFACT_TYPE, RISK_SUBCOMPONENT_KEY, RISK_TYPES
 from app.modules.risk_management.treatment import effective_treatment_counts, treatment_link_ids
+from app.services.ended_filter import live_versioned
 from app.services.principals import principal_labels, principal_ref, principal_text
 from app.services.report_framework import (
     ReportContext,
@@ -136,7 +137,7 @@ def _load_rows(db: Session, req: ReportContext, *, include_archived: bool = Fals
         Risk.project_id.in_(by_id), RiskVersion.valid_to.is_(None),
     )
     if not include_archived:
-        query = query.where(Risk.is_archived.is_(False))
+        query = query.where(live_versioned(RISK_ARTEFACT_TYPE, Risk, RiskVersion, RiskVersion.risk_id))
     pairs = db.execute(query).all()  # query-order-ok: `req.order_records` orders the rows below
     owners = principal_labels(db, [principal_ref(v.owner_type, v.owner_id) for _, v in pairs])
     effective = effective_treatment_counts(db, [r.id for r, _ in pairs])
@@ -550,7 +551,7 @@ _RISK_TYPE = ReportParamDefinition(
     "risk_type", "string", label="Risk type", description="Only Risks of the type with this name (case-insensitive).",
 )
 _INCLUDE_ARCHIVED = ReportParamDefinition(
-    "include_archived", "boolean", default=False, label="Include archived", description="Also list archived Risks.",
+    "include_archived", "boolean", default=False, label="Include ended", description="Also list withdrawn, abandoned and completed Risks.",
 )
 _DUE_WITHIN = ReportParamDefinition(
     "due_within_days", "integer", default=30, minimum=1, maximum=365, label="Due within (days)",

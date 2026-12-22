@@ -29,7 +29,7 @@ Click **Reports** at the top of the project overview, and pick a report from the
 | **Engagement staleness** (S4) | Who is overdue for contact against their own cadence | Group, Group by, Persona window (months) |
 | **Engagement & research yield** (S5) | What Engagements produced | Since |
 
-Across all five, **withdrawn, archived and project-hidden** Stakeholders and Personas are left out, so a report never shows what the project has [hidden](./stakeholder.md#hiding-an-organisation-stakeholder-from-a-project). Engagement evidence is the project's own and counts only Engagements dated today or earlier. Contact details are never included.
+Across all five, **withdrawn, abandoned and project-hidden** Stakeholders and Personas are left out, so a report never shows what the project has [hidden](./stakeholder.md#hiding-an-organisation-stakeholder-from-a-project). Engagement evidence is the project's own and counts only Engagements dated today or earlier. Contact details are never included.
 
 ### Power/interest grid (S1)
 

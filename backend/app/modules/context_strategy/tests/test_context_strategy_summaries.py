@@ -55,7 +55,7 @@ def test_every_type_is_summarised_with_label_status_and_owner(client, admin_toke
         found = _summaries(pid, registered, [records[artefact_type]["id"]])
         summary = found[uuid.UUID(records[artefact_type]["id"])]
         assert summary.label == expected_labels[artefact_type], artefact_type
-        assert summary.status and summary.project_id == uuid.UUID(pid) and summary.is_archived is False
+        assert summary.status and summary.project_id == uuid.UUID(pid)
 
 
 def test_other_projects_are_not_visible_but_the_organisations_own_records_are(client, admin_token):

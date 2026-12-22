@@ -32,7 +32,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `tests/playwright/tests/e2e-workflows/external-references-surfaces.spec.ts` | stakeholders | external references are a core mechanism; a Persona is the sample record |
 | `tests/playwright/tests/e2e-workflows/page-groups.spec.ts` | context_strategy | page groups are a core navigation mechanism spanning two modules; Context & Strategy and Decisions are the sample modules |
 | `tests/playwright/tests/e2e-workflows/report-layout-record-images.spec.ts` | context_strategy | the record-images report block is a core mechanism; Pain Points are the sample records |
-| `tests/playwright/tests/lifecycle-skip.spec.ts` | context_strategy | skipping lifecycle steps is a core mechanism; a Pain Point is the sample record |
+| `tests/playwright/tests/lifecycle-skip.spec.ts` | context_strategy | skipping lifecycle steps is a core mechanism; an Open Question is the sample record |
 | `tests/playwright/tests/tags/record-labels-menu.spec.ts` | stakeholders | record labels are a core mechanism; a Persona is the sample record |
 | `tests/playwright/tests/tags/tags.spec.ts` | stakeholders | tags are a core mechanism; a Persona is the sample record |
 

@@ -46,7 +46,7 @@ const PAGE_SIZE = 30;
 const SORT_KEYS = ["unique_code", "proposed_name", "status", "target", "level", "places", "references", ...TIME_SORT_KEYS] as const;
 
 const CR_STATUS_OPTIONS: ChangeRequestStatus[] = [
-  "draft", "submitted", "under_review", "approved", "rejected", "cancelled", "withdrawn",
+  "draft", "under_review", "approved", "rejected", "withdrawn", "abandoned",
 ];
 const STATUS_PARAMS: readonly (ChangeRequestStatus | "all")[] = [...CR_STATUS_OPTIONS, "all"];
 

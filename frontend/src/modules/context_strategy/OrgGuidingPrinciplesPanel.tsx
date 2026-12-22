@@ -126,7 +126,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
             options={labelOptions(GUIDING_PRINCIPLE_PRIORITY_LABEL)}
           />
           <SortField list={listSort} columns={columns} titleKey="name" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
         </FilterPanel>
       </div>
 

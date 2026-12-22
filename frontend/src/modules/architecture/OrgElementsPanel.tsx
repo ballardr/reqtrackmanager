@@ -3,9 +3,9 @@
  *
  * The organisation's own elements and collections, on Org Resources: shared platform blocks (an
  * identity service, a standard board) that projects use once a collection holding them is granted to the project or to a
- * group. Two tabs: *Elements* (a table with create, edit, status and archive; an element's code is qualified by the
+ * group. Two tabs: *Elements* (a table with create, edit and status; an element's code is qualified by the
  * organisation code) and *Collections* (`CollectionsPanel`). The Elements tab has one primary button (New element) and
- * one actions menu (folders, then Export and Import), and each row one actions menu; folders and Show archived are in
+ * one actions menu (folders, then Export and Import), and each row one actions menu; folders and Show ended are in
  * the filter panel. An organisation element has no project, so it takes no tags, links or placements, and its parent
  * and children must also be organisation elements. Controls render for any
  * organisation administrator; the server enforces the Architecture Organisation Admin role.
@@ -107,7 +107,6 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
       render: (e) => (
         <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
           <Badge tone={ARCHITECTURE_STATUS_TONE[e.status]}>{ARCHITECTURE_STATUS_LABEL[e.status]}</Badge>
-          {e.is_archived && <Badge tone="muted">Archived</Badge>}
         </span>
       ),
     },
@@ -127,10 +126,6 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
             })),
           });
         }
-        items.push({
-          key: "archive", label: e.is_archived ? "Unarchive" : "Archive",
-          onSelect: () => void act(() => (e.is_archived ? calls.unarchive(e.id) : calls.archive(e.id)), e.is_archived ? "Element unarchived." : "Element archived."),
-        });
         return <ActionMenu triggerLabel={`Actions for ${e.name}`} items={items} />;
       },
     },
@@ -196,13 +191,13 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
               </div>
               <FilterPanel sectionKey="architecture.org-elements" total={shown.length}>
                 <SortField list={listSort} columns={columns} />
-                <FilterCheckbox label="Show archived" checked={showArchived} onChange={setShowArchived} />
+                <FilterCheckbox label="Show ended" checked={showArchived} onChange={setShowArchived} />
                 {folders.panel}
               </FilterPanel>
             </div>
           </>
         ) : (
-          <CollectionsPanel scope={scope} elements={elements.filter((e) => !e.is_archived)} orgUsers={orgUsers} organizationId={orgId} />
+          <CollectionsPanel scope={scope} elements={elements.filter((e) => !e.is_ended)} orgUsers={orgUsers} organizationId={orgId} />
         )}
       </div>
       {folders.dialog}

@@ -15,40 +15,40 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 
 // --- Decision lifecycle ------------------------------------------------------
 
-export type DecisionStatus = "draft" | "proposed" | "under_review" | "approved" | "rejected" | "withdrawn";
+export type DecisionStatus = "draft" | "under_review" | "approved" | "rejected" | "withdrawn" | "abandoned";
 
 export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
   under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
 export const DECISION_STATUS_DESCRIPTION: Record<DecisionStatus, string> = {
   draft: "Being written; the Decision can be edited directly.",
-  proposed: "Put forward for consideration and not yet under review.",
   under_review: "Being reviewed by the decision maker, who approves or rejects it.",
   approved: "Formally approved. The content is locked.",
   rejected: "Declined by the decision maker. The reason is recorded in the comment.",
   withdrawn: "Taken out of force, with a reason, or replaced by a later Decision. The content is locked. It can be reinstated.",
+  abandoned: "Dropped before it was decided, with a reason. It can be restarted.",
 };
 
 /** Decisions still to be made (not yet approved, rejected or withdrawn); the Decisions list opens on these. */
-export const DECISION_OPEN_STATUSES: readonly DecisionStatus[] = ["draft", "proposed", "under_review"];
+export const DECISION_OPEN_STATUSES: readonly DecisionStatus[] = ["draft", "under_review"];
 
 // Tone convention as `CHANGE_REQUEST_STATUS_TONE` (frontend/src/api/types.ts): a Decision's lifecycle has the same
 // "propose -> review -> approve/reject" shape, so muted = not yet actionable or no longer current, info = awaiting a
 // decision, accent = a positive terminal outcome, danger = a negative one.
 export const DECISION_STATUS_TONE: Record<DecisionStatus, import("../../api/types").BadgeTone> = {
   draft: "muted",
-  proposed: "info",
   under_review: "info",
   approved: "accent",
   rejected: "danger",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 // --- Relationship kinds -------------------------------------------------------
@@ -125,9 +125,6 @@ export interface Decision extends ProjectScopedRow {
   /** The decision written out in full, as Markdown (tables and diagrams allowed). */
   document: string | null;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   is_locked: boolean;
   created_at: string;
   updated_at: string;

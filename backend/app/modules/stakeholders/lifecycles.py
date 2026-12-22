@@ -29,7 +29,14 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import STATE_KIND_APPROVED, STATE_KIND_WITHDRAWN, LifecycleDefinition, StateAccess
+from app.modules.registry import (
+    STATE_KIND_ABANDONED,
+    STATE_KIND_APPROVED,
+    STATE_KIND_DRAFT,
+    STATE_KIND_WITHDRAWN,
+    LifecycleDefinition,
+    StateAccess,
+)
 from app.modules.stakeholders import _need_shared, _shared, _stakeholder_shared
 from app.modules.stakeholders import service as s
 from app.modules.stakeholders.enums import NeedStatus, PersonaScope, PersonaStatus, StakeholderScope, StakeholderStatus
@@ -75,7 +82,7 @@ def _access(
     apply_version: Callable[..., Any], allowed: dict, status_enum: type,
 ) -> StateAccess:
     """The `StateAccess` of one of the three types: they share the shape (a versioned record whose status is on the version,
-    a `project_id` and an archive flag), so one builder serves them.
+    a `project_id`), so one builder serves them.
 
     Args:
         model: The record model.
@@ -109,15 +116,7 @@ def _access(
     def version_id(db: Session, record_id: uuid.UUID) -> uuid.UUID:
         return current_version(db, record_id).id
 
-    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
-        return bool(row(db, record_id).is_archived)
-
-    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-        s.set_archive_flag(row(db, record_id), user, archived)
-
-    return StateAccess(
-        current=current, move=move, version_id=version_id, is_archived=is_archived, set_archived=set_archived,
-    )
+    return StateAccess(current=current, move=move, version_id=version_id)
 
 
 def _definition(
@@ -127,7 +126,10 @@ def _definition(
     return LifecycleDefinition(
         label=label, path=_PATH, transitions=table_from_enum(transitions), labels=RECORD_STATUS_LABEL, entry_guard=guard,
         organization_entry_guard=org_guard, record_model=model, access=access,
-        state_kinds={"active": STATE_KIND_APPROVED, "withdrawn": STATE_KIND_WITHDRAWN},
+        state_kinds={
+            "draft": STATE_KIND_DRAFT, "active": STATE_KIND_APPROVED, "withdrawn": STATE_KIND_WITHDRAWN,
+            "abandoned": STATE_KIND_ABANDONED,
+        },
     )
 
 

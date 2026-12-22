@@ -93,10 +93,10 @@ def test_lifecycle_and_archive(client, admin_token):
     assert client.post(url + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(url + "/activate", headers=h).json()["status"] == "active"
 
-    assert client.post(url + "/archive", headers=h).json()["is_archived"] is True
+    assert client.post(url + "/archive", headers=h).json()["status"] == "withdrawn"
     assert client.get(_needs(project["id"]), headers=h).json() == []
     assert len(client.get(_needs(project["id"]) + "?include_archived=true", headers=h).json()) == 1
-    assert client.post(url + "/unarchive", headers=h).json()["is_archived"] is False
+    assert client.post(url + "/unarchive", headers=h).json()["status"] == "active"
 
 
 # --- "Has need" --------------------------------------------------------------

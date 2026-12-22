@@ -127,9 +127,7 @@ def stakeholder_to_out(
         hidden = visibility_fields(resolve_stakeholder_visibility(db, project_id), stakeholder.id)
     return StakeholderOut.model_validate(dict(
         id=stakeholder.id, scope=stakeholder.scope, organization_id=stakeholder.organization_id,
-        project_id=stakeholder.project_id, unique_code=stakeholder.unique_code, creator_id=stakeholder.creator_id,
-        is_archived=stakeholder.is_archived,
-        archived_at=stakeholder.archived_at, archived_by=stakeholder.archived_by, name=version.name,
+        project_id=stakeholder.project_id, unique_code=stakeholder.unique_code, creator_id=stakeholder.creator_id, name=version.name,
         description=version.description, stakeholder_type_id=version.project_type_id or version.org_type_id,
         stakeholder_type_name=(
             type_names[(version.org_type_id, version.project_type_id)] if type_names is not None
@@ -372,7 +370,7 @@ def transition_stakeholder_endpoint(
     current = get_current_stakeholder_version(db, stakeholder.id)
     if new_status == StakeholderStatus.WITHDRAWN:
         withdrawal.withdraw(
-            db, actor, "stakeholder", stakeholder.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+            db, actor, "stakeholder", stakeholder.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
         )
     elif current.status == StakeholderStatus.WITHDRAWN and new_status == StakeholderStatus.ACTIVE:
         withdrawal.reinstate(db, actor, "stakeholder", stakeholder.id, comment or "Reinstated.")

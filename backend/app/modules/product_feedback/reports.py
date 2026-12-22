@@ -39,6 +39,7 @@ from app.modules.product_feedback.service import (
     REQUEST_ARTEFACT_TYPE,
     REQUEST_OPEN_STATUSES,
     REQUEST_SUBCOMPONENT_KEY,
+    live_requests,
     version_levels,
 )
 from app.modules.registry import (
@@ -47,6 +48,7 @@ from app.modules.registry import (
     ReportPartDefinition,
     get_artefact_summaries_in_project,
     is_org_module_subcomponent_enabled,
+    summary_is_dropped,
 )
 from app.services.list_sort import natural_key
 from app.services.principals import principal_labels, principal_ref, principal_text
@@ -175,7 +177,7 @@ def _load_rows(
         select(EnhancementRequest, EnhancementRequestVersion)
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
         .where(
-            where, EnhancementRequest.is_archived.is_(False), EnhancementRequestVersion.valid_to.is_(None),
+            where, live_requests(), EnhancementRequestVersion.valid_to.is_(None),
             EnhancementRequestVersion.status.in_(statuses), EnhancementRequest.id.not_in(merged_duplicate_ids()),
         )
     ).all()
@@ -609,7 +611,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         related += sum(1 for i in wanted if i not in named)
         direct = _pain_points_with_requirement(db, [i for i in wanted if i in named])
         for pain_point_id, summary in named.items():
-            if summary.is_archived:
+            if summary_is_dropped(PAIN_POINT_TYPE, summary):
                 continue
             requests = wanted[pain_point_id]
             has_requirement = pain_point_id in direct or any(r.links.requirement_ids for r in requests)

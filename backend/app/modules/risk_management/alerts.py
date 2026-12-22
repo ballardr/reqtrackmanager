@@ -103,7 +103,7 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
         by_risk.setdefault(verdict.risk_id, []).append(verdict)
     for risk_id, flagged in by_risk.items():
         risk = db.get(Risk, risk_id)
-        if risk is None or risk.is_archived:
+        if risk is None:
             continue
         version = get_current_risk_version(db, risk.id)
         if version.status in ENDED_STATUSES or not is_module_subcomponent_enabled(

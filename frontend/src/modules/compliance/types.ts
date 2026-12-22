@@ -23,11 +23,11 @@ export function userDisplayName(orgUsers: OrgUser[], userId: string | null | und
 // Compliance module —
 // `ComplianceStandardVersion.status`'s lifecycle (backend
 // `app.modules.compliance.enums.ComplianceStandardVersionStatus`).
-export type ComplianceStandardVersionStatus = "draft" | "published" | "retired";
+export type ComplianceStandardVersionStatus = "draft" | "active" | "withdrawn";
 export const COMPLIANCE_STANDARD_VERSION_STATUS_LABEL: Record<ComplianceStandardVersionStatus, string> = {
   draft: "Draft",
-  published: "Published",
-  retired: "Retired",
+  active: "Active",
+  withdrawn: "Withdrawn",
 };
 // The project-assessment-facing
 // enums (backend `app.modules.compliance.enums`).
@@ -58,16 +58,17 @@ export const COMPLIANCE_APPLICABILITY_SOURCE_LABEL: Record<ComplianceApplicabili
   overridden: "Overridden",
 };
 export type ComplianceApprovalState =
-  | "not_assessed" | "assessed" | "pending_approval" | "approved" | "rejected" | "requires_reassessment" | "withdrawn";
+  | "needs_assessment" | "assessed" | "pending_approval" | "approved" | "rejected" | "withdrawn";
 export const COMPLIANCE_APPROVAL_STATE_LABEL: Record<ComplianceApprovalState, string> = {
-  not_assessed: "Not assessed",
+  needs_assessment: "Needs assessment",
   assessed: "Assessed",
   pending_approval: "Pending approval",
   approved: "Approved",
   rejected: "Rejected",
-  requires_reassessment: "Requires reassessment",
   withdrawn: "Withdrawn",
 };
+/** The status of a piece of evidence (and of a required action): in force, or withdrawn with a reason. */
+export const EVIDENCE_STATUS_LABEL: Record<string, string> = { active: "Active", withdrawn: "Withdrawn" };
 export type ComplianceEvidenceValidityState = "no_expiry" | "valid" | "expiring_soon" | "expired";
 export const COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL: Record<ComplianceEvidenceValidityState, string> = {
   no_expiry: "No expiry",
@@ -135,9 +136,9 @@ export interface ComplianceStandard {
   /** The accountable user or organisation group (never empty). */
   owner: Principal;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  is_withdrawn: boolean;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
   applicability_default: ComplianceStandardApplicabilityDefault;
   created_at: string;
   updated_at: string;
@@ -280,9 +281,9 @@ export interface ComplianceRequirementMapping {
   relationship_type_id: string;
   notes: string;
   created_by: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  is_withdrawn: boolean;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -469,9 +470,8 @@ export interface ComplianceEvidence extends ProjectScopedRow {
   provided_at: string;
   notes: string;
   validity_state: ComplianceEvidenceValidityState;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  status: string;
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
   linked_requirement_ids: string[];

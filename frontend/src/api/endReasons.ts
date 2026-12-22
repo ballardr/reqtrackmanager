@@ -1,9 +1,9 @@
 /**
- * Module: api/withdrawalReasons
+ * Module: api/endReasons
  *
- * The withdrawal reasons (`routers/withdrawal.py`) at both tiers in the shapes the shared `TypeVocabularyPanels` take,
- * and the reinstate window at both tiers. A reason has a name and a kind (`superseded`, `retired`, `archived` or
- * `revoked`) that carries the behaviour; the panels carry the kind as their extra text field.
+ * The end reasons (`routers/withdrawal.py`) at both tiers in the shapes the shared `TypeVocabularyPanels` take, and the
+ * reinstate window at both tiers. A reason has a name and a kind (`superseded`, `retired`, `revoked`, `not_needed`,
+ * `replaced`, `inactive` or `other`) that carries the behaviour; the panels carry the kind as their extra text field.
  *
  * The reinstate window is the number of days after a withdrawal in which Reinstate is offered: `0` never, `null` no limit.
  */
@@ -11,15 +11,15 @@ import type { OrgTypeRow, OrgTypeVocabularyApi, ProjectTypeVocabularyApi } from 
 import { api } from "./client";
 import { orgVocabularyApi, projectVocabularyApi } from "./typeVocabulary";
 
-const baseOrg = orgVocabularyApi((organizationId) => `/api/v1/orgs/${organizationId}/withdrawal-reasons`);
-const baseProject = projectVocabularyApi((projectId) => `/api/v1/projects/${projectId}/withdrawal-reasons`);
+const baseOrg = orgVocabularyApi((organizationId) => `/api/v1/orgs/${organizationId}/end-reasons`);
+const baseProject = projectVocabularyApi((projectId) => `/api/v1/projects/${projectId}/end-reasons`);
 
 const orgApi: OrgTypeVocabularyApi<OrgTypeRow> = {
   ...baseOrg,
   create: (organizationId, name, kind) =>
-    api.post<OrgTypeRow>(`/api/v1/orgs/${organizationId}/withdrawal-reasons`, { name, kind: (kind ?? "").trim().toLowerCase() }),
+    api.post<OrgTypeRow>(`/api/v1/orgs/${organizationId}/end-reasons`, { name, kind: (kind ?? "").trim().toLowerCase() }),
   update: (organizationId, typeId, { kind, ...values }) =>
-    api.patch<OrgTypeRow>(`/api/v1/orgs/${organizationId}/withdrawal-reasons/${typeId}`, {
+    api.patch<OrgTypeRow>(`/api/v1/orgs/${organizationId}/end-reasons/${typeId}`, {
       ...values, ...(kind ? { kind: kind.trim().toLowerCase() } : {}),
     }),
 };
@@ -27,16 +27,16 @@ const orgApi: OrgTypeVocabularyApi<OrgTypeRow> = {
 const projectApi: ProjectTypeVocabularyApi = {
   ...baseProject,
   createLocal: (projectId, name, displayOrder, kind) =>
-    api.post<unknown>(`/api/v1/projects/${projectId}/withdrawal-reasons`, {
+    api.post<unknown>(`/api/v1/projects/${projectId}/end-reasons`, {
       name, display_order: displayOrder ?? null, kind: (kind ?? "").trim().toLowerCase(),
     }),
   override: (projectId, typeRefId, values) =>
-    api.put<unknown>(`/api/v1/projects/${projectId}/withdrawal-reasons/${typeRefId}`, {
+    api.put<unknown>(`/api/v1/projects/${projectId}/end-reasons/${typeRefId}`, {
       name: values.name, display_order: values.display_order, is_enabled: values.is_enabled,
     }),
 };
 
-export const withdrawalReasonApi = { project: projectApi, org: orgApi };
+export const endReasonApi = { project: projectApi, org: orgApi };
 
 /** A tier's own reinstate window and the one in force (`GET .../reinstate-window`). */
 export interface ReinstateWindow {

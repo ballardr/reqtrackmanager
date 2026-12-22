@@ -221,6 +221,7 @@ MODULE_DEFINITION = ModuleDefinition(
     no_lifecycle={
         "architecture_state": "A state is a drawn part of a state machine diagram and follows the status of its diagram.",
     },
+    status_follows={"architecture_state": STATE_MACHINE_ARTEFACT_TYPE},
     default_code_prefixes={
         ELEMENT_ARTEFACT_TYPE: ELEMENT_CODE_PREFIX, CONNECTION_ARTEFACT_TYPE: CONNECTION_CODE_PREFIX,
         DIAGRAM_ARTEFACT_TYPE: DIAGRAM_CODE_PREFIX, STATE_MACHINE_ARTEFACT_TYPE: STATE_MACHINE_CODE_PREFIX,

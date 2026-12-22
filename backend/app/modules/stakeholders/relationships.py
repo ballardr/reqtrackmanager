@@ -146,7 +146,7 @@ def _requirement_summary(db: Session, requirement: Requirement) -> ArtefactSumma
     return ArtefactSummary(
         id=requirement.id, project_id=requirement.project_id,
         label=f"{requirement.unique_code} {get_current_requirement_version(db, requirement.id).name}",
-        status=None, is_archived=False,
+        status=None,
     )
 
 

@@ -4,60 +4,63 @@ sidebar_position: 7
 
 # Lifecycles
 
-Records such as Pain Points, Decisions, Strategies and Risks move through **states**: a Pain Point is Submitted, Triaged, Accepted, Addressed and Completed. A project can turn off the **optional** states it does not use, and an organisation can **require** states so no project turns them off.
+Records such as Pain Points, Decisions, Strategies and Risks move through **states**: a Decision is Draft, Under review and Approved. A project can turn off the **optional** states it does not use, and an organisation can **require** states so no project turns them off.
 
 ```mermaid
 flowchart LR
-    S["Submitted"] --> T["Triaged (optional)"] --> A["Accepted"] --> D["Addressed"] --> C["Completed"]
-    S -. "Triaged turned off" .-> A
+    D["Draft"] --> U["Under review (optional)"] --> A["Approved"]
+    D -. "Under review turned off" .-> A
 ```
 
 ## What can be turned off
 
 | Record type | Optional states |
 |---|---|
-| Pain Point | Triaged |
 | Open Question | Investigating |
-| Decision | Proposed, Under review |
-| Strategy (every type) | Proposed, Under review |
-| Guiding Principle | Proposed |
+| Decision | Under review |
+| Strategy (every type) | Under review |
+| Guiding Principle | Under review |
 | Risk | Treatment planned, Treatment in progress |
 | Enhancement request | Under review |
-| Requirement | Reviewed |
+| Requirement | Under review |
+| Workflow | Under review |
 | Project stage, Component stage | Review (the type of status; a workflow's own status names are unchanged) |
-| Element, Connection, Diagram, State machine diagram (Architecture) | Proposed |
+| Element, Connection, Diagram, State machine diagram (Architecture) | Under review |
 | Compliance requirement assessment | Pending approval (the submit-for-approval step) |
 
-A start state, an end state, a state outside the main path (Rejected, Withdrawn, Cancelled) and an **approval** state (Approved) are never optional. With the review steps of a Decision turned off, it goes from Draft to Approved through the same approval dialog, and only a person who holds the approval permission can do it.
+A start state, an end state, a state outside the main path (Rejected, Withdrawn, Abandoned) and an **approval** state (Approved or Active) are never optional. With the review step of a Decision turned off, it goes from Draft to Approved through the same approval dialog, and only a person who holds the approval permission can do it.
 
-## End states: how a record leaves force
+## End states: how a record leaves its path
 
-Every record type ends in one of five standard kinds, whatever the type's own state names are. The kind sets what the record can still do, so a list, a badge and a report say the same thing for every type.
+Every record type ends in one of a few standard kinds, whatever the type's own state names are. The kind sets what the record can still do, so a list, a badge and a report say the same thing for every type.
 
 | End state | Meaning | Typical records |
 |---|---|---|
-| Approved | In force and locked or governed | Requirement, Decision, Strategy, Workflow |
+| Approved or Active | In force and locked or governed | Requirement, Decision, Strategy, Workflow |
 | Completed | Its work is done | Pain Point, Risk, Enhancement request, Open Question |
-| Withdrawn | Taken out of force by a person, with a **reason** | Every record that has an Approved state |
-| Cancelled | Stopped before it was approved | Change request, Open Question |
+| Withdrawn | A record that was in force is taken out of force, with a **reason** | Every record that has an Approved or Active state |
+| Abandoned | A record dropped while it was not in force, with a **reason** | Every record with a Draft or Under review state |
 | Rejected | Decided against | Decision, Pain Point, Risk, Enhancement request, Architecture records |
 
 ```mermaid
 flowchart LR
-    A["Approved"] -->|"Withdraw, with a reason"| W["Withdrawn"]
-    W -->|"Reinstate, inside the reinstate window"| A
-    W -->|"Restart, at any time"| D["Draft"]
-    R["Rejected"] -->|"Restart"| D
-    D --> A
+    W["Draft or Under review"] -->|"Abandon, with a reason"| X["Abandoned"]
+    W -->|"Approve"| A["Approved"]
+    A -->|"Withdraw, with a reason"| D["Withdrawn"]
+    D -->|"Reinstate, inside the reinstate window"| A
+    D -->|"Restart: a new draft with the links"| N["New draft"]
+    X -->|"Restart: the same record"| W
+    R["Rejected"] -->|"Restart: the same record"| W
 ```
 
-- **Withdraw** is a row of the record's actions menu and opens one dialog. Choose a **Reason**, add a **Note** and, for **Superseded**, name the record that replaces it. **Revoked** takes back an approval and needs a note. A record that is not Approved cannot be withdrawn.
-- The reasons are **Superseded**, **Retired**, **Archived** and **Revoked**. An organisation administrator can add names for them (for example "Obsolete" as a Retired reason) under **Organisation administration, Withdrawal reasons**, and a project can rename, hide or add reasons of its own under **Project administration, Withdrawal reasons**. Archived also removes the record from the default lists.
-- A withdrawn record is frozen, and its page says how it left force (for example "Withdrawn (Retired)") with the note and the date until which it can be reinstated.
-- Each link that points at a record that leaves force (Withdrawn, Rejected, Cancelled or archived) is [marked for review](links-and-traceability.md#links-to-records-that-left-force).
-- **Reinstate** returns a withdrawn record to Approved with a comment, and is offered only inside the **reinstate window**. **Restart** returns a Withdrawn record to a Draft and is always available; the record keeps its history, links and tags.
-- The **reinstate window** is set under **Reinstate window**, beside **Withdrawal reasons**, as a number of days, **Never** or **No limit**. The shortest window set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten the organisation's window but not lengthen it; with none set the default is 7 days.
-- A Rejected or Cancelled record is restarted as a Draft with **Restart**; a Completed record is returned to work with **Reopen**, which names the state it returns to.
+- **Withdraw** and **Abandon** are rows of the record's actions menu, and each opens one dialog. Choose a **Reason**, add a **Note** and, for **Superseded** or **Replaced**, name the record that replaces it. **Revoked** takes back an approval and needs a note. Withdraw is offered only for a record in force, and Abandon only for a record that is not.
+- The reasons for Withdraw are **Superseded**, **Retired**, **Revoked** and **Other**; the reasons for Abandon are **Not needed**, **Replaced**, **Inactive** and **Other**. An organisation administrator can add names for them (for example "Obsolete" as a Retired reason) under **Organisation administration, End reasons**, and a project can hide, restore or add reasons of its own under **Project administration, End reasons**. Ended records are out of the default lists, which open on open records only.
+- A withdrawn or abandoned record is frozen, and its page says how it ended (for example "Withdrawn (Retired)") with the note and, for a withdrawn record, the date until which it can be reinstated.
+- Each link that points at a record that ends (Withdrawn, Rejected or Abandoned) is [marked for review](links-and-traceability.md#links-to-records-that-left-force).
+- **Reinstate** returns a withdrawn record to Approved with a comment, and is offered only inside the **reinstate window**. **Restart** of a withdrawn record makes a **new draft copy** with its own code that carries the content, tags, places and every link; the withdrawn record stays as it was and names the copy as its successor.
+- The **reinstate window** is set under **Reinstate window**, beside **End reasons**, as a number of days, **Never** or **No limit**. The shortest window set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten the organisation's window but not lengthen it; with none set the default is 7 days.
+- A Rejected or Abandoned record is restarted with **Restart**, which returns the same record to its first state; a Completed record is returned to work with **Reopen**, which names the state it returns to.
+- A Compliance requirement assessment cannot be abandoned: mark the requirement not applicable instead.
 
 ## Turning a state off in a project
 
@@ -65,7 +68,7 @@ A project administrator opens **Project administration, Lifecycles**. Each recor
 
 | Project Admin → Lifecycles: optional states per record type, each with its track |
 | --- |
-| ![Lifecycles page with a Use Proposed and a Use Under review checkbox for Decisions, and the resulting track of states under each record type](../../static/img/screenshots/project-admin-lifecycles.png) |
+| ![Lifecycles page with a Use Under review checkbox for Decisions, and the resulting track of states under each record type](../../static/img/screenshots/project-admin-lifecycles.png) |
 
 - A record that already sits in a state you turn off can still be opened, edited and moved on. Turning the state back on restores it.
 - **Risks:** a step that is passed over still applies its checks. Moving a risk from Assessed to Mitigated with Treatment planned turned off still needs an owner and a treatment strategy.
@@ -93,7 +96,7 @@ Sometimes one record needs to move past steps the project keeps on, without chan
 ```mermaid
 flowchart LR
     D["Draft"] -.->|"skip, with a reason"| A["Approved"]
-    D --> P["Proposed"] --> U["Under review"] --> A
+    D --> U["Under review"] --> A
 ```
 
 - You can skip a step only if you could carry out that move yourself, and you still need the permission and comment of the step you move to. For example, you can move a Decision to **Approved** only if you hold the approval permission.

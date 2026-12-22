@@ -107,6 +107,7 @@ from app.modules.stakeholders.service import (
 )
 from app.schemas.principal import PrincipalRef
 from app.services import tags as tag_service
+from app.services.ended_filter import live_versioned
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code, parse_principal_cell
@@ -443,7 +444,8 @@ PERSONA_TABLE = RecordTableProvider(
         can_create=_may_manage_org_personas,
         can_update=_may_manage_org_personas,
     ),
-    count=lambda db, user, project_id: count_rows(db, Persona, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Persona, project_id,
+        live=live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id)),
 )
 
 
@@ -643,7 +645,8 @@ STAKEHOLDER_TABLE = RecordTableProvider(
         can_create=_may_manage_org_stakeholders,
         can_update=_may_manage_org_stakeholders,
     ),
-    count=lambda db, user, project_id: count_rows(db, Stakeholder, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Stakeholder, project_id,
+        live=live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id)),
 )
 
 
@@ -779,7 +782,7 @@ GROUP_TABLE = RecordTableProvider(
         can_create=_may_manage_org_groups,
         can_update=_may_manage_org_groups,
     ),
-    count=lambda db, user, project_id: count_rows(db, StakeholderGroup, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, StakeholderGroup, project_id),
 )
 
 
@@ -845,7 +848,8 @@ NEED_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, "stakeholder_need"),
     can_create=_may_manage_needs,
     can_update=_may_manage_needs,
-    count=lambda db, user, project_id: count_rows(db, StakeholderNeed, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, StakeholderNeed, project_id,
+        live=live_versioned(NEED_ARTEFACT_TYPE, StakeholderNeed, StakeholderNeedVersion, StakeholderNeedVersion.need_id)),
 )
 
 
@@ -984,7 +988,7 @@ ENGAGEMENT_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, None),
     can_create=_may_manage_engagements,
     can_update=_may_manage_engagements,
-    count=lambda db, user, project_id: count_rows(db, Engagement, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, Engagement, project_id),
 )
 
 
@@ -1059,7 +1063,7 @@ FINDING_TABLE = RecordTableProvider(
     gate=(MODULE_KEY, RESEARCH_SUBCOMPONENT),
     can_create=_may_manage_findings,
     can_update=_may_manage_findings,
-    count=lambda db, user, project_id: count_rows(db, ResearchFinding, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, ResearchFinding, project_id),
 )
 
 

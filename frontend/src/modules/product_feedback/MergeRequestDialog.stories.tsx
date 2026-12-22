@@ -9,7 +9,7 @@ const duplicate = buildRequest({ id: "request-9", unique_code: "ENH-009", title:
 const all = [
   buildRequest(), buildUnscoredRequest(), duplicate,
   buildRequest({ id: "request-4", unique_code: "ENH-004", title: "Old", status: "completed" }),
-  buildRequest({ id: "request-5", unique_code: "ENH-005", title: "Archived", is_archived: true }),
+  buildRequest({ id: "request-5", unique_code: "ENH-005", title: "Abandoned", status: "abandoned", is_ended: true }),
 ];
 
 const meta: Meta<typeof MergeRequestDialog> = {
@@ -23,7 +23,7 @@ type Story = StoryObj<typeof MergeRequestDialog>;
 
 const dialog = () => within(within(document.body).getByRole("dialog"));
 
-/** Only other open, unarchived requests are offered; Merge needs a choice. */
+/** Only other open requests are offered; Merge needs a choice. */
 export const OffersOnlyOpenRequestsAndNeedsAChoice: Story = {
   play: async ({ args }) => {
     const d = dialog();

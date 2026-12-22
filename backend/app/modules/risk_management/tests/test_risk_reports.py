@@ -305,7 +305,7 @@ def test_rk4_schedule_separates_overdue_due_soon_and_unscheduled(client, admin_t
         _move(client, token, project["id"], risk["id"], "assessed")
     _put(client, token, project["id"], overdue["id"], review_date=_days(-4))
     _put(client, token, project["id"], done["id"], review_date=_days(-4))
-    _move(client, token, project["id"], done["id"], "rejected", "completed")
+    _move(client, token, project["id"], done["id"], "abandoned")
 
     report = _report(client, token, project["id"], "review-schedule")
     assert _col(_section(report, "overdue"), "Title") == ["Overdue"]

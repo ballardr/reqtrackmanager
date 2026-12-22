@@ -24,9 +24,11 @@ from app.modules.product_feedback.enums import EnhancementRequestStatus
 from app.modules.product_feedback.labels import REQUEST_STATUS_LABEL
 from app.modules.product_feedback.models import EnhancementRequest
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
     STATE_KIND_COMPLETED,
     STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
     STATE_KIND_WITHDRAWN,
     LifecycleDefinition,
     StateAccess,
@@ -66,17 +68,10 @@ def _access() -> StateAccess:
     def version_id(db: Session, record_id: uuid.UUID) -> uuid.UUID:
         return s.get_current_version(db, record_id).id
 
-    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
-        request = db.get(EnhancementRequest, record_id)
-        return request is not None and request.is_archived
 
-    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-        request = db.get(EnhancementRequest, record_id)
-        if request is not None:
-            s.set_request_archive_flag(request, user, archived)
 
     return StateAccess(
-        current=current, move=move, version_id=version_id, is_archived=is_archived, set_archived=set_archived,
+        current=current, move=move, version_id=version_id
     )
 
 
@@ -86,8 +81,9 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         transitions=table_from_enum(s.ALLOWED_TRANSITIONS), labels=REQUEST_STATUS_LABEL,
         optional=("under_review",), entry_guard=_entry_guard, record_model=EnhancementRequest, access=_access(),
         state_kinds={
+            "new": STATE_KIND_UNDER_REVIEW, "under_review": STATE_KIND_UNDER_REVIEW,
             "accepted": STATE_KIND_APPROVED, "completed": STATE_KIND_COMPLETED, "rejected": STATE_KIND_REJECTED,
-            "withdrawn": STATE_KIND_WITHDRAWN,
+            "withdrawn": STATE_KIND_WITHDRAWN, "abandoned": STATE_KIND_ABANDONED,
         },
     ),
 }

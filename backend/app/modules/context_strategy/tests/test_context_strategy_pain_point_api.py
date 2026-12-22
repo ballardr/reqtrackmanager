@@ -108,10 +108,9 @@ def _create_pain_point(client, token, project_id, *, type_id: str | None = None,
     return resp.json()
 
 
-def _advance_to_triaged(client, token, project_id, pain_point_id) -> dict:
-    resp = client.post(
-        f"{_project_base(project_id)}/pain-points/{pain_point_id}/triage", json={}, headers=auth_headers(token)
-    )
+def _get_pain_point(client, token, project_id, pain_point_id) -> dict:
+    """The pain point as it stands: a new one is already in review, the state a decision to accept is made from."""
+    resp = client.get(f"{_project_base(project_id)}/pain-points/{pain_point_id}", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -279,7 +278,7 @@ def test_create_and_get_pain_point(client, admin_token):
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
 
     assert pain_point["project_id"] == project["id"]
-    assert pain_point["status"] == "submitted"
+    assert pain_point["status"] == "under_review"
     assert pain_point["pain_point_type_name"] == "Market"
     assert pain_point["is_locked"] is False
 
@@ -339,10 +338,10 @@ def test_manager_can_update_a_pain_point(client, admin_token):
 # --- Branching lifecycle -------------------------------------------------------
 
 
-def test_full_branch_accepted_through_closed(client, admin_token):
+def test_full_branch_accepted_through_completed(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "PainPoint Accept Branch Co")
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
-    _advance_to_triaged(client, org_admin_token, project["id"], pain_point["id"])
+    _get_pain_point(client, org_admin_token, project["id"], pain_point["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
@@ -350,13 +349,6 @@ def test_full_branch_accepted_through_closed(client, admin_token):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "accepted"
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/address", json={},
-        headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "addressed"
 
     resp = client.post(
         f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/close", json={},
@@ -370,7 +362,7 @@ def test_full_branch_accepted_through_closed(client, admin_token):
 def test_branch_rejected_requires_a_comment(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "PainPoint Reject Branch Co")
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
-    _advance_to_triaged(client, org_admin_token, project["id"], pain_point["id"])
+    _get_pain_point(client, org_admin_token, project["id"], pain_point["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/reject", json={},
@@ -390,7 +382,7 @@ def test_branch_rejected_requires_a_comment(client, admin_token):
 def test_branch_duplicate_requires_a_comment(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "PainPoint Duplicate Branch Co")
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
-    _advance_to_triaged(client, org_admin_token, project["id"], pain_point["id"])
+    _get_pain_point(client, org_admin_token, project["id"], pain_point["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/mark-duplicate",
@@ -406,26 +398,26 @@ def test_illegal_transition_is_409(client, admin_token):
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
+        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/close", json={},
         headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 409, resp.text
 
 
-def test_plain_member_cannot_triage(client, admin_token):
-    org, project, org_admin_token = _setup(client, admin_token, "PainPoint Triage RBAC Co")
+def test_plain_member_cannot_accept(client, admin_token):
+    org, project, org_admin_token = _setup(client, admin_token, "PainPoint Accept RBAC Co")
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
     _, member_token = _add_plain_member(
-        client, org_admin_token, org["id"], project["id"], "pp_triage_denied@example.com"
+        client, org_admin_token, org["id"], project["id"], "pp_accept_denied@example.com"
     )
     resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/triage", json={},
+        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 403, resp.text
 
 
-def test_pain_point_manager_role_can_triage(client, admin_token):
+def test_pain_point_manager_role_can_accept(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "PainPoint Manager Role Co")
     user_id, manager_token = _add_plain_member(
         client, org_admin_token, org["id"], project["id"], "pp_manager@example.com"
@@ -434,14 +426,14 @@ def test_pain_point_manager_role_can_triage(client, admin_token):
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/triage", json={},
+        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
         headers=auth_headers(manager_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "triaged"
+    assert resp.json()["status"] == "accepted"
 
 
-def test_triage_reachable_via_custom_role_grant_of_approve_baseline_permission(client, admin_token):
+def test_accept_reachable_via_custom_role_grant_of_approve_baseline_permission(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "PainPoint Custom Role Co")
     user_id, member_token = _add_plain_member(
         client, org_admin_token, org["id"], project["id"], "pp_custom_role@example.com"
@@ -449,7 +441,7 @@ def test_triage_reachable_via_custom_role_grant_of_approve_baseline_permission(c
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/triage", json={},
+        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 403, resp.text
@@ -478,11 +470,11 @@ def test_triage_reachable_via_custom_role_grant_of_approve_baseline_permission(c
         db.close()
 
     resp = client.post(
-        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/triage", json={},
+        f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/accept", json={},
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "triaged"
+    assert resp.json()["status"] == "accepted"
 
 
 # --- Disabled module / cross-tenant isolation -------------------------------
@@ -575,7 +567,7 @@ def test_any_member_may_upload_evidence_file(client, admin_token):
 def test_evidence_file_upload_locked_once_terminal(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "PainPoint Evidence Locked Co")
     pain_point = _create_pain_point(client, org_admin_token, project["id"])
-    _advance_to_triaged(client, org_admin_token, project["id"], pain_point["id"])
+    _get_pain_point(client, org_admin_token, project["id"], pain_point["id"])
     resp = client.post(
         f"{_project_base(project['id'])}/pain-points/{pain_point['id']}/reject",
         json={"comment": "Not applicable."}, headers=auth_headers(org_admin_token),

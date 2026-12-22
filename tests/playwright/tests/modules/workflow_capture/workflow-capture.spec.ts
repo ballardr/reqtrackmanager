@@ -2911,7 +2911,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("table", { name: "Steps" })).toContainText("Choose the supplier");
   });
 
-  test("calls another workflow, which names its caller, leads back to it and cannot be archived while called", async ({ page, request }) => {
+  test("calls another workflow, which names its caller, leads back to it and cannot be withdrawn while called", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
@@ -2943,7 +2943,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("tab", { name: "Outline" }).click();
     await expect(page.getByRole("list", { name: "Callers of this workflow" })).toContainText("Run the checks");
 
-    const refused = await withdrawRecord(page, "Workflow", "Archived");
+    const refused = await withdrawRecord(page, "Workflow", "Retired");
     await expect(refused.getByText(/1 step calls a workflow this would remove/)).toBeVisible();
     await refused.getByRole("button", { name: "Close" }).click();
 
@@ -3105,7 +3105,7 @@ test.describe("Workflow Capture", () => {
     await expect(links.getByRole("link", { name: /Reports arrive late/ })).toBeVisible();
   });
 
-  test("copies a workflow as a replacement, reads the replaced workflow's links on request, and archives it on approval", async ({ page, request }) => {
+  test("copies a workflow as a replacement, reads the replaced workflow's links on request, and withdraws it on approval", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/context_strategy`, {
@@ -3155,7 +3155,7 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
 
-    // Approval says it archives the replaced workflow, and does.
+    // Approval says it withdraws the replaced workflow, and does.
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
@@ -3163,7 +3163,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Promote to Approved" }).click();
     const approve = page.getByRole("dialog", { name: "Approve this workflow?" });
-    await expect(approve).toContainText(/Approving also archives (\S+-)?WFL-001/);
+    await expect(approve).toContainText(/Approving also withdraws (\S+-)?WFL-001/);
     await approve.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Workflow approved.")).toBeVisible();
 

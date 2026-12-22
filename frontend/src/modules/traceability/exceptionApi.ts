@@ -35,7 +35,7 @@ export interface ExceptionRequest extends Omit<ExceptionValues, "title"> {
 }
 
 /** An action on an exception, each its own route. */
-export type ExceptionAction = "approve" | "reject" | "cancel" | "resubmit" | "archive" | "unarchive";
+export type ExceptionAction = "approve" | "reject" | "cancel" | "resubmit";
 
 /** Optional filters of the exception list. */
 export interface ExceptionListFilters extends TagListFilters, ScopeListFilters {
@@ -70,7 +70,7 @@ export const exceptionApi = {
   /** Takes one of the actions; only the approval actions use the comment, which rejecting and revoking require. */
   act: (projectId: string, exceptionId: string, action: ExceptionAction, comment = "") =>
     api.post<ExceptionDetail>(
-      `${one(projectId, exceptionId)}/${action}`, action === "archive" || action === "unarchive" ? undefined : { comment },
+      `${one(projectId, exceptionId)}/${action}`, { comment },
     ).then(changed),
   review: (projectId: string, exceptionId: string, nextReviewDate: string | null, notes: string) =>
     api.post<ExceptionDetail>(`${one(projectId, exceptionId)}/reviews`, { next_review_date: nextReviewDate, notes }).then(changed),

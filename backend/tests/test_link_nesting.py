@@ -781,6 +781,10 @@ _REVIEWED_LINK_READERS = {
     "modules/traceability/link_review_health.py": "counts marked links of the project's own records only; names no far-end data",
     "services/link_nesting.py": "counts links a type's scope would flag",
     "services/templates.py": "copies same-project requirement-to-requirement links only (source_project_id is null)",
+    "services/restart_links.py": (
+        "reads cross-level links too: each is recreated through `create_link_for_artefact`, so the scope, lock and "
+        "visibility rules apply to the other end, and a link the person may not make is skipped, never named"
+    ),
     "services/requirement_aliases.py": (
         "make independent deliberately reads cross-level links too: each is recreated through `create_link_for_artefact`, so "
         "the same scope, lock and visibility rules apply to the other end; a far record the reader may not view is named "

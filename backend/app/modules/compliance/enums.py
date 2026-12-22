@@ -6,7 +6,7 @@ concepts.
 
 Stored: `ComplianceStandardVersionStatus` (`ComplianceStandardVersion.status`); `ComplianceStatus` and
 `ComplianceApplicability` (`ProjectComplianceRequirement.compliance_status` / `.explicit_applicability`);
-`ComplianceApprovalState` (`.approval_state`, default `NOT_ASSESSED`; folded into the overall status by
+`ComplianceApprovalState` (`.approval_state`, default `NEEDS_ASSESSMENT`; folded into the overall status by
 `service.summarize_project_compliance`); `ComplianceReviewStatus` (`ComplianceReview.status`: a review's lifecycle is
 event history, not derivable from a date); `ComplianceStandardApplicabilityDefault`
 (`ComplianceStandard.applicability_default`).
@@ -25,17 +25,22 @@ class ComplianceStandardVersionStatus(str, enum.Enum):
     """Lifecycle state of a `ComplianceStandardVersion` (§4).
 
     A version starts `DRAFT` (its requirements/required actions may still
-    be edited), moves to `PUBLISHED` when a Compliance Manager publishes it
+    be edited), moves to `ACTIVE` when a Compliance Manager publishes it
     (§3 — after which its requirements become immutable per §4's "must not
     silently alter historical compliance assessment"), and may later be
-    `RETIRED` (no longer assignable to new projects, but never deleted —
+    `WITHDRAWN` (no longer assignable to new projects, but never deleted —
     existing `ProjectCompliance` assignments must remain associated with
     their original version regardless of its current status, per §27).
     """
 
     DRAFT = "draft"
-    PUBLISHED = "published"
-    RETIRED = "retired"
+    ACTIVE = "active"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> ComplianceStandardVersionStatus | None:
+        """Accepts the values an earlier release stored or exported."""
+        return {"published": cls.ACTIVE, "retired": cls.WITHDRAWN}.get(str(value))
 
 
 class ComplianceStatus(str, enum.Enum):
@@ -76,7 +81,7 @@ class ComplianceApprovalState(str, enum.Enum):
     against one requirement (§12).
 
     Belongs to the approval workflow, which also needs the full state-machine transition history (§16)
-    this enum's values alone don't capture. `REQUIRES_REASSESSMENT` is the
+    this enum's values alone don't capture. `NEEDS_ASSESSMENT` is the
     state an otherwise-`APPROVED` assessment moves to when material
     underlying information changes (evidence expiry, a standard version
     change) — per §31, "Approved compliance must be re-assessed/re-approved
@@ -84,13 +89,17 @@ class ComplianceApprovalState(str, enum.Enum):
     `APPROVED`.
     """
 
-    NOT_ASSESSED = "not_assessed"
+    NEEDS_ASSESSMENT = "needs_assessment"
     ASSESSED = "assessed"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
     REJECTED = "rejected"
-    REQUIRES_REASSESSMENT = "requires_reassessment"
     WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> ComplianceApprovalState | None:
+        """Accepts the values an earlier release stored or exported."""
+        return {"not_assessed": cls.NEEDS_ASSESSMENT, "requires_reassessment": cls.NEEDS_ASSESSMENT}.get(str(value))
 
 
 class ComplianceApplicabilitySource(str, enum.Enum):
@@ -110,7 +119,7 @@ class ComplianceApplicabilitySource(str, enum.Enum):
 class ComplianceEvidenceValidityState(str, enum.Enum):
     """A `ComplianceEvidence` row's current validity, derived from `expiry_date` at read time (§14) by
     `service.compute_evidence_validity_state` (rule and warning window there) and never stored. It is independent of
-    `is_archived`: archived evidence still has a state, though the expiring and expired listings exclude it.
+    `status`: withdrawn evidence still has a state, though the expiring and expired listings exclude it.
 
     `NO_EXPIRY` is distinct from `VALID` (§14 treats "no expiry date" and "expiry not yet reached" as different
     facts), so a reminder sweep can tell nothing to ever warn about from currently fine.

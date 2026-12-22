@@ -56,8 +56,9 @@ from app.modules.compliance.service import (
     invalidate_approval_if_in_flight,
     list_expiring_or_expired_evidence,
 )
+from app.modules.registry import dropped_states
 from app.schemas.file import FileAssetOut, LinkResourceRequest
-from app.services import relationships
+from app.services import relationships, withdrawal
 from app.services.audit import log_event
 from app.services.files import delete_file, upload_file
 from app.services.lookups import project_or_404
@@ -229,17 +230,12 @@ def archive_evidence(
     project_id: UUID, evidence_id: UUID,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """Marks evidence as no longer applicable (§13's "Whether it remains
-    applicable"), retained (not deleted) since other assessments' own
-    audit trail (§16) may still reference it via a link row."""
+    """Withdraws evidence (§13's "Whether it remains applicable") through `services.withdrawal`, with the reason Retired:
+    retained (not deleted) since other assessments' own audit trail (§16) may still reference it via a link row."""
     evidence = _get_evidence_or_404(db, project_id, evidence_id)
-    if evidence.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is already archived.")
-    evidence.is_archived = True
-    evidence.archived_at = datetime.now(UTC)
-    evidence.archived_by = current_user.id
-    log_event(db, entity_type="compliance_evidence", entity_id=evidence.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
+    if evidence.status in dropped_states(ARTEFACT_TYPE_EVIDENCE):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is already withdrawn.")
+    withdrawal.archive_record(db, current_user, ARTEFACT_TYPE_EVIDENCE, evidence.id)
     _invalidate_approvals_supported_by_evidence(db, project_id, evidence, current_user.id, reason="evidence_archived")
     db.commit()
     db.refresh(evidence)
@@ -251,15 +247,11 @@ def unarchive_evidence(
     project_id: UUID, evidence_id: UUID,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """Reverts `archive_evidence`, to correct a mistake."""
+    """Reverses `archive_evidence` through `services.withdrawal`, to correct a mistake."""
     evidence = _get_evidence_or_404(db, project_id, evidence_id)
-    if not evidence.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is not archived.")
-    evidence.is_archived = False
-    evidence.archived_at = None
-    evidence.archived_by = None
-    log_event(db, entity_type="compliance_evidence", entity_id=evidence.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
+    if evidence.status not in dropped_states(ARTEFACT_TYPE_EVIDENCE):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is not withdrawn.")
+    withdrawal.unarchive_record(db, current_user, ARTEFACT_TYPE_EVIDENCE, evidence.id)
     db.commit()
     db.refresh(evidence)
     return build_evidence_out(db, evidence)

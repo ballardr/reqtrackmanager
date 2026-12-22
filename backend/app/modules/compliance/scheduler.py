@@ -35,6 +35,7 @@ from app.models.notification import NotificationType
 from app.models.project import Project
 from app.models.user import User
 from app.modules.compliance.models import (
+    ARTEFACT_TYPE_EVIDENCE,
     ComplianceEvidence,
     ComplianceRequiredActionAssessment,
     ProjectCompliance,
@@ -46,6 +47,7 @@ from app.modules.compliance.service import (
 )
 from app.services import notifications
 from app.services.codes import qualify
+from app.services.ended_filter import live_flat
 from app.services.principals import principal_recipients, principal_ref
 
 #: Days before a required action's `due_date` that it is notified as approaching (§18); shorter than evidence's 30 days
@@ -78,7 +80,7 @@ def send_evidence_expiry_notifications(db: Session) -> None:
     today = date.today()
     candidates = db.scalars(
         select(ComplianceEvidence).where(
-            ComplianceEvidence.expiry_date.is_not(None), ComplianceEvidence.is_archived.is_(False)
+            ComplianceEvidence.expiry_date.is_not(None), live_flat(ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence.status)
         ).order_by(ComplianceEvidence.expiry_date, ComplianceEvidence.id)
     ).all()
 

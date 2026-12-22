@@ -112,7 +112,6 @@ class Persona(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Human-readable code (e.g. `"PER-003"`), from `services.sequences.generate_unique_code`;
             numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "personas"
@@ -135,9 +134,6 @@ class Persona(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[PersonaVersion]] = relationship(
         back_populates="persona", order_by="PersonaVersion.version_number"
@@ -373,7 +369,6 @@ class Stakeholder(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Human-readable code (e.g. `"STK-003"`), from `services.sequences.generate_unique_code`;
             numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "stakeholders"
@@ -396,9 +391,6 @@ class Stakeholder(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     # `passive_deletes` lets the DB's ON DELETE CASCADE remove versions when
     # `service.erase_stakeholder` deletes the row, instead of the ORM trying to
@@ -526,7 +518,6 @@ class StakeholderNeed(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Project-scoped identifier (e.g. `"NEED-003"`), from
             `services.sequences.generate_unique_code`; never reused.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "stakeholder_needs"
@@ -537,9 +528,6 @@ class StakeholderNeed(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[StakeholderNeedVersion]] = relationship(
         back_populates="need", order_by="StakeholderNeedVersion.version_number"

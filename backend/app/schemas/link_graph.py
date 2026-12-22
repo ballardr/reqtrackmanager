@@ -48,7 +48,7 @@ class LinkGraphNode(BaseModel):
     type_label: str
     label: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     depth: int
     project_id: UUID | None = None
     project_name: str | None = None

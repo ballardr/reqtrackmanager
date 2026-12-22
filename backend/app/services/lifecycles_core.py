@@ -14,13 +14,11 @@ Design decisions:
   project that configures nothing sees no difference. A definition registers a type with the engine; it does not by
   itself change what an endpoint accepts. A type's own move endpoint enforces the table by calling
   `services.lifecycles.check_move`.
-- Requirement: Draft, Reviewed, Approved. Reviewed is optional (a draft may go straight to Approved). Approved is gated
-  (the project manager role and approval separation) and locks the content; changes then go through a change request, so
-  Approved has no outgoing move. Archived is the status an edit can set on an unlocked requirement; it is off the path.
-  The archive flag (`Requirement.is_archived`) is a separate soft delete and not a state.
-- Change Request: Draft, Submitted, Approved, with Rejected and Withdrawn off the path. No state is optional: a decision
-  is made only on a submitted request. In review is a state a request may be in (a decision accepts it) but no endpoint
-  moves a request into it, so the table has no move to it.
+- Requirement: Draft, Under review, Approved. Under review is optional (a draft may go straight to Approved). Approved is
+  gated (the project manager role and approval separation) and locks the content; changes then go through a change request,
+  so Approved has no outgoing move but Withdraw. Abandoned and Withdrawn are the end states (`state_kinds`).
+- Change Request: Draft, Under review, Approved, with Rejected, Abandoned and Withdrawn off the path. No state is optional: a
+  decision is made only on a request under review.
 - Project stage and component stage: a workflow's phases are organisation-defined and named freely, and a phase's kind
   (Open, Review, Locked, Closed, On hold) carries what it does, so the lifecycle's states are the kinds. Moves are free in
   either direction between any two kinds. Review is optional: a project may turn off the review step, and a stage or track
@@ -43,14 +41,17 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.models.change_request import ChangeRequest
-from app.models.enums import ChangeRequestStatus, ProjectRole, RequirementStatus, StagePhaseKind
+from app.models.enums import ActionStatus, ChangeRequestStatus, ProjectRole, RequirementStatus, StagePhaseKind
 from app.models.project import Project
 from app.models.requirement import Requirement
+from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
-    STATE_KIND_CANCELLED,
+    STATE_KIND_DRAFT,
     STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
     STATE_KIND_WITHDRAWN,
     LifecycleDefinition,
     StateAccess,
@@ -62,6 +63,7 @@ from app.services.rbac import get_effective_project_roles
 from app.services.requirements import CAN_EDIT_ROLES
 
 REQUIREMENT_TYPE = "requirement"
+ACTION_TYPE = "requirement_action"
 CHANGE_REQUEST_TYPE = "change_request"
 PROJECT_STAGE_TYPE = "project_stage"
 COMPONENT_STAGE_TYPE = "component_stage"
@@ -70,30 +72,31 @@ _R = RequirementStatus
 _C = ChangeRequestStatus
 
 # Moves `update_requirement` and the record table import accept: any edit of an unlocked requirement may set another
-# status. Approved locks the requirement; Withdraw takes it out of force and Reinstate or Restart bring it back.
+# status. Approved locks the requirement; Withdraw takes it out of force, Abandon drops an unapproved one, and Reinstate or
+# Restart bring them back.
 _REQUIREMENT_TRANSITIONS = {
-    _R.DRAFT: {_R.REVIEWED, _R.APPROVED},
-    _R.REVIEWED: {_R.DRAFT, _R.APPROVED},
+    _R.DRAFT: {_R.UNDER_REVIEW, _R.APPROVED, _R.ABANDONED},
+    _R.UNDER_REVIEW: {_R.DRAFT, _R.APPROVED, _R.ABANDONED},
     _R.APPROVED: {_R.WITHDRAWN},
     _R.WITHDRAWN: {_R.APPROVED, _R.DRAFT},
+    _R.ABANDONED: {_R.DRAFT},
 }
 
-# Submit (creator), decide (project manager) and cancel (creator) of a change request. A request is decided only from a
-# submitted (or under review) state; an approved one can be withdrawn and a rejected, cancelled or withdrawn one restarted.
+# Submit (creator) and decide (project manager) of a change request. A request is decided only from the under review state;
+# an approved one can be withdrawn, a draft or one under review abandoned, and a rejected, abandoned or withdrawn one restarted.
 _CHANGE_REQUEST_TRANSITIONS = {
-    _C.DRAFT: {_C.SUBMITTED, _C.CANCELLED},
-    _C.SUBMITTED: {_C.APPROVED, _C.REJECTED, _C.CANCELLED},
-    _C.UNDER_REVIEW: {_C.APPROVED, _C.REJECTED, _C.CANCELLED},
+    _C.DRAFT: {_C.UNDER_REVIEW, _C.ABANDONED},
+    _C.UNDER_REVIEW: {_C.APPROVED, _C.REJECTED, _C.ABANDONED},
     _C.APPROVED: {_C.WITHDRAWN},
     _C.REJECTED: {_C.DRAFT},
-    _C.CANCELLED: {_C.DRAFT},
+    _C.ABANDONED: {_C.DRAFT},
     _C.WITHDRAWN: {_C.APPROVED, _C.DRAFT},
 }
 
 
 def _requirement_entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
     """Refuses (403) when `user` may not move a requirement into `state`: Approved needs the project manager role, Withdrawn
-    a project manager or administrator (as Archive does), any other state a requirement-editing role.
+    a project manager or administrator, any other state (Abandoned included) a requirement-editing role.
 
     Args:
         db: Active session.
@@ -117,8 +120,9 @@ def _requirement_entry_guard(db: Session, user: User, project: Project, record_i
 
 
 def _change_request_entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
-    """Refuses (403) when `user` may not move a change request into `state`: only its creator submits, only a project
-    manager decides, withdraws or reinstates, and its creator or a project manager restarts it.
+    """Refuses (403) when `user` may not move a change request into `state`: only its creator submits, its creator or a project
+    manager abandons it, only a project manager decides, withdraws or reinstates, and its creator or a project manager
+    restarts it.
 
     Args:
         db: Active session.
@@ -131,10 +135,10 @@ def _change_request_entry_guard(db: Session, user: User, project: Project, recor
         HTTPException: 403 when the person lacks the right.
     """
     roles = get_effective_project_roles(db, user.id, project.id)
-    if state in (ChangeRequestStatus.SUBMITTED.value, ChangeRequestStatus.DRAFT.value):
+    if state in (ChangeRequestStatus.UNDER_REVIEW.value, ChangeRequestStatus.DRAFT.value, ChangeRequestStatus.ABANDONED.value):
         cr = db.get(ChangeRequest, record_id)
         if cr is not None and cr.creator_id != user.id and not (
-            state == ChangeRequestStatus.DRAFT.value and ProjectRole.PROJECT_MANAGER in roles
+            state != ChangeRequestStatus.UNDER_REVIEW.value and ProjectRole.PROJECT_MANAGER in roles
         ):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may submit this change request.")
     elif ProjectRole.PROJECT_MANAGER not in roles:
@@ -173,22 +177,35 @@ def _requirement_move(db: Session, user: User, record_id: uuid.UUID, target: str
     )
 
 
-def _requirement_is_archived(db: Session, record_id: uuid.UUID) -> bool:
-    """Whether a requirement carries the archive flag."""
-    requirement = db.get(Requirement, record_id)
-    return bool(requirement is not None and requirement.is_archived)
+def _action_state(db: Session, record_id: uuid.UUID) -> str | None:
+    """An action's current state, or `None` when it does not exist."""
+    action = db.get(RequirementAction, record_id)
+    return None if action is None else action.status
 
 
-def _requirement_set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-    """Sets or clears a requirement's archive flag."""
-    from app.services.requirements import archive_requirement, unarchive_requirement
+def _action_move(db: Session, user: User, record_id: uuid.UUID, target: str, note: str | None) -> None:
+    """Moves an action to `target` through the project's lifecycle check.
 
-    requirement = db.get(Requirement, record_id)
-    assert requirement is not None
-    if archived and not requirement.is_archived:
-        archive_requirement(db, requirement, user)
-    elif not archived and requirement.is_archived:
-        unarchive_requirement(db, requirement, user)
+    Raises:
+        ValueError: When the project's lifecycle refuses the move."""
+    from app.services.lifecycles import check_move
+
+    action = db.get(RequirementAction, record_id)
+    assert action is not None
+    check_move(db, action.project_id, ACTION_TYPE, action.status, target, record_id=action.id)
+    action.status = ActionStatus(target).value
+
+
+def _action_entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
+    """Refuses (403) when `user` may not move an action into `state`: its withdrawal and reinstatement are what archiving was,
+    a project manager or administrator.
+
+    Raises:
+        HTTPException: 403 when the person lacks the role.
+    """
+    roles = get_effective_project_roles(db, user.id, project.id)
+    if not roles & {ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR}:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only administrators or managers may withdraw or reinstate actions.")
 
 
 def _change_request_state(db: Session, record_id: uuid.UUID) -> str | None:
@@ -206,8 +223,13 @@ def _change_request_move(db: Session, user: User, record_id: uuid.UUID, target: 
 
     cr = db.get(ChangeRequest, record_id)
     assert cr is not None
+    from app.routers.change_requests.core import _latest_version
+    from app.services.change_request_links import decline_all
+
     check_move(db, cr.project_id, CHANGE_REQUEST_TYPE, cr.status.value, target, record_id=cr.id)
     cr.status = ChangeRequestStatus(target)
+    if cr.status == ChangeRequestStatus.ABANDONED:
+        decline_all(_latest_version(db, cr))
 
 
 _K = StagePhaseKind
@@ -298,16 +320,19 @@ def _stage_definition(label: str, guard: Callable[[Session, User, Project, uuid.
     )
 
 
-CORE_NO_LIFECYCLE: dict[str, str] = {
-    "requirement_action": "An action is active or archived and has no outcome of its own: its Passed or Failed result is recorded "
-    "per requirement it serves (`RequirementActionResult`), so there is no path of steps that can be turned off, required or "
-    "skipped.",
-}
+CORE_NO_LIFECYCLE: dict[str, str] = {}
 """Core record types with no lifecycle, each with its reason (`registry.get_no_lifecycle_types`)."""
+
+CORE_NOT_ABANDONABLE: dict[str, str] = {
+    PROJECT_STAGE_TYPE: "A stage is a workflow of phases, so it has nothing to abandon.",  # phase-wording-ok: phases are its workflow
+    COMPONENT_STAGE_TYPE: "A component's track is a workflow of phases, so it has nothing to abandon.",  # phase-wording-ok: phases are its workflow
+}
+"""Core lifecycles whose working states offer no Abandon, each with its reason (`registry.get_not_abandonable_types`)."""
 
 CORE_APPROVED_CHANGE: dict[str, str] = {
     REQUIREMENT_TYPE: "locked_change_request",
     CHANGE_REQUEST_TYPE: "immutable",
+    ACTION_TYPE: "in_place",
 }
 """How an approved core record is changed (`modules.registry.APPROVED_CHANGE_KINDS`)."""
 
@@ -316,24 +341,36 @@ CORE_LIFECYCLES: dict[str, LifecycleDefinition] = {
     COMPONENT_STAGE_TYPE: _stage_definition("Component stage", _track_entry_guard),
     REQUIREMENT_TYPE: LifecycleDefinition(
         label="Requirement",
-        path=(_R.DRAFT.value, _R.REVIEWED.value, _R.APPROVED.value),
+        path=(_R.DRAFT.value, _R.UNDER_REVIEW.value, _R.APPROVED.value),
         transitions=table_from_enum(_REQUIREMENT_TRANSITIONS), labels=REQUIREMENT_STATUS_LABEL,
-        optional=(_R.REVIEWED.value,), gated=(_R.APPROVED.value,), entry_guard=_requirement_entry_guard,
-        record_model=Requirement, state_kinds={_R.APPROVED.value: STATE_KIND_APPROVED, _R.WITHDRAWN.value: STATE_KIND_WITHDRAWN},
-        access=StateAccess(
-            current=_requirement_state, move=_requirement_move, version_id=_requirement_version_id,
-            is_archived=_requirement_is_archived, set_archived=_requirement_set_archived,
-        ),
+        optional=(_R.UNDER_REVIEW.value,), gated=(_R.APPROVED.value,), entry_guard=_requirement_entry_guard,
+        record_model=Requirement,
+        state_kinds={
+            _R.DRAFT.value: STATE_KIND_DRAFT, _R.UNDER_REVIEW.value: STATE_KIND_UNDER_REVIEW,
+            _R.APPROVED.value: STATE_KIND_APPROVED, _R.WITHDRAWN.value: STATE_KIND_WITHDRAWN,
+            _R.ABANDONED.value: STATE_KIND_ABANDONED,
+        },
+        access=StateAccess(current=_requirement_state, move=_requirement_move, version_id=_requirement_version_id),
+    ),
+    ACTION_TYPE: LifecycleDefinition(
+        label="Action", path=(ActionStatus.ACTIVE.value,),
+        transitions={ActionStatus.ACTIVE.value: frozenset({ActionStatus.WITHDRAWN.value}),
+                     ActionStatus.WITHDRAWN.value: frozenset({ActionStatus.ACTIVE.value})},
+        labels={ActionStatus.ACTIVE.value: "Active", ActionStatus.WITHDRAWN.value: "Withdrawn"},
+        entry_guard=_action_entry_guard, record_model=RequirementAction,
+        state_kinds={ActionStatus.ACTIVE.value: STATE_KIND_APPROVED, ActionStatus.WITHDRAWN.value: STATE_KIND_WITHDRAWN},
+        access=StateAccess(current=_action_state, move=_action_move),
     ),
     CHANGE_REQUEST_TYPE: LifecycleDefinition(
         label="Change request",
-        path=(_C.DRAFT.value, _C.SUBMITTED.value, _C.APPROVED.value),
+        path=(_C.DRAFT.value, _C.UNDER_REVIEW.value, _C.APPROVED.value),
         transitions=table_from_enum(_CHANGE_REQUEST_TRANSITIONS), labels=CHANGE_REQUEST_STATUS_LABEL,
         gated=(_C.APPROVED.value,), entry_guard=_change_request_entry_guard, record_model=ChangeRequest,
         notifies_itself="Submitting tells the project's managers and stakeholders, and a decision tells its creator.",
         state_kinds={
+            _C.DRAFT.value: STATE_KIND_DRAFT, _C.UNDER_REVIEW.value: STATE_KIND_UNDER_REVIEW,
             _C.APPROVED.value: STATE_KIND_APPROVED, _C.WITHDRAWN.value: STATE_KIND_WITHDRAWN,
-            _C.CANCELLED.value: STATE_KIND_CANCELLED, _C.REJECTED.value: STATE_KIND_REJECTED,
+            _C.ABANDONED.value: STATE_KIND_ABANDONED, _C.REJECTED.value: STATE_KIND_REJECTED,
         },
         access=StateAccess(current=_change_request_state, move=_change_request_move),
     ),

@@ -52,6 +52,7 @@ from app.modules.compliance.labels import (
     COMPLIANCE_APPLICABILITY_LABEL,
     COMPLIANCE_APPLICABILITY_SOURCE_LABEL,
     COMPLIANCE_APPROVAL_STATE_LABEL,
+    COMPLIANCE_EVIDENCE_STATUS_LABEL,
     COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL,
     COMPLIANCE_EVIDENCE_VALIDITY_STATE_TONE,
     COMPLIANCE_STANDARD_VERSION_STATUS_LABEL,
@@ -86,6 +87,7 @@ from app.modules.registry import (
 )
 from app.services import tags as tag_service
 from app.services.client_date import effective_today
+from app.services.ended_filter import live_flat
 from app.services.list_sort import instant
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
@@ -185,7 +187,7 @@ def _list_evidence(db: Session, user: User, project_id: uuid.UUID, filters: Reco
     validity = enum_filter(filters, "validity", ComplianceEvidenceValidityState)
     query = select(ComplianceEvidence).where(ComplianceEvidence.project_id == project_id)
     if not filters.flag("include_archived"):
-        query = query.where(ComplianceEvidence.is_archived.is_(False))
+        query = query.where(live_flat(ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence.status))
     rows = db.scalars(query.order_by(ComplianceEvidence.created_at, ComplianceEvidence.unique_code)).all()
     today = effective_today()
     return [
@@ -227,7 +229,7 @@ def _evidence_columns(db: Session, project: Project) -> list[RecordColumn]:
                 COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL[value]: tone for value, tone in COMPLIANCE_EVIDENCE_VALIDITY_STATE_TONE.items()
             },
         ),
-        RecordColumn("status", "Status", lambda t, r: "Archived" if r.is_archived else "Active", kind="enum"),
+        RecordColumn("status", "Status", lambda t, r: COMPLIANCE_EVIDENCE_STATUS_LABEL.get(r.status, r.status), kind="enum"),
         RecordColumn("provided_at", "Provided at", lambda t, r: instant_cell(r.provided_at), kind="instant"),
     ]
 
@@ -268,7 +270,8 @@ EVIDENCE_TABLE = RecordTableProvider(
     gate=(COMPLIANCE_MODULE_KEY, None),
     can_create=_may_manage_evidence,
     can_update=_may_manage_evidence,
-    count=lambda db, user, project_id: count_rows(db, ComplianceEvidence, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ComplianceEvidence, project_id,
+        live=live_flat(ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence.status)),
 )
 
 
@@ -521,7 +524,7 @@ def _requirement_rows(
 def _list_org_requirements(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[_Row]:
     query = select(ComplianceStandard).where(ComplianceStandard.organization_id == organization.id)
     if not filters.flag("include_archived"):
-        query = query.where(ComplianceStandard.is_archived.is_(False))
+        query = query.where(ComplianceStandard.is_withdrawn.is_(False))
     standard_id, version_id = _uuid_filter(filters, "standard"), _uuid_filter(filters, "version")
     if standard_id is not None:
         query = query.where(ComplianceStandard.id == standard_id)

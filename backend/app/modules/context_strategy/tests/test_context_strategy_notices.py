@@ -14,6 +14,12 @@ from app.modules.context_strategy.tests.test_context_strategy_api import (
     _org_base,
     _setup,
 )
+from app.modules.context_strategy.tests.test_context_strategy_pain_point_api import (
+    _add_plain_member,
+    _create_pain_point,
+    _grant_project_module_role,
+)
+from app.modules.context_strategy.tests.test_context_strategy_pain_point_api import _setup as _setup_project
 from tests.conftest import auth_headers, create_org_user, login
 
 
@@ -33,8 +39,7 @@ def test_an_organisation_strategy_asks_its_approvers_and_tells_its_author(client
 
     strategy = _create_org_strategy(client, admin, org["id"])
     base = f"{_org_base(org['id'])}/strategies/{strategy['id']}"
-    for step in ("propose", "submit-for-review"):
-        assert client.post(f"{base}/{step}", headers=auth_headers(admin)).status_code == 200
+    assert client.post(f"{base}/submit-for-review", headers=auth_headers(admin)).status_code == 200
 
     asked = _inbox(client, approver, "record_approval_requested")
     assert len(asked) == 1
@@ -48,7 +53,7 @@ def test_an_organisation_strategy_asks_its_approvers_and_tells_its_author(client
 
     assert client.post(f"{base}/approve", json={}, headers=auth_headers(approver)).status_code == 200
     decided = _inbox(client, admin, "record_decided")
-    assert len(decided) == 1 and decided[0]["title"].startswith("Approved: ")
+    assert len(decided) == 1 and decided[0]["title"].startswith("Active: ")
     assert decided[0]["organization_id"] == org["id"]
 
 
@@ -114,3 +119,18 @@ def test_the_organisation_routes_refuse_a_record_the_organisation_does_not_own(c
     assert client.get(
         f"/api/v1/orgs/{other_org['id']}/artefacts/strategy/{strategy['id']}/subscription", headers=auth_headers(admin),
     ).status_code == 403
+
+
+def test_a_new_pain_point_asks_its_acceptors_and_not_its_author(client, admin_token):
+    org, project, admin = _setup_project(client, admin_token, "CtxPainPoint Notice Co")
+    acceptor_id, acceptor = _add_plain_member(client, admin, org["id"], project["id"], "pp_notice_acceptor@example.com")
+    _grant_project_module_role(client, admin, project["id"], acceptor_id, "pain_point_manager")
+    _, bystander = _add_plain_member(client, admin, org["id"], project["id"], "pp_notice_bystander@example.com")
+
+    pain_point = _create_pain_point(client, admin, project["id"])
+
+    asked = _inbox(client, acceptor, "record_approval_requested")
+    assert [(n["entity_type"], n["entity_id"]) for n in asked] == [("pain_point", pain_point["id"])]
+    assert "awaits approval" in asked[0]["body"]
+    assert _inbox(client, bystander, "record_approval_requested") == []
+    assert _inbox(client, admin, "record_approval_requested") == [], "the person who created it is not told"

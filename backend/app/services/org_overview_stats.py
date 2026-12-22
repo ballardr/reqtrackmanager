@@ -31,6 +31,7 @@ from app.schemas.org import OrgOverviewStatsOut
 from app.services import storage_usage
 from app.services.project_access import accessible_project_ids
 from app.services.rbac import get_effective_org_roles
+from app.services.requirement_state import live_requirement
 
 
 def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -> OrgOverviewStatsOut:
@@ -71,7 +72,7 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
             .join(Project, Project.id == Requirement.project_id)
             .where(
                 Project.organization_id == organization_id, Project.is_archived.is_(False),
-                Requirement.is_archived.is_(False),
+                live_requirement(),
             )
         ) or 0
         archived_project_count = db.scalar(
@@ -96,7 +97,7 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
         archived_project_count = len(org_project_ids) - len(active_project_ids)
         requirement_count = (
             db.scalar(select(func.count()).select_from(Requirement).where(
-                Requirement.project_id.in_(active_project_ids), Requirement.is_archived.is_(False),
+                Requirement.project_id.in_(active_project_ids), live_requirement(),
             ))
             if active_project_ids
             else 0

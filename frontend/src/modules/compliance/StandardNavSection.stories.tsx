@@ -9,7 +9,7 @@ import type { ComplianceStandard, ComplianceStandardVersion } from "./types";
 const STANDARD: ComplianceStandard = {
   id: "std-1", organization_id: "org-1", reference: "ISO-27001", name: "ISO 27001",
   description: "", issuing_organisation: null, owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true }, creator_id: "user-1",
-  is_archived: false, archived_at: null, archived_by: null, applicability_default: "opt_in",
+  is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, applicability_default: "opt_in",
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 
@@ -47,7 +47,7 @@ type Story = StoryObj<typeof StandardNavSection>;
 
 export const Default: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}`)],
-  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" })]),
+  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Standard" })).toBeInTheDocument();
@@ -63,7 +63,7 @@ export const Default: Story = {
 export const ExpandingListsVersions: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}`)],
   beforeEach: () => mockNavApis([
-    version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" }),
+    version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" }),
     version({ id: "ver-2", version_number: 2, version_label: "v2.0", status: "draft" }),
   ]),
   play: async ({ canvasElement }) => {
@@ -93,7 +93,7 @@ export const NoVersionsHidesExpandToggle: Story = {
 export const Collapsed: Story = {
   args: { railCollapsed: true },
   decorators: [withRouter(`/standards/${STANDARD.id}`)],
-  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" })]),
+  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     // Collapsed rows keep their accessible name but hide the visible text label (`.nav-label`, hidden by CSS in icon-only mode),
@@ -110,7 +110,7 @@ export const Collapsed: Story = {
 export const AutoExpandsOnDirectVersionRoute: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}/versions/ver-2`)],
   beforeEach: () => mockNavApis([
-    version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" }),
+    version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" }),
     version({ id: "ver-2", version_number: 2, version_label: "v2.0", status: "draft" }),
   ]),
   play: async ({ canvasElement }) => {
@@ -129,7 +129,7 @@ export const AutoExpandsOnDirectVersionRoute: Story = {
  * write-through to the persisted `useUiPreference` choice. */
 export const ManualCollapseOverridesRouteForcedExpand: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}/versions/ver-1`)],
-  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" })]),
+  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Collapse versions" })).toBeInTheDocument());
@@ -143,7 +143,7 @@ export const ManualCollapseOverridesRouteForcedExpand: Story = {
  * active surface while staying two separately focusable controls. */
 export const ToggleSharesRowSurfaceWithLink: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}`)],
-  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" })]),
+  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const toggle = await canvas.findByRole("button", { name: "Expand versions" });
@@ -157,7 +157,7 @@ export const ToggleSharesRowSurfaceWithLink: Story = {
 /** The group holds the current page by definition, so folding it leaves only the entry for that page. */
 export const FoldingTheGroupKeepsTheCurrentEntry: Story = {
   decorators: [withRouter(`/standards/${STANDARD.id}/history`)],
-  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "published" })]),
+  beforeEach: () => mockNavApis([version({ id: "ver-1", version_number: 1, version_label: "v1.0", status: "active" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const group = await canvas.findByRole("button", { name: "Standard" });

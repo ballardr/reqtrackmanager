@@ -370,7 +370,6 @@ def test_r1_excludes_archived_and_finished_pain_points(client, admin_token):
     levels = _levels(client, token, pid)
     keep = _scored_pain_point(client, token, pid, levels, "Open", "Major", "Constant", "High")
     gone = _scored_pain_point(client, token, pid, levels, "Rejected", "Major", "Constant", "High")
-    _transition(client, token, pid, "pain-points", gone["id"], "triage")
     reject = client.post(f"{_cs(pid)}/pain-points/{gone['id']}/reject", json={"comment": "No"}, headers=auth_headers(token))
     assert reject.status_code == 200, reject.text
     report = _report(client, token, pid, "pain-point-prioritisation")
@@ -394,7 +393,7 @@ def test_r2_cascade_and_gaps(client, admin_token):
     future_state = _create_future_state(client, token, pid, title="Aligned FS")
     _link(client, token, pid, "strategies", child["id"], "defines_future_state", future_state["id"])
     lonely = _create_future_state(client, token, pid, title="Lonely FS")
-    _transition(client, token, pid, "strategies", orphan["id"], "propose", "submit-for-review", "approve", "activate")
+    _transition(client, token, pid, "strategies", orphan["id"], "submit-for-review", "approve")
 
     report = _report(client, token, pid, "strategy-cascade")
 
@@ -419,7 +418,7 @@ def test_r3_coverage_matrix_uncovered_and_ageing(client, admin_token):
     covered = _pain_point(client, token, pid, "Covered", date_identified=old)
     uncovered = _pain_point(client, token, pid, "Uncovered", date_identified=old)
     for pp in (covered, uncovered):
-        _transition(client, token, pid, "pain-points", pp["id"], "triage", "accept")
+        _transition(client, token, pid, "pain-points", pp["id"], "accept")
     requirement = _requirement(client, token, pid)
     _link(client, token, pid, "pain-points", covered["id"], "motivates_requirement", requirement["id"])
 
@@ -453,13 +452,16 @@ def test_r4_overdue_unowned_and_resolved_excluded(client, admin_token):
         headers=auth_headers(token),
     )
     assert upd.status_code == 200, upd.text
-    _transition(client, token, pid, "open-questions", done["id"], "investigate", "mark-ready-for-decision")
-    resolve = client.post(f"{_cs(pid)}/open-questions/{done['id']}/withdraw", json={"comment": "moot"}, headers=auth_headers(token))
-    assert resolve.status_code == 200, resolve.text
+    _transition(client, token, pid, "open-questions", done["id"], "investigate")
+    abandon = client.post(
+        f"/api/v1/projects/{pid}/artefacts/open_question/{done['id']}/abandon", json={"reason_kind": "not_needed", "note": "moot"},
+        headers=auth_headers(token),
+    )
+    assert abandon.status_code == 200, abandon.text
 
     report = _report(client, token, pid, "open-question-register")
 
-    assert _titles(_section(report, "open"), "Question") == ["Late?", "Owned?"]  # high priority first; withdrawn omitted
+    assert _titles(_section(report, "open"), "Question") == ["Late?", "Owned?"]  # high priority first; abandoned omitted
     assert _titles(_section(report, "overdue"), "Question") == ["Late?"]
     assert _titles(_section(report, "unowned"), "Question") == ["Late?"]
     assert _titles(_section(report, "not_overdue"), "Question") == ["Owned?"]  # the open ones the overdue table does not list
@@ -528,11 +530,11 @@ def test_r7_history_status_moves_and_stale_active_items(client, admin_token):
     _, project, token = _setup(client, admin_token, "R7 History Co")
     pid = project["id"]
     strategy = _strategy(client, token, pid, "Aging strategy")
-    _transition(client, token, pid, "strategies", strategy["id"], "propose", "submit-for-review", "approve", "activate")
+    _transition(client, token, pid, "strategies", strategy["id"], "submit-for-review", "approve")
 
     report = _report(client, token, pid, "strategy-change-history")
     history = _section(report, "history")
-    assert "Proposed → Under review" in _titles(history, "Status change")
+    assert "Draft → Under review" in _titles(history, "Status change")
     assert _titles(_section(report, "stale"), "Title") == []  # just revised
 
     db = SessionLocal()
@@ -541,7 +543,7 @@ def test_r7_history_status_moves_and_stale_active_items(client, admin_token):
             StrategyVersion.strategy_id == strategy["id"], StrategyVersion.valid_to.is_(None),
         ).values(created_at=datetime.now(UTC) - timedelta(days=400)))
         db.commit()
-        assert db.query(StrategyVersion).filter(StrategyVersion.strategy_id == strategy["id"]).count() >= 4
+        assert db.query(StrategyVersion).filter(StrategyVersion.strategy_id == strategy["id"]).count() >= 3
     finally:
         db.close()
     stale = _report(client, token, pid, "strategy-change-history")

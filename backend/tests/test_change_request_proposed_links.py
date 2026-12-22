@@ -364,7 +364,7 @@ def test_a_chosen_link_that_became_invalid_returns_409_with_a_fresh_preview_and_
     rows = {row["link"]["id"]: row for row in detail["preview"]["rows"]}
     assert rows[ids[0]]["selectable"] is False and rows[ids[0]]["already_linked"] is True
     assert rows[ids[1]]["selectable"] is True
-    assert _cr(world, p, cr["id"])["status"] == "submitted"  # nothing applied, nothing recorded
+    assert _cr(world, p, cr["id"])["status"] == "under_review"  # nothing applied, nothing recorded
     assert {link.target_id for link in _links_of(scene["target"])} == {scene["b"]}  # only the one made directly
     req = world.client.get(f"/api/v1/projects/{p['id']}/requirements/{scene['target']}", headers=auth_headers(world.token)).json()
     assert req["name"] != "Renamed by request"

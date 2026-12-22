@@ -91,9 +91,7 @@ class RequirementActionOut(ProjectScopedRow):
     results: list[ActionResultOut] = []
     result_summary: ActionResultSummaryOut
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None = None
-    archived_by: UUID | None = None
+    status: str
     created_at: datetime
     updated_at: datetime
     comment_count: int = 0

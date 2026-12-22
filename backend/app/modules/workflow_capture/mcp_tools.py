@@ -63,7 +63,7 @@ _FLOW = _path("flow_id", "The flow, one of the `flows` of the workflow.")
 _ROW_VERSION = _body(
     "row_version", "integer", "The record's `row_version` as last read (409 when another change came first).", required=True,
 )
-_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived workflows.")
+_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list withdrawn and abandoned workflows.")
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _VIEW = _query(
     "view", "string",

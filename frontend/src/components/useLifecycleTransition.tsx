@@ -1,11 +1,11 @@
 /**
  * Module: components/useLifecycleTransition
  *
- * The lifecycle of every record kind with the approval-free `draft -> active -> withdrawn` states (Persona,
+ * The lifecycle of every record kind with the approval-free `draft -> active` states, with Withdrawn and Abandoned as the branch end states, (Persona,
  * Stakeholder, Stakeholder Need), as the pieces `RecordHeader` draws: the lifecycle track (Draft and Active on the
- * main path, Withdrawn as the branch end state) and Activate as its Promote move, which opens a comment confirmation
- * (`CommentConfirmDialog`; the comment is optional). Withdraw and Reinstate are the shared end-state moves
- * (`RecordHeader`'s `endState`). Archive and Delete are object actions (`useArchiveAction`).
+ * main path, Withdrawn or Abandoned as the branch end state) and Activate as its Promote move, which opens a comment confirmation
+ * (`CommentConfirmDialog`; the comment is optional). Withdraw, Abandon, Reinstate and Restart are the shared end-state moves
+ * (`RecordHeader`'s `endState`).
  *
  * Design decisions: the moves always offer themselves whatever the role, because the backend enforces the owner role
  * and a 403 surfaces as a toast through the caller's handlers; `hidden` removes the moves for a record that cannot be
@@ -20,7 +20,7 @@ import type { LifecycleTrackProps } from "./LifecycleTrack";
 import { lifecycleSteps } from "./lifecycleSteps";
 
 export type LifecycleAction = "activate";
-export type ApprovalFreeStatus = "draft" | "active" | "withdrawn";
+export type ApprovalFreeStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 /**
  * @param noun Singular noun for dialog titles, e.g. "Persona".
@@ -52,7 +52,9 @@ export function useLifecycleTransition({
   const lifecycle: LifecycleTrackProps = {
     steps: lifecycleSteps(["draft", "active"], labels, { descriptions }),
     current: status,
-    offPath: { key: "withdrawn", label: labels.withdrawn, description: descriptions.withdrawn, after: "active" },
+    offPath: status === "abandoned"
+      ? { key: "abandoned", label: labels.abandoned, description: descriptions.abandoned, after: "draft" }
+      : { key: "withdrawn", label: labels.withdrawn, description: descriptions.withdrawn, after: "active" },
     promote: !hidden && status === "draft" ? { to: "active", onPromote: () => setAction("activate") } : undefined,
   };
 

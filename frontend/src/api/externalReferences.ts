@@ -72,7 +72,7 @@ export interface ReferencedRecord {
   id: string;
   label: string;
   status: string | null;
-  is_archived: boolean;
+  is_ended: boolean;
   project_id: string | null;
   project_name: string | null;
   project_code: string | null;

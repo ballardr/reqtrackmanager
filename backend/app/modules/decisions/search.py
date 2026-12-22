@@ -20,7 +20,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         from_clause=Decision.__table__,
         columns=SearchColumns(
             id=Decision.id, project_id=Decision.project_id, code=Decision.unique_code, title=Decision.title,
-            status=Decision.status, is_archived=Decision.is_archived, updated_at=Decision.updated_at,
+            status=Decision.status, updated_at=Decision.updated_at,
         ),
         fields=(
             SearchField("decision_statement", "Decision statement", Decision.decision_statement, markdown=True),

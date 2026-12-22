@@ -140,7 +140,6 @@ def risk_to_out(
     inherent, residual = rate_version(ctx, version)
     return RiskOut(
         id=risk.id, project_id=risk.project_id, unique_code=risk.unique_code, creator_id=risk.creator_id,
-        is_archived=risk.is_archived, archived_at=risk.archived_at, archived_by=risk.archived_by,
         title=version.title, statement=version.statement, cause=version.cause, risk_event=version.risk_event,
         consequence=version.consequence, risk_type_id=version.project_type_id,
         risk_type_name=(
@@ -155,7 +154,7 @@ def risk_to_out(
         effective_treatment_count=effective_treatments, is_effectively_treated=effective_treatments > 0,
         is_review_overdue=(
             version.review_date is not None and version.review_date < effective_today()
-            and version.status not in ENDED_STATUSES and not risk.is_archived
+            and version.status not in ENDED_STATUSES
         ),
         created_at=risk.created_at, updated_at=risk.updated_at,
     )

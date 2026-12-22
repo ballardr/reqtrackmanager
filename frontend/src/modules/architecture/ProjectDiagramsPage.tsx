@@ -246,7 +246,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType={Object.values(DIAGRAM_KIND_ARTEFACT_TYPE)} filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

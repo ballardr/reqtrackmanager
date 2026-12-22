@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # Reusing and replacing workflows
 
-A workflow can carry out another, be shared with the organisation, be copied as the start of a new design, and replace the workflow it improves. Each move is explicit: nothing links, archives or publishes on a person's behalf without being chosen.
+A workflow can carry out another, be shared with the organisation, be copied as the start of a new design, and replace the workflow it improves. Each move is explicit: nothing links, withdraws or publishes on a person's behalf without being chosen.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     P["Project workflow"] -- "Publish to organisation" --> O["Organisation workflow<br/>(Draft copy)"]
     S["Workflow"] -- "Copy workflow" --> C["New draft<br/>fresh step codes"]
     C -. "Replaces" .-> S
-    C -- "approved" --> X["Source withdrawn<br/>(Archived, unless called)"]
+    C -- "approved" --> X["Source withdrawn<br/>(Superseded, unless called)"]
 ```
 
 ## Calling another workflow
@@ -55,7 +55,7 @@ A step's **Calls** field names the workflow carried out as that step. The step i
 
 A workflow can state that it **replaces** others of the same project, from **Replaces…** in its menu or the copy dialog; the other side reads **Replaced by**. The link is a *Supersedes* link in the Links panel.
 
-- When the replacing workflow is approved, each replaced workflow is **withdrawn** by that approval, with the reason Archived.
+- When the replacing workflow is approved, each replaced workflow is **withdrawn** by that approval, with the reason Superseded (a replaced workflow still being drafted is abandoned with the reason Replaced).
 - A replaced workflow is **not** withdrawn while another workflow calls it, or when the approver may not withdraw it. The approval stands either way, and the result of each withdrawal, with its reason, is recorded.
 - If the replacing workflow is already Approved when the link is made, the withdrawal happens at once.
 

@@ -102,8 +102,9 @@ def test_an_action_is_created_edited_completed_archived_and_restored(client, adm
     listed = client.get(_url(project["id"], "actions?outcome_status=completed"), headers=auth_headers(admin_token)).json()
     assert [a["id"] for a in listed] == [action["id"]]
     assert client.post(_url(project["id"], f"actions/{action['id']}/archive"), headers=auth_headers(admin_token)).status_code == 200
-    assert client.post(_url(project["id"], f"actions/{action['id']}/archive"), headers=auth_headers(admin_token)).status_code == 409
-    assert client.get(_url(project["id"], "actions"), headers=auth_headers(admin_token)).json() == []
+    # An ended action is left as it is.
+    assert client.post(_url(project["id"], f"actions/{action['id']}/archive"), headers=auth_headers(admin_token)).status_code == 200
+    assert client.get(_url(project["id"], "actions?open_only=true"), headers=auth_headers(admin_token)).json() == []
     everything = client.get(_url(project["id"], "actions?include_archived=true"), headers=auth_headers(admin_token)).json()
     assert [a["id"] for a in everything] == [action["id"]]
     assert client.post(_url(project["id"], f"actions/{action['id']}/unarchive"), headers=auth_headers(admin_token)).status_code == 200
@@ -151,4 +152,4 @@ def test_an_archived_requirement_is_refused_a_move_not_a_server_error(client, ad
     resp = client.post(
         _url(project["id"], f"requirements/{requirement['id']}/move"), json={"direction": direction}, headers=auth_headers(admin_token),
     )
-    assert resp.status_code == 409 and "archived" in resp.json()["detail"]
+    assert resp.status_code == 409 and "ended" in resp.json()["detail"]

@@ -181,7 +181,7 @@ def check_required_approvals(
             failure(i, code, f"The requirement is not approved (status {status.value.replace('_', ' ')}).")
             for i, code, _, status in rows if status != RequirementStatus.APPROVED
         ]
-    pending = [(i, code, creator) for i, code, creator, status in rows if status in (RequirementStatus.DRAFT, RequirementStatus.REVIEWED)]
+    pending = [(i, code, creator) for i, code, creator, status in rows if status in (RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW)]
     if not pending:
         return []
     actor = None if context.actor_id is None else db.get(User, context.actor_id)

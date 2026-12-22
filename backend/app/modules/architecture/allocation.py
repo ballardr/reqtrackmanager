@@ -55,9 +55,11 @@ from app.modules.architecture.service import ELEMENT_ARTEFACT_TYPE
 from app.modules.architecture.visibility import Viewer, visible_element_ids
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
+from app.services.ended_filter import live_flat
 from app.services.link_authoring import create_link_for_artefact, require_link_authority
 from app.services.link_graph import ArtefactResolver
 from app.services.link_type_scope import resolve_link_type_scope
+from app.services.requirement_state import live_requirement
 
 REQUIREMENT_TYPE = "requirement"
 #: The core link type an allocation is (a requirement "Allocated to" an element).
@@ -125,7 +127,7 @@ def allocation_link_type(db: Session, project: Project) -> RequirementLinkTypeDe
 def _live_elements(db: Session, project: Project, element_ids: set[uuid.UUID] | None = None) -> dict[uuid.UUID, ArchitectureElement]:
     """The project's own elements that can be allocated to: not archived and not retired."""
     query = select(ArchitectureElement).where(
-        ArchitectureElement.project_id == project.id, ArchitectureElement.is_archived.is_(False),
+        ArchitectureElement.project_id == project.id, live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status),
         ArchitectureElement.status.not_in(INACTIVE_STATUSES),
     )
     if element_ids is not None:
@@ -221,7 +223,7 @@ def _candidates(
     if not by_component:
         return [], placed
     query = select(Requirement.id, Requirement.component_id).where(
-        Requirement.project_id == project.id, Requirement.is_archived.is_(False), Requirement.component_id.in_(by_component),
+        Requirement.project_id == project.id, live_requirement(), Requirement.component_id.in_(by_component),
     )
     if requirement_id is not None:
         query = query.where(Requirement.id == requirement_id)
@@ -341,7 +343,9 @@ def _require_suggested_pair(db: Session, project: Project, requirement_id: uuid.
     """
     requirement = db.get(Requirement, requirement_id)
     elements = _live_elements(db, project, {element_id})
-    if requirement is None or requirement.project_id != project.id or requirement.is_archived or element_id not in elements:
+    if requirement is None or requirement.project_id != project.id or element_id not in elements or not db.scalar(
+        select(Requirement.id).where(Requirement.id == requirement.id, live_requirement())
+    ):
         raise HTTPException(404, "Requirement or element not found.")
     pairs, _ = _candidates(db, project, requirement_id=requirement_id, element_id=element_id)
     if (requirement_id, element_id) not in pairs:
@@ -456,7 +460,7 @@ class CoverageGaps:
 def coverage_gaps(db: Session, project: Project) -> CoverageGaps:
     """The records behind the project's allocation figures, in a fixed number of statements."""
     requirement_ids = set(db.scalars(select(Requirement.id).where(
-        Requirement.project_id == project.id, Requirement.is_archived.is_(False)
+        Requirement.project_id == project.id, live_requirement()
     )))
     elements = _live_elements(db, project)
     links = _linked(db, requirement_ids, set(elements))

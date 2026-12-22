@@ -40,6 +40,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
+from app.modules.registry import summary_is_dropped
 from app.modules.seams import (
     ContributedCell,
     ContributedColumn,
@@ -136,7 +137,7 @@ def values(
         summary = resolver.visible(other)
         if summary is None:
             hidden[slot].add(other)
-        elif not summary.is_archived:
+        elif not summary_is_dropped(artefact_type, summary):
             named[slot][other] = ContributedReference(
                 end.other_type, end.other_id, record_text(resolver, project, organization, summary), summary.project_id,
             )

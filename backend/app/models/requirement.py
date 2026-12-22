@@ -39,18 +39,14 @@ class Requirement(UUIDPKMixin, TimestampMixin, Base):
     Attributes:
         unique_code: Human-readable identifier combining the component and
             category prefixes with a per-project sequence number, e.g.
-            "SW-PERF-014" (C-G-06, C-G-07). Never reused, even for archived
+            "SW-PERF-014" (C-G-06, C-G-07). Never reused, even for ended
             requirements.
-        is_archived: Soft-delete flag; archived requirements are hidden from
-            default views but their full version history is preserved
-            (C-A-06).
         is_completed: Overlay marker (C-G-11): completion is independent of lifecycle state and may be
             reversed to non-compliant by periodic review. It is not a `RequirementStatus` value: it sits
             on top of `approved`, so `status` stays `approved` (see
             `services.requirements.LOCKED_STATUSES`). `routers.requirements.complete_requirement`/
             `uncomplete_requirement` set and clear these three fields directly without writing a
-            `RequirementVersion`, as completion changes no content. `completed_at`/`completed_by` mirror
-            `archived_at`/`archived_by`. Cleared when a `FAILED` review outcome is recorded against a
+            `RequirementVersion`, as completion changes no content. Cleared when a `FAILED` review outcome is recorded against a
             completed requirement (`record_review_outcome`, C-G-11's reversal on review) or when a project
             manager approves a change request with `clear_completion=True` (`decide_change_request`).
     """
@@ -67,10 +63,6 @@ class Requirement(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64), index=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     is_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -89,9 +89,6 @@ class RiskOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     statement: str
@@ -196,7 +193,7 @@ class TreatmentOut(BaseModel):
     other_project_id: UUID | None
     label: str
     other_status: str | None
-    other_is_archived: bool
+    other_is_ended: bool
     status: TreatmentAssessmentStatus
     rationale: str
     reassessment_reason: str = ""

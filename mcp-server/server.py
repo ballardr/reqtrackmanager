@@ -632,15 +632,15 @@ async def list_requirements(
 
     Args:
         project_id: The project's UUID (from `list_projects`).
-        status: Optional exact status filter — one of "draft", "reviewed",
-            "approved", "completed", "archived".
+        status: Optional exact status filter — one of "draft", "under_review",
+            "approved", "withdrawn", "abandoned".
         search: Optional case-insensitive substring match against a
             requirement's name or its unique code (e.g. "SW-PERF-014") —
             use this to find a specific requirement by code.
         keyword: Optional match against one of a requirement's tags (its keywords).
         component_id: Optional UUID to filter to one component (from `list_components`).
         category_id: Optional UUID to filter to one category (from `list_categories`).
-        include_archived: Whether to include archived requirements (excluded by default).
+        include_archived: Whether to include withdrawn and abandoned requirements (excluded by default).
         tags: Optional tag names; only requirements carrying them are listed
             (case-insensitive). `tag_mode` "any" (default) needs one of them,
             "all" needs every one.
@@ -1374,7 +1374,7 @@ async def search_records(
             echoes the keys it used in `fields_used`. "comments" searches discussion on every record: it is
             slower, never a default, so add it only when the text is likely in a comment.
         match: "contains" or "phrase".
-        include_archived: Include archived and retired records (default false).
+        include_archived: Include ended records: withdrawn, abandoned, rejected and completed (default false).
         include_organization_records: For scope "project": also search the organisation's own records (a shared
             Strategy). Omit to use the person's preference (on by default).
         limit: At most this many hits (1 to 50, default 25). Only the first 500 matches can be reached.
@@ -2083,7 +2083,7 @@ async def get_record_end_state(project_id: str | None = None, *, record_type: st
         record_id: The record's UUID (from `get_record_by_code` or the type's list).
 
     Returns:
-        `state`, `kind` (approved, completed, withdrawn, cancelled, rejected or empty for a working state), `outcome` (the
+        `state`, `kind` (approved, completed, withdrawn, abandoned, rejected or empty for a working state), `outcome` (the
         reason, note, successor, `reinstate_until` and `can_reinstate` of a withdrawn record) and the caller's moves:
         `can_withdraw`, `can_reinstate`, `can_restart` and `reopen_to`.
     """
@@ -2584,7 +2584,7 @@ if MCP_WRITES_ENABLED:
 
     @mcp.tool
     async def approve_requirement(project_id: str | None = None, *, requirement_id: str, comment: str = "") -> dict:
-        """Approves a draft or reviewed requirement (the same transition the
+        """Approves a draft or under-review requirement (the same transition the
         UI's "Approve" button performs).
 
         Requires AI approval to be explicitly enabled for both this project
@@ -2692,8 +2692,9 @@ if MCP_WRITES_ENABLED:
             project_id: The project's UUID (from `list_projects`).
             record_type: The registered record type, for example "requirement" or "decision".
             record_id: The record's UUID (from `get_record_by_code` or the type's list).
-            reason_kind: One of "superseded", "retired", "archived" or "revoked". Superseded names a successor; Revoked
-                needs a note.
+            reason_kind: One of "superseded", "retired", "revoked", "not_needed", "replaced", "inactive" or "other" (the
+                reasons the organisation offers are in `get_record_end_state`). Superseded and Replaced name a successor;
+                Revoked needs a note.
             note: Optional text saying why (required for "revoked").
             successor_type: For "superseded", the type of the record that replaces it (usually the same type).
             successor_id: For "superseded", the replacing record's UUID.
@@ -2715,11 +2716,52 @@ if MCP_WRITES_ENABLED:
         return response.json()
 
     @mcp.tool
+    async def abandon_record(
+        project_id: str | None = None,
+        *,
+        record_type: str,
+        record_id: str,
+        reason_kind: str,
+        note: str = "",
+        successor_type: str | None = None,
+        successor_id: str | None = None,
+    ) -> dict:
+        """Abandons a record of any record type that is not yet in force (a draft, under review or in progress), with a
+        reason. An abandoned record is frozen until it is restarted (`restart_record`), which returns it to a draft.
+
+        A type that cannot be abandoned (a Compliance assessment) refuses. `get_record_end_state` says whether the caller
+        may abandon and which reasons the organisation offers.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+            reason_kind: One of "not_needed", "replaced", "inactive" or "other". Replaced names a successor.
+            note: Optional text saying why.
+            successor_type: For "replaced", the type of the record that replaces it.
+            successor_id: For "replaced", the replacing record's UUID.
+
+        Returns:
+            The record's end state, as `withdraw_record`.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        body: dict = {"reason_kind": reason_kind, "note": note or None}
+        if successor_type is not None or successor_id is not None:
+            body["successor_type"] = successor_type
+            body["successor_id"] = _require_uuid(successor_id, "successor_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/abandon", json=body,
+        )
+        return response.json()
+
+    @mcp.tool
     async def archive_record(
         project_id: str | None = None, *, record_type: str, record_id: str, note: str = "",
     ) -> dict:
         """Archives a record of any record type that has end states: an approved record is withdrawn with the reason
-        Archived, any other only gets the archive flag that hides it from the default lists.
+        Retired, a record not yet in force is abandoned with the reason Other.
 
         Same AI-approval gate as `withdraw_record` when the record is approved. `unarchive` is Reinstate for an archived
         withdrawal (`reinstate_record`).

@@ -95,8 +95,6 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     // Scoped to the detail header: the list page's own "Draft" badges and
     // Status filter option can still be in the DOM while the route swaps.
     await expectCurrentStep(page, "Draft");
-    await promoteTo(page, "Proposed");
-    await expectCurrentStep(page, "Proposed");
     await promoteTo(page, "Under review");
     await expectCurrentStep(page, "Under review");
     await promoteTo(page, "Approved");
@@ -130,8 +128,6 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/decisions/[^/]+$`));
     await expect(page.locator(".record-header").getByText(recordCodeText("DEC-002"))).toBeVisible();
 
-    await promoteTo(page, "Proposed");
-    await expectCurrentStep(page, "Proposed");
     await promoteTo(page, "Under review");
     await expectCurrentStep(page, "Under review");
     await promoteTo(page, "Approved");

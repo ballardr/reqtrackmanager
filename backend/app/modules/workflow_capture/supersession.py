@@ -50,9 +50,9 @@ from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.schemas import ArchiveOutcomeOut, WorkflowRef
 from app.services import withdrawal
 from app.services.audit import log_event
+from app.services.end_reasons import REASON_REPLACED, REASON_SUPERSEDED
 from app.services.link_types import ensure_org_link_type, get_org_link_type
 from app.services.relationships import create_link, delete_link, get_link_between, link_rows_by_record
-from app.services.withdrawal_reasons import REASON_SUPERSEDED
 
 #: The longest chain of replacements followed when looking for a cycle.
 _MAX_CHAIN = 100
@@ -218,14 +218,15 @@ def archive_replaced(
     db: Session, owner: RecordOwner, actor: User, replacing: Workflow, *, only: uuid.UUID | None = None,
     via: str | None = None,
 ) -> list[Outcome]:
-    """Archives the workflows `replacing` replaces (or only `only`) that are not archived yet, by the normal archive
-    move. A workflow that cannot be archived (something calls it, the lifecycle or the actor's permission refuses) stays
-    as it was and the outcome says why. The caller commits.
+    """Ends the workflows `replacing` replaces (or only `only`) that are still in use: an approved one is withdrawn with the
+    reason Superseded and any other is abandoned with the reason Replaced, naming `replacing` as the successor. A workflow
+    that cannot be ended (something calls it, the lifecycle or the actor's permission refuses) stays as it was and the
+    outcome says why. The caller commits.
 
     Returns:
         One outcome for each workflow it tried, in the order the links were made.
     """
-    from app.modules.workflow_capture import transitions
+    from app.modules.workflow_capture import restore  # deferred: restore imports the transitions
 
     outcomes: list[Outcome] = []
     for replaced_id in _targets(db, owner.organization_id, replacing.id, outgoing=True):
@@ -238,15 +239,23 @@ def archive_replaced(
             with db.begin_nested():
                 if replaced.status == WorkflowStatus.APPROVED.value:
                     withdrawal.withdraw(
-                        db, actor, WORKFLOW_ARTEFACT_TYPE, replaced.id, withdrawal.WithdrawalRequest(
+                        db, actor, WORKFLOW_ARTEFACT_TYPE, replaced.id, withdrawal.EndRequest(
                             reason_kind=REASON_SUPERSEDED, note=f"Replaced by {replacing.unique_code}.",
                             successor_type=WORKFLOW_ARTEFACT_TYPE, successor_id=replacing.id,
                         ),
                     )
                 else:
-                    transitions.archive(
-                        db, owner, actor, replaced.id, row_version=replaced.row_version,
-                        comment=f"Replaced by {replacing.unique_code}.", via=via,
+                    if replaced.approved_version_id is not None:
+                        replaced = restore.discard_revision(
+                            db, owner, actor, replaced.id, row_version=replaced.row_version, delete_links=True,
+                        )
+                    ended = withdrawal.withdraw if replaced.status == WorkflowStatus.APPROVED.value else withdrawal.abandon
+                    ended(
+                        db, actor, WORKFLOW_ARTEFACT_TYPE, replaced.id, withdrawal.EndRequest(
+                            reason_kind=REASON_SUPERSEDED if replaced.status == WorkflowStatus.APPROVED.value else REASON_REPLACED,
+                            note=f"Replaced by {replacing.unique_code}.",
+                            successor_type=WORKFLOW_ARTEFACT_TYPE, successor_id=replacing.id,
+                        ),
                     )
             outcomes.append(Outcome(replaced, True))
         except RuleError as exc:

@@ -40,11 +40,10 @@ _FALLBACK_TITLE = "Change request"
 #: Display labels for the status browse level; mirrors the frontend's `CHANGE_REQUEST_STATUS_LABEL`.
 CHANGE_REQUEST_STATUS_LABEL: dict[str, str] = {
     ChangeRequestStatus.DRAFT.value: "Draft",
-    ChangeRequestStatus.SUBMITTED.value: "Submitted",
     ChangeRequestStatus.UNDER_REVIEW.value: "Under review",
     ChangeRequestStatus.APPROVED.value: "Approved",
     ChangeRequestStatus.REJECTED.value: "Rejected",
-    ChangeRequestStatus.CANCELLED.value: "Cancelled",
+    ChangeRequestStatus.ABANDONED.value: "Abandoned",
     ChangeRequestStatus.WITHDRAWN.value: "Withdrawn",
 }
 
@@ -102,7 +101,6 @@ def _summaries(db: Session, change_requests: Sequence[ChangeRequest]) -> list[Ar
     return [
         ArtefactSummary(
             id=cr.id, project_id=cr.project_id, label=f"{cr.unique_code} {titles[cr.id]}", status=cr.status.value,
-            is_archived=False,
         )
         for cr in change_requests
     ]

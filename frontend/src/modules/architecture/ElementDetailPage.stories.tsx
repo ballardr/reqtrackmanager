@@ -98,8 +98,8 @@ export const ChangeStateOffersTheServersMoves: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
-    await expect((await recordActionNames(canvas, "Element")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
+    await expect(await canvas.findByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
+    await expect((await recordActionNames(canvas, "Element")).slice(0, 4)).toEqual(["Promote to Under review", "Copy", "Activate directly", "Reject"]);
   },
 };
 
@@ -108,17 +108,17 @@ export const PromoteMovesToTheNextStep: Story = {
   beforeEach: () => {
     const draft = buildElement({ status: "draft", version: 3 });
     const get = mockArchitectureReads({ elements: [PARENT, draft], element: draft, connections: [] });
-    const post = spyOn(api, "post").mockResolvedValue({ ...draft, status: "proposed", version: 4 } as never);
+    const post = spyOn(api, "post").mockResolvedValue({ ...draft, status: "under_review", version: 4 } as never);
     return () => { get.mockRestore(); post.mockRestore(); };
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Proposed" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Proposed" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Under review" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Under review" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "proposed" },
+      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "under_review" },
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Proposed"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Under review"));
   },
 };
 
@@ -130,7 +130,7 @@ export const TrackStepsDescribeEveryState: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expectTooltip(await canvas.findByText("Proposed", { selector: ".lifecycle-step__label *" }), "Put forward for consideration");
+    await expectTooltip(await canvas.findByText("Under review", { selector: ".lifecycle-step__label *" }), "Put forward for consideration");
   },
 };
 

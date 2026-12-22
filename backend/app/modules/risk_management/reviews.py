@@ -78,12 +78,10 @@ def record_risk_review(
         The stored review.
 
     Raises:
-        ValueError: If the risk is archived, completed or withdrawn, `notes` is blank,
+        ValueError: If the risk is completed, withdrawn or abandoned, `notes` is blank,
             `next_review_date` is not in the future or breaks the policy's interval,
             or `outcome` is `CONFIRMED` while a treatment verdict needs reassessment.
     """
-    if risk.is_archived:
-        raise ValueError("An archived risk cannot be reviewed; unarchive it first.")
     if current.status in ENDED_STATUSES:
         raise ValueError("A completed or withdrawn risk is no longer reviewed; reopen or reinstate it first.")
     notes = notes.strip()
@@ -137,7 +135,7 @@ def _due_reviews(db: Session, project_id: uuid.UUID, as_of: date) -> Sequence[Du
     rows = db.execute(
         select(Risk, RiskVersion).join(RiskVersion, RiskVersion.risk_id == Risk.id).where(
             Risk.project_id == project_id, RiskVersion.valid_to.is_(None), RiskVersion.review_date.is_not(None),
-            RiskVersion.review_date <= as_of, Risk.is_archived.is_(False), RiskVersion.status.not_in(ENDED_STATUSES),
+            RiskVersion.review_date <= as_of, RiskVersion.status.not_in(ENDED_STATUSES),
         ).order_by(RiskVersion.review_date, Risk.unique_code)
     ).all()
     return [
@@ -154,7 +152,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
         select(Risk, RiskVersion, Project)
         .join(RiskVersion, RiskVersion.risk_id == Risk.id).join(Project, Project.id == Risk.project_id)
         .where(
-            RiskVersion.valid_to.is_(None), RiskVersion.review_date.is_not(None), Risk.is_archived.is_(False),
+            RiskVersion.valid_to.is_(None), RiskVersion.review_date.is_not(None),
             RiskVersion.status.not_in(ENDED_STATUSES),
             or_(
                 Risk.review_due_notified_for.is_distinct_from(RiskVersion.review_date),

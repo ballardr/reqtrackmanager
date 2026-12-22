@@ -94,17 +94,17 @@ def create_decision(
 
 
 def advance_decision_to_review(headers: dict, project_id: str, decision_id: str, *, submit_for_review: bool = True) -> None:
-    """Moves a Decision to `Proposed`, and on to `Under review` unless `submit_for_review` is false — for demo
-    Decisions meant to read as waiting for a verdict (the Approval ageing report)."""
-    steps = ["propose", "submit-for-review"] if submit_for_review else ["propose"]
-    for step in steps:
-        web.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/{step}", headers=headers, timeout=30).raise_for_status()
+    """Moves a Decision to `Under review` for demo Decisions meant to read as waiting for a verdict (the Approval ageing
+    report); `submit_for_review` false leaves it a Draft."""
+    if submit_for_review:
+        web.post(
+            f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/submit-for-review", headers=headers, timeout=30,
+        ).raise_for_status()
 
 
 def propose_and_approve_decision(headers: dict, project_id: str, decision_id: str, *, approval_comment: str = "") -> dict:
     """Walks a Decision through its full lifecycle to `Approved` in one
-    call — `Draft -> Proposed -> Under Review -> Approved` (§13/10.4) — for demo Decisions meant to already read as settled."""
-    web.post(f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/propose", headers=headers, timeout=30).raise_for_status()
+    call — `Draft -> Under review -> Approved` (§13/10.4) — for demo Decisions meant to already read as settled."""
     web.post(
         f"{BASE}/projects/{project_id}/modules/decisions/{decision_id}/submit-for-review", headers=headers, timeout=30
     ).raise_for_status()

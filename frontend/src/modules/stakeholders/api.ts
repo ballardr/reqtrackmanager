@@ -2,7 +2,7 @@
  * Module: modules/stakeholders/api
  *
  * Thin wrappers over `api` (frontend/src/api/client.ts) for every endpoint of `backend/app/modules/stakeholders/`. The
- * three lifecycle artefacts (Persona, Stakeholder, Need) share a shape (CRUD, versions, archive, lifecycle, comments,
+ * three lifecycle artefacts (Persona, Stakeholder, Need) share a shape (CRUD, versions, lifecycle, comments,
  * files), so `buildRecordApi` builds it once from a base URL and a path segment; `buildTypeApi` / `buildProjectTypeCalls`
  * do the same for the two-tier type vocabulary. Each artefact then adds only its own calls (Persona's weight override;
  * Stakeholder's cadence hint, create-from-user, erasure and "represents" links). Engagements have a different shape (no
@@ -105,8 +105,6 @@ export interface RecordApi<Rec, Version, Comment, Create, Update> {
   get(id: string, recordId: string): Promise<Rec>;
   update(id: string, recordId: string, values: Update): Promise<Rec>;
   listVersions(id: string, recordId: string): Promise<Version[]>;
-  archive(id: string, recordId: string): Promise<Rec>;
-  unarchive(id: string, recordId: string): Promise<Rec>;
   activate(id: string, recordId: string, comment?: string): Promise<Rec>;
   listComments(id: string, recordId: string): Promise<Comment[]>;
   addComment(id: string, recordId: string, body: string): Promise<Comment>;
@@ -141,8 +139,6 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
     get: (id, recordId) => api.get<Rec>(url(id, recordId)),
     update: (id, recordId, values) => api.put<Rec>(url(id, recordId), values),
     listVersions: (id, recordId) => api.get<Version[]>(`${url(id, recordId)}/versions`),
-    archive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/archive`),
-    unarchive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/unarchive`),
     activate: (id, recordId, comment) => api.post<Rec>(`${url(id, recordId)}/activate`, { comment: comment || null }),
     listComments: (id, recordId) => api.get<Comment[]>(`${url(id, recordId)}/comments`),
     addComment: (id, recordId, body) => api.post<Comment>(`${url(id, recordId)}/comments`, { body }),

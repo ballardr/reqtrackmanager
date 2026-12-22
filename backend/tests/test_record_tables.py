@@ -417,8 +417,8 @@ def test_the_export_respects_the_tag_filter_and_archived_visibility(world):
     assert [r["name"] for r in _rows(_export(world, project, tag="safety"))] == ["Tagged"]
     gone = world.requirement(project, "Archived one")
     assert world.client.delete(f"/api/v1/projects/{project['id']}/requirements/{gone}", headers=auth_headers(world.token)).status_code == 204
-    assert "Archived one" not in {r["name"] for r in _rows(_export(world, project))}
-    assert "Archived one" in {r["name"] for r in _rows(_export(world, project, include_archived="true"))}
+    assert "Archived one" not in {r["name"] for r in _rows(_export(world, project, open_only="true"))}
+    assert "Archived one" in {r["name"] for r in _rows(_export(world, project))}
 
 
 def test_a_widened_scope_exports_related_projects_with_qualified_codes_that_cannot_be_imported_here(world):
@@ -682,8 +682,8 @@ def test_the_change_request_export_takes_the_lists_filters_and_agrees_with_the_l
     project = world.project()
     base = f"/api/v1/projects/{project['id']}/change-requests"
     open_one = _change_request(world, project, "Still open")
-    gone = _change_request(world, project, "Cancelled one")
-    assert world.client.post(f"{base}/{gone['id']}/cancel", headers=auth_headers(world.token)).status_code == 200
+    gone = _change_request(world, project, "Abandoned one")
+    assert world.client.post(f"{base}/{gone['id']}/withdraw", headers=auth_headers(world.token)).status_code == 200
     _, modify = _modify_request(world, project, "Battery monitor")
 
     def listed(**params) -> set[str]:
@@ -692,10 +692,10 @@ def test_the_change_request_export_takes_the_lists_filters_and_agrees_with_the_l
     def exported(**params) -> set[str]:
         return {r["code"] for r in _rows(_export(world, project, CR, **params))}
 
-    for params in ({}, {"active_only": "true"}, {"cr_status": "cancelled"}, {"search": "battery"}, {"search": "because still"}):
+    for params in ({}, {"active_only": "true"}, {"cr_status": "abandoned"}, {"search": "battery"}, {"search": "because still"}):
         assert exported(**params) == listed(**params), params
     assert exported(active_only="true") == {open_one["unique_code"], modify["unique_code"]}
-    assert exported(cr_status="cancelled") == {gone["unique_code"]}
+    assert exported(cr_status="abandoned") == {gone["unique_code"]}
     assert _export(world, project, CR, cr_status="bogus").status_code == 422
     assert _export(world, project, CR, colour="red").status_code == 422
 

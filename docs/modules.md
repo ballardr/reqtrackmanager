@@ -4757,36 +4757,37 @@ The engine makes the new record, copies what it owns, then carries tags and plac
 
 A registered type with none of a table `create`, a copier `create` or a reason fails `backend/tests/test_record_copy.py`. A copy never carries comments, links, subscribers, external references, review dates, approval or status, versions or attachments; it is a draft with a new code. The project bundle needs no change.
 
-### 4l36. Standard end states: withdraw, reinstate, restart
+### 4l36. Standard end states: withdraw, abandon, reinstate, restart
 
-Every record type that moves through states declares which of its own states are which standard kind (`LifecycleDefinition.state_kinds`, kinds from `STATE_KINDS`: `approved`, `completed`, `withdrawn`, `cancelled`, `rejected`), and how an approved record changes (`ModuleDefinition.approved_change`, from `APPROVED_CHANGE_KINDS`). A type with no end states declares nothing. `registry.end_states`, `state_kind`, `approved_states` and `get_approved_change` read the declarations; the governance engine (§4l15 to §4l17) and every list, badge, report and health reader use them instead of a state name.
+Every record type that moves through states declares which of its own states are which standard kind (`LifecycleDefinition.state_kinds`, kinds from `STATE_KINDS`: `draft`, `under_review`, `approved`, `completed`, `withdrawn`, `abandoned`, `rejected`), and how an approved record changes (`ModuleDefinition.approved_change`, from `APPROVED_CHANGE_KINDS`). A state with no kind is in progress. A type with no end states declares nothing; a type that cannot be abandoned gives the reason in `ModuleDefinition.not_abandonable[type]`. `registry.end_states`, `state_kind`, `approved_states` and `get_approved_change` read the declarations; the governance engine (§4l15 to §4l17) and every list, badge, report and health reader use them instead of a state name, and lists open on the records whose state is not an end kind (completed, withdrawn, abandoned or rejected).
 
 ```mermaid
 flowchart LR
-    A["Approved"] -->|"withdraw(reason)"| W["Withdrawn"]
-    W -->|"reinstate (window)"| A
-    W -->|"restart"| D["Draft"]
-    R["Rejected or Cancelled"] -->|"restart"| D
+    W["Working: draft, under_review, in progress"] -->|"abandon(reason)"| X["Abandoned"]
+    A["Approved"] -->|"withdraw(reason)"| D["Withdrawn"]
+    D -->|"reinstate (window)"| A
+    D -->|"restart: a new draft copy with the links"| N["New draft"]
+    X -->|"restart: the same record"| W
+    R["Rejected"] -->|"restart: the same record"| W
     C["Completed"] -->|"reopen"| P["a state the type allows"]
 ```
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Service | `services/withdrawal.py` | `withdraw`, `reinstate`, `restart`, `reopen`, `archive_record`: check the type's entry guard and `check_move`, call the type's own move through `StateAccess.move`, write the `record_outcomes` overlay, announce the change to the modules and audit it once. |
-| Overlay | `record_outcomes` (`models/record_outcome.py`) | One row per record that is Withdrawn: the reason (name and kind), the note, the successor, who and when. Read only while the record's state is a Withdrawn kind; erased with the record (`delete_outcomes`). |
-| Routes | `routers/withdrawal.py` | `/artefacts/{type}/{id}/end-state`, `withdraw`, `archive`, `reinstate`, `restart`, `reopen`; `/withdrawal-reasons` and `/reinstate-window` at both tiers. A type adds no route. |
-| Reasons | `WithdrawalReasonDefinition` | A name over a closed kind (`superseded`, `retired`, `archived`, `revoked`), organisation default and project override through `TypeVocabulary`; a name never carries behaviour. A Revoked withdrawal needs a note. |
+| Service | `services/withdrawal.py` | `withdraw`, `abandon`, `reinstate`, `restart`, `reopen`, `archive_record`: check the type's entry guard and `check_move`, call the type's own move through `StateAccess.move`, write the `record_outcomes` overlay, announce the change to the modules and audit it once. A Restart of a Withdrawn project record makes a copy through `services/record_copy.py` and carries its links (`services/restart_links.py`), and names the copy as the Withdrawn record's successor. |
+| Overlay | `record_outcomes` (`models/record_outcome.py`) | One row per record that is Withdrawn or Abandoned (`end_kind`): the reason (name and kind), the note, the successor, who and when. Read only while the record's state is an ending kind; erased with the record (`delete_outcomes`). |
+| Routes | `routers/withdrawal.py` | `/artefacts/{type}/{id}/end-state`, `withdraw`, `abandon`, `reinstate`, `restart`, `reopen`; `/end-reasons` and `/reinstate-window` at both tiers. The released `archive` route keeps working: it abandons a working record (reason Other) and withdraws a record in force (reason Retired). A type adds no route. |
+| Reasons | `EndReasonDefinition` (`services/end_reasons.py`) | A name over a closed kind (Withdrawn: `superseded`, `retired`, `revoked`; Abandoned: `not_needed`, `replaced`, `inactive`; `other` serves both), organisation default and project override through `TypeVocabulary`; a name never carries behaviour. A Revoked withdrawal needs a note. |
 | Window | `services/withdrawal.py` | Days after a withdrawal in which Reinstate is offered, kept in `services/withdrawal.py` (`reinstate_window`): the shortest finite value of the organisation's, the nearest project's and a governance profile's applies (`0` never, no value no limit), else the default of 7 days. |
 | Bundles | `services/bundle_outcomes.py` | `record_outcomes` travels in the project bundle on the link keys the other sections use; a template copy leaves it out. |
-| Migration | one per module, `services/end_state_migration.py` | Old values to the new states and reasons, with a downgrade. Legacy spellings stay accepted on input. |
-| Frontend | `useEndStateActions`, `WithdrawDialog`, `RecordHeader endState`, `RecordOutcomeNote` | The Withdraw, Reinstate, Restart and Reopen rows of the actions menu, shown only where the server's end-state read allows them; a refusal appears in the dialog. |
+| Migration | one per module, `services/end_state_migration.py` | Old values to the normalised states and reasons, with a downgrade; a record carrying the archive flag becomes Withdrawn when it was ever approved and Abandoned when it never was. Legacy spellings stay accepted on input. |
+| Frontend | `useEndStateActions`, `EndDialog`, `RecordHeader endState`, `RecordOutcomeNote` | The Withdraw, Abandon, Reinstate, Restart and Reopen rows of the actions menu, shown only where the server's end-state read allows them; a refusal appears in the dialog. |
 
-A type that moves through the withdrawal service gives the person's right as its entry guard for the Withdrawn state, so a withdrawal is an approval act; it never crosses an organisation, and an organisation reason name carries no behaviour. A type's own state function accepts `via_withdrawal` so the overlay and audit event are written once, by the service.
-
+A type that moves through the end-state service gives the person's right as its entry guard for the Withdrawn state, so a withdrawal is an approval act; an abandon asks the right the type's entry guard asks for the Abandoned state and has no approval gate, because nothing was in force. It never crosses an organisation, and an organisation reason name carries no behaviour. A type's own state function accepts `via_withdrawal` so the overlay and audit event are written once, by the service. A Workflow in a revision draft cannot be abandoned; Discard revision is that move.
 
 ### 4l37. Links to records that left force
 
-When a record enters a Withdrawn, Rejected or Cancelled state, or is archived, every typed link that points at it is **marked for review**: the link carries a nullable mark (the end that left force, why, the state entered, when). One path marks: `services.lifecycles.check_move` calls `services.link_review.after_move` for every state move, and `services.withdrawal.archive_record` calls `after_archive_change`. A Completed record does not mark. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link is never marked. A link made to a record that has already ended is marked at creation (`mark_new_link`); a record that returns to force (Reinstate, Restart, unarchive) clears its marks, and a link whose other end is still out of force keeps the mark for that end. A named successor of a Superseded record is exempt from the mark of that withdrawal.
+When a record enters a Withdrawn, Rejected or Abandoned state, every typed link that points at it is **marked for review**: the link carries a nullable mark (the end that left force, why, the state entered, when). One path marks: `services.lifecycles.check_move` calls `services.link_review.after_move` for every state move, and `services.withdrawal.archive_record` calls `after_archive_change`. A Completed record does not mark. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link is never marked. A link made to a record that has already ended is marked at creation (`mark_new_link`); a record that returns to force (Reinstate, Restart, unarchive) clears its marks, and a link whose other end is still out of force keeps the mark for that end. A named successor of a Superseded record is exempt from the mark of that withdrawal.
 
 ```mermaid
 flowchart LR
@@ -4796,7 +4797,7 @@ flowchart LR
     P -->|"review_required"| B["Approval, baseline and forward move refused"]
     P -->|"not_valid"| R["Rule sets the link aside"]
     K -->|"Confirm, Replace or Remove"| C["Mark cleared, audited"]
-    M -->|"Reinstate, Restart or unarchive"| C
+    M -->|"Reinstate or Restart"| C
 ```
 
 | Part | Where | What it does |

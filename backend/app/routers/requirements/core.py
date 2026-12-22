@@ -69,6 +69,7 @@ from app.services.principals import label_of, validate_principal
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_view
 from app.services.requirement_aliases import active_aliases
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import REQUIREMENT_TYPES, requirement_subtypes
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.requirements import (
@@ -79,7 +80,6 @@ from app.services.requirements import (
     ListPrefetch,
     ListRow,
     RequirementFilters,
-    archive_requirement,
     create_requirement,
     edit_requirement,
     filter_requirement_rows,
@@ -90,7 +90,6 @@ from app.services.requirements import (
     list_sort_column,
     prefetch_for_list,
     requirements_by_ids,
-    unarchive_requirement,
     version_people,
 )
 from app.services.stage_workflows import current_stage_kind
@@ -108,7 +107,7 @@ def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only stakeholders, administrators, or managers may do this.")
 
 
-REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.REVIEWED}
+REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW}
 
 
 def _approval_subtypes(
@@ -199,7 +198,7 @@ def _to_out(
         category_id=requirement.category_id, target_stage_id=version.target_stage_id, level=version.level,
         type_id=version.project_type_id, type_name=type_names.get(version.project_type_id) if version.project_type_id else None,
         sort_order=version.sort_order, creator_id=requirement.creator_id,
-        is_archived=requirement.is_archived, is_locked=is_locked(version),
+        is_locked=is_locked(version),
         is_completed=requirement.is_completed, completed_at=requirement.completed_at,
         completed_by=requirement.completed_by,
         keywords=keywords, custom_fields=version.custom_fields,
@@ -318,7 +317,8 @@ def list_requirements(
     phase: str | None = Query(
         None, description="Only requirements whose governing status (their component's track, else the stage's) has this name.",
     ),
-    include_archived: bool = False,
+    open_only: bool = Query(False, description="Leave out requirements that have ended (Withdrawn or Abandoned)."),
+    include_archived: bool = Query(True, description="Accepted and ignored; use `open_only`."),
     record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
         None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|type|references)$",
@@ -363,7 +363,7 @@ def list_requirements(
     unfiltered = 0
 
     filters = RequirementFilters(
-        include_archived=include_archived, is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
+        open_only=open_only, is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
         tag_names=tuple(tag), tag_match_all=tag_mode == "all", keyword=keyword,
         external_systems=tuple(s.strip() for s in external_system if s.strip()), external_key=external_key, search=search, status=status_filter,
         type_names=tuple(t.strip() for t in type_name if t.strip()),
@@ -457,15 +457,12 @@ def update_requirement(
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
     project = project_or_404(db, project_id)
-    if payload.status == RequirementStatus.WITHDRAWN:
-        # The status `archived` (accepted as `withdrawn`) means Archive; a withdrawal with a reason uses its own route.
-        _archive(db, requirement, current_user)
-        log_event(db, entity_type="requirement", entity_id=requirement.id, action="archived",
-                  actor_id=current_user.id, project_id=project_id)
-        requirements_archived_total.inc()
-        db.commit()
-        db.refresh(requirement)
-        return _to_out(db, requirement, get_current_version(db, requirement.id), current_user.id)
+    if payload.status in (RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED):
+        # An end state is entered through the end-state service (reason, successor, audit), never an edit.
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Use Withdraw or Abandon to end a requirement; its status is not set by an edit.",
+        )
     if payload.status == RequirementStatus.APPROVED:
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="requirement", record_id=requirement.id,
@@ -504,32 +501,6 @@ def update_requirement(
     return _to_out(db, requirement, new_version, current_user.id)
 
 
-def _archive(db: Session, requirement: Requirement, user: User) -> None:
-    """Archives a requirement: an approved one is withdrawn with the reason Archived (it leaves force and is hidden), any
-    other only gets the archive flag.
-
-    Raises:
-        HTTPException: 403 or 409 from the withdrawal when the person may not withdraw it or the project's lifecycle refuses.
-    """
-    if get_current_version(db, requirement.id).status == RequirementStatus.APPROVED:
-        withdrawal.withdraw(db, user, "requirement", requirement.id, withdrawal.WithdrawalRequest(), archive=True)
-    else:
-        archive_requirement(db, requirement, user)
-
-
-def _unarchive(db: Session, requirement: Requirement, user: User) -> None:
-    """Restores an archived requirement: a withdrawn one is reinstated inside the reinstate window, any other only loses
-    the archive flag.
-
-    Raises:
-        HTTPException: 403 or 409 from the reinstatement when the person may not or the window has closed.
-    """
-    if get_current_version(db, requirement.id).status == RequirementStatus.WITHDRAWN:
-        withdrawal.reinstate(db, user, "requirement", requirement.id, "Restored from the archive.")
-    else:
-        unarchive_requirement(db, requirement, user)
-
-
 @router.delete("/{requirement_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_requirement(
     project_id: UUID, requirement_id: UUID,
@@ -543,7 +514,7 @@ def delete_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    _archive(db, requirement, current_user)
+    withdrawal.archive_record(db, current_user, "requirement", requirement.id)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="archived",
               actor_id=current_user.id, project_id=project_id)
     requirements_archived_total.inc()
@@ -570,7 +541,7 @@ def restore_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    _unarchive(db, requirement, current_user)
+    withdrawal.unarchive_record(db, current_user, "requirement", requirement.id)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -639,7 +610,7 @@ def move_requirement(
 
     Raises:
         HTTPException: 403 without an editing role; 404 if the requirement is not in the project; 409 outside an open
-            stage, or for an archived requirement.
+            stage, or for an ended requirement.
     """
     _require_edit_role(db, current_user, project_id)
     if current_stage_kind(db, project_id) != StagePhaseKind.OPEN:
@@ -648,13 +619,13 @@ def move_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    if requirement.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An archived requirement cannot be reordered.")
+    if get_current_version(db, requirement.id).status in (RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An ended requirement cannot be reordered.")
 
     siblings = list(db.scalars(
         select(Requirement).where(
             Requirement.project_id == project_id, Requirement.component_id == requirement.component_id,
-            Requirement.category_id == requirement.category_id, Requirement.is_archived.is_(False),
+            Requirement.category_id == requirement.category_id, live_requirement(),
         ).order_by(Requirement.created_at, Requirement.id)
     ).all())
     versions = {r.id: get_current_version(db, r.id) for r in siblings}

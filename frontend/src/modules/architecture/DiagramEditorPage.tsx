@@ -55,7 +55,7 @@ import { Tooltip } from "../../components/Tooltip";
 import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { resolveEffectiveTheme, useTheme } from "../../context/ThemeContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -380,7 +380,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     const drawn = new Set(layout.boundaries.map((b) => b.connectionId));
     return model.connections.flatMap((c) => {
       const side = outerSide(scopeId, parents, c.source_element_id, c.target_element_id);
-      if (side === null || drawn.has(c.id) || c.is_archived) return [];
+      if (side === null || drawn.has(c.id) || c.is_ended) return [];
       return [{ connection: c, side, box: boundaryFromConnection(c, side, { x: 0, y: 0 }) }];
     });
   }, [model, scopeId, layout.boundaries]);
@@ -483,21 +483,6 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   const chooseNoteMode = (on: boolean) => { if (on) commentLayer.setCommentMode(false); setNoteMode(on); };
   useEscapeToLeaveMode(placingNote || commentLayer.commentMode, () => { setNoteMode(false); commentLayer.setCommentMode(false); });
 
-  const archive = useArchiveAction({
-    noun: "Diagram",
-    isArchived: diagram?.is_archived ?? false,
-    hidden: !diagram,
-    archiveBody: "This diagram will no longer appear in lists. Nothing is deleted, and the model's elements and connections are untouched.",
-    onToggle: async () => {
-      if (!diagram) return;
-      try {
-        editor.setDiagram(await (diagram.is_archived ? diagramApi.unarchive(diagram.id) : diagramApi.archive(diagram.id)));
-        showToast(diagram.is_archived ? "Diagram unarchived." : "Diagram archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update this diagram."), "error");
-      }
-    },
-  });
   const remove = useConfirmedAction(diagram ? {
     label: "Delete permanently", danger: true, title: "Delete this diagram permanently?",
     message: "The diagram, its boxes, notes and switches are deleted. The model's elements and connections are not changed. This cannot be undone.",
@@ -517,7 +502,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (diagram === null || view === null || model === null || !reference.loaded) return <Spinner />;
 
-  const editable = !diagram.is_archived;
+  const editable = !diagram.is_ended;
   const elementTypes = reference.elementTypes;
   const mermaidTypes = { elements: elementTypes.map((t) => t.name), connections: reference.connectionTypes.map((t) => t.name) };
 
@@ -823,7 +808,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     organizationId: reference.project.organization_id, onSymbolsChanged: reference.reloadSymbols,
   } : null;
   const placed = new Set(layout.boxes.map((b) => b.elementId));
-  const candidates = elements.filter((e) => !placed.has(e.id) && !e.is_archived && !isOutOfUse(e.status));
+  const candidates = elements.filter((e) => !placed.has(e.id) && !e.is_ended && !isOutOfUse(e.status));
   // What the diagram shows is read on hovering its title (a line of its own showed it on every visit, though it rarely changes).
   const scopeLabel = diagram.scope_element_id
     ? `Inside ${[diagram.scope_element_code && formatCode.code(diagram.scope_element_code), diagram.scope_element_name].filter(Boolean).join(" ") || "an element you cannot read"}`
@@ -961,7 +946,6 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
         back={{ to: architectureTabPath(projectId, "diagrams"), label: "Diagrams" }}
         badges={
           <>
-            {diagram.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={ARCHITECTURE_STATUS_TONE[diagram.status]}>{ARCHITECTURE_STATUS_LABEL[diagram.status]}</Badge>
           </>
         }
@@ -972,10 +956,9 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
           artefactType: "architecture_diagram", recordId: diagram.id, projectId, onChanged: () => void editor.reload(false),
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: diagram.status,
         }}
-        actions={[...menuRows, archive.item, remove.item]}
+        actions={[...menuRows, remove.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {remove.dialog}
 
       {editor.conflict && <EditorConflictNotice record="diagram" onReload={() => void editor.reload(true)} />}

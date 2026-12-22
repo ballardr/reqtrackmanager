@@ -77,7 +77,7 @@ Context & Strategy defines thirteen of its own roles, module-contributed rather 
 | Strategy | **Strategy Approver** | Project | Approves, activates, supersedes, and withdraws a project's Strategy records. |
 | Strategy | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | Strategy | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
-| Pain Point | **Pain Point Manager** | Project | Triages, classifies, and decides Pain Points (reject/accept/address/close), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair. |
+| Pain Point | **Pain Point Manager** | Project | Classifies and decides Pain Points (reject/accept/complete), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair. |
 | Pain Point | **Pain Point Type Admin** | Organisation | Manages the organisation's shared Pain Point type vocabulary. |
 | Guiding Principle | **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
 | Guiding Principle | **Guiding Principle Approver** | Project | Approves, activates, supersedes, and withdraws a project's Guiding Principle records. |
@@ -103,10 +103,10 @@ Full fields and a lifecycle diagram live on each artefact's own page (linked bel
 
 | Artefact | Version history | Content locks from |
 | --- | --- | --- |
-| [Strategy](./strategy.md) | Full version history | Approved onward (Approved, Active, Withdrawn) |
-| [Pain Point](./pain-point.md) | None — audit log only | Only the terminal states (Rejected, Withdrawn, Completed) — not Accepted/Addressed |
-| [Guiding Principle](./guiding-principle.md) | Full version history | Approved onward (same as Strategy) |
-| [Open Question](./open-question.md) | None — audit log only | Only the 2 terminal states (Completed, Cancelled) |
+| [Strategy](./strategy.md) | Full version history | Active onward (Active, Withdrawn, Abandoned) |
+| [Pain Point](./pain-point.md) | None — audit log only | Only the terminal states (Rejected, Withdrawn, Abandoned, Completed) — not Accepted |
+| [Guiding Principle](./guiding-principle.md) | Full version history | Active onward (same as Strategy) |
+| [Open Question](./open-question.md) | None — audit log only | Only the 2 terminal states (Completed, Abandoned) |
 
 ## In this section
 

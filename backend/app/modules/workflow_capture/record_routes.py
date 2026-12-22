@@ -181,12 +181,12 @@ def filter_workflows(
 ) -> list[Workflow]:
     """The workflows the list's filters keep. A status filter reads the status readers see (`Workflow.served_status`), so
     an approved workflow with a pending revision is found under Approved, not Draft. Archived and withdrawn ones are left
-    out unless asked for, by `include_archived` or by filtering on the Withdrawn status."""
-    withdrawn = WorkflowStatus.WITHDRAWN.value
+    out unless asked for, by `include_archived` or by filtering on the Withdrawn or Abandoned status."""
+    ended = (WorkflowStatus.WITHDRAWN.value, WorkflowStatus.ABANDONED.value)
     return [
         w for w in rows
         if (status_ is None or w.served_status == status_)
-        and (include_archived or status_ == withdrawn or w.in_use)
+        and (include_archived or status_ in ended or w.in_use)
         and _matches(search, w.unique_code, w.title, w.purpose, w.description)
     ]
 
@@ -420,7 +420,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context),
         db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
     ):
-        """Archives a workflow: an Approved one is withdrawn with the reason Archived, any other only gets the flag. 409
+        """Archives a workflow: an Approved one is withdrawn with the reason Retired, any other is abandoned. 409
         when something calls it or `row_version` is stale."""
         as_http(lambda: transitions.archive(
             db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version, via="mcp" if channel == "mcp" else None,
@@ -432,7 +432,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     def unarchive_workflow(
         workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
-        """Restores an archived workflow (reinstating it inside the window when it was withdrawn by archiving)."""
+        """Restores a withdrawn or abandoned workflow (reinstating a withdrawn one inside the window)."""
         as_http(lambda: transitions.unarchive(db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version))
         db.commit()
         return detail(db, ctx, workflow_id)

@@ -233,11 +233,11 @@ def test_archiving_hides_an_element_from_the_default_list_and_it_can_be_restored
     base = project_base(project["id"])
     element = make_element(client, token, project["id"], "To archive")
     archived = client.post(f"{base}/elements/{element['id']}/archive", headers=h)
-    assert archived.status_code == 200 and archived.json()["is_archived"] is True
+    assert archived.status_code == 200 and archived.json()["is_ended"] is True
     assert client.get(f"{base}/elements", headers=h).json() == []
     assert len(client.get(f"{base}/elements", params={"include_archived": "true"}, headers=h).json()) == 1
     restored = client.post(f"{base}/elements/{element['id']}/unarchive", headers=h)
-    assert restored.status_code == 200 and restored.json()["is_archived"] is False
+    assert restored.status_code == 200 and restored.json()["is_ended"] is False
 
 
 def test_an_element_with_children_or_a_connection_is_not_deleted_and_a_free_one_is(client, admin_token):
@@ -274,7 +274,7 @@ def test_list_filters_narrow_the_elements(client, admin_token):
 
     assert ids(status="active") == {board["id"]}
     assert ids(element_type_id=types["Sensor"]) == {sensor["id"]}
-    assert ids(roots_only="true") == {board["id"], retired["id"]}
+    assert ids(roots_only="true", include_archived="true") == {board["id"], retired["id"]}
     assert ids(open_only="true") == {board["id"], sensor["id"]}
     assert ids(search="mcu") == {board["id"]}
     assert ids(search="ELM-002") == {sensor["id"]}

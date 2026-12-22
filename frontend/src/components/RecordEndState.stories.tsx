@@ -3,20 +3,21 @@ import { MemoryRouter } from "react-router-dom";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
-import type { EndState, EndStateApi, WithdrawalReasonRow } from "../api/endState";
+import type { EndState, EndStateApi, EndReasonRow } from "../api/endState";
 import { recordActionNames } from "../testing/recordActions";
 import { withToast } from "../testing/storybook-helpers";
 import { Badge } from "./Badge";
 import { RecordHeader } from "./RecordHeader";
 
-const REASONS: WithdrawalReasonRow[] = [
-  { id: "r-ret", name: "Retired", display_order: 0, is_enabled: true, source: "org", kind: "retired" },
+const REASONS: EndReasonRow[] = [
+  { id: "r-ret", name: "Retired", display_order: 0, is_enabled: true, source: "org", kind: "retired", end_kind: "withdrawn" },
+  { id: "r-not", name: "Not needed", display_order: 1, is_enabled: true, source: "org", kind: "not_needed", end_kind: "abandoned" },
 ];
 
 /** An end-state read with every move closed, over which a story opens the ones it shows. */
 function stateOf(overrides: Partial<EndState>): EndState {
   return {
-    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_reinstate: false, can_restart: false,
+    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_abandon: false, can_reinstate: false, can_restart: false,
     reopen_to: [], links_to_review: 0, ...overrides,
   };
 }
@@ -26,7 +27,7 @@ function fakeApi(read: EndState): EndStateApi {
   return {
     get: fn(async () => read), reasons: fn(async () => REASONS),
     withdraw: fn(async () => stateOf({ state: "withdrawn", kind: "withdrawn" })),
-    archive: fn(async () => read),
+    abandon: fn(async () => stateOf({ state: "abandoned", kind: "abandoned" })),
     reinstate: fn(async () => stateOf({})),
     restart: fn(async () => stateOf({ state: "draft", kind: null })),
     reopen: fn(async () => stateOf({ state: "assessed", kind: null })),
@@ -92,6 +93,22 @@ export const WithdrawnOffersReinstateAndRestart: Story = {
     const canvas = within(canvasElement);
     await waitFor(async () => expect(await recordActionNames(canvas, "Decision")).toEqual(expect.arrayContaining(["Reinstate", "Restart"])));
     await userEvent.keyboard("{Escape}");
+  },
+};
+
+/** A record in a working state offers Abandon, and the dialog offers the reasons that serve an abandoned record. */
+export const WorkingRecordOffersAbandon: Story = {
+  args: { endState: { ...TARGET, api: fakeApi(stateOf({ state: "draft", kind: "draft", can_abandon: true })) } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Abandon" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Abandon this decision" }));
+    await expect(dialog.queryByRole("option", { name: "Retired" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByLabelText(/^Reason/), "r-not");
+    await userEvent.click(dialog.getByRole("button", { name: "Abandon" }));
+    await waitFor(() => expect(args.endState?.onChanged).toHaveBeenCalled());
   },
 };
 

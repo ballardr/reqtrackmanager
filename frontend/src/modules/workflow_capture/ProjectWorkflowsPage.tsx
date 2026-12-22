@@ -124,7 +124,7 @@ export function ProjectWorkflowsPage() {
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="workflow" filter={tagFilter} />
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

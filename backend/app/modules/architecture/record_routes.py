@@ -63,6 +63,7 @@ from app.modules.architecture.service import (
     ELEMENT_SUBCOMPONENT_KEY,
 )
 from app.modules.architecture.visibility import Viewer
+from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_org_subcomponent_enabled, require_project_subcomponent_enabled
@@ -169,12 +170,16 @@ def add_record_routes(router: APIRouter) -> None:
         current_user: User = Depends(view_elements), db: Session = Depends(get_db),
         project_scope: ProjectScope = Depends(),
     ):
-        """The project's elements; archived ones only with `include_archived`. `parent_id` lists one element's
+        """The project's elements; ended ones only with `include_archived` or a status filter naming an ended state. `parent_id` lists one element's
         children, `roots_only` the top level, `open_only` leaves out retired elements."""
 
         def rows_for(pid: uuid.UUID) -> list[ElementOut]:
             found = filter_elements(
-                records.list_elements(db, pid, include_archived=include_archived),
+                records.list_elements(
+                    db, pid, include_archived=shows_ended(
+                        ELEMENT_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None, element_type_id=element_type_id,
                 parent_id=parent_id, roots_only=roots_only, open_only=open_only, search=search,
             )
@@ -321,7 +326,11 @@ def add_record_routes(router: APIRouter) -> None:
 
         def rows_for(pid: uuid.UUID) -> list[ConnectionOut]:
             found = filter_connections(
-                records.list_connections(db, pid, include_archived=include_archived),
+                records.list_connections(
+                    db, pid, include_archived=shows_ended(
+                        CONNECTION_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None,
                 connection_type_ids=closure_of(db, [connection_type_id]) if connection_type_id else None,
                 element_id=element_id, open_only=open_only, search=search,

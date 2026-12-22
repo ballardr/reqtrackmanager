@@ -96,7 +96,7 @@ export interface TaggedRecord {
   id: string;
   label: string;
   status: string | null;
-  is_archived: boolean;
+  is_ended: boolean;
   project_id: string | null;
   /** The owning project's name and code, for a record found in a related project. */
   project_name?: string | null;

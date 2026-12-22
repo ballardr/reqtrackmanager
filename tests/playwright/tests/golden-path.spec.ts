@@ -103,7 +103,7 @@ test("full requirements lifecycle through the UI", async ({ page }) => {
     await page.getByRole("button", { name: "Create", exact: true }).click();
 
     await page.getByText("Boot in under 3 seconds").click();
-    await promoteTo(page, "Submitted");
+    await promoteTo(page, "Under review");
     // Exact match: a project manager also sees the advisory "Vote to
     // approve" button, which a loose "Approve" query would ambiguously
     // match alongside the real decision button.

@@ -25,7 +25,7 @@ Each review is kept permanently with a **snapshot** of the Risk at that moment: 
 
 Rules:
 
-- A review can't be recorded on an archived, Withdrawn or Completed Risk.
+- A review can't be recorded on an abandoned, Withdrawn or Completed Risk.
 - **Confirmed** is refused while any treatment *needs reassessment*: reassess it first, or record the review as **Reassessed**.
 - Reviews can't be edited or deleted.
 
@@ -43,7 +43,7 @@ The register flags overdue reviews with an **Overdue** marker and a **Review ove
 
 ## When a linked Requirement changes
 
-If a Requirement that an **Effective** treatment rests on is edited or archived, the module doesn't guess what that means for the Risk. It:
+If a Requirement that an **Effective** treatment rests on is edited or withdrawn, the module doesn't guess what that means for the Risk. It:
 
 1. moves that treatment's verdict to **Needs reassessment**, with the reason;
 2. notifies the owner once, however many edits follow; and
@@ -51,7 +51,7 @@ If a Requirement that an **Effective** treatment rests on is edited or archived,
 
 ```mermaid
 flowchart LR
-    C["Requirement edited or archived"] --> V["Effective verdict -><br/>Needs reassessment + reason"]
+    C["Requirement edited or withdrawn"] --> V["Effective verdict -><br/>Needs reassessment + reason"]
     V --> N["Notification to owner"]
     V --> G["Blocks Mitigated and<br/>a Confirmed review"]
     N --> H["Owner reassesses:<br/>Effective again, Ineffective,<br/>or move the Risk back"]

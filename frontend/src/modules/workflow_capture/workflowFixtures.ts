@@ -26,7 +26,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
     default_failure_description: "", default_failure_step_id: null,
     lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", status: "draft",
-    has_pending_revision: false, is_archived: false,
+    has_pending_revision: false, is_ended: false,
     workflow_type_id: "type-data-flow", workflow_type_name: "Data flow",
     workflow_type_definition: "How data moves between systems, stores and processes, from input to output.",
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { loginAs, openProject, PERSONAS, PROJECT_NAMES, searchChangeRequests, chooseRecordMenuAction } from "./helpers";
+import { loginAs, openProject, PERSONAS, PROJECT_NAMES, searchChangeRequests, abandonRecord } from "./helpers";
 
 /**
  * Job to be done: the requirements list can be narrowed by search (name/ID, U-E-01), status/target-version/category
@@ -254,7 +254,7 @@ test.describe("change requests list sorting", () => {
  * dynamically named fixture and withdraws it (a terminal status) rather than mutating shared seed data.
  */
 test.describe("change requests default to an active-only status filter", () => {
-  test("cancelled CR is hidden by default and reappears under All statuses", async ({ page }) => {
+  test("abandoned CR is hidden by default and reappears under All statuses", async ({ page }) => {
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
     await openProject(page, PROJECT_NAMES.alpha1);
     await page.getByRole("link", { name: "Change requests", exact: true }).click();
@@ -269,11 +269,11 @@ test.describe("change requests default to an active-only status filter", () => {
     const crLink = page.getByRole("link", { name, exact: true });
     await expect(crLink).toBeVisible();
 
-    // Cancel it (creator-only action) to reach a terminal, non-active
+    // Abandon it (creator-only action) to reach a terminal, non-active
     // status without needing project-manager decide permission.
     await crLink.click();
-    await chooseRecordMenuAction(page, "Cancel request");
-    await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
+    await abandonRecord(page, "Change request", "Not needed");
+    await expect(page.getByText("Abandoned", { exact: true })).toBeVisible();
 
     // Back on the list: default view ("Active") hides it.
     await page.getByRole("link", { name: "Change requests", exact: true }).click();
@@ -285,8 +285,8 @@ test.describe("change requests default to an active-only status filter", () => {
     await page.getByLabel("Status", { exact: true }).selectOption("");
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 
-    // Narrowing to the specific "Cancelled" status also finds it.
-    await page.getByLabel("Status", { exact: true }).selectOption("cancelled");
+    // Narrowing to the specific "Abandoned" status also finds it.
+    await page.getByLabel("Status", { exact: true }).selectOption("abandoned");
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   });
 });

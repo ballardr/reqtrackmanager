@@ -100,7 +100,7 @@ const REVIEWS_DUE: ComplianceReview[] = [
 ];
 
 const VER_1: ComplianceStandardVersion = {
-  id: "ver-1", standard_id: "std-1", version_number: 1, version_label: "v1.0", status: "published",
+  id: "ver-1", standard_id: "std-1", version_number: 1, version_label: "v1.0", status: "active",
   effective_date: null, change_note: "", summary: "", created_by: "user-1", published_at: "2026-01-01T00:00:00Z",
   published_by: "user-1", retired_at: null, retired_by: null,
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",

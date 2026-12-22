@@ -55,8 +55,6 @@ export const riskApi = {
   listVersions: (projectId: string, riskId: string) => api.get<RiskVersion[]>(`${riskUrl(projectId, riskId)}/versions`),
   transition: (projectId: string, riskId: string, status: RiskStatus, comment: string) =>
     api.post<Risk>(`${riskUrl(projectId, riskId)}/transition`, { status, comment }),
-  archive: (projectId: string, riskId: string) => api.post<Risk>(`${riskUrl(projectId, riskId)}/archive`),
-  unarchive: (projectId: string, riskId: string) => api.post<Risk>(`${riskUrl(projectId, riskId)}/unarchive`),
 
   listTreatments: (projectId: string, riskId: string) => api.get<RiskTreatmentList>(`${riskUrl(projectId, riskId)}/treatments`),
   assessTreatment: (projectId: string, riskId: string, linkId: string, status: TreatmentAssessmentStatus, rationale: string) =>

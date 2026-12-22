@@ -44,6 +44,7 @@ from app.services.bundle_common import bundle_size, iter_bundle_file
 from app.services.custom_role_presets import seed_custom_role_presets
 from app.services.definitions import seed_link_types, seed_project_statuses
 from app.services.downloads import filename_safe
+from app.services.end_reasons import seed_org_reasons
 from app.services.org_deletion import delete_organization_cascade
 from app.services.org_export import build_org_bundle, detect_merge_conflicts, import_org_bundle, merge_org_bundle
 from app.services.org_overview_stats import org_overview_stats
@@ -59,7 +60,6 @@ from app.services.rbac import (
 )
 from app.services.report_starters import add_starter_layouts
 from app.services.stage_workflows import seed_stage_workflow
-from app.services.withdrawal_reasons import seed_org_reasons
 
 router = APIRouter(tags=["organizations-core"])
 

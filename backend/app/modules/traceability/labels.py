@@ -28,25 +28,24 @@ RULE_LEVEL_LABEL: dict[str, str] = {
 }
 
 EXCEPTION_STATUS_LABEL: dict[str, str] = {
-    ExceptionStatus.REQUESTED.value: "Requested",
+    ExceptionStatus.UNDER_REVIEW.value: "Under review",
     ExceptionStatus.APPROVED.value: "Approved",
     ExceptionStatus.REJECTED.value: "Rejected",
     ExceptionStatus.WITHDRAWN.value: "Withdrawn",
-    ExceptionStatus.CANCELLED.value: "Cancelled",
+    ExceptionStatus.ABANDONED.value: "Abandoned",
 }
 
 EXCEPTION_NO_COVER_REASON_LABEL: dict[str, str] = {
     ExceptionNoCoverReason.NOT_APPROVED.value: "Not approved",
-    ExceptionNoCoverReason.ARCHIVED.value: "Archived",
     ExceptionNoCoverReason.EXPIRED.value: "Expired",
     ExceptionNoCoverReason.RULE_REMOVED.value: "Rule removed",
     ExceptionNoCoverReason.NEEDS_ORGANISATION_APPROVAL.value: "Needs organisation approval",
 }
 
 EXCEPTION_STATUS_TONE: dict[str, str] = {
-    ExceptionStatus.REQUESTED.value: "info",
+    ExceptionStatus.UNDER_REVIEW.value: "info",
     ExceptionStatus.APPROVED.value: "accent",
     ExceptionStatus.REJECTED.value: "danger",
     ExceptionStatus.WITHDRAWN.value: "danger",
-    ExceptionStatus.CANCELLED.value: "muted",
+    ExceptionStatus.ABANDONED.value: "muted",
 }

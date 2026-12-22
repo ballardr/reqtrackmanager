@@ -2267,7 +2267,6 @@ class ArtefactSummary:
             Persona, say), which therefore never matches a project check.
         label: Display name (a code plus title where the artefact has one).
         status: The artefact's lifecycle status as a plain string, or `None`.
-        is_archived: Whether the artefact is archived.
         organization_id: The owning organisation for an org-owned record,
             else `None`.
         facets: The classifications the record carries for the scoped finder,
@@ -2280,7 +2279,6 @@ class ArtefactSummary:
     project_id: uuid.UUID | None
     label: str
     status: str | None = None
-    is_archived: bool = False
     organization_id: uuid.UUID | None = None
     facets: Mapping[str, tuple[str, str]] = field(default_factory=dict, compare=False, repr=False)
 
@@ -2478,9 +2476,9 @@ class SearchColumns:
     """The SQL expressions a provider exposes for every record, read by the search service.
 
     Attributes:
-        id / project_id / code / title / status / is_archived / updated_at: The record's
+        id / project_id / code / title / status / updated_at: The record's
             identity, owning project (`NULL` for an organisation-owned record), human-readable
-            code, display title, status value, archived flag and last-change time (UTC).
+            code, display title, status value and last-change time (UTC).
         organization_id: The owning organisation, for a type that can be organisation-owned.
         owner_id: The id of the record to open instead, for a type without a page of its own
             (see `ArtefactSearchProvider.open_owner_type`).
@@ -2493,7 +2491,6 @@ class SearchColumns:
     code: Any
     title: Any
     status: Any
-    is_archived: Any
     updated_at: Any
     organization_id: Any | None = None
     owner_id: Any | None = None
@@ -3096,30 +3093,34 @@ class StateAccess:
             refuses.
         version_id: `version_id(db, record_id)` is the id of the record's current version before a move (a versioned type),
             or `None`; Reinstate restores that content.
-        is_archived: `is_archived(db, record_id)` is whether the record carries the archive flag, for Archive on an
-            approved record, or `None` for a type that has no flag.
-        set_archived: `set_archived(db, user, record_id, archived)` sets or clears the archive flag; with `is_archived`.
     """
 
     current: Callable[[Session, uuid.UUID], str | None]
     move: Callable[[Session, User, uuid.UUID, str, str | None], None]
     version_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
-    is_archived: Callable[[Session, uuid.UUID], bool] | None = None
-    set_archived: Callable[[Session, User, uuid.UUID, bool], None] | None = None
 
 
+STATE_KIND_DRAFT = "draft"
+STATE_KIND_UNDER_REVIEW = "under_review"
 STATE_KIND_APPROVED = "approved"
 STATE_KIND_COMPLETED = "completed"
 STATE_KIND_WITHDRAWN = "withdrawn"
-STATE_KIND_CANCELLED = "cancelled"
+STATE_KIND_ABANDONED = "abandoned"
 STATE_KIND_REJECTED = "rejected"
-#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`): `approved` (in force),
-#: then the four end kinds. A state has at most one kind; a state with none is a working state.
+#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`): `draft` (with its
+#: author), `under_review` (someone is asked to decide), `approved` (in force), then the four end kinds. A state has at
+#: most one kind; a state with none is in progress. Draft, under review and in progress are the working states.
 STATE_KINDS: tuple[str, ...] = (
-    STATE_KIND_APPROVED, STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_CANCELLED, STATE_KIND_REJECTED,
+    STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW, STATE_KIND_APPROVED, STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN,
+    STATE_KIND_ABANDONED, STATE_KIND_REJECTED,
 )
 #: The kinds a record may not be edited in: it has left force or was never accepted.
-END_STATE_KINDS: tuple[str, ...] = (STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_CANCELLED, STATE_KIND_REJECTED)
+END_STATE_KINDS: tuple[str, ...] = (STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_ABANDONED, STATE_KIND_REJECTED)
+#: The kinds of a record that was dropped (taken out of force or never put in force): the lists that hide ended records
+#: by default, the coverage counts and the link pickers leave these out.
+DROPPED_STATE_KINDS: tuple[str, ...] = (STATE_KIND_WITHDRAWN, STATE_KIND_ABANDONED)
+#: The kinds a record has not yet been decided in: a stale reminder and an automatic abandon read only these.
+REVIEWABLE_STATE_KINDS: tuple[str, ...] = (STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW)
 
 #: How a type changes an approved record (`ModuleDefinition.approved_change`): content locked and replaced by a
 #: superseding record (`lock_and_supersede`), content locked and changed only by a change request
@@ -3879,6 +3880,12 @@ class ModuleDefinition:
             another record through); every other type with a `RecordTableProvider.create` is copied through it, and a
             type that cannot be copied gives its reason in `not_copyable` (`get_record_copiers`,
             `get_not_copyable_types`).
+        not_abandonable: `{type: reason}` for a type whose records cannot be abandoned although a state of theirs is a
+            working state (the reason is required, as for `not_copyable`); `get_not_abandonable_types`. A type with no
+            working state needs no entry.
+        status_follows: `{type: owner type}` for a type whose summary carries its owner record's status (a workflow step or a
+            state machine state follows its workflow or diagram); `dropped_states` of the type is the owner's, so the type is
+            left out wherever a dropped record is (`get_status_follows`).
         retired_artefact_types: Maps a former record type name to the `RetiredArtefactType` that now holds its records. Every
             place that reads a type name from input (a link, a filter, a bundle, a saved rule) resolves it through
             `resolve_retired_type`; the name is never produced on output and is not a registered type
@@ -4106,6 +4113,8 @@ class ModuleDefinition:
     not_importable: dict[str, str] = field(default_factory=dict)
     record_copiers: dict[str, RecordCopier] = field(default_factory=dict)
     not_copyable: dict[str, str] = field(default_factory=dict)
+    not_abandonable: dict[str, str] = field(default_factory=dict)
+    status_follows: dict[str, str] = field(default_factory=dict)
     retired_artefact_types: dict[str, RetiredArtefactType] = field(default_factory=dict)
     not_linkable: dict[str, str] = field(default_factory=dict)
     not_creatable_from_links: dict[str, str] = field(default_factory=dict)
@@ -6178,6 +6187,25 @@ def resolve_retired_type_name(artefact_type: str) -> str:
     return resolve_retired_type(artefact_type)[0]
 
 
+def get_not_abandonable_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type whose working states offer no Abandon: the core types'
+    (`services.lifecycles_core.CORE_NOT_ABANDONABLE`) and each module's `not_abandonable`."""
+    from app.services.lifecycles_core import CORE_NOT_ABANDONABLE
+
+    reasons: dict[str, str] = dict(CORE_NOT_ABANDONABLE)
+    for definition in get_module_registry().values():
+        reasons.update(definition.not_abandonable)
+    return reasons
+
+
+def get_status_follows() -> dict[str, str]:
+    """`{artefact type: owner type}` for every type whose summary carries its owner's status (`ModuleDefinition.status_follows`)."""
+    follows: dict[str, str] = {}
+    for definition in get_module_registry().values():
+        follows.update(definition.status_follows)
+    return follows
+
+
 def get_not_placeable_types() -> dict[str, str]:
     """`{artefact type: reason}` for every type a module declared cannot be placed in a component (no core type is
     among them)."""
@@ -6311,7 +6339,7 @@ def approved_states(artefact_type: str) -> frozenset[str] | None:
     states = frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_APPROVED)
     if not states:
         return None
-    # A Completed record has passed approval too (it finished while in force); a Withdrawn, Cancelled or Rejected one has not.
+    # A Completed record has passed approval too (it finished while in force); a Withdrawn, Abandoned or Rejected one has not.
     return states | frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_COMPLETED)
 
 
@@ -6325,12 +6353,60 @@ def states_of_kind(artefact_type: str, kind: str) -> frozenset[str]:
 
 
 def end_states(artefact_type: str) -> frozenset[str]:
-    """The states of `artefact_type` that are an end (Completed, Withdrawn, Cancelled or Rejected), read from its lifecycle's
+    """The states of `artefact_type` that are an end (Completed, Withdrawn, Abandoned or Rejected), read from its lifecycle's
     state kinds; empty for a type with no lifecycle."""
     entry = get_lifecycles().get(artefact_type)
     if entry is None:
         return frozenset()
     return frozenset(state for state, k in entry[1].state_kinds.items() if k in END_STATE_KINDS)
+
+
+def working_states(definition: LifecycleDefinition) -> frozenset[str]:
+    """The working states of a lifecycle: every state of kind `draft` or `under_review` and every state with no kind that is
+    not an end or an in-force state, so a record in one is not yet relied on and Abandon is offered from it.
+
+    Args:
+        definition: The type's lifecycle.
+
+    Returns:
+        The working states (`transitions` keys and targets together, so an off-path state counts).
+    """
+    states = set(definition.transitions) | {t for targets in definition.transitions.values() for t in targets}
+    states |= set(definition.path)
+    return frozenset(
+        s for s in states
+        if definition.state_kinds.get(s) in (None, STATE_KIND_DRAFT, STATE_KIND_UNDER_REVIEW)
+    )
+
+
+def open_states(artefact_type: str) -> frozenset[str] | None:
+    """The states in which a record is open: every state of the type that is not an end state. `None` for a type with no
+    lifecycle, which has no states to open or close.
+
+    Args:
+        artefact_type: The registered record type.
+    """
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return None
+    definition = entry[1]
+    states = set(definition.transitions) | {t for ts in definition.transitions.values() for t in ts} | set(definition.path)
+    return frozenset(s for s in states if definition.state_kinds.get(s) not in END_STATE_KINDS)
+
+
+def dropped_states(artefact_type: str) -> frozenset[str]:
+    """The states of `artefact_type` whose kind is Withdrawn or Abandoned (empty for a type with no lifecycle). A type in
+    `status_follows` has its owner's."""
+    entry = get_lifecycles().get(get_status_follows().get(artefact_type, artefact_type))
+    if entry is None:
+        return frozenset()
+    return frozenset(s for s, k in entry[1].state_kinds.items() if k in DROPPED_STATE_KINDS)
+
+
+def summary_is_dropped(artefact_type: str, summary: ArtefactSummary) -> bool:
+    """Whether a record's summary says it was dropped (Withdrawn or Abandoned), so a count, a coverage measure or a link
+    picker leaves it out."""
+    return summary.status is not None and summary.status in dropped_states(artefact_type)
 
 
 def state_kind(artefact_type: str, state: str) -> str | None:

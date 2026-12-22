@@ -90,7 +90,7 @@ def seed_governance_profiles(
         headers=headers, timeout=30,
     ).raise_for_status()
     web.put(
-        f"{base}/{enforced.json()['id']}/lifecycle/requirement", json={"required": ["reviewed"]}, headers=headers, timeout=30,
+        f"{base}/{enforced.json()['id']}/lifecycle/requirement", json={"required": ["under_review"]}, headers=headers, timeout=30,
     ).raise_for_status()
     web.put(
         f"{base}/{enforced.json()['id']}/approval/change_request",

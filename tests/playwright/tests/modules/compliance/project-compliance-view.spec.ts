@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, loginAs, openProject, ORG_NAMES, PASSWORD, PERSONAS, PROJECT_NAMES } from "../../e2e-workflows/helpers";
+import { installCleanupHook, loginAs, openProject, ORG_NAMES, PASSWORD, PERSONAS, PROJECT_NAMES, withdrawRecord } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 import { createPublishedStandardViaApi, createStandardWithVersion, selectFilterOption } from "./helpers";
 
@@ -195,8 +195,8 @@ test.describe("Compliance Module: project compliance view", () => {
     await page.getByRole("link", { name: inlineEvidenceTitle }).click();
     await expect(page.getByText("inline-evidence.txt")).toBeVisible();
 
-    // The evidence page's own actions: revalidate records a new expiry in its history, and archive
-    // asks for confirmation first.
+    // The evidence page's own actions: revalidate records a new expiry in its history, and withdraw
+    // asks for a reason first.
     await page.getByRole("button", { name: "Evidence actions" }).click();
     await page.getByRole("menuitem", { name: "Revalidate" }).click();
     const revalidateDialog = page.getByRole("dialog", { name: "Revalidate evidence" });
@@ -206,10 +206,8 @@ test.describe("Compliance Module: project compliance view", () => {
     await expect(page.getByRole("heading", { name: "Revalidation history" })).toBeVisible();
     await expect(page.getByText(/Re-tested by the lab/)).toBeVisible();
 
-    await page.getByRole("button", { name: "Evidence actions" }).click();
-    await page.getByRole("menuitem", { name: "Archive" }).click();
-    await page.getByRole("dialog", { name: "Archive this evidence?" }).getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText("Archived", { exact: true })).toBeVisible();
+    await withdrawRecord(page, "Evidence", "Retired");
+    await expect(page.getByTestId("record-outcome")).toContainText("Withdrawn (Retired)");
   });
 
   /**

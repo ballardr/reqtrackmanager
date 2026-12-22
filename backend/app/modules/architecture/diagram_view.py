@@ -164,7 +164,7 @@ def build_view(
     members = diagrams.toggle_members(db, [t.id for t in toggles])
 
     connections = [
-        c for c in records.list_connections(db, project_id)
+        c for c in records.list_connections(db, project_id, include_archived=include_retired)
         if include_retired or c.status not in INACTIVE_STATUSES
     ]
     placed_ids = [p.element_id for p in placements]

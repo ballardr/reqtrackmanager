@@ -46,6 +46,7 @@ from app.services.reports import (
     generate_pdf_report,
     generate_sheet_report,
 )
+from app.services.requirement_state import live_requirement
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/reports", tags=["reports"])
 
@@ -62,8 +63,8 @@ def _collect_rows(db: Session, project_id: UUID, payload: ReportRequest, user_id
     components = {c.id: c for c in db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project_id)).all()}
     categories = {c.id: c for c in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project_id)).all()}
     query = select(Requirement).where(Requirement.project_id == project_id)
-    if not payload.include_archived:
-        query = query.where(Requirement.is_archived.is_(False))
+    if not payload.include_ended:
+        query = query.where(live_requirement())
     requirements = db.scalars(query).all()  # query-order-ok: the rows are sorted by code below
     # The current versions and tags of every requirement are read in one statement each, not one per row.
     ids = [req.id for req in requirements]

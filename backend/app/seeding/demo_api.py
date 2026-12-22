@@ -233,15 +233,6 @@ def create_pain_point(headers: dict, project_id: str, **fields) -> dict:
     return r.json()
 
 
-def triage_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
-    r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/triage",
-        json={}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
 def accept_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
     r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/accept",

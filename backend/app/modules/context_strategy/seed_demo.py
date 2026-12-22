@@ -33,7 +33,6 @@ from app.seeding.demo_api import (
     set_pain_point_scores,
     set_review_date,
     tag_record,
-    triage_pain_point,
     web,
 )
 
@@ -53,14 +52,12 @@ def create_project_strategy(headers: dict, project_id: str, **fields) -> dict:
 
 
 def propose_and_approve_org_strategy(headers: dict, org_id: str, strategy_id: str, *, approval_comment: str = "") -> dict:
-    """Walks an org-scoped Strategy through `Draft -> Proposed -> Under
-    Review -> Approved -> Active` in one call, for a demo Strategy meant to
+    """Walks an org-scoped Strategy through `Draft -> Under
+    review -> Active` in one call, for a demo Strategy meant to
     already read as settled and in force."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies/{strategy_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -71,9 +68,7 @@ def propose_and_approve_project_strategy(
     """Project-scoped sibling of `propose_and_approve_org_strategy`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/strategies/{strategy_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -110,14 +105,12 @@ def create_project_future_state(headers: dict, project_id: str, **fields) -> dic
 def propose_and_approve_org_future_state(
     headers: dict, org_id: str, future_state_id: str, *, approval_comment: str = ""
 ) -> dict:
-    """Walks an org-scoped Future State through `Draft -> Proposed -> Under
-    Review -> Approved -> Active` in one call — sibling of `propose_and_
+    """Walks an org-scoped Future State through `Draft -> Under
+    review -> Active` in one call — sibling of `propose_and_
     approve_org_strategy`."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies/{future_state_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -128,9 +121,7 @@ def propose_and_approve_project_future_state(
     """Project-scoped sibling of `propose_and_approve_org_future_state`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/strategies/{future_state_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -234,9 +225,9 @@ def assign_owner(headers: dict, project_id: str, path: str, record: dict, fields
     return r.json()
 
 
-def address_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
+def close_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
     r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/address",
+        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/close",
         json={}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -292,15 +283,11 @@ def create_project_guiding_principle(headers: dict, project_id: str, **fields) -
 def propose_and_approve_org_guiding_principle(
     headers: dict, org_id: str, guiding_principle_id: str, *, approval_comment: str = ""
 ) -> dict:
-    """Walks an org-scoped Guiding Principle through `Draft -> Proposed ->
-    Approved -> Active` in one call — sibling of `propose_and_approve_org_
-    strategy`, minus the `submit-for-review` step (Guiding Principle's
-    lifecycle has no `Under Review` state — see `enums.
-    GuidingPrincipleStatus`'s own docstring)."""
+    """Walks an org-scoped Guiding Principle through `Draft -> Under review -> Active` in one call, as
+    `propose_and_approve_org_strategy` does."""
     base = f"{BASE}/orgs/{org_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -311,8 +298,7 @@ def propose_and_approve_project_guiding_principle(
     """Project-scoped sibling of `propose_and_approve_org_guiding_principle`."""
     base = f"{BASE}/projects/{project_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
-    web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
-    r = web.post(f"{base}/activate", json={}, headers=headers, timeout=30)
+    r = web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30)
     r.raise_for_status()
     return r.json()
 
@@ -335,20 +321,11 @@ def investigate_open_question(headers: dict, project_id: str, open_question_id: 
     return r.json()
 
 
-def mark_open_question_ready_for_decision(headers: dict, project_id: str, open_question_id: str) -> dict:
+def abandon_open_question(headers: dict, project_id: str, open_question_id: str, *, comment: str) -> dict:
+    """Abandons an Open Question with the reason Not needed and `comment` as the note."""
     r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}"
-        "/mark-ready-for-decision",
-        json={}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def cancel_open_question(headers: dict, project_id: str, open_question_id: str, *, comment: str) -> dict:
-    r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/cancel",
-        json={"comment": comment}, headers=headers, timeout=30,
+        f"{BASE}/projects/{project_id}/artefacts/open_question/{open_question_id}/abandon",
+        json={"reason_kind": "not_needed", "note": comment}, headers=headers, timeout=30,
     )
     r.raise_for_status()
     return r.json()
@@ -525,10 +502,9 @@ def seed_records(ctx: SeedContext) -> None:
         ("pain_point_type_id", "title", "description", "source", "impact", "evidence", "priority", "date_identified", "is_intentional"),
         {"type": "project_group", "id": field_ops.json()["id"]},
     )
-    triage_pain_point(h_pm, drone["id"], pp_accepted["id"])
     accept_pain_point(h_pm, drone["id"], pp_accepted["id"])
-    address_pain_point(h_pm, drone["id"], pp_accepted["id"])
-    print(f"  Accepted -> Addressed: {pp_accepted['title']!r}")
+    close_pain_point(h_pm, drone["id"], pp_accepted["id"])
+    print(f"  Accepted -> Completed: {pp_accepted['title']!r}")
     pp_rejected = create_pain_point(
         h_pm, drone["id"], pain_point_type_id=drone_pain_point_types["Market"]["id"],
         title="Competitor offers a lower-cost single-controller platform for unpopulated-corridor routes",
@@ -538,7 +514,6 @@ def seed_records(ctx: SeedContext) -> None:
         evidence="Two lost-deal debriefs citing price as the deciding factor.",
         priority="low", date_identified="2026-07-20",
     )
-    triage_pain_point(h_pm, drone["id"], pp_rejected["id"])
     reject_pain_point(
         h_pm, drone["id"], pp_rejected["id"],
         comment="Out of scope — Falcon-3's own strategy explicitly targets populated-corridor contracts, where"
@@ -557,7 +532,6 @@ def seed_records(ctx: SeedContext) -> None:
         source="Support ticket #492", impact="Duplicate of the accepted paper-re-keying Pain Point above.",
         evidence="Support ticket #492.", priority="medium", date_identified="2026-08-18",
     )
-    triage_pain_point(h_pm, drone["id"], pp_duplicate["id"])
     create_project_pain_point_relationship(
         h_pm, drone["id"], pp_duplicate["id"], kind="duplicate_of", target_id=pp_accepted["id"],
     )
@@ -625,8 +599,7 @@ def seed_records(ctx: SeedContext) -> None:
         {"type": "org_group", "id": architecture_board.json()["id"]},
     )
     investigate_open_question(h_pm, drone["id"], oq_battery_vendor["id"])
-    mark_open_question_ready_for_decision(h_pm, drone["id"], oq_battery_vendor["id"])
-    print(f"  Ready for decision: {oq_battery_vendor['question']!r} (awaiting a Decision to resolve it)")
+    print(f"  Investigating: {oq_battery_vendor['question']!r} (awaiting a Decision to resolve it)")
     oq_offline_ui = create_open_question(
         h_pm, drone["id"], question="Should the degraded-connectivity indicator (per the org Guiding Principle"
         " above) be a persistent banner or a modal interrupt?",
@@ -635,12 +608,12 @@ def seed_records(ctx: SeedContext) -> None:
         evidence="", priority="medium",
     )
     investigate_open_question(h_pm, drone["id"], oq_offline_ui["id"])
-    cancel_open_question(
+    abandon_open_question(
         h_pm, drone["id"], oq_offline_ui["id"],
-        comment="Cancelled — already settled as part of the platform-wide UX style guide's alert-tier"
+        comment="Abandoned — already settled as part of the platform-wide UX style guide's alert-tier"
         " patterns; no separate decision needed for this product.",
     )
-    print(f"  Cancelled: {oq_offline_ui['question']!r}")
+    print(f"  Abandoned: {oq_offline_ui['question']!r}")
     # Still open, past its due date and unowned, so the register report (R4) demonstrates its Overdue and
     # Unowned gap lists.
     create_open_question(
@@ -708,13 +681,7 @@ def seed_template_children(ctx: SeedContext) -> None:
     """
     h_pm = ctx.h_pm
     operator_app = ctx.operator_app
-    org = ctx.org
 
-    # The organisation requires Triage for every project; this small team is exempt and goes from Submitted to Accepted.
-    require_lifecycle_states(h_pm, org["id"], "pain_point", ["triaged"])
-    exempt_project_from_lifecycle(h_pm, org["id"], "pain_point", operator_app["id"])
-    turn_off_lifecycle_states(h_pm, operator_app["id"], "pain_point", ["triaged"])
-    allow_skipping_steps(h_pm, operator_app["id"])
     app_pain_point_types = list_effective_pain_point_types(h_pm, operator_app["id"])
     app_levels = get_pain_point_levels(h_pm, operator_app["id"])
     for title, description, point_type, scores in (
@@ -769,7 +736,7 @@ def seed_summary(ctx: SeedContext) -> None:
           " scoring: scored across personas with a BVLOS-pilot Blocker, scored for all personas, an intentional"
           " limitation, and one unscored; Falcon-3 defaults to the Severity x Frequency model); 1 organisation Guiding Principle (Active,"
           " linked to the org Strategy via a real 'Supports' relationship) and 1 project Guiding Principle (Active)"
-          " on Falcon-3; and 3 Open Questions on Falcon-3 (one Ready for decision, one Withdrawn, one open and overdue — the 'resolved by"
+          " on Falcon-3; and 3 Open Questions on Falcon-3 (one Investigating, one Abandoned, one open and overdue — the 'resolved by"
           " Decision' relationship stays reserved, see docs/decisions.md)")
 
 

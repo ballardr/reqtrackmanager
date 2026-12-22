@@ -12,21 +12,21 @@ from __future__ import annotations
 
 DECISION_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "proposed": "Proposed",
     "under_review": "Under review",
     "approved": "Approved",
     "rejected": "Rejected",
     "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tone per status, mirroring `DECISION_STATUS_TONE` in `frontend/src/modules/decisions/types.ts` by hand (a test pins the two).
 DECISION_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
-    "proposed": "info",
     "under_review": "info",
     "approved": "accent",
     "rejected": "danger",
     "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 

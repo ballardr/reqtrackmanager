@@ -42,7 +42,7 @@ export function registerEntry(overrides: Partial<ReportCatalogueEntry> = {}): Re
 export function rankedPainPoint(overrides: Partial<ReportRankedPainPoint> = {}): ReportRankedPainPoint {
   return {
     id: "pp-1", project_id: "project-1", project_name: "Atlas Platform", code: "PP-001", title: "Report delays under poor connectivity",
-    type_name: "Operator", status: "triaged", priority: "high", is_intentional: false, score: 0.8, band: "Critical",
+    type_name: "Operator", status: "under_review", priority: "high", is_intentional: false, score: 0.8, band: "Critical",
     band_tone: "danger", is_blocker: false, blocker_personas: [], churn_risk: false, personas: [],
     matrix: { severity: "Major", severity_weight: 4, frequency: "Constant", frequency_weight: 4, confidence: "High", confidence_weight: 1 },
     rank: 1, ...overrides,
@@ -105,7 +105,7 @@ export function registerResult(overrides: Partial<ReportResult> = {}): ReportRes
     items: [
       openQuestionRow(),
       openQuestionRow({ id: "oq-2", code: "OQ-002", question: "Is SSO required at launch?", due_date: "2026-09-01", days_open: 40, is_overdue: true, status: "investigating" }),
-      openQuestionRow({ id: "oq-3", code: "OQ-003", question: "Who signs off the budget?", owner: null, priority: "low", due_date: null, status: "ready_for_decision" }),
+      openQuestionRow({ id: "oq-3", code: "OQ-003", question: "Who signs off the budget?", owner: null, priority: "low", due_date: null, status: "investigating" }),
     ],
   };
   return buildReportResult({

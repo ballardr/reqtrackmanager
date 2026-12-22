@@ -1,16 +1,19 @@
 """
 Module: services.withdrawal
 
-The one code path that takes a record of any registered type out of force and brings it back: Withdraw, Reinstate,
-Restart and Reopen, over the standard end states (`modules.registry.STATE_KINDS`).
+The one code path that ends a record of any registered type and brings it back: Withdraw, Abandon, Reinstate, Restart and
+Reopen, over the standard end states (`modules.registry.STATE_KINDS`).
 
 Responsibilities:
 - `withdraw`: an approved record (a state of kind `approved`) moves to the type's Withdrawn state with a reason, an
-  optional note and an optional successor; Archive on an approved record is the same move with the reason Archived and
-  the archive flag.
+  optional note and an optional successor.
+- `abandon`: a record in a working state (draft, under review or in progress) moves to the type's Abandoned state with a
+  reason and an optional note; nothing was in force, so no approval applies.
 - `reinstate`: a Withdrawn record returns to the state it was in, inside the reinstate window, with a comment.
-- `restart`: a Withdrawn, Rejected or Cancelled record returns to the start of its path (Draft).
+- `restart`: a Withdrawn record is started again as a copy that carries the links (the Withdrawn record is left as it was);
+  a Rejected or Abandoned record, or a record of a type that cannot be copied, returns to the start of its path.
 - `reopen`: a Completed record returns to a state its type allows after completion.
+- `archive_record` / `unarchive_record`: the released archive calls, accepted as Abandon or Withdraw and their reversal.
 - Keep the overlay (`RecordOutcome`) and write one audit event per move, with what the overlay held.
 - `reinstate_window`: how many days after a withdrawal a record may still be reinstated, merged from the sources that apply.
 
@@ -18,16 +21,18 @@ Design decisions:
 - The move itself is the type's own transition (`LifecycleDefinition.access.move`), so version, audit event, side effects
   and `services.lifecycles.check_move` (a project's turned-off states, an organisation's requirements, the baseline
   checks) apply exactly as for any other move; this module adds the standard preconditions, the overlay and the audit.
-- Withdraw is reachable only from a state of kind `approved`; anything else is refused (409). The right to withdraw is the
-  type's entry guard for its Withdrawn state, and the right to reinstate is its guard for the state entered, so an approval
-  right and approval separation apply as they do to approving.
+- Withdraw is reachable only from a state of kind `approved` and Abandon only from a working state; anything else is refused
+  (409). The right to end a record is the type's entry guard for the state entered, and the right to reinstate is its guard
+  for the state entered, so an approval right and approval separation apply as they do to approving.
 - The reinstate window is the shortest of the sources that set one (the organisation's, the nearest project's, and the
   governance profiles'), `0` meaning never and no value from any source meaning the server default of seven days.
 - A Superseded record is not reinstated while its successor is in force: two records would both claim to be current.
+- A Withdrawn record may have been relied on, so its Restart makes a new record (the old one and the marks on the links
+  to it stay as they were); a Rejected or Abandoned record was never relied on, so it simply starts again.
 - Nothing here commits or sends mail; the route owns the transaction.
 
-Dependencies: `modules.registry` (definitions, kinds), `services.withdrawal_reasons`, `services.lifecycles`,
-`services.audit`, `services.project_hierarchy`.
+Dependencies: `modules.registry` (definitions, kinds), `services.end_reasons`, `services.lifecycles`, `services.audit`,
+`services.project_hierarchy`, `services.record_copy`, `services.link_authoring`.
 """
 
 from __future__ import annotations
@@ -50,8 +55,9 @@ from app.models.record_outcome import (
 )
 from app.models.user import User
 from app.modules.registry import (
+    END_STATE_KINDS,
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
-    STATE_KIND_CANCELLED,
     STATE_KIND_COMPLETED,
     STATE_KIND_REJECTED,
     STATE_KIND_WITHDRAWN,
@@ -59,19 +65,31 @@ from app.modules.registry import (
     LifecycleDefinition,
     StateAccess,
     get_lifecycles,
+    get_not_abandonable_types,
+    working_states,
 )
 from app.services import link_review
 from app.services.artefact_changes import notify_artefact_changed
 from app.services.audit import log_event
+from app.services.end_reasons import (
+    END_ABANDONED,
+    END_WITHDRAWN,
+    REASON_OTHER,
+    REASON_RETIRED,
+    REASON_REVOKED,
+    REASON_SUPERSEDED,
+    SUCCESSOR_REASON_KINDS,
+    resolve_reason,
+)
 from app.services.lifecycles import validated_type
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import is_org_admin
-from app.services.withdrawal_reasons import REASON_ARCHIVED, REASON_REVOKED, REASON_SUPERSEDED, resolve_reason
 
 #: Days after a withdrawal a record may be reinstated when no source sets a window.
 DEFAULT_REINSTATE_WINDOW_DAYS = 7
 
 AUDIT_WITHDRAWN = "withdrawn"
+AUDIT_ABANDONED = "abandoned"
 AUDIT_REINSTATED = "reinstated"
 AUDIT_RESTARTED = "restarted"
 AUDIT_REOPENED = "reopened"
@@ -104,14 +122,14 @@ class ReinstateWindow:
 
 
 @dataclass(frozen=True)
-class WithdrawalRequest:
-    """What a person gives when withdrawing a record.
+class EndRequest:
+    """What a person gives when withdrawing or abandoning a record.
 
     Attributes:
         reason_id: A reason chosen from the list, or `None`.
         reason_kind: A bare reason kind, used when no id is given.
         note: Why, up to `OUTCOME_NOTE_LIMIT` characters; required for the reason Revoked.
-        successor_type / successor_id: The record that replaces this one (offered for Superseded), or `None`.
+        successor_type / successor_id: The record that replaces this one (offered for Superseded and Replaced), or `None`.
     """
 
     reason_id: uuid.UUID | None = None
@@ -246,7 +264,7 @@ def _announce(
 
 
 def _check_successor(
-    db: Session, request: WithdrawalRequest, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner,
+    db: Session, request: EndRequest, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner,
 ) -> None:
     """Validates a named successor: both parts given, a registered type, not the record itself, and an existing record of
     the same organisation (a record of another organisation is reported as not existing).
@@ -275,9 +293,38 @@ def _check_successor(
         raise missing
 
 
-def withdraw(
-    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, request: WithdrawalRequest, *, archive: bool = False,
-) -> RecordOutcome:
+def _validated_end(
+    db: Session, request: EndRequest, end_kind: str, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner,
+) -> tuple[tuple[uuid.UUID | None, str, str], str | None, tuple[str | None, uuid.UUID | None]]:
+    """Resolves and validates the reason, note and successor of an end.
+
+    Returns:
+        `((reason id, kind, name), note, (successor type, successor id))`.
+
+    Raises:
+        HTTPException: 422 for a reason that does not serve the end, a missing note for Revoked, a note that is too long, or
+            a successor that is unusable or named for a reason that offers none."""
+    try:
+        reason = resolve_reason(db, request.reason_id, request.reason_kind, end_kind)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    kind = reason[1]
+    note = (request.note or "").strip() or None
+    if note is not None and len(note) > OUTCOME_NOTE_LIMIT:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"A note is at most {OUTCOME_NOTE_LIMIT} characters.")
+    if kind == REASON_REVOKED and note is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A note is required to revoke.")
+    if kind in SUCCESSOR_REASON_KINDS:
+        _check_successor(db, request, artefact_type, record_id, owner)
+        return reason, note, (request.successor_type, request.successor_id)
+    if request.successor_type is not None or request.successor_id is not None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Only a Superseded withdrawal or a Replaced abandonment names a successor.",
+        )
+    return reason, note, (None, None)
+
+
+def withdraw(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, request: EndRequest) -> RecordOutcome:
     """Withdraws an approved record with a reason.
 
     Args:
@@ -286,7 +333,6 @@ def withdraw(
         artefact_type: The registered record type.
         record_id: The record.
         request: The reason, note and successor.
-        archive: Whether this is Archive on an approved record: the reason is Archived and the archive flag is set.
 
     Returns:
         The overlay row now on the record.
@@ -307,32 +353,58 @@ def withdraw(
     target = _target_of_kind(definition, current, STATE_KIND_WITHDRAWN)
     if target is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be withdrawn from {current}.")
-    try:
-        reason_id, kind, name = resolve_reason(
-            db, None if archive else request.reason_id, REASON_ARCHIVED if archive else request.reason_kind,
-        )
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    note = (request.note or "").strip() or None
-    if note is not None and len(note) > OUTCOME_NOTE_LIMIT:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"A note is at most {OUTCOME_NOTE_LIMIT} characters.")
-    if kind == REASON_REVOKED and note is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A note is required to revoke.")
-    successor_type = successor_id = None
-    if kind == REASON_SUPERSEDED:
-        _check_successor(db, request, artefact_type, record_id, owner)
-        successor_type, successor_id = request.successor_type, request.successor_id
-    elif request.successor_type is not None or request.successor_id is not None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Only a Superseded withdrawal names a successor.")
+    reason, note, successor = _validated_end(db, request, END_WITHDRAWN, artefact_type, record_id, owner)
     _guard(db, user, definition, owner, record_id, target)
     previous_version = access.version_id(db, record_id) if access.version_id is not None else None
     _do_move(db, user, access, record_id, target, note)
-    if kind == REASON_ARCHIVED and access.set_archived is not None:
-        access.set_archived(db, user, record_id, True)
     return record_withdrawal(
         db, user, artefact_type, record_id, owner, previous_state=current, target_state=target,
-        previous_version_id=previous_version, reason=(reason_id, kind, name), note=note,
-        successor=(successor_type, successor_id),
+        previous_version_id=previous_version, reason=reason, note=note, successor=successor,
+    )
+
+
+def abandon(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, request: EndRequest) -> RecordOutcome:
+    """Abandons a record in a working state with a reason: it was never in force, so no approval applies.
+
+    Args:
+        db: Active session (not committed).
+        user: The person abandoning (the type's entry guard for its Abandoned state decides who may).
+        artefact_type: The registered record type.
+        record_id: The record.
+        request: The reason, note and successor (for Replaced).
+
+    Returns:
+        The overlay row now on the record.
+
+    Raises:
+        HTTPException: 404 unknown type or record; 403 when the person may not abandon it; 409 when the type cannot be
+            abandoned, the record is not in a working state or the type refuses the move (a Workflow revision draft:
+            Discard revision is that move); 422 for a reason, note or successor that is not usable.
+    """
+    _, definition = validated_type(artefact_type)
+    access = _access(definition)
+    reason_not = get_not_abandonable_types().get(artefact_type)
+    if reason_not is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be abandoned: {reason_not}")
+    owner = owner_of(db, definition, record_id)
+    current = _read_state(db, access, definition, record_id)
+    if current not in working_states(definition):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Only a {definition.label} that is not yet in force can be abandoned; this one is "
+            f"{definition.labels.get(current, current)}.",
+        )
+    target = _target_of_kind(definition, current, STATE_KIND_ABANDONED)
+    if target is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be abandoned from {definition.labels.get(current, current)}.")
+    reason, note, successor = _validated_end(db, request, END_ABANDONED, artefact_type, record_id, owner)
+    _guard(db, user, definition, owner, record_id, target)
+    previous_version = access.version_id(db, record_id) if access.version_id is not None else None
+    _do_move(db, user, access, record_id, target, note)
+    return _record_end(
+        db, user, artefact_type, record_id, owner, end_kind=STATE_KIND_ABANDONED, previous_state=current, target_state=target,
+        previous_version_id=previous_version, reason=reason, note=note, successor=successor, action=AUDIT_ABANDONED,
+        summary_prefix="abandoned",
     )
 
 
@@ -355,13 +427,59 @@ def record_withdrawal(
         previous_state: The state the record was in.
         target_state: The Withdrawn state it entered.
         previous_version_id: The version in force before, for a versioned type.
-        reason: `(reason id, reason kind, reason name)`, as `services.withdrawal_reasons.resolve_reason` returns.
+        reason: `(reason id, reason kind, reason name)`, as `services.end_reasons.resolve_reason` returns.
         note: The note, or `None`.
         successor: `(type, id)` of the record that replaces it, or `(None, None)`.
 
     Returns:
         The overlay row now on the record.
     """
+    return _record_end(
+        db, user, artefact_type, record_id, owner, end_kind=STATE_KIND_WITHDRAWN, previous_state=previous_state,
+        target_state=target_state, previous_version_id=previous_version_id, reason=reason, note=note, successor=successor,
+        action=AUDIT_WITHDRAWN, summary_prefix="withdrawn",
+    )
+
+
+def record_abandonment(
+    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner, *, previous_state: str,
+    target_state: str, previous_version_id: uuid.UUID | None, reason: tuple[uuid.UUID | None, str, str], note: str | None,
+    successor: tuple[str | None, uuid.UUID | None] = (None, None),
+) -> RecordOutcome:
+    """Writes the overlay, the audit event and the announcement for a record that has just been abandoned by a move the
+    type made itself (the counterpart of `record_withdrawal`).
+
+    Args:
+        db: Active session (not committed).
+        user: The person (or the person whose action caused it).
+        artefact_type: The registered record type.
+        record_id: The record.
+        owner: The record's owner.
+        previous_state: The state the record was in.
+        target_state: The Abandoned state it entered.
+        previous_version_id: The version before, for a versioned type.
+        reason: `(reason id, reason kind, reason name)`, as `services.end_reasons.resolve_reason` returns.
+        note: The note, or `None`.
+        successor: `(type, id)` of the record that replaces it, or `(None, None)`.
+
+    Returns:
+        The overlay row now on the record.
+    """
+    return _record_end(
+        db, user, artefact_type, record_id, owner, end_kind=STATE_KIND_ABANDONED, previous_state=previous_state,
+        target_state=target_state, previous_version_id=previous_version_id, reason=reason, note=note, successor=successor,
+        action=AUDIT_ABANDONED, summary_prefix="abandoned",
+    )
+
+
+def _record_end(
+    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner, *, end_kind: str,
+    previous_state: str, target_state: str, previous_version_id: uuid.UUID | None,
+    reason: tuple[uuid.UUID | None, str, str], note: str | None, successor: tuple[str | None, uuid.UUID | None],
+    action: str, summary_prefix: str,
+) -> RecordOutcome:
+    """Writes the overlay row, the audit event and the announcement of a Withdrawn or Abandoned record (the shared body of
+    `record_withdrawal` and `abandon`)."""
     reason_id, kind, name = reason
     successor_type, successor_id = successor
     row = outcome_of(db, artefact_type, record_id)
@@ -369,7 +487,7 @@ def record_withdrawal(
         row = RecordOutcome(artefact_type=artefact_type, artefact_id=record_id)
         db.add(row)
     row.project_id, row.organization_id = owner.project_id, (None if owner.project_id else owner.organization_id)
-    row.end_kind = STATE_KIND_WITHDRAWN
+    row.end_kind = end_kind
     row.reason_definition_id, row.reason_kind, row.reason_name = reason_id, kind, name
     row.note, row.successor_type, row.successor_id = note, successor_type, successor_id
     row.previous_state, row.previous_version_id, row.acted_by = previous_state, previous_version_id, user.id
@@ -377,7 +495,7 @@ def record_withdrawal(
     if successor_type is not None and successor_id is not None:
         link_review.clear_mark_between(db, artefact_type, record_id, successor_type, successor_id)
     log_event(
-        db, entity_type=artefact_type, entity_id=record_id, action=AUDIT_WITHDRAWN, actor_id=user.id,
+        db, entity_type=artefact_type, entity_id=record_id, action=action, actor_id=user.id,
         organization_id=owner.organization_id, project_id=owner.project_id,
         detail={
             "from": previous_state, "to": target_state, "reason_kind": kind, "reason_name": name,
@@ -385,7 +503,7 @@ def record_withdrawal(
             "has_note": note is not None,
         },
     )
-    _announce(db, owner, artefact_type, record_id, "withdrawn", f"withdrawn ({name})", user)
+    _announce(db, owner, artefact_type, record_id, "withdrawn", f"{summary_prefix} ({name})", user)
     return row
 
 
@@ -503,8 +621,6 @@ def reinstate(db: Session, user: User, artefact_type: str, record_id: uuid.UUID,
     if target is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be reinstated from {current}.")
     _guard(db, user, definition, owner, record_id, target)
-    if access.set_archived is not None and access.is_archived is not None and access.is_archived(db, record_id):
-        access.set_archived(db, user, record_id, False)
     _do_move(db, user, access, record_id, target, text)
     held = _outcome_detail(outcome)
     if outcome is not None:
@@ -528,32 +644,66 @@ def _outcome_detail(outcome: RecordOutcome | None) -> dict[str, object] | None:
     }
 
 
-def restart(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, comment: str | None = None) -> None:
-    """Returns a Withdrawn, Rejected or Cancelled record to the start of its path (Draft); the move stays in the history.
+@dataclass(frozen=True)
+class Restarted:
+    """What a Restart produced.
+
+    Attributes:
+        copy_id: The new record when a Withdrawn record was started again as a copy, else `None` (the same record returned
+            to the start of its path).
+        copy_code: The new record's code as stored (bare), or `None`.
+        links_copied: How many links the copy carries.
+        links_skipped: How many links were not carried (structural links, links the person may not make, a rule that
+            refuses the pair).
+    """
+
+    copy_id: uuid.UUID | None = None
+    copy_code: str | None = None
+    links_copied: int = 0
+    links_skipped: int = 0
+
+
+def restart(
+    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, comment: str | None = None,
+) -> Restarted:
+    """Starts a ended record again.
+
+    A Withdrawn record was relied on, so it stays as it was (and so do the marks on the links to it): a new draft is made
+    from it with its own code, carrying its content, tags, places and the links the person may make, and the Withdrawn
+    record names the copy as its successor. A Rejected or Abandoned record, and a Withdrawn record of a type that cannot be
+    copied (or that an organisation owns), returns to the start of its path with the move kept in the history.
 
     Args:
         db: Active session (not committed).
-        user: The person restarting (the type's guard for the first state: its owner or a manager).
+        user: The person restarting (the right to create the type for a copy, the type's guard for the first state otherwise).
         artefact_type: The registered record type.
         record_id: The record.
         comment: An optional note for the type's own move.
 
+    Returns:
+        What was produced: the copy and the count of its links, or nothing for a restart of the same record.
+
     Raises:
         HTTPException: 404 unknown type or record; 403 when the person may not; 409 when the record is not Withdrawn,
-            Rejected or Cancelled, or the type has no such move.
+            Rejected or Abandoned, or the type has no such move.
     """
     _, definition = validated_type(artefact_type)
     access = _access(definition)
     owner = owner_of(db, definition, record_id)
     current = _read_state(db, access, definition, record_id)
-    if definition.state_kinds.get(current) not in (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_CANCELLED):
-        raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} can be restarted only when it is withdrawn, rejected or cancelled.")
+    kind = definition.state_kinds.get(current)
+    if kind not in (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_ABANDONED):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, f"A {definition.label} can be restarted only when it is withdrawn, rejected or abandoned.",
+        )
+    if kind == STATE_KIND_WITHDRAWN and owner.project_id is not None:
+        copied = _restart_as_copy(db, user, definition, artefact_type, record_id, owner, current)
+        if copied is not None:
+            return copied
     target = definition.path[0]
     if target not in definition.transitions.get(current, frozenset()):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be restarted from {definition.labels.get(current, current)}.")
     _guard(db, user, definition, owner, record_id, target)
-    if access.set_archived is not None and access.is_archived is not None and access.is_archived(db, record_id):
-        access.set_archived(db, user, record_id, False)
     _do_move(db, user, access, record_id, target, (comment or "").strip() or None)
     outcome = outcome_of(db, artefact_type, record_id)
     held = _outcome_detail(outcome)
@@ -566,6 +716,46 @@ def restart(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, c
         detail={"from": current, "to": target, "previous_outcome": held},
     )
     _announce(db, owner, artefact_type, record_id, "reinstated", "restarted as a draft", user)
+    return Restarted()
+
+
+def _restart_as_copy(
+    db: Session, user: User, definition: LifecycleDefinition, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner,
+    current: str,
+) -> Restarted | None:
+    """Starts a Withdrawn project record again as a copy with its links, or returns `None` for a type that cannot be copied
+    (the caller then restarts the same record).
+
+    Raises:
+        HTTPException: 403 without the right to create the type; whatever the copy engine refuses."""
+    from app.modules.registry import get_record_table_providers
+    from app.services import restart_links
+    from app.services.record_copy import copy_capability, copy_record
+
+    provider = get_record_table_providers().get(artefact_type)
+    model = definition.record_model
+    if provider is None or model is None or owner.project_id is None or copy_capability(provider, artefact_type) is not None:
+        return None
+    project = db.get(Project, owner.project_id)
+    source = db.get(model, record_id)
+    if project is None or source is None:
+        return None
+    source_code = provider.code_of(source)
+    copy = copy_record(db, user, project, artefact_type, provider, source_code, commit=False)
+    carried = restart_links.carry_links(db, user, project, artefact_type, record_id, copy.id, source_code)
+    outcome = outcome_of(db, artefact_type, record_id)
+    if outcome is not None and outcome.successor_id is None:
+        outcome.successor_type, outcome.successor_id = artefact_type, copy.id
+    log_event(
+        db, entity_type=artefact_type, entity_id=record_id, action=AUDIT_RESTARTED, actor_id=user.id,
+        organization_id=owner.organization_id, project_id=owner.project_id,
+        detail={
+            "from": current, "copy_id": str(copy.id), "links_copied": carried.copied, "links_skipped": carried.skipped,
+            "previous_outcome": _outcome_detail(outcome),
+        },
+    )
+    _announce(db, owner, artefact_type, record_id, "reinstated", "restarted as a copy", user)
+    return Restarted(copy_id=copy.id, copy_code=copy.code, links_copied=carried.copied, links_skipped=carried.skipped)
 
 
 def reopen_targets(definition: LifecycleDefinition, current: str) -> list[str]:
@@ -618,37 +808,38 @@ def delete_outcomes(db: Session, artefact_type: str, record_ids: list[uuid.UUID]
         ))
 
 
-def archive_record(db: Session, user: User, artefact_type: str, record_id: uuid.UUID) -> None:
-    """Archives a record: an approved one is withdrawn with the reason Archived (it leaves force and the default lists), any
-    other only gets the archive flag.
+def archive_record(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, note: str | None = None) -> None:
+    """The released archive call, accepted as a move to an end state: an approved record is withdrawn with the reason
+    Retired, a record in a working state is abandoned with the reason Other and the note "Archived", and an ended record is
+    left as it is.
 
     Args:
         db: Active session (not committed).
         user: The person archiving.
         artefact_type: The registered record type.
         record_id: The record.
+        note: The person's note, kept on the end (an abandonment without one reads "Archived").
 
     Raises:
-        HTTPException: 404 unknown type or record; 403 or 409 from the withdrawal when the person may not withdraw it or the
-            type refuses; 409 for a record that is already archived.
+        HTTPException: 404 unknown type or record; 403 or 409 from the withdrawal or abandonment when the person may not
+            end it or the type refuses (a type that cannot be abandoned).
     """
     _, definition = validated_type(artefact_type)
     access = _access(definition)
     current = _read_state(db, access, definition, record_id)
-    if access.is_archived is not None and access.is_archived(db, record_id):
-        raise HTTPException(status.HTTP_409_CONFLICT, f"This {definition.label} is already archived.")
-    if definition.state_kinds.get(current) == STATE_KIND_APPROVED:
-        withdraw(db, user, artefact_type, record_id, WithdrawalRequest(), archive=True)
+    kind = definition.state_kinds.get(current)
+    if kind in END_STATE_KINDS:
         return
-    if access.set_archived is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be archived.")
-    access.set_archived(db, user, record_id, True)
-    link_review.after_archive_change(db, artefact_type, record_id, archived=True, state=current, actor_id=user.id)
+    if kind == STATE_KIND_APPROVED:
+        withdraw(db, user, artefact_type, record_id, EndRequest(reason_kind=REASON_RETIRED, note=note))
+        return
+    abandon(db, user, artefact_type, record_id, EndRequest(reason_kind=REASON_OTHER, note=note or "Archived"))
 
 
 def unarchive_record(db: Session, user: User, artefact_type: str, record_id: uuid.UUID) -> None:
-    """Restores an archived record: one withdrawn by archiving is reinstated inside the reinstate window, any other only
-    loses the archive flag (a record whose window has closed stays Withdrawn but is shown again).
+    """The released unarchive call, accepted as the way back from an end: a withdrawn record is reinstated inside the
+    reinstate window and otherwise started again, an abandoned or rejected record is started again, and any other record is
+    left as it is.
 
     Args:
         db: Active session (not committed).
@@ -657,23 +848,23 @@ def unarchive_record(db: Session, user: User, artefact_type: str, record_id: uui
         record_id: The record.
 
     Raises:
-        HTTPException: 404 unknown type or record; 403 or 409 from the reinstatement.
+        HTTPException: 404 unknown type or record; 403 or 409 from the move.
     """
     _, definition = validated_type(artefact_type)
     access = _access(definition)
     owner = owner_of(db, definition, record_id)
     current = _read_state(db, access, definition, record_id)
-    outcome = outcome_of(db, artefact_type, record_id)
-    if definition.state_kinds.get(current) == STATE_KIND_WITHDRAWN and outcome is not None and outcome.reason_kind == REASON_ARCHIVED:
+    kind = definition.state_kinds.get(current)
+    if kind == STATE_KIND_WITHDRAWN:
+        outcome = outcome_of(db, artefact_type, record_id)
         window = reinstate_window(db, owner)
-        closes = window_closes_at(outcome, window)
-        open_window = window.days != 0 and (closes is None or datetime.now(UTC) <= closes)
-        if open_window:
+        closes = window_closes_at(outcome, window) if outcome is not None else None
+        if window.days != 0 and (closes is None or datetime.now(UTC) <= closes):
             reinstate(db, user, artefact_type, record_id, "Restored from the archive.")
             return
-    if access.set_archived is not None:
-        access.set_archived(db, user, record_id, False)
-        link_review.after_archive_change(db, artefact_type, record_id, archived=False, state=current, actor_id=user.id)
+        restart(db, user, artefact_type, record_id)
+    elif kind in (STATE_KIND_ABANDONED, STATE_KIND_REJECTED):
+        restart(db, user, artefact_type, record_id)
 
 
 def record_rejection_successor(
@@ -703,7 +894,7 @@ def record_rejection_successor(
     _, definition = validated_type(artefact_type)
     owner = owner_of(db, definition, record_id)
     _check_successor(
-        db, WithdrawalRequest(successor_type=successor_type, successor_id=successor_id), artefact_type, record_id, owner,
+        db, EndRequest(successor_type=successor_type, successor_id=successor_id), artefact_type, record_id, owner,
     )
     row = outcome_of(db, artefact_type, record_id)
     if row is None:

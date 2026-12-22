@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { chooseRecordAction, installCleanupHook } from "../e2e-workflows/helpers";
+import { abandonRecord, installCleanupHook } from "../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "./stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -105,12 +105,11 @@ test.describe("Aside tabs: Links and Activity", () => {
     await expect(aside.getByText(/created/)).toBeVisible();
     await expect(aside.getByText(new RegExp(`added a link to .*Review reports ${suffix}`))).toBeVisible();
 
-    await test.step("archiving adds an entry without a reload", async () => {
+    await test.step("abandoning adds an entry without a reload", async () => {
       await tab(page, "Links").click();
-      await chooseRecordAction(page, "Pain Point", "Archive");
-      await page.getByRole("dialog", { name: /^Archive this/ }).getByRole("button", { name: "Archive" }).click();
+      await abandonRecord(page, "Pain Point", "Not needed");
       await tab(page, "Activity").click();
-      await expect(aside.getByText(/archived/)).toBeVisible();
+      await expect(aside.getByText(/abandoned/)).toBeVisible();
     });
   });
 });

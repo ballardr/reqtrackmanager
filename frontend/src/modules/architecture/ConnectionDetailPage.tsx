@@ -22,7 +22,7 @@ import { RecordField, RecordFieldGroup } from "../../components/RecordDetailPart
 import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { architectureTabPath } from "./architectureTabs";
@@ -80,21 +80,6 @@ export function ConnectionDetailPage() {
     return () => { live = false; };
   }, [projectId, connectionId, refreshKey]);
 
-  const archive = useArchiveAction({
-    noun: "Connection",
-    isArchived: connection?.is_archived ?? false,
-    hidden: !connection,
-    archiveBody: "This connection will no longer appear in lists or diagrams. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!connection) return;
-      try {
-        setConnection(await (connection.is_archived ? connectionApi.unarchive(connection.id) : connectionApi.archive(connection.id)));
-        showToast(connection.is_archived ? "Connection unarchived." : "Connection archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update this connection."), "error");
-      }
-    },
-  });
   const remove = useConfirmedAction(connection ? {
     label: "Delete permanently", danger: true, title: "Delete this connection permanently?",
     message: "The connection is removed from the model and from diagrams. This cannot be undone. A connection that other records use cannot be deleted; retire it instead.",
@@ -164,21 +149,19 @@ export function ConnectionDetailPage() {
         back={{ to: architectureTabPath(projectId, "connections"), label: "Connections" }}
         badges={
           <>
-            {connection.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={ARCHITECTURE_STATUS_TONE[connection.status]}>{ARCHITECTURE_STATUS_LABEL[connection.status]}</Badge>
           </>
         }
         version={connection.version}
         subtitle={<>{connection.connection_type_name}{connection.protocol ? ` · ${connection.protocol}` : ""}</>}
-        onEdit={connection.is_archived ? undefined : () => setEditing(true)}
+        onEdit={connection.is_ended ? undefined : () => setEditing(true)}
         endState={{
           artefactType: "architecture_connection", recordId: connection.id, projectId, onChanged: reload,
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: connection.status,
         }}
-        actions={[...menuRows, archive.item, remove.item]}
+        actions={[...menuRows, remove.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {remove.dialog}
         <DetailCard>
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>

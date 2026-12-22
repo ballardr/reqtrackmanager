@@ -16,7 +16,6 @@ section.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -39,7 +38,7 @@ from app.schemas.action import (
 )
 from app.schemas.file import FileAssetOut
 from app.schemas.requirement import CommentCreate, CommentOut, CommentUpdate
-from app.services import action_results, engagement
+from app.services import action_results, engagement, withdrawal
 from app.services import module_attachments as att
 from app.services.actions import (
     action_to_out,
@@ -98,7 +97,7 @@ def create_action(
 @router.get("", response_model=list[RequirementActionOut])
 def list_actions(
     project_id: UUID, outcome_status: RequirementActionOutcome | None = None,
-    action_type_id: UUID | None = None, include_archived: bool = False, tag_filter: TagFilter = Depends(),
+    action_type_id: UUID | None = None, open_only: bool = False, tag_filter: TagFilter = Depends(),
     project_scope: ProjectScope = Depends(),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
@@ -107,7 +106,7 @@ def list_actions(
 
     def rows_for(pid: UUID) -> list[RequirementActionOut]:
         actions = list_actions_filtered(
-            db, pid, outcome_status=outcome_status, action_type_id=action_type_id, include_archived=include_archived,
+            db, pid, outcome_status=outcome_status, action_type_id=action_type_id, open_only=open_only,
         )
         actions = tag_filter.keep(db, pid, "requirement_action", actions)
         ids = [a.id for a in actions]
@@ -155,7 +154,7 @@ def list_linked_requirements(
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
             Requirement.id.in_(requirement_ids), Requirement.project_id == project_id,
-            Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None),
+            RequirementVersion.valid_to.is_(None),
         )
         .order_by(Requirement.unique_code)
     ).all()
@@ -229,17 +228,10 @@ def archive_action(
     current_user: User = Depends(get_current_user), project: Project = Depends(require_project_manage),
     db: Session = Depends(get_db),
 ):
-    """Archives (soft-deletes) an action, preserving its history — mirrors
-    `routers.requirements::delete_requirement`'s archive-not-delete
-    behaviour (C-A-06), gated the same way (managers/administrators)."""
+    """The released archive call, accepted as a withdrawal with the reason Retired, gated as before (managers and
+    administrators); an action that is already withdrawn is left as it is."""
     action = get_requirement_action_in_project(db, project_id, action_id)
-    if action.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This action is already archived.")
-    action.is_archived = True
-    action.archived_at = datetime.now(UTC)
-    action.archived_by = current_user.id
-    log_event(db, entity_type="requirement_action", entity_id=action.id, action="archived",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    withdrawal.archive_record(db, current_user, "requirement_action", action.id)
     db.commit()
     db.refresh(action)
     return action_to_out(db, action)
@@ -251,19 +243,10 @@ def unarchive_action(
     current_user: User = Depends(get_current_user), project: Project = Depends(require_project_manage),
     db: Session = Depends(get_db),
 ):
-    """Restores an archived action to the active list, undoing `archive_action`
-    — same permission gate, mirroring `routers.projects::unarchive_project`
-. Unlike `archive_action`'s 409-on-
-    already-archived, calling this on an action that isn't archived is a
-    harmless no-op rather than an error, matching `unarchive_project`'s own
-    idempotent shape.
-    """
+    """The released unarchive call, accepted as Reinstate inside the reinstate window and otherwise as Restart (a copy that
+    carries the action's links); an action that is not withdrawn is left as it is."""
     action = get_requirement_action_in_project(db, project_id, action_id)
-    action.is_archived = False
-    action.archived_at = None
-    action.archived_by = None
-    log_event(db, entity_type="requirement_action", entity_id=action.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    withdrawal.unarchive_record(db, current_user, "requirement_action", action.id)
     db.commit()
     db.refresh(action)
     return action_to_out(db, action)

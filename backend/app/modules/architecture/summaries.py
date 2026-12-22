@@ -44,8 +44,10 @@ from app.modules.architecture.models import (
     ArchitectureState,
     ArchitectureStateMachineDiagram,
 )
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, DIAGRAM_ARTEFACT_TYPE, ELEMENT_ARTEFACT_TYPE, STATE_MACHINE_ARTEFACT_TYPE
 from app.modules.architecture.visibility import Viewer, granted_element_ids, visible_element_ids
-from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
+from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel, summary_is_dropped
+from app.services.ended_filter import live_flat
 from app.services.summary_facets import status_facet
 
 BROWSE_LEVELS = (BrowseLevel("status", "Status"),)
@@ -64,7 +66,7 @@ def _element_summaries(elements: Sequence[ArchitectureElement]) -> list[Artefact
     return [
         ArtefactSummary(
             id=e.id, project_id=e.project_id, organization_id=e.organization_id, label=f"{e.unique_code} {e.name}",
-            status=e.status, is_archived=e.is_archived, facets=_facets(e.status),
+            status=e.status, facets=_facets(e.status),
         )
         for e in elements
     ]
@@ -86,7 +88,7 @@ def _list_elements(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     """The project's own open-or-draft elements and the unarchived, unretired elements shared with it."""
     shared = granted_element_ids(db, _viewer(db, project_id))
     rows = db.scalars(_element_query(
-        ArchitectureElement.is_archived.is_(False),
+        live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status),
         (ArchitectureElement.project_id == project_id)
         | (ArchitectureElement.id.in_(shared) & ArchitectureElement.status.not_in(INACTIVE_STATUSES)),
     )).all()
@@ -132,7 +134,7 @@ def _connection_summaries(rows: Sequence[Any]) -> list[ArtefactSummary]:
         ArtefactSummary(
             id=c.id, project_id=c.project_id,
             label=f"{c.unique_code} {c.name + ' ' if c.name else ''}({source} → {target})",
-            status=c.status, is_archived=c.is_archived, facets=_facets(c.status),
+            status=c.status, facets=_facets(c.status),
         )
         for c, source, target in rows
     ]
@@ -145,7 +147,7 @@ def _get_connection(db: Session, connection_id: UUID) -> ArtefactSummary | None:
 
 def _list_connections(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     rows = db.execute(_connection_query(
-        ArchitectureConnection.project_id == project_id, ArchitectureConnection.is_archived.is_(False),
+        ArchitectureConnection.project_id == project_id, live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status),
     )).all()
     return sorted(_connection_summaries([tuple(r) for r in rows]), key=lambda s: s.label)
 
@@ -166,7 +168,7 @@ CONNECTION_SUMMARY_PROVIDER = ArtefactSummaryProvider(
 def _diagram_summaries(rows: Sequence[ArchitectureDiagram]) -> list[ArtefactSummary]:
     return [
         ArtefactSummary(
-            id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.name}", status=d.status, is_archived=d.is_archived,
+            id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.name}", status=d.status,
             facets=_facets(d.status),
         )
         for d in rows
@@ -181,7 +183,7 @@ def _get_diagram(db: Session, diagram_id: UUID) -> ArtefactSummary | None:
 def _list_diagrams(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureDiagram).where(
-        ArchitectureDiagram.project_id == project_id, ArchitectureDiagram.is_archived.is_(False),
+        ArchitectureDiagram.project_id == project_id, live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status),
     )).all()
     return sorted(_diagram_summaries(rows), key=lambda s: s.label)
 
@@ -207,7 +209,7 @@ def _readable_machines(db: Session, project_id: UUID, rows: Sequence[Architectur
 def _machine_summaries(rows: Sequence[ArchitectureStateMachineDiagram]) -> list[ArtefactSummary]:
     return [
         ArtefactSummary(
-            id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.name}", status=d.status, is_archived=d.is_archived,
+            id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.name}", status=d.status,
             facets=_facets(d.status),
         )
         for d in rows
@@ -224,7 +226,7 @@ def _get_machine(db: Session, machine_id: UUID) -> ArtefactSummary | None:
 def _list_machines(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureStateMachineDiagram).where(
-        ArchitectureStateMachineDiagram.project_id == project_id, ArchitectureStateMachineDiagram.is_archived.is_(False),
+        ArchitectureStateMachineDiagram.project_id == project_id, live_flat(STATE_MACHINE_ARTEFACT_TYPE, ArchitectureStateMachineDiagram.status),
     )).all()
     return sorted(_machine_summaries(_readable_machines(db, project_id, rows)), key=lambda s: s.label)
 
@@ -256,7 +258,7 @@ def _state_summaries(db: Session, project_id: UUID, rows: Sequence[ArchitectureS
     return [
         ArtefactSummary(
             id=s.id, project_id=s.project_id, label=f"{s.unique_code} {s.name}", status=machines[s.state_machine_diagram_id].status,
-            is_archived=machines[s.state_machine_diagram_id].is_archived, facets=_facets(machines[s.state_machine_diagram_id].status),
+            facets=_facets(machines[s.state_machine_diagram_id].status),
         )
         for s in rows if s.state_machine_diagram_id in machines
     ]
@@ -271,7 +273,8 @@ def _get_state(db: Session, state_id: UUID) -> ArtefactSummary | None:
 def _list_states(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     # query-order-ok: the summaries are sorted by label below
     rows = db.scalars(select(ArchitectureState).where(ArchitectureState.project_id == project_id)).all()
-    return sorted((s for s in _state_summaries(db, project_id, rows) if not s.is_archived), key=lambda s: s.label)
+    return sorted((s for s in _state_summaries(db, project_id, rows) if not summary_is_dropped("architecture_state_machine_diagram", s)),
+        key=lambda s: s.label)
 
 
 def _get_many_states(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:

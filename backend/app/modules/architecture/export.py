@@ -116,6 +116,7 @@ from app.modules.architecture.visibility import Viewer, ancestor_parents, visibl
 from app.services import definition_suppression, report_images
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import BundleImportWarnings, UserResolver, import_bundled_file
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -405,7 +406,7 @@ def _org_element_json(db: Session, org: Organization) -> list[dict[str, Any]]:
             .order_by(ArchitecturePort.sort_order, ArchitecturePort.name)
         ):
             ports.setdefault(port.element_id, []).append(port)
-    emails = _emails(db, {*(e.creator_id for e in elements), *(e.archived_by for e in elements)})
+    emails = _emails(db, {e.creator_id for e in elements})
     symbol_refs = _symbol_refs(db, (e.symbol_id for e in elements))
     folder_paths = folder_rules.paths_for(db, (e.folder_id for e in elements))
     element_comments = export_comments(db, ELEMENT_ARTEFACT_TYPE, list(codes), _no_anchor)
@@ -424,7 +425,6 @@ def _org_element_json(db: Session, org: Organization) -> list[dict[str, Any]]:
                 for p in ports.get(e.id, ())
             ],
             "created_by_email": _email(emails, e.creator_id), "created_at": _stamp(e.created_at),
-            "is_archived": e.is_archived, "archived_at": _stamp(e.archived_at), "archived_by_email": _email(emails, e.archived_by),
         }
         for e in elements
     ]
@@ -542,10 +542,8 @@ def import_org_data(
             name=entry["name"], description=entry.get("description", ""), display_note=_display_note(entry),
             element_type_id=element_type.id, parent_id=None,
             symbol_id=element_symbol_for(entry.get("symbol")), folder_id=folder_importer.ensure("element", entry.get("folder")),
-            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
-            archived_at=_instant(entry.get("archived_at")),
-            archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Element {code} archiver") or creator)
-            if archived else None,
+            status=RecordStatus(legacy_end_status(ELEMENT_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value, version=1,
+            creator_id=creator,
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=org.id, project_id=None, users=users,
                 warnings=warnings, context=f"Element {code} owner", required=False,
@@ -751,14 +749,11 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     prime_record_references(db, CONNECTION_ARTEFACT_TYPE, connection_ids)
     element_comments = export_comments(db, ELEMENT_ARTEFACT_TYPE, element_ids, _no_anchor)
     connection_comments = export_comments(db, CONNECTION_ARTEFACT_TYPE, connection_ids, _no_anchor)
-    emails = _emails(
-        db,
-        {e.creator_id for e in elements} | {e.archived_by for e in elements}
-        | {c.creator_id for c in connections} | {c.archived_by for c in connections}
-        | set(db.scalars(select(ArchitectureDiagram.creator_id).where(ArchitectureDiagram.project_id == project.id)))
-        | set(db.scalars(select(ArchitectureDiagram.archived_by).where(ArchitectureDiagram.project_id == project.id)))
-        | {m.creator_id for m in machines} | {m.archived_by for m in machines},
-    )
+    creator_ids: set[UUID | None] = {e.creator_id for e in elements}
+    creator_ids |= {c.creator_id for c in connections}
+    creator_ids |= set(db.scalars(select(ArchitectureDiagram.creator_id).where(ArchitectureDiagram.project_id == project.id)))
+    creator_ids |= {m.creator_id for m in machines}
+    emails = _emails(db, creator_ids)
 
     data[ELEMENTS_KEY] = [
         {
@@ -775,7 +770,6 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
                 for p in ports.get(e.id, ())
             ],
             "created_by_email": _email(emails, e.creator_id), "created_at": _stamp(e.created_at),
-            "is_archived": e.is_archived, "archived_at": _stamp(e.archived_at), "archived_by_email": _email(emails, e.archived_by),
             "link_key": link_key(ELEMENT_ARTEFACT_TYPE, e.id),
             "tags": record_tag_names(db, ELEMENT_ARTEFACT_TYPE, e.id),
             "placements": record_placements(db, ELEMENT_ARTEFACT_TYPE, e.id),
@@ -803,7 +797,6 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "folder": folder_paths.get(c.folder_id) if c.folder_id else None,
             "realises": realises.get(c.id, []),
             "created_by_email": _email(emails, c.creator_id), "created_at": _stamp(c.created_at),
-            "is_archived": c.is_archived, "archived_at": _stamp(c.archived_at), "archived_by_email": _email(emails, c.archived_by),
             "link_key": link_key(CONNECTION_ARTEFACT_TYPE, c.id),
             "tags": record_tag_names(db, CONNECTION_ARTEFACT_TYPE, c.id),
             "placements": record_placements(db, CONNECTION_ARTEFACT_TYPE, c.id),
@@ -991,7 +984,6 @@ def _diagrams_json(
             ],
             "toggles": [toggle_json(t) for t in by_diagram_toggles.get(d.id, ())],
             "created_by_email": _email(emails, d.creator_id), "created_at": _stamp(d.created_at),
-            "is_archived": d.is_archived, "archived_at": _stamp(d.archived_at), "archived_by_email": _email(emails, d.archived_by),
             "link_key": link_key(DIAGRAM_ARTEFACT_TYPE, d.id),
             "tags": record_tag_names(db, DIAGRAM_ARTEFACT_TYPE, d.id),
             "placements": record_placements(db, DIAGRAM_ARTEFACT_TYPE, d.id),
@@ -1246,10 +1238,8 @@ def _import_diagrams(
             connection_detail=bool(entry.get("connection_detail")), line_hops=bool(entry.get("line_hops")),
             show_connection_names=bool(entry.get("show_connection_names")), line_shape=bundle_default_shape(entry),
             folder_id=folder_importer.ensure("diagram", entry.get("folder")),
-            status=RecordStatus(entry.get("status", "draft")).value, version=1,
-            creator_id=creator, is_archived=archived, archived_at=_instant(entry.get("archived_at")),
-            archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Diagram {code} archiver") or creator)
-            if archived else None,
+            status=RecordStatus(legacy_end_status(DIAGRAM_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value, version=1,
+            creator_id=creator,
         )
         created_at = _instant(entry.get("created_at"))
         if created_at is not None:
@@ -1408,10 +1398,8 @@ def import_project_data(
             name=entry["name"], description=entry.get("description", ""), display_note=_display_note(entry),
             element_type_id=element_type.id, parent_id=None,
             symbol_id=element_symbol_for(entry.get("symbol")), folder_id=folder_importer.ensure("element", entry.get("folder")),
-            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
-            archived_at=_instant(entry.get("archived_at")),
-            archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Element {code} archiver") or creator)
-            if archived else None,
+            status=RecordStatus(legacy_end_status(ELEMENT_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value, version=1,
+            creator_id=creator,
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=project.organization_id, project_id=project.id, users=users,
                 warnings=warnings, context=f"Element {code} owner", required=False,
@@ -1477,10 +1465,8 @@ def import_project_data(
             target_element_id=target, target_port_id=ports.get((entry.get("target_code") or "", entry.get("target_port") or "")),
             protocol=entry.get("protocol", ""), description=entry.get("description", ""),
             folder_id=folder_importer.ensure("connection", entry.get("folder")),
-            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
-            archived_at=_instant(entry.get("archived_at")),
-            archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Connection {code} archiver") or creator)
-            if archived else None,
+            status=RecordStatus(legacy_end_status(CONNECTION_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value, version=1,
+            creator_id=creator,
         )
         created_at = _instant(entry.get("created_at"))
         if created_at is not None:

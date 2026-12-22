@@ -38,6 +38,7 @@ from app.modules.registry import (
     ArtefactSearchProvider,
     ReportField,
     ReportFieldProvider,
+    dropped_states,
     get_not_placeable_types,
     get_report_field_providers,
 )
@@ -94,7 +95,7 @@ class ReportRecord:
         unique_code: The bare stored code; a report names it through `ReportContext.code`/`org_code`.
         title: Display title.
         status: Status display label, empty for a type without a lifecycle.
-        is_archived: Archived flag.
+        is_ended: Whether the record is Withdrawn or Abandoned.
         updated_at: Last change (UTC).
         version: The current version number for a versioned type, else `None`.
         tags: Comma-separated tag text, empty when none (filled only when asked for).
@@ -109,7 +110,7 @@ class ReportRecord:
     unique_code: str
     title: str
     status: str
-    is_archived: bool
+    is_ended: bool
     updated_at: datetime | None
     tags: str = ""
     values: dict[str, Any] = field(default_factory=dict)
@@ -426,7 +427,7 @@ def load_records(
     cols = provider.columns
     selected: list[Any] = [
         cols.id.label("_id"), cols.project_id.label("_project_id"), cols.code.label("_code"),
-        cols.title.label("_title"), cols.status.label("_status"), cols.is_archived.label("_archived"),
+        cols.title.label("_title"), cols.status.label("_status"),
         cols.updated_at.label("_updated"),
     ]
     if cols.organization_id is not None:
@@ -451,13 +452,14 @@ def load_records(
         for row in rows for i, f in enumerate(wanted) if f.kind == "principal"
     ])
 
+    dropped = dropped_states(artefact_type)
     out: dict[uuid.UUID, ReportRecord] = {}
     for row in rows:
         record = ReportRecord(
             artefact_type=artefact_type, id=row._id, project_id=row._project_id,
             organization_id=row._org if cols.organization_id is not None else None,
             unique_code=row._code or "", title=row._title or "",
-            status=_label(provider.status_labels, row._status), is_archived=bool(row._archived),
+            status=_label(provider.status_labels, row._status), is_ended=str(getattr(row._status, "value", row._status)) in dropped,
             updated_at=_as_utc(row._updated), version=row._version if cols.version is not None else None,
         )
         for i, f in enumerate(wanted):

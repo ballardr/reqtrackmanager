@@ -47,7 +47,10 @@ from app.modules.architecture.models import (
 from app.modules.architecture.realisations import project_realisations, reaches, realises_rule_holds
 from app.modules.architecture.records import RuleError, _audit_connection, get_connection
 from app.modules.architecture.schemas import BoundaryIn
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE
 from app.modules.architecture.visibility import ancestor_parents
+from app.modules.registry import dropped_states
+from app.services.ended_filter import live_flat
 from app.services.lookups import affected_rows
 
 #: The most connections one connection may realise (a bound on the request, not a modelling limit).
@@ -132,7 +135,7 @@ def set_realisations(
             ArchitectureConnection.id.in_(added), ArchitectureConnection.project_id == project.id,
         ))
     } if added else {}
-    if connection.id in added or set(added) - set(outers) or any(outers[i].is_archived for i in added):
+    if connection.id in added or set(added) - set(outers) or any(outers[i].status in dropped_states(CONNECTION_ARTEFACT_TYPE) for i in added):
         raise RuleError("A connection can realise only another open connection of this project.", 400)
     if added:
         ends = {e for c in (connection, *outers.values()) for e in (c.source_element_id, c.target_element_id)}
@@ -196,7 +199,7 @@ def check_boundaries(
     # query-order-ok: only the number of rows and their ids as a set are read
     rows = list(db.scalars(select(ArchitectureConnection).where(
         ArchitectureConnection.id.in_(new), ArchitectureConnection.project_id == project_id,
-        ArchitectureConnection.is_archived.is_(False),
+        live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status),
     )))
     if len(rows) != len(set(new)) or set(outer_sides(db, scope_id, rows)) != {c.id for c in rows}:
         raise RuleError("A boundary box must stand for an open connection that crosses the boundary of the diagram's element.", 400)

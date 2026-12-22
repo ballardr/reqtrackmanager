@@ -1,4 +1,4 @@
-// module-ownership-ok: skipping lifecycle steps is a core mechanism; a Pain Point is the sample record
+// module-ownership-ok: skipping lifecycle steps is a core mechanism; an Open Question is the sample record
 import { expect, type Page, test } from "@playwright/test";
 
 import {
@@ -10,8 +10,8 @@ const API_BASE_URL = "http://localhost:8000";
 
 /**
  * Job to be done: e2e coverage of skipping steps on one record. Skipping is off until a project administrator allows
- * it; a person then moves a Pain Point from Submitted to Accepted with a reason, and the history names the skipped
- * step; no skip passes Accepted, which is an approval step; the organisation forbids skipping, which locks the project's switch and refuses the move, and an exemption
+ * it; a person then moves an Open Question from Open to Completed with a reason, and the history names the skipped
+ * step; the organisation forbids skipping, which locks the project's switch and refuses the move, and an exemption
  * lifts the ban again.
  *
  * Uses a disposable org, admin and project created through the API, with Context & Strategy enabled.
@@ -55,15 +55,13 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     project = await (await page.request.post(`${API_BASE_URL}/api/v1/projects`, {
       headers, data: { organization_id: org.id, name: projectName, summary: "" },
     })).json();
-    const types = await (await page.request.get(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy/pain-point-types`, { headers })).json();
-    const createPainPoint = async (title: string) => (await (await page.request.post(
-      `${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy/pain-points`, {
-        headers,
-        data: { title, description: "It takes minutes.", priority: "medium", business_impact: "Delays reporting.", pain_point_type_id: types[0].id },
+    const createQuestion = async (question: string) => (await (await page.request.post(
+      `${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy/open-questions`, {
+        headers, data: { question, context: "Reports are slow to produce.", priority: "medium" },
       },
     )).json());
-    first = await createPainPoint(`Slow export ${suffix}`);
-    second = await createPainPoint(`Slow import ${suffix}`);
+    first = await createQuestion(`Which export format ${suffix}`);
+    second = await createQuestion(`Which import format ${suffix}`);
   });
 
   test.afterAll(async () => {
@@ -71,9 +69,9 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
   });
 
   test("skipping steps is not offered while the project has not allowed it", async () => {
-    await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${first.id}`);
-    await expect(page.getByRole("button", { name: "Next step: Triaged" })).toBeVisible();
-    expect(await recordActionNames(page, "Pain Point")).not.toContain("Skip steps…");
+    await page.goto(`/projects/${project.id}/modules/context_strategy/open-questions/${first.id}`);
+    await expect(page.getByRole("button", { name: "Next step: Investigating" })).toBeVisible();
+    expect(await recordActionNames(page, "Open Question")).not.toContain("Skip steps…");
   });
 
   test("a project administrator allows skipping steps", async () => {
@@ -86,22 +84,21 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     await expect(allow).toBeChecked();
   });
 
-  test("a record skips Triaged with a reason, and the history names it", async () => {
-    await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${first.id}`);
+  test("a record skips Investigating with a reason, and the history names it", async () => {
+    await page.goto(`/projects/${project.id}/modules/context_strategy/open-questions/${first.id}`);
     await chooseRecordMenuAction(page, "Skip steps…");
-    const dialog = page.getByRole("dialog", { name: "Skip steps of this Pain Point" });
+    const dialog = page.getByRole("dialog", { name: "Skip steps of this Open Question" });
     const target = dialog.getByRole("combobox", { name: /Move to/ });
-    // Nothing beyond Accepted is offered: it needs an approval.
-    await expect(target.getByRole("option")).toHaveText(["Accepted (skips Triaged)"]);
-    await target.selectOption({ label: "Accepted (skips Triaged)" });
+    await expect(target.getByRole("option")).toHaveText(["Completed (skips Investigating)"]);
+    await target.selectOption({ label: "Completed (skips Investigating)" });
     const save = dialog.getByRole("button", { name: "Skip steps" });
     await expect(save).toBeDisabled();
     await dialog.getByLabel(/Reason/).fill("Fixed in the hot patch");
     await save.click();
-    await expectCurrentStep(page, "Accepted");
+    await expectCurrentStep(page, "Completed");
 
     await page.goto(`/projects/${project.id}/history`);
-    await expect(page.getByText("Skipped the step Triaged").first()).toBeVisible();
+    await expect(page.getByText("Skipped the step Investigating").first()).toBeVisible();
     await expect(page.getByText("Fixed in the hot patch").first()).toBeVisible();
   });
 
@@ -117,9 +114,9 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     await expect(page.getByRole("checkbox", { name: "Allow skipping steps" })).toBeDisabled();
     await expect(page.getByText("Not allowed by the organisation")).toBeVisible();
 
-    await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${second.id}`);
-    await expect(page.getByRole("button", { name: "Next step: Triaged" })).toBeVisible();
-    expect(await recordActionNames(page, "Pain Point")).not.toContain("Skip steps…");
+    await page.goto(`/projects/${project.id}/modules/context_strategy/open-questions/${second.id}`);
+    await expect(page.getByRole("button", { name: "Next step: Investigating" })).toBeVisible();
+    expect(await recordActionNames(page, "Open Question")).not.toContain("Skip steps…");
   });
 
   test("an exempt project may skip steps again", async () => {
@@ -137,12 +134,12 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     await expect(page.getByText("Exempt from the organisation's ban on skipping steps")).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "Allow skipping steps" })).toBeEnabled();
 
-    await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${second.id}`);
+    await page.goto(`/projects/${project.id}/modules/context_strategy/open-questions/${second.id}`);
     await chooseRecordMenuAction(page, "Skip steps…");
-    const skip = page.getByRole("dialog", { name: "Skip steps of this Pain Point" });
-    await skip.getByRole("combobox", { name: /Move to/ }).selectOption({ label: "Accepted (skips Triaged)" });
+    const skip = page.getByRole("dialog", { name: "Skip steps of this Open Question" });
+    await skip.getByRole("combobox", { name: /Move to/ }).selectOption({ label: "Completed (skips Investigating)" });
     await skip.getByLabel(/Reason/).fill("Urgent customer request");
     await skip.getByRole("button", { name: "Skip steps" }).click();
-    await expectCurrentStep(page, "Accepted");
+    await expectCurrentStep(page, "Completed");
   });
 });

@@ -222,7 +222,7 @@ export const OffersCopyReplacesRelatedAndCompare: Story = {
   },
 };
 
-/** Approving a workflow that replaces another says that the other is archived, and reports one that was left as it was. */
+/** Approving a workflow that replaces another says that the other is withdrawn, and reports one that was left as it was. */
 export const ApprovalSaysWhatItArchives: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -239,10 +239,10 @@ export const ApprovalSaysWhatItArchives: Story = {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: "Workflow actions" }));
     await userEvent.click(within(document.body).getByRole("menuitem", { name: "Promote to Approved" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Approve this workflow?" }));
-    await expect(dialog.getByText(/Approving also archives WFL-002/)).toBeInTheDocument();
+    await expect(dialog.getByText(/Approving also withdraws WFL-002/)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(args.client?.transition).toHaveBeenCalled());
-    await expect(await within(document.body).findByText("WFL-002 was not archived: WFL-004 calls it.")).toBeInTheDocument();
+    await expect(await within(document.body).findByText("WFL-002 was not withdrawn: WFL-004 calls it.")).toBeInTheDocument();
   },
 };
 

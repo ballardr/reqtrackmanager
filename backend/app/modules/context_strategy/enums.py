@@ -7,10 +7,10 @@ Design decisions (**Decided by: Agent**): each artefact type owns its vocabulari
 shape (`GuidingPrincipleScope` and `GuidingPrincipleStatus` beside `StrategyScope` and `StrategyStatus`, as `DecisionStatus`
 is separate), so a later divergence in one never reaches the other's column values.
 - Pain Point: `PainPointStatus` (a branching lifecycle, not Strategy's linear chain) and `PainPointPriority`.
-- Guiding Principle: `GuidingPrincipleScope`, `GuidingPrinciplePriority` and `GuidingPrincipleStatus`, a shorter lifecycle
-  than Strategy's seven members (§8: propose, approve and activate, retire; see `GuidingPrincipleStatus`).
+- Guiding Principle: `GuidingPrincipleScope`, `GuidingPrinciplePriority` and `GuidingPrincipleStatus`, the same states as
+  Strategy (§8: submit, approve, withdraw; see `GuidingPrincipleStatus`).
 - Open Question: `OpenQuestionPriority` and `OpenQuestionStatus`, a branching lifecycle (§9.3: `Open -> Investigating ->
-  Ready for decision -> Resolved/Withdrawn`) built like Pain Point's dict-of-frozensets transitions. It has no `type`
+  Completed`, or Abandoned) built like Pain Point's dict-of-frozensets transitions. It has no `type`
   field or version history and is project-scoped only because it resolves into a Decision (§9.5); see
   `models.OpenQuestion` and `OpenQuestionStatus`.
 """
@@ -63,26 +63,24 @@ class StrategyTimeHorizon(str, enum.Enum):
 
 
 class StrategyStatus(str, enum.Enum):
-    """Lifecycle states for a `Strategy`: `Draft -> Proposed -> Under Review -> Approved -> Active -> Superseded/Retired`.
-
-    The last position resolves to two terminal values, so `SUPERSEDED` and `RETIRED` are separate members (seven in
-    total, **Decided by: Agent**), as `DecisionStatus` has a linear chain plus separate terminal branches (with `ACTIVE`
-    inserted, which a Decision does not need). There is no `REJECTED`: a Strategy sent back from `PROPOSED` or
-    `UNDER_REVIEW` returns to `DRAFT` (`service._ALLOWED_TRANSITIONS`). Transition enforcement is in
-    `service._ALLOWED_TRANSITIONS`.
+    """Lifecycle states for a `Strategy`: `Draft -> Under review -> Active`, then `Withdrawn` (it left force) or
+    `Abandoned` (it was dropped before it was approved). Approval is the move into `ACTIVE`. A Strategy sent back from
+    `UNDER_REVIEW` returns to `DRAFT`; transition enforcement is in `service._ALLOWED_TRANSITIONS`.
     """
 
     DRAFT = "draft"
-    PROPOSED = "proposed"
     UNDER_REVIEW = "under_review"
-    APPROVED = "approved"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> StrategyStatus | None:
-        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
-        return cls.WITHDRAWN if value in ("superseded", "retired") else None
+        """Reads the values an earlier release stored or exported: `proposed` as Under review, `approved` as Active and
+        `superseded` and `retired` as Withdrawn."""
+        return {
+            "proposed": cls.UNDER_REVIEW, "approved": cls.ACTIVE, "superseded": cls.WITHDRAWN, "retired": cls.WITHDRAWN,
+        }.get(str(value))
 
 
 class PainPointPriority(str, enum.Enum):
@@ -108,28 +106,30 @@ class PainPointSubmissionPolicy(str, enum.Enum):
 
 
 class PainPointStatus(str, enum.Enum):
-    """Lifecycle states for a `PainPoint` (§6.4): a branching lifecycle, `Submitted -> Triaged -> {Rejected |
-    Accepted -> Addressed -> Completed}`; an Accepted or Addressed Pain Point can also be Withdrawn.
-    `TRIAGED` has two legal next states (`service._PP_ALLOWED_TRANSITIONS`), unlike the linear chain plus
-    terminal branch of `StrategyStatus`.
+    """Lifecycle states for a `PainPoint`: `Under review -> {Rejected | Accepted -> Completed}`; an Accepted Pain Point can
+    also be Withdrawn, and one still under review can be Abandoned. `UNDER_REVIEW` has several legal next states
+    (`service._PP_ALLOWED_TRANSITIONS`).
 
     No version-history table backs it: a `PainPoint` row is mutated in place and every transition is recorded with
     `services.audit.log_event` (**Decided by: Agent**); a full version table exists only for Strategy and
     Guiding Principle.
     """
 
-    SUBMITTED = "submitted"
-    TRIAGED = "triaged"
+    UNDER_REVIEW = "under_review"
     REJECTED = "rejected"
     ACCEPTED = "accepted"
-    ADDRESSED = "addressed"
     COMPLETED = "completed"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> PainPointStatus | None:
-        """Reads the legacy value `closed` as Completed and `duplicate` as Rejected (the original is its successor)."""
-        return {"closed": cls.COMPLETED, "duplicate": cls.REJECTED}.get(str(value))
+        """Reads the values an earlier release stored or exported: `submitted` and `triaged` as Under review, `addressed`
+        and `closed` as Completed and `duplicate` as Rejected (the original is its successor)."""
+        return {
+            "submitted": cls.UNDER_REVIEW, "triaged": cls.UNDER_REVIEW, "addressed": cls.COMPLETED, "closed": cls.COMPLETED,
+            "duplicate": cls.REJECTED,
+        }.get(str(value))
 
 
 class GuidingPrincipleScope(str, enum.Enum):
@@ -155,28 +155,25 @@ class GuidingPrinciplePriority(str, enum.Enum):
 
 
 class GuidingPrincipleStatus(str, enum.Enum):
-    """Lifecycle states for a `GuidingPrinciple` (§8), shorter than the seven-member `StrategyStatus` chain (**Decided by:
-    Agent**):
-    - No `UNDER_REVIEW`: §8 names only "propose -> approve", so a Guiding Principle moves `PROPOSED -> APPROVED`
-      (`service._GP_ALLOWED_TRANSITIONS`).
-    - `SUPERSEDED` is kept: a Decision that cites a Principle as rationale needs that Principle's history to stay
-      resolvable (§8.4), and "replaced by a newer one" is a more precise historical claim than `RETIRED`.
-    - `PROPOSED` can send a Principle back to `DRAFT` (`service.send_guiding_principle_back_to_draft`), as every other
-      lifecycle in this module allows rework before approval.
-
-    Transition enforcement is in `service._GP_ALLOWED_TRANSITIONS`.
+    """Lifecycle states for a `GuidingPrinciple`: `Draft -> Under review -> Active`, then `Withdrawn` or `Abandoned`
+    (**Decided by: Agent**). Approval is the move into `ACTIVE`; a Principle under review can return to `DRAFT`
+    (`service.send_guiding_principle_back_to_draft`). `WITHDRAWN` keeps a Decision that cites the Principle as rationale
+    resolvable (§8.4). Transition enforcement is in `service._GP_ALLOWED_TRANSITIONS`.
     """
 
     DRAFT = "draft"
-    PROPOSED = "proposed"
-    APPROVED = "approved"
+    UNDER_REVIEW = "under_review"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> GuidingPrincipleStatus | None:
-        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
-        return cls.WITHDRAWN if value in ("superseded", "retired") else None
+        """Reads the values an earlier release stored or exported: `proposed` as Under review, `approved` as Active and
+        `superseded` and `retired` as Withdrawn."""
+        return {
+            "proposed": cls.UNDER_REVIEW, "approved": cls.ACTIVE, "superseded": cls.WITHDRAWN, "retired": cls.WITHDRAWN,
+        }.get(str(value))
 
 
 class OpenQuestionPriority(str, enum.Enum):
@@ -190,23 +187,22 @@ class OpenQuestionPriority(str, enum.Enum):
 
 class OpenQuestionStatus(str, enum.Enum):
     """Lifecycle states for an `OpenQuestion` (§9.3): a branching lifecycle, as `PainPointStatus`, not the linear chain of
-    Strategy and Guiding Principle.
-
-    §9.3 reads `Open -> Investigating -> Ready for decision -> Completed / Cancelled`; the final position is two
-    separate members, `COMPLETED` and `CANCELLED` (five in total). `CANCELLED` is reachable from `INVESTIGATING` as well
-    as `READY_FOR_DECISION`, because a question can become moot or answered elsewhere while under investigation
-    (**Decided by: Agent**). `OPEN` advances only to `INVESTIGATING`, as `SUBMITTED` goes only to `TRIAGED`. There is no
-    rework transition: the lifecycle is investigatory, not a review-and-approval gate. Transition enforcement is in
+    Strategy and Guiding Principle: `Open -> Investigating -> Completed`, or `Abandoned` from either working state
+    (a question can become moot or answered elsewhere). `OPEN` advances only to `INVESTIGATING`. There is no rework
+    transition: the lifecycle is investigatory, not a review-and-approval gate. Transition enforcement is in
     `service._OQ_ALLOWED_TRANSITIONS`.
     """
 
     OPEN = "open"
     INVESTIGATING = "investigating"
-    READY_FOR_DECISION = "ready_for_decision"
     COMPLETED = "completed"
-    CANCELLED = "cancelled"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> OpenQuestionStatus | None:
-        """Reads the legacy value `resolved` as Completed and `withdrawn` as Cancelled."""
-        return {"resolved": cls.COMPLETED, "withdrawn": cls.CANCELLED}.get(str(value))
+        """Reads the values an earlier release stored or exported: `resolved` as Completed, `ready_for_decision` as
+        Investigating and `cancelled` and `withdrawn` as Abandoned."""
+        return {
+            "resolved": cls.COMPLETED, "ready_for_decision": cls.INVESTIGATING, "cancelled": cls.ABANDONED,
+            "withdrawn": cls.ABANDONED,
+        }.get(str(value))

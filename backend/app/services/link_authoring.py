@@ -324,8 +324,8 @@ def create_link_for_artefact(
     except LinkRuleError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     link_review.mark_new_link(db, link, (
-        ("source" if outgoing else "target", page.status, page.is_archived),
-        ("target" if outgoing else "source", other.status, other.is_archived),
+        ("source" if outgoing else "target", page.status),
+        ("target" if outgoing else "source", other.status),
     ))
     audit_link(db, link, action="created", actor_id=user_id, projects=(project, other_project), via_detail={
         "link_type_id": str(link_type.id), "authorised_by": authority,

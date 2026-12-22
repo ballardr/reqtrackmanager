@@ -22,7 +22,8 @@ export type RiskStatus =
   | "realised"
   | "rejected"
   | "completed"
-  | "withdrawn";
+  | "withdrawn"
+  | "abandoned";
 
 export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   identified: "Identified",
@@ -37,6 +38,7 @@ export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   rejected: "Rejected",
   completed: "Completed",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -53,6 +55,7 @@ export const RISK_STATUS_DESCRIPTION: Record<RiskStatus, string> = {
   rejected: "The risk has been judged not to be a valid risk.",
   completed: "The risk is no longer managed. It can be reopened for reassessment.",
   withdrawn: "An accepted risk taken out of force, with a reason. It can be reinstated.",
+  abandoned: "Work on the risk was dropped before it was resolved, with a reason. It can be restarted.",
 };
 
 /** The statuses of a risk's main path, in order. */
@@ -84,6 +87,7 @@ export const RISK_STATUS_TONE: Record<RiskStatus, BadgeTone> = {
   rejected: "muted",
   completed: "muted",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** The backend scoring-scheme key and its two models (`scoring.py`). */
@@ -152,9 +156,6 @@ export interface Risk extends RiskLevelIds, ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   title: string;
   statement: string;
   cause: string;

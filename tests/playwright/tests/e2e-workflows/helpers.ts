@@ -862,7 +862,7 @@ export async function chooseRecordAction(page: Page, recordLabel: string, item: 
  * Args:
  *   page: A record detail page showing a record in an approved state.
  *   recordLabel: The record's singular label as the page names it ("Persona", "Requirement").
- *   reason: The name of the withdrawal reason to choose ("Retired", "Superseded", "Archived", "Revoked").
+ *   reason: The name of the withdrawal reason to choose ("Retired", "Superseded", "Revoked").
  *   options: `note` is typed into the Note field; `submit` (default true) clicks Withdraw, so a test can inspect a refusal.
  *
  * Returns:
@@ -877,6 +877,31 @@ export async function withdrawRecord(
   if (options.note) await dialog.getByLabel("Note").fill(options.note);
   if (options.submit ?? true) {
     await dialog.getByRole("button", { name: "Withdraw", exact: true }).click();
+  }
+  return dialog;
+}
+
+/**
+ * Abandons the record on screen through its actions menu and the Abandon dialog.
+ *
+ * Args:
+ *   page: A record detail page showing a record in a working state (draft or under review).
+ *   recordLabel: The record's singular label as the page names it ("Requirement", "Persona").
+ *   reason: The name of the abandon reason to choose ("Not needed", "Replaced", "Inactive", "Other").
+ *   options: `note` is typed into the Note field; `submit` (default true) clicks Abandon.
+ *
+ * Returns:
+ *   The Abandon dialog.
+ */
+export async function abandonRecord(
+  page: Page, recordLabel: string, reason: string, options: { note?: string; submit?: boolean } = {},
+): Promise<Locator> {
+  await chooseRecordAction(page, recordLabel, "Abandon");
+  const dialog = page.getByRole("dialog", { name: `Abandon this ${recordLabel.toLowerCase()}` });
+  await dialog.getByLabel("Reason", { exact: false }).selectOption({ label: reason });
+  if (options.note) await dialog.getByLabel("Note").fill(options.note);
+  if (options.submit ?? true) {
+    await dialog.getByRole("button", { name: "Abandon", exact: true }).click();
   }
   return dialog;
 }

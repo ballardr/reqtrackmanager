@@ -20,9 +20,9 @@ from app.modules.registry import run_on_org_created_hooks
 from app.security import hash_password
 from app.services.custom_role_presets import seed_custom_role_presets
 from app.services.definitions import seed_link_types, seed_project_statuses
+from app.services.end_reasons import seed_org_reasons
 from app.services.report_starters import add_starter_layouts
 from app.services.stage_workflows import seed_stage_workflow
-from app.services.withdrawal_reasons import seed_org_reasons
 
 settings = get_settings()
 

@@ -73,7 +73,7 @@ export function SearchHitSummary({
       <span className="row" style={{ gap: "var(--space-2)", fontSize: "0.8rem" }}>
         <Badge>{hit.type_label}</Badge>
         {hit.status_label && <Badge tone="muted">{hit.status_label}</Badge>}
-        {hit.is_archived && <Badge tone="warning">{strings.search.archivedBadge}</Badge>}
+        {hit.is_ended && <Badge tone="warning">{strings.search.archivedBadge}</Badge>}
         {where && <span className="text-muted">{where}</span>}
       </span>
       {showSnippet && hit.snippet && (

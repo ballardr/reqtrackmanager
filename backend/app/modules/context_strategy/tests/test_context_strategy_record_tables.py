@@ -150,7 +150,7 @@ def test_a_blank_code_creates_a_record_with_its_own_code(world, record_type):
     assert [r[TITLE_COLUMN[record_type]] for r in created] == ["From a file"]
     assert created[0]["code"]
     assert created[0]["status"] == {
-        STRATEGY: "Draft", GUIDING_PRINCIPLE: "Draft", PAIN_POINT: "Submitted", OPEN_QUESTION: "Open",
+        STRATEGY: "Draft", GUIDING_PRINCIPLE: "Draft", PAIN_POINT: "Under review", OPEN_QUESTION: "Open",
     }[record_type]
 
 
@@ -183,10 +183,9 @@ def test_a_strategy_past_review_refuses_a_file_edit_with_the_endpoints_message(w
     assert _get(client, token, project, STRATEGY, strategy["id"])["objective"] != "New"
 
 
-def test_a_closed_pain_point_and_a_withdrawn_open_question_refuse_a_file_edit(world):
+def test_a_closed_pain_point_and_an_abandoned_open_question_refuse_a_file_edit(world):
     client, _, project, token = world
     pain_point = _create_pain_point(client, token, project["id"])
-    assert client.post(f"{_module(project, PAIN_POINT)}/{pain_point['id']}/triage", json={}, headers=auth_headers(token)).status_code == 200
     resp = client.post(
         f"{_module(project, PAIN_POINT)}/{pain_point['id']}/reject", json={"comment": "Not a defect"}, headers=auth_headers(token),
     )
@@ -197,7 +196,8 @@ def test_a_closed_pain_point_and_a_withdrawn_open_question_refuse_a_file_edit(wo
     question = _create_open_question(client, token, project["id"])
     assert client.post(f"{_module(project, OPEN_QUESTION)}/{question['id']}/investigate", json={}, headers=auth_headers(token)).status_code == 200
     resp = client.post(
-        f"{_module(project, OPEN_QUESTION)}/{question['id']}/withdraw", json={"comment": "No longer needed"}, headers=auth_headers(token),
+        f"/api/v1/projects/{project['id']}/artefacts/open_question/{question['id']}/abandon",
+        json={"reason_kind": "not_needed", "note": "No longer needed"}, headers=auth_headers(token),
     )
     assert resp.status_code == 200, resp.text
     result = _import(client, token, project, OPEN_QUESTION, _csv(["code", "context"], [question["unique_code"], "x"]), apply=True).json()
@@ -380,7 +380,6 @@ def test_pain_point_open_intentional_and_scored_filters(world):
     flagged = _create_pain_point(client, token, project["id"], title="By design")
     closed = _create_pain_point(client, token, project["id"], title="Rejected")
     base = _module(project, PAIN_POINT)
-    assert client.post(f"{base}/{closed['id']}/triage", json={}, headers=auth_headers(token)).status_code == 200
     assert client.post(f"{base}/{closed['id']}/reject", json={"comment": "no"}, headers=auth_headers(token)).status_code == 200
     put = client.put(
         f"{base}/{flagged['id']}", json={

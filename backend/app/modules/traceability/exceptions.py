@@ -48,7 +48,7 @@ from app.models.organization import UserOrgRole
 from app.models.project import Project
 from app.models.record_comment import RecordComment
 from app.models.user import User
-from app.modules.registry import NotificationTypeDefinition
+from app.modules.registry import NotificationTypeDefinition, summary_is_dropped
 from app.modules.traceability import exception_cover, rules
 from app.modules.traceability._shared import (
     APPROVE_TRACEABILITY_EXCEPTIONS,
@@ -63,7 +63,7 @@ from app.modules.traceability.models import (
     TraceabilityException,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import approval_policy, approval_separation, notifications, record_summaries, review_engine
+from app.services import approval_policy, approval_separation, notifications, record_summaries, review_engine, withdrawal
 from app.services.audit import log_event
 from app.services.client_date import effective_today
 from app.services.codes import qualify
@@ -99,15 +99,18 @@ NOTIFICATION_TYPES: tuple[NotificationTypeDefinition, ...] = (
 
 #: Every legal move; `transition` and the registered lifecycle both read it.
 TRANSITIONS: dict[ExceptionStatus, frozenset[ExceptionStatus]] = {
-    ExceptionStatus.REQUESTED: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.CANCELLED}),
+    ExceptionStatus.UNDER_REVIEW: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.ABANDONED}),
     ExceptionStatus.APPROVED: frozenset({ExceptionStatus.WITHDRAWN}),
-    ExceptionStatus.REJECTED: frozenset({ExceptionStatus.REQUESTED}),
-    ExceptionStatus.CANCELLED: frozenset({ExceptionStatus.REQUESTED}),
-    ExceptionStatus.WITHDRAWN: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REQUESTED}),
+    ExceptionStatus.REJECTED: frozenset({ExceptionStatus.UNDER_REVIEW}),
+    ExceptionStatus.ABANDONED: frozenset({ExceptionStatus.UNDER_REVIEW}),
+    ExceptionStatus.WITHDRAWN: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.UNDER_REVIEW}),
 }
 
 #: The moves that need a comment saying why.
 _COMMENT_REQUIRED = frozenset({ExceptionStatus.REJECTED})
+
+#: The states that already ended, so the Archive action is not offered.
+_ENDED_FOR_ARCHIVE = frozenset({ExceptionStatus.REJECTED, ExceptionStatus.WITHDRAWN, ExceptionStatus.ABANDONED})
 #: The fields of an approved exception that may still change.
 _EDITABLE_WHEN_APPROVED = frozenset({"approver", "review_date"})
 _DECISION_VERB = {
@@ -214,14 +217,12 @@ def allowed_actions(
     held = _held(db, user, project)
     own = is_requester(db, exception, user.id)
     manager = may_manage(held)
-    if exception.is_archived:
-        return ["unarchive"] if own or manager else []
     decides = may_decide(db, user, project, entry)
     state = exception.status
     actions: list[str] = []
     if own or manager:
         actions.append("edit")
-    if state == ExceptionStatus.REQUESTED:
+    if state == ExceptionStatus.UNDER_REVIEW:
         if decides:
             if entry is not None and entry.active and (not own or _may_self_approve(db, user, project)):
                 actions.append("approve")
@@ -238,9 +239,12 @@ def allowed_actions(
             actions.append("reinstate")
         if own or manager:
             actions.append("resubmit")
-    if state in (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED) and _may_review(db, user, exception, own, manager, decides):
+    if state in (ExceptionStatus.UNDER_REVIEW, ExceptionStatus.APPROVED) and _may_review(db, user, exception, own, manager, decides):
         actions.append("review")
-    if (own or manager) and exception_cover.no_cover_reason(exception, entry, effective_today()) is not None:
+    if (
+        (own or manager) and state not in _ENDED_FOR_ARCHIVE
+        and exception_cover.no_cover_reason(exception, entry, effective_today()) is not None
+    ):
         actions.append("archive")
     return actions
 
@@ -297,7 +301,7 @@ def _require_rule(db: Session, project: Project, rule_id: uuid.UUID) -> rules.Ef
 
 def _require_record(db: Session, project: Project, artefact_type: str, artefact_id: uuid.UUID) -> None:
     summary = record_summaries.read_summaries(db, project.id, artefact_type, [artefact_id]).get(artefact_id)
-    if summary is None or summary.is_archived or summary.project_id != project.id:
+    if summary is None or summary_is_dropped(artefact_type, summary) or summary.project_id != project.id:
         raise _unprocessable("The project does not hold that record.")
 
 
@@ -356,7 +360,7 @@ def create_exception(
         unique_code=generate_unique_code(db, project, EXCEPTION_ARTEFACT_TYPE, EXCEPTION_CODE_PREFIX),
         creator_id=actor.id, title=_clean_title(title, entry.rule.name), artefact_type=artefact_type,
         artefact_id=artefact_id, rule_id=entry.rule.id, rule_name=entry.rule.name, reason=cleaned_reason,
-        status=ExceptionStatus.REQUESTED, expires_on=expires_on, review_date=review_date,
+        status=ExceptionStatus.UNDER_REVIEW, expires_on=expires_on, review_date=review_date,
         **principal_columns("requester", wanted), **principal_columns("approver", approver),
     )
     db.add(exception)
@@ -377,7 +381,7 @@ def update_exception(
 
     Raises:
         HTTPException: 403 when the actor is neither a requester nor a manager, or removes themselves from the requester;
-            409 for an archived exception or a locked field of an approved one; 422 for a value that is not valid.
+            409 for a locked field of an approved one; 422 for a value that is not valid.
     """
     if not changes:
         return
@@ -386,8 +390,6 @@ def update_exception(
         raise _forbidden("Only the requester or a Traceability Manager may change this exception.")
     lock_row_for_update(db, TraceabilityException, exception.id)
     db.refresh(exception)
-    if exception.is_archived:
-        raise _conflict("An archived exception cannot be changed; restore it first.")
     changed = _changed_values(exception, changes)
     if exception.status == ExceptionStatus.APPROVED and set(changed) - _EDITABLE_WHEN_APPROVED:
         raise _conflict("An approved exception is locked. Withdraw it and request it again to change it.")
@@ -450,8 +452,6 @@ def transition(
     """
     lock_row_for_update(db, TraceabilityException, exception.id)
     db.refresh(exception)
-    if exception.is_archived:
-        raise _conflict("An archived exception cannot change state; restore it first.")
     previous = exception.status
     try:
         check_move(db, project.id, EXCEPTION_ARTEFACT_TYPE, previous.value, target.value, record_id=exception.id)
@@ -464,7 +464,7 @@ def transition(
     require_may_move(db, project, exception, entry, target, actor)
     if target in _COMMENT_REQUIRED and not comment:
         raise _unprocessable("A comment saying why is required.")
-    if target in (ExceptionStatus.APPROVED, ExceptionStatus.REQUESTED):
+    if target in (ExceptionStatus.APPROVED, ExceptionStatus.UNDER_REVIEW):
         if entry is None or not entry.active:
             raise _conflict("The rule is no longer in effect for this project.")
         _require_record(db, project, exception.artefact_type, exception.artefact_id)
@@ -481,7 +481,7 @@ def transition(
     if target in _DECISION_VERB:
         exception.decided_by_id, exception.decided_at = actor.id, datetime.now(UTC)
         exception.decision_comment = comment
-    elif target == ExceptionStatus.REQUESTED:
+    elif target == ExceptionStatus.UNDER_REVIEW:
         exception.decided_by_id = exception.decided_at = exception.approved_fingerprint = None
         exception.decision_comment, exception.org_approved = "", False
     exception.status = target
@@ -493,7 +493,7 @@ def transition(
         detail["via"] = "mcp"
     if audit:
         _log(db, exception, "status_changed", actor.id, detail)
-    if target == ExceptionStatus.REQUESTED and entry is not None:
+    if target == ExceptionStatus.UNDER_REVIEW and entry is not None:
         _notify_requested(db, project, exception, entry, actor)
     elif target in _DECISION_VERB:
         _notify_decided(db, project, exception, target, actor)
@@ -530,8 +530,8 @@ def record_exception_review(
     """Records a periodic review and sets the date of the next one.
 
     Raises:
-        HTTPException: 403 when the actor may not review it; 409 for an exception that is not requested or approved, or is
-            archived; 422 for a next date that is not in the future or breaks the review policy's interval.
+        HTTPException: 403 when the actor may not review it; 409 for an exception that is not under review or approved;
+            422 for a next date that is not in the future or breaks the review policy's interval.
     """
     entry = None if exception.rule_id is None else rules.get_rule_in_project(db, project, exception.rule_id)
     own = is_requester(db, exception, actor.id)
@@ -539,8 +539,8 @@ def record_exception_review(
         raise _forbidden("You may not review this exception.")
     lock_row_for_update(db, TraceabilityException, exception.id)
     db.refresh(exception)
-    if exception.is_archived or exception.status not in (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED):
-        raise _conflict("Only a requested or approved exception is reviewed.")
+    if exception.status not in (ExceptionStatus.UNDER_REVIEW, ExceptionStatus.APPROVED):
+        raise _conflict("Only an exception under review or approved is reviewed.")
     today = effective_today()
     if next_review_date is not None and next_review_date <= today:
         raise _unprocessable("The next review date must be in the future.")
@@ -562,26 +562,24 @@ def record_exception_review(
 
 
 def set_archived(db: Session, *, project: Project, exception: TraceabilityException, actor: User, archived: bool) -> None:
-    """Archives or restores an exception.
+    """Ends or restores an exception through `services.withdrawal`: an approved one is withdrawn (reason Retired), one under
+    review is abandoned, and an ended one is reinstated or started again.
 
     Raises:
-        HTTPException: 403 when the actor is neither a requester nor a manager; 409 when archiving one that is in force.
+        HTTPException: 403 when the actor is neither a requester nor a manager; 409 when ending one that is in force.
     """
     if not is_requester(db, exception, actor.id) and not may_manage(_held(db, actor, project)):
         raise _forbidden("Only the requester or a Traceability Manager may do this.")
     lock_row_for_update(db, TraceabilityException, exception.id)
     db.refresh(exception)
-    if exception.is_archived == archived:
-        return
     if archived:
         entry = None if exception.rule_id is None else rules.get_rule_in_project(db, project, exception.rule_id)
         if exception_cover.no_cover_reason(exception, entry, effective_today()) is None:
-            raise _conflict("This exception is in force. Withdraw it before archiving it.")
-    exception.is_archived = archived
-    exception.archived_at = datetime.now(UTC) if archived else None
-    exception.archived_by = actor.id if archived else None
+            raise _conflict("This exception is in force. Withdraw it before ending it.")
+        withdrawal.archive_record(db, actor, EXCEPTION_ARTEFACT_TYPE, exception.id)
+    else:
+        withdrawal.unarchive_record(db, actor, EXCEPTION_ARTEFACT_TYPE, exception.id)
     db.flush()
-    _log(db, exception, "archived" if archived else "unarchived", actor.id, {})
 
 
 # --- notifications ---------------------------------------------------------------------------------

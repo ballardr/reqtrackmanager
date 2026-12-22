@@ -251,6 +251,7 @@ MODULE_DEFINITION = ModuleDefinition(
     lifecycles=LIFECYCLES,
     approved_change={"workflow": "revision_draft"},
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
+    status_follows={STEP_ARTEFACT_TYPE: WORKFLOW_ARTEFACT_TYPE},
     health_providers=HEALTH_PROVIDERS,
     configuration_checks=CONFIGURATION_CHECKS,
     configuration_settings=CONFIGURATION_SETTINGS,

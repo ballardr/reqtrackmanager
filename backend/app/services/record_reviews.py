@@ -49,7 +49,7 @@ from app.models.project import Project
 from app.models.record_review import REVIEW_NOTE_LIMIT, RecordReview
 from app.models.user import User
 from app.modules import registry
-from app.modules.registry import ArtefactSummary, RecordCellError, RecordColumn, get_review_date_schedules
+from app.modules.registry import ArtefactSummary, RecordCellError, RecordColumn, get_review_date_schedules, summary_is_dropped
 from app.modules.seams import DueReview, ReminderMark, ReviewAdapter, ReviewDateSchedule, ReviewPolicy, ReviewReminder
 from app.schemas.principal import PrincipalRef
 from app.services import review_engine
@@ -333,7 +333,7 @@ def _open(summary: ArtefactSummary | None, schedule: ReviewDateSchedule, artefac
     """Whether a record is open to review: it exists, is not archived and is not in an end state (a state of an end kind in
     the type's lifecycle, or one the schedule names)."""
     return (
-        summary is not None and not summary.is_archived and summary.status not in schedule.closed_statuses
+        summary is not None and not summary_is_dropped(artefact_type, summary) and summary.status not in schedule.closed_statuses
         and summary.status not in registry.end_states(artefact_type)
     )
 

@@ -34,7 +34,7 @@ const SQUAD: Principal = { type: "project_group", id: "pgroup-1", label: "Releas
 function openQuestion(overrides: Partial<OpenQuestion> = {}): OpenQuestion {
   return {
     id: OPEN_QUESTION_ID, project_id: PROJECT_ID, unique_code: "OQ-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null,
+   
     question: "Should we standardise on a single battery vendor?",
     context: "Two vendors are currently qualified.", evidence: "12 field reports so far.",
     priority: "high", status: "open", owner: null, due_date: "2026-03-01", is_locked: false,
@@ -92,26 +92,14 @@ export const OpenOffersInvestigate: Story = {
   },
 };
 
-export const InvestigatingOffersReadyAndCancel: Story = {
+export const InvestigatingOffersComplete: Story = {
   beforeEach: () => mockDetailApis(openQuestion({ status: "investigating" })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for decision" }));
-    const names = await recordActionNames(canvas, "Open Question");
-    await expect(names[0]).toBe("Promote to Ready for decision");
-    await expect(names).toContain("Cancel question");
-    await expect(currentLifecycleStep(canvasElement)).toBe("Investigating");
-  },
-};
-
-export const ReadyForDecisionOffersCompleteAndCancel: Story = {
-  beforeEach: () => mockDetailApis(openQuestion({ status: "ready_for_decision" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => canvas.getByRole("button", { name: "Next step: Completed" }));
     const names = await recordActionNames(canvas, "Open Question");
     await expect(names[0]).toBe("Promote to Completed");
-    await expect(names).toContain("Cancel question");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Investigating");
   },
 };
 
@@ -127,51 +115,12 @@ export const CompletedIsLockedNoNewEvidence: Story = {
   },
 };
 
-export const CancelledShowsTheBranchStep: Story = {
-  beforeEach: () => mockDetailApis(openQuestion({ status: "cancelled", is_locked: true })),
+export const AbandonedShowsTheBranchStep: Story = {
+  beforeEach: () => mockDetailApis(openQuestion({ status: "abandoned", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Cancelled"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Abandoned"));
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
-    const names = await recordActionNames(canvas, "Open Question");
-    await expect(names).not.toContain("Cancel question");
-  },
-};
-
-export const CancelFromInvestigatingRequiresComment: Story = {
-  beforeEach: () => mockDetailApis(openQuestion({ status: "investigating" })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Open Question actions" }));
-    await chooseRecordAction(canvas, "Open Question", "Cancel question");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Cancel this Open Question?" }));
-    await expect(dialog.getByRole("button", { name: "Cancel question" })).toBeDisabled();
-    await userEvent.type(dialog.getByLabelText("Cancellation comment"), "Superseded by a vendor consolidation decision elsewhere.");
-    await expect(dialog.getByRole("button", { name: "Cancel question" })).toBeEnabled();
-  },
-};
-
-export const MarkReadyForDecision: Story = {
-  beforeEach: () => {
-    mockDetailApis(openQuestion({ status: "investigating" }));
-    spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/mark-ready-for-decision")) return openQuestion({ status: "ready_for_decision" });
-      throw new Error(`Unmocked POST: ${path}`);
-    });
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for decision" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Ready for decision" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Ready for decision" }));
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Mark this Open Question ready for decision?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Mark ready for decision" }));
-
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions/${OPEN_QUESTION_ID}/mark-ready-for-decision`,
-      { comment: null }
-    ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Ready for decision"));
   },
 };
 
@@ -271,8 +220,8 @@ export const GroupOwnerIsNamedAndCanBeUnassigned: Story = {
   },
 };
 
-export const LightTheme: Story = { ...InvestigatingOffersReadyAndCancel };
-export const DarkTheme: Story = { ...InvestigatingOffersReadyAndCancel, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...InvestigatingOffersComplete };
+export const DarkTheme: Story = { ...InvestigatingOffersComplete, globals: { theme: "dark" } };
 
 /** Links live in the shared Links panel beside the page; the page adds only what is specific to it. */
 export const LinksPanelShowsLinks: Story = {

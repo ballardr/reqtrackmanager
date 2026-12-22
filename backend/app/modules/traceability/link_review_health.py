@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.relationship import ArtefactLink
+from app.modules.registry import summary_is_dropped
 from app.modules.seams import HealthMeasure, HealthProvider
 from app.modules.traceability._shared import REVIEW_POLICIES
 from app.services import link_review, record_summaries
@@ -52,7 +53,7 @@ def measure_links_to_review(db: Session, project_id: uuid.UUID) -> HealthMeasure
         dependants.add(own_type if end == "target" else other_type)
     count = 0
     for artefact_type in sorted(dependants):
-        ids = [s.id for s in record_summaries.list_summaries(db, project_id, artefact_type) if not s.is_archived]
+        ids = [s.id for s in record_summaries.list_summaries(db, project_id, artefact_type) if not summary_is_dropped(artefact_type, s)]
         count += sum(len(links) for links in link_review.marked_links_of(db, artefact_type, ids).values())
     return HealthMeasure(total=count, done=0)
 

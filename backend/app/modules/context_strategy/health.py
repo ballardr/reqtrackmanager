@@ -8,8 +8,8 @@ outstanding.
 Responsibilities:
 - Count each type's project-scoped records in one grouped statement (the status of Strategy and Guiding
   Principle is on the current version row; an Open Question's is on the record). Organisation-scoped records belong to
-  no project and are not counted. Archived records, and withdrawn ones, are left out of a completion total;
-  an Open Question that is completed or cancelled is done.
+  no project and are not counted. Withdrawn and abandoned records are left out of a completion total;
+  an Open Question that is completed or abandoned is done.
 
 Dependencies: `models`, `enums`, `services.health_core`.
 """
@@ -39,13 +39,11 @@ from app.modules.seams import HealthMeasure, HealthProvider
 from app.services.health_core import measure_from_counts, status_counts, versioned_status_counts
 
 #: The statuses a Strategy or Guiding Principle is still live in, and the ones that are settled.
-_SETTLED = {"approved", "active"}
-_LIVE = _SETTLED | {"draft", "proposed", "under_review"}
+_SETTLED = {"active"}
+_LIVE = _SETTLED | {"draft", "under_review"}
 
-_OPEN_QUESTION_DONE = {OpenQuestionStatus.COMPLETED.value, OpenQuestionStatus.CANCELLED.value}
-_OPEN_QUESTION_COUNTED = _OPEN_QUESTION_DONE | {
-    OpenQuestionStatus.OPEN.value, OpenQuestionStatus.INVESTIGATING.value, OpenQuestionStatus.READY_FOR_DECISION.value,
-}
+_OPEN_QUESTION_DONE = {OpenQuestionStatus.COMPLETED.value}
+_OPEN_QUESTION_COUNTED = _OPEN_QUESTION_DONE | {OpenQuestionStatus.OPEN.value, OpenQuestionStatus.INVESTIGATING.value}
 
 
 def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Session, uuid.UUID], HealthMeasure]:
@@ -54,7 +52,7 @@ def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Sess
     def measure(db: Session, project_id: uuid.UUID) -> HealthMeasure:
         counts = versioned_status_counts(
             db, record_model, version_model, fk, version_model.status,
-            record_model.project_id == project_id, record_model.is_archived.is_(False),
+            record_model.project_id == project_id,
         )
         return measure_from_counts(counts, _LIVE, _SETTLED)
 
@@ -62,7 +60,7 @@ def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Sess
 
 
 def measure_open_questions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
-    """The project's open questions, of which the completed and cancelled ones are done.
+    """The project's open questions, of which the completed ones are done.
 
     Args:
         db: An active database session (read only).
@@ -71,7 +69,7 @@ def measure_open_questions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     Returns:
         The total of live open questions and how many are no longer outstanding.
     """
-    counts = status_counts(db, OpenQuestion.status, OpenQuestion.project_id == project_id, OpenQuestion.is_archived.is_(False))
+    counts = status_counts(db, OpenQuestion.status, OpenQuestion.project_id == project_id)
     return measure_from_counts(counts, _OPEN_QUESTION_COUNTED, _OPEN_QUESTION_DONE)
 
 

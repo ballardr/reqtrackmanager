@@ -32,14 +32,14 @@ export const ShowsBothEndsWithPortsAndLinksToThem: Story = {
   },
 };
 
-/** A draft connection promotes to Proposed; Activate directly and Reject are rows of the actions menu. */
+/** A draft connection promotes to Under review; Activate directly and Reject are rows of the actions menu. */
 export const TheLifecycleTrackPromotesAndTheMenuOffersTheOtherMoves: Story = {
   beforeEach: () => { mockArchitectureReads({ connection: buildConnection({ status: "draft" }) }); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
-    await expect((await recordActionNames(canvas, "Connection")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
+    await expect((await recordActionNames(canvas, "Connection")).slice(0, 4)).toEqual(["Promote to Under review", "Copy", "Activate directly", "Reject"]);
   },
 };
 

@@ -29,7 +29,9 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules.architecture.labels import INACTIVE_STATUSES
 from app.modules.architecture.models import ArchitectureConnection, ArchitectureElement
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, ELEMENT_ARTEFACT_TYPE
 from app.modules.architecture.visibility import Viewer
+from app.services.ended_filter import live_flat
 from app.services.report_framework import ReportContext
 
 SHARED = "Shared element"
@@ -65,7 +67,7 @@ def project_elements(db: Session, project_id: uuid.UUID, *, include_archived: bo
     """The project's own elements by id (archived ones only when asked)."""
     query = select(ArchitectureElement).where(ArchitectureElement.project_id == project_id)
     if not include_archived:
-        query = query.where(ArchitectureElement.is_archived.is_(False))
+        query = query.where(live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status))
     return {e.id: e for e in db.scalars(query.order_by(ArchitectureElement.unique_code))}
 
 
@@ -73,7 +75,7 @@ def live_connections(db: Session, project_id: uuid.UUID) -> list[ArchitectureCon
     """The project's connections that are not archived, retired or rejected, in code order."""
     return list(db.scalars(
         select(ArchitectureConnection).where(
-            ArchitectureConnection.project_id == project_id, ArchitectureConnection.is_archived.is_(False),
+            ArchitectureConnection.project_id == project_id, live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status),
             ArchitectureConnection.status.not_in(INACTIVE_STATUSES),
         ).order_by(ArchitectureConnection.unique_code)
     ))

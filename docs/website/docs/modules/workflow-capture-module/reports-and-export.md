@@ -24,7 +24,7 @@ The five reports are on the Reports page of a project, and each is also an [MCP 
 | **Workflows with unlinked steps** | The activities that have no link to any record |
 | **Workflows relying on the default failure mode** | The activities that depend on a workflow's default failure mode for want of a failure path |
 
-The four coverage reports take **Workflow** (a code such as `WFL-001`, or a title) and **Include archived**. The comparison takes **Workflows** (comma-separated codes or titles, in the order to show them; `WFL-001@2` reads version 2) and **Lane labels**, and is also opened from the workflow list; see [Reuse and replacement](./reuse-and-replacement.md#comparing-workflows).
+The four coverage reports take **Workflow** (a code such as `WFL-001`, or a title) and **Include ended**. The comparison takes **Workflows** (comma-separated codes or titles, in the order to show them; `WFL-001@2` reads version 2) and **Lane labels**, and is also opened from the workflow list; see [Reuse and replacement](./reuse-and-replacement.md#comparing-workflows).
 
 ## List export and import
 

@@ -57,6 +57,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.long_text_core import NOTE_LIMIT
@@ -84,7 +85,7 @@ def _instant(value: Any) -> datetime | None:
 
 
 def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any]], dict[uuid.UUID, FileAsset]]:
-    """The project's exceptions as bundle entries, archived ones included, with the files they embed."""
+    """The project's exceptions as bundle entries, ended ones included, with the files they embed."""
     rows = list(db.scalars(
         select(TraceabilityException).where(TraceabilityException.project_id == project.id)
         .order_by(TraceabilityException.unique_code)
@@ -125,7 +126,7 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
     people: set[uuid.UUID] = {c.author_id for thread in comments.values() for c in thread if c.author_id is not None}
     people |= {uploader for found in comment_files.values() for _, uploader in found if uploader is not None}
     for row in rows:
-        people |= {p for p in (row.creator_id, row.decided_by_id, row.archived_by) if p is not None}
+        people |= {p for p in (row.creator_id, row.decided_by_id) if p is not None}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_(people)))} if people else {}
 
     def comment_entry(comment: RecordComment) -> dict[str, Any]:
@@ -167,8 +168,6 @@ def export_exceptions(db: Session, project: Project) -> tuple[list[dict[str, Any
             "rule_changed": exception_cover.rule_changed(row, None if entry is None else entry.rule),
             "org_approved": row.org_approved,
             "created_by_email": emails.get(row.creator_id), "created_at": _iso(row.created_at),
-            "is_archived": row.is_archived, "archived_at": _iso(row.archived_at),
-            "archived_by_email": emails.get(row.archived_by) if row.archived_by else None,
             "link_key": link_key(EXCEPTION_ARTEFACT_TYPE, row.id),
             "tags": record_tag_names(db, EXCEPTION_ARTEFACT_TYPE, row.id),
             "placements": record_placements(db, EXCEPTION_ARTEFACT_TYPE, row.id),
@@ -193,7 +192,7 @@ def _profile_names(db: Session, entries: Mapping[uuid.UUID, rules.EffectiveRule]
 def reset_for_template(entries: list[dict[str, Any]]) -> None:
     """Returns exported exceptions to undecided requests, in place; a template also drops their discussion."""
     fresh_drafts(
-        entries, status=ExceptionStatus.REQUESTED.value,
+        entries, status=ExceptionStatus.UNDER_REVIEW.value,
         clear=("decided_by_email", "decided_at", "decision_comment", "rule_changed", "org_approved"),
         empty=() if keeps_history() else ("comments",),
     )
@@ -252,7 +251,9 @@ def import_exceptions(
         if rule is None or rule.rule.source_type != artefact_type:
             warnings.add(f"Traceability exception {code}: the rule {rule_name!r} was not found; it covers nothing.")
             rule = None
-        status = ExceptionStatus(entry.get("status", ExceptionStatus.REQUESTED.value))
+        status = ExceptionStatus(legacy_end_status(
+            EXCEPTION_ARTEFACT_TYPE, entry.get("status", ExceptionStatus.UNDER_REVIEW.value), bool(entry.get("is_archived")),
+        ))
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"Traceability exception {code} creator")
         decider = users.resolve(entry.get("decided_by_email"), required=False, context=f"Traceability exception {code} approver")
         fingerprint = None
@@ -264,8 +265,6 @@ def import_exceptions(
                 f"Traceability exception {code}: its organisation-level approval was not carried over, because you do not "
                 "hold that right."
             )
-        archived = bool(entry.get("is_archived"))
-        archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"Traceability exception {code} archiver")
         row = TraceabilityException(
             project_id=project.id,
             unique_code=generate_unique_code(db, project, EXCEPTION_ARTEFACT_TYPE, EXCEPTION_CODE_PREFIX),
@@ -274,8 +273,7 @@ def import_exceptions(
             reason=str(entry.get("reason", ""))[:NOTE_LIMIT], status=status, expires_on=_date(entry.get("expires_on")),
             review_date=_date(entry.get("review_date")), decided_by_id=decider, decided_at=_instant(entry.get("decided_at")),
             decision_comment=str(entry.get("decision_comment") or "")[:NOTE_LIMIT], approved_fingerprint=fingerprint,
-            org_approved=org_approved, is_archived=archived, archived_at=_instant(entry.get("archived_at")),
-            archived_by=(archiver or creator_id) if archived else None,
+            org_approved=org_approved,
             **principal_columns_from_bundle(
                 db, entry, "requester", organization_id=project.organization_id, project_id=project.id, users=users,
                 warnings=warnings, context=f"Traceability exception {code} requester", required=True,

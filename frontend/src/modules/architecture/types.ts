@@ -11,23 +11,25 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 import type { AttachPoint } from "../../components/graphAttachPoints";
 import type { LineShape } from "../../components/graphLinePath";
 
-export type ArchitectureRecordStatus = "draft" | "proposed" | "active" | "withdrawn" | "rejected";
+export type ArchitectureRecordStatus = "draft" | "under_review" | "active" | "withdrawn" | "rejected" | "abandoned";
 
 export const ARCHITECTURE_STATUS_LABEL: Record<ArchitectureRecordStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
+  under_review: "Under review",
   active: "Active",
   withdrawn: "Withdrawn",
   rejected: "Rejected",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
 export const ARCHITECTURE_STATUS_DESCRIPTION: Record<ArchitectureRecordStatus, string> = {
   draft: "Being written. It is not yet part of the plan.",
-  proposed: "Put forward for consideration. It is not yet agreed.",
+  under_review: "Put forward for consideration. It is not yet agreed.",
   active: "In force.",
   withdrawn: "No longer in force, with a reason. It can be reinstated.",
   rejected: "Considered and not adopted. It can be reopened as a draft.",
+  abandoned: "Dropped before it came into force, with a reason. It can be restarted.",
 };
 
 export type PortDirection = "in" | "out" | "both";
@@ -92,19 +94,20 @@ export const PORT_DIRECTION_LABEL: Record<PortDirection, string> = {
 };
 
 /** The states that mean a record is out of use: hidden by "Open only", not offered as a new end, parent, scope or box, drawn faded. */
-export const ARCHITECTURE_INACTIVE_STATUSES: ArchitectureRecordStatus[] = ["withdrawn", "rejected"];
+export const ARCHITECTURE_INACTIVE_STATUSES: ArchitectureRecordStatus[] = ["withdrawn", "rejected", "abandoned"];
 
-/** Whether a record in `status` is out of use (withdrawn or rejected). */
+/** Whether a record in `status` is out of use (withdrawn, abandoned or rejected). */
 export function isOutOfUse(status: ArchitectureRecordStatus): boolean {
   return ARCHITECTURE_INACTIVE_STATUSES.includes(status);
 }
 
 export const ARCHITECTURE_STATUS_TONE: Record<ArchitectureRecordStatus, BadgeTone> = {
   draft: "muted",
-  proposed: "info",
+  under_review: "info",
   active: "accent",
   withdrawn: "muted",
   rejected: "danger",
+  abandoned: "muted",
 };
 
 export type ElementShape =
@@ -338,8 +341,8 @@ export interface ArchitectureElement extends ProjectScopedRow {
   allowed_status_moves: ArchitectureRecordStatus[];
   version: number;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
+  /** Withdrawn, abandoned or rejected: read-only and out of use. */
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
   child_count: number;
@@ -404,8 +407,8 @@ export interface ArchitectureConnection extends ProjectScopedRow {
   allowed_status_moves: ArchitectureRecordStatus[];
   version: number;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
+  /** Withdrawn, abandoned or rejected: read-only and out of use. */
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
   /** The outer connections this one realises (it lies inside the interface each declares). */
@@ -493,8 +496,8 @@ export interface ArchitectureDiagram extends ProjectScopedRow {
   allowed_status_moves: ArchitectureRecordStatus[];
   version: number;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
+  /** Withdrawn, abandoned or rejected: read-only and out of use. */
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
   placement_count: number;
@@ -901,8 +904,8 @@ export interface StateMachineDiagram extends ProjectScopedRow {
   allowed_status_moves: ArchitectureRecordStatus[];
   version: number;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
+  /** Withdrawn, abandoned or rejected: read-only and out of use. */
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
   state_count: number;
@@ -953,7 +956,7 @@ export interface ArchitectureState extends ProjectScopedRow {
   height: number;
   collapsed: boolean;
   status: ArchitectureRecordStatus;
-  is_archived: boolean;
+  is_ended: boolean;
   creator_id: string;
   created_at: string;
   updated_at: string;

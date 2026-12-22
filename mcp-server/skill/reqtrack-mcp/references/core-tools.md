@@ -9,6 +9,14 @@ organisation to enable AI approval. Parameters marked `*` are required. Omit
 Module-contributed tools are in `module-tools.md`. A connection can ask for toolsets (see SKILL.md); each tool
 names its own.
 
+## `abandon_record` (write)
+
+Abandons a record of any record type that is not yet in force (a draft, under review or in progress), with a reason. An abandoned record is frozen until it is restarted (`restart_record`), which returns it to a draft.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string)
+
 ## `add_artefact_external_reference` (write)
 
 Adds an external reference to a record: where it lives or came from in an outside system.
@@ -43,7 +51,7 @@ Parameters: `key*` (string), `tree*` (object), `parameters` (object), `container
 
 ## `approve_requirement` (approval)
 
-Approves a draft or reviewed requirement (the same transition the UI's "Approve" button performs).
+Approves a draft or under-review requirement (the same transition the UI's "Approve" button performs).
 
 Toolset: `requirements`
 
@@ -51,7 +59,7 @@ Parameters: `project_id` (string), `requirement_id*` (string), `comment` (string
 
 ## `archive_record` (approval)
 
-Archives a record of any record type that has end states: an approved record is withdrawn with the reason Archived, any other only gets the archive flag that hides it from the default lists.
+Archives a record of any record type that has end states: an approved record is withdrawn with the reason Retired, a record not yet in force is abandoned with the reason Other.
 
 Toolset: `requirements`
 

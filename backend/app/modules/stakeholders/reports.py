@@ -110,6 +110,7 @@ from app.services.report_framework import (
     build_report_routers,
     tones_by_label,
 )
+from app.services.requirement_state import live_requirement
 
 MODULE_KEY = STAKEHOLDERS_MODULE_KEY
 PERSONA_SUBCOMPONENT = "persona"
@@ -641,7 +642,7 @@ def collect_need_coverage(db: Session, req: ReportContext) -> ReportResult:
         requirements = db.execute(  # query-order-ok: `req.order_records` orders the rows below
             select(Requirement.id, Requirement.unique_code, Requirement.project_id, RequirementVersion.name, RequirementVersion.status)
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
-            .where(Requirement.project_id == project.id, Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None))
+            .where(Requirement.project_id == project.id, live_requirement(), RequirementVersion.valid_to.is_(None))
         ).all()
         requirements = req.order_records(requirements, code=lambda r: r.unique_code, title=lambda r: r.name)
         requirement_ids = {r.id for r in requirements}

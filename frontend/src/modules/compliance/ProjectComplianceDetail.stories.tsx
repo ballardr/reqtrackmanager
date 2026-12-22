@@ -28,7 +28,7 @@ function status(overrides: Partial<ProjectComplianceStatus> = {}): ProjectCompli
     total_requirements: 3, applicable_count: 3, not_applicable_count: 0,
     counts_by_status: { compliant: 2, in_progress: 1 },
     compliance_percentage: 66.7, has_non_compliant: false, not_yet_assessed: false,
-    overall_compliance_state: "in_progress", overall_approval_state: "not_assessed", ...overrides,
+    overall_compliance_state: "in_progress", overall_approval_state: "needs_assessment", ...overrides,
   };
 }
 
@@ -41,8 +41,8 @@ function mockApis() {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/records/project_compliance_requirement/columns")) return buildRecordColumns({ label: "Compliance assessments", importable: false, can_import: false, not_importable_reason: "Assess it on its page." });
     if (path.endsWith("/records/compliance_required_action_assessment/columns")) return buildRecordColumns({ label: "Required action assessments", importable: false, can_import: false, not_importable_reason: "Complete it on its page." });
-    if (path.includes("/standards?")) return [{ id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001", description: "", issuing_organisation: null, owner: { type: "user", id: "u1", label: "Demo User", member_count: null, exists: true }, creator_id: "u1", is_archived: false, archived_at: null, archived_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
-    if (path.includes("/versions")) return [{ id: "ver-1", standard_id: "std-1", version_number: 1, version_label: "v1.0", status: "published", effective_date: null, change_note: "", created_by: "u1", published_at: "2026-01-01T00:00:00Z", published_by: "u1", retired_at: null, retired_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
+    if (path.includes("/standards?")) return [{ id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001", description: "", issuing_organisation: null, owner: { type: "user", id: "u1", label: "Demo User", member_count: null, exists: true }, creator_id: "u1", is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
+    if (path.includes("/versions")) return [{ id: "ver-1", standard_id: "std-1", version_number: 1, version_label: "v1.0", status: "active", effective_date: null, change_note: "", created_by: "u1", published_at: "2026-01-01T00:00:00Z", published_by: "u1", retired_at: null, retired_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
     if (path.includes("/requirements")) return [];
     if (path.endsWith("/reviews")) return [];
     return [];

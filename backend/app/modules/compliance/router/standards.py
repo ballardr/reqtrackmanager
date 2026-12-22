@@ -147,7 +147,7 @@ def list_standards(
     why viewing isn't manage-gated."""
     query = select(ComplianceStandard).where(ComplianceStandard.organization_id == organization_id)
     if not include_archived:
-        query = query.where(ComplianceStandard.is_archived.is_(False))
+        query = query.where(ComplianceStandard.is_withdrawn.is_(False))
     return standards_to_out(db, db.scalars(query.order_by(ComplianceStandard.reference)).all())
 
 
@@ -231,14 +231,12 @@ def archive_standard(
     organization_id: UUID, standard_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Soft-archives a standard (§2's "Status" attribute), mirroring
-    `Requirement`/`Project`'s own `is_archived`/`archived_at`/`archived_by`
-    convention exactly."""
+    """Withdraws a standard (§2's "Status" attribute): it is no longer offered for assignment."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
-    standard.is_archived = True
-    standard.archived_at = datetime.now(UTC)
-    standard.archived_by = current_user.id
-    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="archived",
+    standard.is_withdrawn = True
+    standard.withdrawn_at = datetime.now(UTC)
+    standard.withdrawn_by = current_user.id
+    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="withdrawn",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(standard)
@@ -250,14 +248,12 @@ def unarchive_standard(
     organization_id: UUID, standard_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Restores an archived standard. Idempotent, like `unarchive_project`/
-    `restore_requirement` — calling this on an already-active standard is a
-    harmless no-op."""
+    """Reinstates a withdrawn standard. Idempotent: calling this on a standard that is not withdrawn is a harmless no-op."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
-    standard.is_archived = False
-    standard.archived_at = None
-    standard.archived_by = None
-    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="unarchived",
+    standard.is_withdrawn = False
+    standard.withdrawn_at = None
+    standard.withdrawn_by = None
+    log_event(db, entity_type="compliance_standard", entity_id=standard.id, action="reinstated",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(standard)

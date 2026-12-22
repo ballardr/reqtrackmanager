@@ -104,11 +104,9 @@ def _versioned(
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         final = status_enum(pick_weighted(rng, _LIFECYCLE_MIX))
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         _columns, title = content(rng, 1)
-        row = {"id": record_id, "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-               "archived_by": creator if archived else None}
+        row: dict[str, Any] = {"id": record_id}
         if project_scope:
             row.update({"scope": StakeholderScope.PROJECT, "organization_id": None})
         batch.add(row, creator=creator, at=created, title=title)

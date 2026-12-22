@@ -47,6 +47,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -86,7 +87,7 @@ def _persona_json(db: Session, persona: Persona, ref: str, emails: dict[UUID, st
     data.update({
         "type_name": type_name, "type_is_project_local": type_is_local, "status": v.status.value,
         **principals_to_bundle(db, v, PERSONA_PRINCIPAL_FIELDS), "created_by_email": emails.get(persona.creator_id),
-        "is_archived": persona.is_archived, "archived_at": _j(persona.archived_at), "created_at": _j(persona.created_at),
+        "created_at": _j(persona.created_at),
         "link_key": link_key(PERSONA_ARTEFACT_TYPE, persona.id),
         "tags": record_tag_names(db, PERSONA_ARTEFACT_TYPE, persona.id),
         "placements": record_placements(db, PERSONA_ARTEFACT_TYPE, persona.id),
@@ -143,11 +144,8 @@ def _create_persona_from_json(
         **{f: data.get(f, "" if f != "weight" else None) for f in _TEXT_FIELDS},
     )
     version = get_current_persona_version(db, persona.id)
-    version.status = PersonaStatus(data.get("status", "draft"))
+    version.status = PersonaStatus(legacy_end_status(PERSONA_ARTEFACT_TYPE, data.get("status", "draft"), bool(data.get("is_archived"))))
     version.change_note = "Imported from bundle."
-    persona.is_archived = bool(data.get("is_archived"))
-    persona.archived_at = _dt(data.get("archived_at"))
-    persona.archived_by = creator_id if persona.is_archived else None
     db.flush()
     restore_record_tags(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,

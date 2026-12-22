@@ -29,12 +29,12 @@ export const WORKFLOW_HELP = {
     "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
   copyTitle: "The copy's title. Left empty, it is the source's title followed by (copy).",
   copyReplaces:
-    "Records that the copy replaces the source (a Supersedes link). When the copy is approved the source is archived, unless another workflow calls it or the approver may not archive it; the approval stands either way. Available only where both workflows belong to one project.",
+    "Records that the copy replaces the source (a Supersedes link). When the copy is approved the source is withdrawn, unless another workflow calls it or the approver may not withdraw it; the approval stands either way. Available only where both workflows belong to one project.",
   replaces:
-    "The workflows of this project that this one replaces. Approving this workflow archives each of them, unless another workflow calls it or the approver may not archive it.",
-  replacedBy: "The workflows that replace this one. Approving one of them archives this workflow.",
+    "The workflows of this project that this one replaces. Approving this workflow withdraws each of them, unless another workflow calls it or the approver may not withdraw it.",
+  replacedBy: "The workflows that replace this one. Approving one of them withdraws this workflow.",
   replacesChoice:
-    "A workflow of this project that this one replaces. When this workflow is approved (or at once, if it already is) the chosen workflow is archived, unless another workflow calls it.",
+    "A workflow of this project that this one replaces. When this workflow is approved (or at once, if it already is) the chosen workflow is withdrawn, unless another workflow calls it.",
   relatedRecords:
     "The Pain Points, Risks and other records linked to the source workflow or to its steps, which you may open. Nothing is linked to this workflow until you choose Link to workflow or Link to step.",
   relatedSource:
@@ -64,7 +64,7 @@ export const WORKFLOW_HELP = {
   flowCheck:
     "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or approved.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
   noLongerValid:
-    "The flow check found errors in this Approved workflow, such as a called workflow that was archived since. It stays Approved. Opens the problems found.",
+    "The flow check found errors in this Approved workflow, such as a called workflow that was withdrawn since. It stays Approved. Opens the problems found.",
   contentProject:
     "What a workflow needs before it may be submitted or approved. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentOrg:
@@ -92,9 +92,9 @@ export const WORKFLOW_HELP = {
     "What the event does to the flow where the order of the steps cannot say.\nAutomatic: the order decides: the first step of a process starts it and the last ends it.\nStarts the flow here: a further entry to the process, with no connection from the step above.\nEnds the flow here: the flow ends at this event wherever it stands in the outline, with no connection to the step below.\nA connection you draw always wins over the role.",
   stepType: stepTypeHelpText(),
   call:
-    "The workflow carried out as this step: another workflow of this project or its project tree, or of the organisation. That workflow lists this step under Used by, and it cannot be deleted or archived while it is called. A step with child steps cannot call a workflow.",
+    "The workflow carried out as this step: another workflow of this project or its project tree, or of the organisation. That workflow lists this step under Used by, and it cannot be deleted or withdrawn while it is called. A step with child steps cannot call a workflow.",
   usedBy:
-    "The steps that call this workflow. It cannot be deleted, and cannot be archived, until those calls are removed.",
+    "The steps that call this workflow. It cannot be deleted, and cannot be withdrawn, until those calls are removed.",
   publishedFrom:
     "The project workflow this organisation workflow was published from. Publishing that workflow again can replace this content.",
   publishedCopies:

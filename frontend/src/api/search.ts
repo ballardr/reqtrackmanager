@@ -49,7 +49,7 @@ export interface SearchHit {
   title: string;
   status: string | null;
   status_label: string | null;
-  is_archived: boolean;
+  is_ended: boolean;
   updated_at: string | null;
   project_id: string | null;
   project_name: string | null;

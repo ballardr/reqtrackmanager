@@ -6,7 +6,7 @@ sidebar_position: 3
 
 **Project Admin → Workflows and statuses** shows a project's stage sequence (e.g. Scoping → Development → Hardening). Each stage follows a **workflow**: an ordered list of named **statuses**. Entering a status of type **Locked** (the standard workflow's "Approved"):
 
-- **Baselines** every non-archived requirement still in draft or reviewed status, snapshotting its current version.
+- **Baselines** every open requirement still in Draft or Under review status, snapshotting its current version.
 - **Locks** those requirements — from this point, they can only change via a [change request](./change-requests.md).
 
 | Project stages |

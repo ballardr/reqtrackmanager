@@ -164,10 +164,10 @@ def test_archive_hides_from_default_list(client, admin_token):
     _, project, token = _setup(client, admin_token, "Stakeholder Archive Co")
     stakeholder = _create_project_stakeholder(client, token, project["id"])
     base = f"{_project_base(project['id'])}/stakeholders"
-    assert client.post(f"{base}/{stakeholder['id']}/archive", headers=auth_headers(token)).json()["is_archived"] is True
+    assert client.post(f"{base}/{stakeholder['id']}/archive", headers=auth_headers(token)).json()["status"] == "abandoned"
     assert client.get(base, headers=auth_headers(token)).json() == []
     assert len(client.get(base + "?include_archived=true", headers=auth_headers(token)).json()) == 1
-    assert client.post(f"{base}/{stakeholder['id']}/unarchive", headers=auth_headers(token)).json()["is_archived"] is False
+    assert client.post(f"{base}/{stakeholder['id']}/unarchive", headers=auth_headers(token)).json()["status"] == "draft"
 
 
 def test_lifecycle_transitions_and_illegal_409(client, admin_token):

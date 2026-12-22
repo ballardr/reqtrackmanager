@@ -90,7 +90,7 @@ export const NoStatusNoArchiveAndACustomTypeLabel: Story = {
     await expect(table.getByRole("columnheader", { name: "Channel" })).toBeInTheDocument();
     await expect(table.queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
     await expect(table.queryByRole("columnheader", { name: "Status" })).not.toBeInTheDocument();
-    await expect(canvas.queryByText("Show archived")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Show ended")).not.toBeInTheDocument();
     await expect(canvas.queryByText("All statuses")).not.toBeInTheDocument();
     await expect(canvas.getByText("All channels")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Log widget" })).toBeInTheDocument();

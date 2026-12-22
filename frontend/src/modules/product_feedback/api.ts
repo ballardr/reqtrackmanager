@@ -80,8 +80,6 @@ function buildRequestApi(base: (id: string) => string) {
     /** A lifecycle move; `comment` is the rejection reason when rejecting. */
     transition: (id: string, requestId: string, status: RequestStatus, comment = "") =>
       api.post<EnhancementRequest>(`${url(id, requestId)}/transition`, { status, comment }),
-    archive: (id: string, requestId: string) => api.post<EnhancementRequest>(`${url(id, requestId)}/archive`),
-    unarchive: (id: string, requestId: string) => api.post<EnhancementRequest>(`${url(id, requestId)}/unarchive`),
 
     merge: (id: string, requestId: string, canonicalId: string, note = "") =>
       api.post<EnhancementRequest>(`${url(id, requestId)}/merge`, { canonical_id: canonicalId, note }),

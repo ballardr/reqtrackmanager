@@ -26,9 +26,9 @@ Once a requirement is locked, adding or removing an action link to it goes throu
 
 Open the action and, in its **Results** card, choose **Passed** or **Failed** for each requirement it serves (and add a note), which stamps who recorded it and when. Choosing **Not recorded** clears a result. An action carries its own discussion thread and file attachments, separate from any requirement it's linked to.
 
-## Finding and archiving actions
+## Finding and withdrawing actions
 
-The **Actions** list filters by type and result. **Include archived** brings back actions that have been archived rather than deleted — like requirements, actions are never hard-deleted, only archived, preserving the record of what was done.
+The **Actions** list filters by type and result. **Include ended** brings back actions that have been withdrawn rather than deleted — like requirements, actions are never hard-deleted, only withdrawn with a reason, preserving the record of what was done.
 
 ## Where this fits
 

@@ -5,7 +5,7 @@
  * it is about. `useFlowCheck` holds the result.
  *
  * Design decisions:
- * - For content that can still change (a draft, a workflow under review, an archived one) it is a toolbar button with the Check
+ * - For content that can still change (a draft, a workflow under review, a withdrawn or abandoned one) it is a toolbar button with the Check
  *   workflow action in its list.
  * - For content that cannot (an Approved workflow) there is no button and no action to check again: approval needed a clean
  *   check, so the check is offered only as the reasons behind the "No longer valid" badge, opened from that badge (`anchorRef`).

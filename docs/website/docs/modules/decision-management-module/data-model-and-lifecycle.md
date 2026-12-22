@@ -56,7 +56,7 @@ Once a Decision reaches **Approved** or **Withdrawn**, every content field above
 
 ## Supersession
 
-Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision (a Decision can also be withdrawn directly with the reason Superseded, Retired, Archived or Revoked):
+Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision (a Decision can also be withdrawn directly with the reason Superseded, Retired or Revoked):
 
 1. A new Decision is created to replace the old one, and a **Supersedes** link is drawn from the new Decision to the old one (this also creates the reverse **Is superseded by** link on the old Decision, the same forward/reverse pairing every ReqTrackManager link type uses).
 2. The old Decision's status is only withdrawn with the reason **Superseded** once *two* things are both true: the Supersedes link exists, **and** the new Decision itself reaches **Approved**.
@@ -68,13 +68,13 @@ sequenceDiagram
     participant Approver
 
     New->>Old: Supersedes link created
-    New->>New: Proposed -> Under Review
+    New->>New: Draft -> Under review
     Approver->>New: Approve
     New->>Old: New Decision is now Approved
     Old->>Old: Withdrawn (Superseded)
 ```
 
-This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Withdrawn at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — Rejected has no outgoing transitions).
+This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Withdrawn at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — a Rejected Decision is restarted as a Draft, not withdrawn).
 
 ## Where this fits
 

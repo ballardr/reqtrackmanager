@@ -67,14 +67,13 @@ def _clause_provider() -> ArtefactSearchProvider:
         columns=SearchColumns(
             id=ComplianceRequirement.id, project_id=cast(null(), PG_UUID(as_uuid=True)),
             code=_clause_code(ComplianceRequirement.reference), title=ComplianceRequirement.name,
-            status=ComplianceStandardVersion.status, is_archived=ComplianceStandard.is_archived,
-            updated_at=ComplianceRequirement.updated_at, organization_id=ComplianceStandard.organization_id,
+            status=ComplianceStandardVersion.status, updated_at=ComplianceRequirement.updated_at, organization_id=ComplianceStandard.organization_id,
         ),
         fields=(
             SearchField("description", "Description", ComplianceRequirement.description, markdown=True),
             SearchField("reasoning", "Reasoning", ComplianceRequirement.reasoning, markdown=True),
         ),
-        status_labels={"draft": "Draft", "published": "Published", "retired": "Retired"},
+        status_labels={"draft": "Draft", "active": "Active", "withdrawn": "Withdrawn"},
         organization_owned=True,
     )
 
@@ -97,8 +96,7 @@ def _project_requirement_provider() -> ArtefactSearchProvider:
         columns=SearchColumns(
             id=ProjectComplianceRequirement.id, project_id=ProjectCompliance.project_id,
             code=_clause_code(ComplianceRequirement.reference), title=ComplianceRequirement.name,
-            status=ProjectComplianceRequirement.compliance_status, is_archived=ProjectCompliance.is_archived,
-            updated_at=ProjectComplianceRequirement.updated_at,
+            status=ProjectComplianceRequirement.compliance_status, updated_at=ProjectComplianceRequirement.updated_at,
         ),
         fields=(
             SearchField("description", "Description", ComplianceRequirement.description, markdown=True),
@@ -129,7 +127,7 @@ def _assessment_provider() -> ArtefactSearchProvider:
             id=ComplianceRequiredActionAssessment.id, project_id=ProjectCompliance.project_id, code=_NO_CODE,
             title=ComplianceRequiredAction.name,
             status=case((ComplianceRequiredActionAssessment.is_completed.is_(True), "completed"), else_="open"),
-            is_archived=ProjectCompliance.is_archived, updated_at=ComplianceRequiredActionAssessment.updated_at,
+            updated_at=ComplianceRequiredActionAssessment.updated_at,
         ),
         fields=(
             SearchField("description", "Description", ComplianceRequiredAction.description, markdown=True),
@@ -144,14 +142,14 @@ def _evidence_provider() -> ArtefactSearchProvider:
         from_clause=ComplianceEvidence.__table__,
         columns=SearchColumns(
             id=ComplianceEvidence.id, project_id=ComplianceEvidence.project_id, code=ComplianceEvidence.unique_code,
-            title=ComplianceEvidence.title, status=cast(null(), String), is_archived=ComplianceEvidence.is_archived,
-            updated_at=ComplianceEvidence.updated_at,
+            title=ComplianceEvidence.title, status=ComplianceEvidence.status, updated_at=ComplianceEvidence.updated_at,
         ),
         fields=(
             SearchField("description", "Description", ComplianceEvidence.description, markdown=True),
             SearchField("notes", "Notes", ComplianceEvidence.notes, markdown=True),
             SearchField("issuing_organisation", "Issuing organisation", ComplianceEvidence.issuing_organisation),
         ),
+        status_labels={"active": "Active", "withdrawn": "Withdrawn"},
     )
 
 

@@ -125,7 +125,6 @@ test("a row whose cell changed elsewhere stays changed with its message while th
 test("a pain point at a terminal outcome is read-only in the grid and says why", async ({ page, request }) => {
   const { project, adminHeaders, base, painPoints } = await setUpPainPoints(page, request, "GridLocked", 2);
   const [open, closed] = painPoints;
-  expect((await request.post(`${base}/pain-points/${closed.id}/triage`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
   expect((await request.post(`${base}/pain-points/${closed.id}/reject`, { headers: adminHeaders, data: { comment: "Not a defect" } })).ok()).toBeTruthy();
 
   await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points?open=0`);

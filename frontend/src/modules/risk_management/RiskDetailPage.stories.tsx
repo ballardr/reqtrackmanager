@@ -73,14 +73,13 @@ export const ShowsFieldsRatingsTreatmentsReviewsAndHistory: Story = {
   },
 };
 
-export const OverdueAndArchivedAreFlagged: Story = {
-  beforeEach: () => mockApis(buildRisk({ is_review_overdue: true, is_archived: true })),
+export const OverdueAndEndedAreFlagged: Story = {
+  beforeEach: () => mockApis(buildRisk({ is_review_overdue: true, status: "abandoned", allowed_next_statuses: [] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review overdue")).toHaveClass("badge--danger"));
-    await expect(canvas.getByText("Archived")).toBeInTheDocument();
+    await expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0);
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Risk")).toContain("Unarchive");
   },
 };
 
@@ -112,7 +111,7 @@ export const OtherMovesAreMenuRows: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Supplier firmware may be late" })).toBeInTheDocument());
     await expect(await recordActionNames(canvas, "Risk")).toEqual([
-      "Promote to Treatment in progress", "Return to Assessed", "Mark as Accepted", "Mark as Rejected", "Archive",
+      "Promote to Treatment in progress", "Return to Assessed", "Mark as Accepted", "Mark as Rejected",
     ]);
     await chooseRecordAction(canvas, "Risk", "Mark as Rejected");
     const dialog = within(within(document.body).getByRole("dialog", { name: "Move RSK-001 to Rejected" }));
@@ -133,14 +132,14 @@ export const AcceptedStepIsLocked: Story = {
   },
 };
 
-/** An archived risk offers no move. */
-export const ArchivedRiskOffersNoMove: Story = {
-  beforeEach: () => mockApis(buildRisk({ is_archived: true })),
+/** An abandoned risk offers no move. */
+export const AbandonedRiskOffersNoMove: Story = {
+  beforeEach: () => mockApis(buildRisk({ status: "abandoned", allowed_next_statuses: [] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Supplier firmware may be late" })).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Risk")).toEqual(["Unarchive"]);
+    await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   },
 };
 

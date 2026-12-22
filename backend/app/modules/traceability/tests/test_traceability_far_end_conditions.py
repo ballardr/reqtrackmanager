@@ -116,7 +116,7 @@ def test_every_linked_record_approved_is_a_not_approved_leaf_with_a_maximum_of_z
     assert _evaluate(scenario, rule).count(TraceabilityState.MET) == 1
 
 
-def test_a_record_of_a_type_with_no_approval_is_neither_approved_nor_not_approved(client, admin_token):
+def test_a_record_whose_only_state_is_active_counts_as_approved_and_never_as_not_approved(client, admin_token):
     scenario = _scenario(client, admin_token)
     token, pid = scenario.world.token, scenario.project["id"]
     source = scenario.requirement("Project Requirement", "Source")
@@ -131,7 +131,7 @@ def test_a_record_of_a_type_with_no_approval_is_neither_approved_nor_not_approve
         ))
         return _leaf_counts(_evaluate(scenario, rule)).get(source, 0)
 
-    assert (count("any"), count("approved"), count("not_approved")) == (1, 0, 0)
+    assert (count("any"), count("approved"), count("not_approved")) == (1, 1, 0)
 
 
 def test_a_strategy_that_has_left_force_is_not_approved(client, admin_token):
@@ -140,7 +140,7 @@ def test_a_strategy_that_has_left_force_is_not_approved(client, admin_token):
     source = scenario.requirement("Project Requirement", "Source")
     strategies = {
         status: _strategy(scenario, scope="project", status=status)
-        for status in (StrategyStatus.DRAFT, StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN)
+        for status in (StrategyStatus.DRAFT, StrategyStatus.UNDER_REVIEW, StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN)
     }
     for strategy_id in strategies.values():
         scenario.world.link((REQ, source), (STRATEGY, strategy_id), scenario.derives)
@@ -151,8 +151,8 @@ def test_a_strategy_that_has_left_force_is_not_approved(client, admin_token):
         "Not in force", subtype="Project Requirement",
         requires={**_targets({"artefact_type": STRATEGY, "approval": "not_approved"}), "max": 5},
     ))
-    assert _leaf_counts(_evaluate(scenario, approved))[source] == 2
-    assert _leaf_counts(_evaluate(scenario, not_approved))[source] == 2
+    assert _leaf_counts(_evaluate(scenario, approved))[source] == 1
+    assert _leaf_counts(_evaluate(scenario, not_approved))[source] == 3
 
 
 # --- who owns the record at the other end ------------------------------------------------------------------------------

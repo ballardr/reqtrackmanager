@@ -441,7 +441,7 @@ An item that itself opens a create/rename flow follows Principle 3 as normal —
 
 - **One component.** A page passes `menuItems` to `ListPageLayout` (rows ahead of the Export and Import rows), and an organisation panel that does not use the layout renders `<ListActionsMenu><ListMenuItems items={...} /><ListActions .../></ListActionsMenu>`. Both register into the same menu, so the person sees one kebab. Rows follow "Pattern: action menu": text rows, a parent row for a family of choices (Interchange: Export JSON file, Export Structurizr DSL, Import JSON file…), a danger row in danger-coloured text.
 - **A row that needs a choice offers nothing until it is made.** "Edit folder" and "Delete folder" apply to the folder chosen in the tree, so they appear once a folder is chosen and are never drawn disabled ("no permission, no item" applies equally to "nothing chosen"). The control that makes the choice says so in its (?) help.
-- **A row of a table or a card holding two or more actions has its own `ActionMenu`** (`Actions for {name}`), with a parent row for a status move ("Change status" listing "Move from Draft to Proposed"), per the addendum to "Pattern: action menu". A row with one action keeps one button.
+- **A row of a table or a card holding two or more actions has its own `ActionMenu`** (`Actions for {name}`), with a parent row for a status move ("Change status" listing "Move from Draft to Under review"), per the addendum to "Pattern: action menu". A row with one action keeps one button.
 - **Exceptions, each stated on the page.** A toggle that changes the view (List and Tree, Show archived in a filter panel); a button whose state the person must see (a running validation); the selection bar that appears only while records are chosen ("N selected", Move to folder, Clear selection: "Pattern: bulk operations on a list"); a row of icon-only buttons with tooltips inside a disclosure row ("Pattern: selection actions"); a folder chooser inside a form field (`ReportFolderChooser`), which is a control of the field, not of a page.
 - **Not checked by a script (decided in review).** The search found one page with the shape (the project Elements title row) and the per-row shapes are caught by "Pattern: action menu"; a script matching sibling buttons in `actions=` would be fragile and would fire on legitimate pairs, so the rule is stated here, in `CLAUDE.md` and in review.
 
@@ -469,7 +469,7 @@ Every record detail page (requirement, action, change request, decision, risk, e
 | Object actions | Title row, right edge | One `ActionMenu` named "{Record} actions". Drawn even for a single action (the Q5 exception to the two-or-more floor) so its position never depends on permissions; not drawn at all when the user has none. |
 | Status pills | Line under the title | Status, scope, archived, overdue. |
 | Transitions | Line under the pills | Visible buttons that depend on status. |
-| Change status | Title row, before Edit | `RecordHeader`'s `stateMenu`: a labelled "Change status" `MenuButton` with a (?) listing every status, for a record whose status moves along several paths. Items read "Move from Draft to Proposed" and come from the server's allowed moves, never a hard-coded list. Omitted when the user cannot change the status. |
+| Change status | Title row, before Edit | `RecordHeader`'s `stateMenu`: a labelled "Change status" `MenuButton` with a (?) listing every status, for a record whose status moves along several paths. Items read "Move from Draft to Under review" and come from the server's allowed moves, never a hard-coded list. Omitted when the user cannot change the status. |
 
 ```mermaid
 flowchart TD
@@ -477,10 +477,10 @@ flowchart TD
     B -- Yes --> C["Transition: a visible button beside the status<br/>(Submit, Approve, Reject, Activate, Retire, Withdraw, Supersede)"]
     B -- No --> D{"Acts on the links of this record?"}
     D -- Yes --> E["Stays in the Links panel"]
-    D -- No --> F["Object action: item in the '{Record} actions' menu<br/>(Archive / Restore, Delete permanently, Export, Subscribe)"]
+    D -- No --> F["Object action: item in the '{Record} actions' menu<br/>(Withdraw or Abandon, Delete permanently, Export, Subscribe)"]
 ```
 
-- **Each menu item keeps its safeguards.** Archive confirms at Tier 1, Delete permanently at Tier 2 (type the name), Restore runs at once, and every mutation ends in a Toast. `useConfirmedAction` / `useArchiveAction` (`components/useConfirmedAction.tsx`) pair an item with its dialog so a page does not hand-roll that state.
+- **Each menu item keeps its safeguards.** Withdraw and Abandon open the end-reason dialog (Tier 1, a reason required), Delete permanently confirms at Tier 2 (type the name), Reinstate runs with a comment, and every mutation ends in a Toast. `useConfirmedAction` (`components/useConfirmedAction.tsx`) pairs an item with its dialog so a page does not hand-roll that state.
 - **No permission, no item.** Pass only what the current user may do; never a disabled item. Where the backend alone enforces a role (Activate/Retire), the control renders and a 403 surfaces as a Toast, as before.
 - **The code follows the title, inline.** `RecordHeader` draws the title, its code (a small muted suffix) and a `titleAddon` as one inline run in the content column (`addonBeforeCode` puts a version control between the title and the code), so the code comes after the title's last word or its version control, wraps with a long title and is never placed beside the actions or at a spot that depends on the title's length. A page never draws its own code beside the header. The `LongTitle` stories assert it. Reason: an identifier placed by layout accident is hard to find and to quote.
 - **A page inside a page** (the compliance assignment drill-down) passes `headingLevel="h2"` and a `back` callback instead of a link.

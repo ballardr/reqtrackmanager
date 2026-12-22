@@ -545,9 +545,9 @@ export const RemovingABoxDropsTheAnchorsOfItsLines: Story = {
   },
 };
 
-export const AnArchivedDiagramOffersNoLineEnds: Story = {
+export const AnEndedDiagramOffersNoLineEnds: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -739,9 +739,9 @@ export const TheNoteSwitchExplainsBothStatesOnTheButton: Story = {
   },
 };
 
-export const AnArchivedDiagramCannotPlaceNotes: Story = {
+export const AnEndedDiagramCannotPlaceNotes: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole("button", { name: "Note" })).toBeDisabled();
@@ -836,12 +836,12 @@ export const ALeaderToASwitchedOffBoxIsHiddenAndTheCardSaysSo: Story = {
   },
 };
 
-export const AnArchivedDiagramShowsTheLeaderButOffersNoControls: Story = {
+export const AnEndedDiagramShowsTheLeaderButOffersNoControls: Story = {
   beforeEach: () => {
     mockArchitectureReads({
       elements: ELEMENTS,
       diagramView: buildDiagramView({
-        diagram: buildDiagram({ is_archived: true }), notes: [buildNote({ leaders: [buildLeader({ x: 400, y: -200 })] })],
+        diagram: buildDiagram({ is_ended: true }), notes: [buildNote({ leaders: [buildLeader({ x: 400, y: -200 })] })],
       }),
     });
   },
@@ -932,9 +932,9 @@ export const TheAddMenuListIsFilteredByComponent: Story = {
   },
 };
 
-export const AnArchivedDiagramCannotBeEdited: Story = {
+export const AnEndedDiagramCannotBeEdited: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1150,9 +1150,9 @@ export const TheDeleteKeyTakesTheSelectedBoxOffTheDiagramOnly: Story = {
   },
 };
 
-export const AnArchivedDiagramIgnoresTheDeleteKey: Story = {
+export const AnEndedDiagramIgnoresTheDeleteKey: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2114,10 +2114,10 @@ export const ShowOnDrawingOpensTheThreadOnTheCanvas: Story = {
   },
 };
 
-/** An archived diagram still takes comments: they are not part of the layout. */
-export const AnArchivedDiagramStillTakesComments: Story = {
+/** An ended diagram still takes comments: they are not part of the layout. */
+export const AnEndedDiagramStillTakesComments: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -2461,7 +2461,7 @@ export const AutoArrangeAsksBeforeDiscardingARoute: Story = {
 /** A person who cannot edit the diagram has no usable Auto arrange. */
 export const AutoArrangeIsUnavailableWhenTheDiagramIsReadOnly: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_archived: true }) }) });
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

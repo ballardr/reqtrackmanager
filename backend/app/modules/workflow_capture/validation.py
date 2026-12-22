@@ -91,7 +91,7 @@ def _reached(roots: set[str], pairs: list[tuple[str, str]]) -> set[str]:
 _CALL_PROBLEMS = {
     calls.MISSING: "calls a workflow that no longer exists.",
     calls.OUT_OF_REACH: "calls a workflow that cannot be used from here.",
-    calls.ARCHIVED: "calls an archived workflow.",
+    calls.WITHDRAWN: "calls a withdrawn or abandoned workflow.",
     calls.NOT_APPROVED: "calls a workflow that has not been approved.",
     calls.CYCLE: "calls a workflow that leads back to this one.",
     calls.CANNOT_CALL: "calls a workflow, which only a task without child steps can do.",

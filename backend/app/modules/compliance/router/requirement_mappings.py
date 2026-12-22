@@ -115,7 +115,7 @@ def list_requirement_mappings(
     `?requirement_id=`."""
     query = select(ComplianceRequirementMapping).where(ComplianceRequirementMapping.organization_id == organization_id)
     if not include_archived:
-        query = query.where(ComplianceRequirementMapping.is_archived.is_(False))
+        query = query.where(ComplianceRequirementMapping.is_withdrawn.is_(False))
     if requirement_id is not None:
         query = query.where(
             (ComplianceRequirementMapping.from_requirement_id == requirement_id)
@@ -156,7 +156,7 @@ def list_mappings_for_requirement(
         | (ComplianceRequirementMapping.to_requirement_id == requirement.id),
     )
     if not include_archived:
-        query = query.where(ComplianceRequirementMapping.is_archived.is_(False))
+        query = query.where(ComplianceRequirementMapping.is_withdrawn.is_(False))
     return db.scalars(query.order_by(ComplianceRequirementMapping.created_at)).all()
 
 
@@ -165,16 +165,14 @@ def archive_requirement_mapping(
     organization_id: UUID, mapping_id: UUID,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Soft-archives a requirement mapping (§19: "must be... auditable" —
-    retained, not hard-deleted, mirroring every other entity in this
-    module)."""
+    """Withdraws a requirement mapping (§19: "must be... auditable" — retained, never hard-deleted)."""
     mapping = _get_mapping_or_404(db, organization_id, mapping_id)
-    if mapping.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This mapping is already archived.")
-    mapping.is_archived = True
-    mapping.archived_at = datetime.now(UTC)
-    mapping.archived_by = current_user.id
-    log_event(db, entity_type="compliance_requirement_mapping", entity_id=mapping.id, action="archived",
+    if mapping.is_withdrawn:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This mapping is already withdrawn.")
+    mapping.is_withdrawn = True
+    mapping.withdrawn_at = datetime.now(UTC)
+    mapping.withdrawn_by = current_user.id
+    log_event(db, entity_type="compliance_requirement_mapping", entity_id=mapping.id, action="withdrawn",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(mapping)
@@ -186,14 +184,14 @@ def unarchive_requirement_mapping(
     organization_id: UUID, mapping_id: UUID,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Restores an archived requirement mapping."""
+    """Reinstates a withdrawn requirement mapping."""
     mapping = _get_mapping_or_404(db, organization_id, mapping_id)
-    if not mapping.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This mapping is not archived.")
-    mapping.is_archived = False
-    mapping.archived_at = None
-    mapping.archived_by = None
-    log_event(db, entity_type="compliance_requirement_mapping", entity_id=mapping.id, action="unarchived",
+    if not mapping.is_withdrawn:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This mapping is not withdrawn.")
+    mapping.is_withdrawn = False
+    mapping.withdrawn_at = None
+    mapping.withdrawn_by = None
+    log_event(db, entity_type="compliance_requirement_mapping", entity_id=mapping.id, action="reinstated",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     db.refresh(mapping)

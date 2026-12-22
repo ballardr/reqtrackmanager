@@ -73,12 +73,13 @@ export interface StageWorkflowPhaseWrite {
 // (`Requirement.is_completed`, below), not a `RequirementStatus` value —
 // see docs/decisions.md's entry on this rework. `"completed"` deliberately
 // does not appear here any more.
-export type RequirementStatus = "draft" | "reviewed" | "approved" | "withdrawn";
+export type RequirementStatus = "draft" | "under_review" | "approved" | "withdrawn" | "abandoned";
 export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
   draft: "Draft",
-  reviewed: "Reviewed",
+  under_review: "Under review",
   approved: "Approved",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 export type RequirementLevel = "requirement" | "recommended" | "optional";
 export const REQUIREMENT_LEVEL_LABEL: Record<RequirementLevel, string> = {
@@ -98,16 +99,14 @@ export type ChangeRequestKind =
   | "remove_action"
   | "add_link"
   | "remove_link";
-export type ChangeRequestStatus =
-  | "draft" | "submitted" | "under_review" | "approved" | "rejected" | "cancelled" | "withdrawn";
+export type ChangeRequestStatus = "draft" | "under_review" | "approved" | "rejected" | "withdrawn" | "abandoned";
 export const CHANGE_REQUEST_STATUS_LABEL: Record<ChangeRequestStatus, string> = {
   draft: "Draft",
-  submitted: "Submitted",
   under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
-  cancelled: "Cancelled",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 /** Where an action's recorded results stand as a whole: the vocabulary of the Actions list's Results filter. */
 export type RequirementActionOutcome = "pending" | "completed" | "failed";
@@ -159,7 +158,7 @@ export function actionResultsText(summary: ActionResultSummary): string {
 }
 
 // Status colour: one of 5 tones, each backed by a `.badge--<tone>` CSS modifier (styles/theme.css). muted = not
-// yet actionable (draft/withdrawn/archived); info = awaiting a decision (in review/pending; not --color-warning,
+// yet actionable (draft/withdrawn/abandoned); info = awaiting a decision (in review/pending; not --color-warning,
 // which is reserved for things needing attention); accent = a positive terminal outcome (approved/completed);
 // danger = a negative terminal outcome (rejected/failed); warning = needs attention (scoring rating bands, e.g.
 // a "High" pain point; the backend's `SCORING_BAND_TONES` mirrors this set). Every status/outcome enum shown as
@@ -183,18 +182,18 @@ export const REPORT_RUN_STATUS_TONE: Record<ReportRunStatus, BadgeTone> = {
 };
 export const REQUIREMENT_STATUS_TONE: Record<RequirementStatus, BadgeTone> = {
   draft: "muted",
-  reviewed: "info",
+  under_review: "info",
   approved: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 export const CHANGE_REQUEST_STATUS_TONE: Record<ChangeRequestStatus, BadgeTone> = {
   draft: "muted",
-  submitted: "info",
   under_review: "info",
   approved: "accent",
   rejected: "danger",
-  cancelled: "muted",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 /** What became of a link proposed on a change request */
 export type ProposedLinkOutcome = "pending" | "merged" | "declined" | "skipped";
@@ -356,6 +355,7 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   deleted: "deleted",
   submitted: "submitted",
   withdrawn: "withdrew",
+  abandoned: "abandoned",
   approved: "approved",
   rejected: "rejected",
   cast: "voted",
@@ -1960,7 +1960,6 @@ export interface Requirement extends ProjectScopedRow {
   type_name: string | null;
   sort_order: number;
   creator_id: string;
-  is_archived: boolean;
   is_locked: boolean;
   // C-G-11 overlay marker, independent of `status` — see the note on
   // `RequirementStatus` above.
@@ -2055,8 +2054,12 @@ export interface RequirementLink {
  * requirement so one action can be linked from several via
  * `RequirementActionLink` (see `routers/requirements.py`'s
  * requirement<->action linking endpoints). Never hard-deleted, only
- * archived (mirrors `Requirement.is_archived`).
+ * withdrawn (a reason is kept with it).
  */
+/** The two states of a requirement action. */
+export type RequirementActionStatus = "active" | "withdrawn";
+export const REQUIREMENT_ACTION_STATUS_LABEL: Record<RequirementActionStatus, string> = { active: "Active", withdrawn: "Withdrawn" };
+
 /** A requirement an action is linked to (`GET .../actions/{id}/requirements`). */
 export interface LinkedRequirement {
   id: string;
@@ -2078,9 +2081,8 @@ export interface RequirementAction extends ProjectScopedRow {
   assignee: Principal | null;
   due_date: string | null;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  /** `active` (in force) or `withdrawn` (taken out of force, with a reason). */
+  status: RequirementActionStatus;
   created_at: string;
   updated_at: string;
   comment_count: number;

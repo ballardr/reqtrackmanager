@@ -87,13 +87,13 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
         ...typeFilter.map((name) => ({
           key: `type:${name}`, label: `Type: ${name}`, onRemove: () => setTypeFilter(typeFilter.filter((n) => n !== name)),
         })),
-        ...(includeArchived ? [{ key: "archived", label: "Show archived", onRemove: () => setIncludeArchived(false) }] : []),
+        ...(includeArchived ? [{ key: "archived", label: "Show ended", onRemove: () => setIncludeArchived(false) }] : []),
       ]}
       filters={
         <>
           <WorkflowTypeFilter scope={importScope} chosen={typeFilter} onChange={setTypeFilter} />
           <SortField list={listSort} columns={columns} codeKey="unique_code" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
         </>
       }
       toolbar={

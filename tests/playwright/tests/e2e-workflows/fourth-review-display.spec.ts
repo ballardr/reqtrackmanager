@@ -36,8 +36,7 @@ test("detail header, aside card, Pain Points list defaults, score settings and t
   const doneTitle = `Already addressed ${suffix}`;
   const open = await create(openTitle);
   const done = await create(doneTitle);
-  for (const name of ["triage", "accept"]) await step(done.id, name);
-  await step(open.id, "triage");
+  await step(done.id, "accept");
   await step(open.id, "accept");
   const list = `/projects/${project.id}/modules/context_strategy/pain-points`;
 
@@ -45,13 +44,13 @@ test("detail header, aside card, Pain Points list defaults, score settings and t
     await page.goto(list);
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.getByRole("button", { name: openTitle })).toBeVisible();
-    await step(done.id, "address", "Fixed in release 2.1.\nVerified with the field team.");
+    await step(done.id, "close", "Fixed in release 2.1.\nVerified with the field team.");
     await page.reload();
     await expect(page.getByRole("button", { name: doneTitle })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
     await expect(page.getByRole("button", { name: doneTitle })).toBeVisible();
 
-    await page.goto(`${list}?status=addressed`);
+    await page.goto(`${list}?status=completed`);
     await expect(page.getByRole("checkbox", { name: "Open only" })).not.toBeChecked();
     await expect(page.getByRole("button", { name: doneTitle })).toBeVisible();
     await expect(page.getByRole("button", { name: openTitle })).toHaveCount(0);
@@ -92,12 +91,12 @@ test("detail header, aside card, Pain Points list defaults, score settings and t
     await expect(note).toContainText("Verified with the field team.");
   });
 
-  await test.step("addressing through the dialog records its comment too", async () => {
+  await test.step("completing through the dialog records its comment too", async () => {
     await page.goto(`${list}/${open.id}`);
-    await promoteTo(page, "Addressed");
-    const dialog = page.getByRole("dialog", { name: "Mark this Pain Point addressed?" });
+    await promoteTo(page, "Completed");
+    const dialog = page.getByRole("dialog", { name: "Complete this Pain Point?" });
     await dialog.getByLabel("Transition comment").fill("Shipped in the March release");
-    await dialog.getByRole("button", { name: "Address" }).click();
+    await dialog.getByRole("button", { name: "Complete" }).click();
     await page.getByRole("tab", { name: "Activity" }).click();
     await expect(page.locator("blockquote.activity-note", { hasText: "Shipped in the March release" })).toBeVisible();
   });

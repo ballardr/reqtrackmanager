@@ -3,7 +3,7 @@ Module: test_architecture_status_moves
 
 Pins the one status transition map (`transitions.STATUS_MOVES`): the moves the server accepts and refuses for an
 element, a connection and a diagram, the `allowed_status_moves` returned with each record (so the "Change status" menu
-offers exactly what the server accepts), the `proposed` and `rejected` labels, and how a rejected record is treated as out of use.
+offers exactly what the server accepts), the state labels, and how a rejected record is treated as out of use.
 """
 
 from __future__ import annotations
@@ -28,11 +28,12 @@ def _ids(pairs):
 
 def test_the_map_is_the_agreed_one_and_every_state_has_a_label():
     assert {a.value: [b.value for b in moves] for a, moves in STATUS_MOVES.items()} == {
-        "draft": ["proposed", "active", "rejected"], "proposed": ["active", "draft", "rejected"], "active": ["withdrawn"],
-        "withdrawn": ["active", "draft"], "rejected": ["draft"],
+        "draft": ["under_review", "active", "rejected", "abandoned"],
+        "under_review": ["active", "draft", "rejected", "abandoned"], "active": ["withdrawn"],
+        "withdrawn": ["active"], "rejected": ["draft"], "abandoned": ["draft"],
     }
     assert set(RECORD_STATUS_LABEL) == {s.value for s in RecordStatus}
-    assert RECORD_STATUS_LABEL["proposed"] == "Proposed"
+    assert RECORD_STATUS_LABEL["under_review"] == "Under review"
     assert allowed_moves("nonsense") == []
     assert move_refusal("draft", RecordStatus.DRAFT) == "The record already has this status."
 
@@ -48,8 +49,8 @@ def _get_to(client, token, project_id, kind, status):
     else:
         a, b = make_element(client, token, project_id, f"A{n}"), make_element(client, token, project_id, f"B{n}")
         record = make_connection(client, token, project_id, a["id"], b["id"])
-    path = {RecordStatus.DRAFT: [], RecordStatus.PROPOSED: ["proposed"], RecordStatus.ACTIVE: ["active"],
-            RecordStatus.WITHDRAWN: ["active", "withdrawn"], RecordStatus.REJECTED: ["rejected"]}[status]
+    path = {RecordStatus.DRAFT: [], RecordStatus.UNDER_REVIEW: ["under_review"], RecordStatus.ACTIVE: ["active"],
+            RecordStatus.WITHDRAWN: ["active", "withdrawn"], RecordStatus.REJECTED: ["rejected"], RecordStatus.ABANDONED: ["abandoned"]}[status]
     for step in path:
         resp = client.post(f"{base}/{kind}/{record['id']}/status", json={"version": record["version"], "status": step},
                            headers=auth_headers(token))
@@ -66,7 +67,7 @@ def test_every_record_returns_the_moves_the_server_accepts(client, admin_token, 
     for current in RecordStatus:
         record = _get_to(client, token, project["id"], kind, current)
         assert record["allowed_status_moves"] == allowed_moves(current.value)
-        listed = {r["id"]: r for r in client.get(f"{base}/{kind}", headers=auth_headers(token)).json()}
+        listed = {r["id"]: r for r in client.get(f"{base}/{kind}", params={"include_archived": "true"}, headers=auth_headers(token)).json()}
         assert listed[record["id"]]["allowed_status_moves"] == record["allowed_status_moves"]
 
 
@@ -94,28 +95,28 @@ def test_a_move_outside_the_map_is_refused_and_leaves_the_record_alone(client, a
     assert (after["status"], after["version"]) == (current.value, record["version"])
 
 
-def test_a_proposed_child_still_blocks_retiring_its_parent(client, admin_token):
-    _org, project, token = setup(client, admin_token, "Arch proposed child")
+def test_an_under_review_child_still_blocks_retiring_its_parent(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch under review child")
     h, base = auth_headers(token), project_base(project["id"])
     parent = make_element(client, token, project["id"], "Parent", activate=True)
     child = make_element(client, token, project["id"], "Child", parent_id=parent["id"])
-    client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "proposed"}, headers=h)
+    client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "under_review"}, headers=h)
     blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "withdrawn"}, headers=h)
     assert blocked.status_code == 409
 
 
-def test_a_proposed_row_in_an_import_is_created_proposed(client, admin_token):
-    _org, project, token = setup(client, admin_token, "Arch proposed import")
+def test_an_under_review_row_in_an_import_is_created_under_review(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch under review import")
     h = auth_headers(token)
     type_name = client.get(f"{project_base(project['id'])}/element-types", headers=h).json()[0]["name"]
-    csv_text = f"code,name,type,status\n,Proposed part,{type_name},Proposed\n"
+    csv_text = f"code,name,type,status\n,Reviewed part,{type_name},Under review\n"
     resp = client.post(
         f"/api/v1/projects/{project['id']}/records/architecture_element/import", params={"dry_run": "false"},
         files={"file": ("elements.csv", csv_text.encode("utf-8"), "text/csv")}, headers=h,
     )
     assert resp.status_code == 200, resp.text
     listed = client.get(f"{project_base(project['id'])}/elements", headers=h).json()
-    assert [(e["name"], e["status"]) for e in listed] == [("Proposed part", "proposed")]
+    assert [(e["name"], e["status"]) for e in listed] == [("Reviewed part", "under_review")]
 
 
 def test_a_rejected_element_is_out_of_use_like_a_retired_one(client, admin_token):
@@ -166,7 +167,7 @@ def test_the_withdraw_route_keeps_the_children_guard_of_an_element(client, admin
     h, base = auth_headers(token), project_base(project["id"])
     parent = make_element(client, token, project["id"], "Parent", activate=True)
     make_element(client, token, project["id"], "Child", parent_id=parent["id"])
-    reasons = client.get(f"/api/v1/projects/{project['id']}/withdrawal-reasons", headers=h).json()
+    reasons = client.get(f"/api/v1/projects/{project['id']}/end-reasons", headers=h).json()
     retired = next(r for r in reasons if r["kind"] == "retired")
     route = f"/api/v1/projects/{project['id']}/artefacts/architecture_element/{parent['id']}/withdraw"
     refused = client.post(route, json={"reason_id": retired["id"]}, headers=h)

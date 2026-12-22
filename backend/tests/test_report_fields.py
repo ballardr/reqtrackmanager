@@ -139,7 +139,7 @@ def test_a_requirement_loads_with_names_labels_and_utc_times(world):
     )[req]
 
     assert record.title == "Alpha" and record.status == "Draft" and record.unique_code.endswith("001")
-    assert record.project_id == uuid.UUID(project["id"]) and record.organization_id is None and not record.is_archived
+    assert record.project_id == uuid.UUID(project["id"]) and record.organization_id is None and not record.is_ended
     assert record.updated_at is not None and record.updated_at.tzinfo is not None
     values = record.values
     assert values["component"] and values["category"], "component and category read as names"

@@ -46,7 +46,6 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Persona, PersonaFieldValues, PersonaVersion } from "./types";
@@ -171,20 +170,6 @@ export function PersonaDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Persona",
-    isArchived: persona?.is_archived ?? false,
-    hidden: !persona || readOnlyInProject,
-    archiveBody: "This Persona will no longer appear in the active list or be offered when scoring. Nothing is deleted.",
-    onToggle: async () => {
-      if (!scopeId || !persona) return;
-      await run(
-        () => (persona.is_archived ? scopedApi.unarchive(scopeId, persona.id) : scopedApi.archive(scopeId, persona.id)),
-        persona.is_archived ? "Persona unarchived." : "Persona archived.",
-      );
-    },
-  });
-
   const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Persona",
     status: persona?.status ?? "draft",
@@ -233,7 +218,6 @@ export function PersonaDetailPage() {
           <>
             <Badge>{PERSONA_SCOPE_LABEL[persona.scope]}</Badge>
             <Badge tone={PERSONA_STATUS_TONE[persona.status]}>{PERSONA_STATUS_LABEL[persona.status]}</Badge>
-            {persona.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={persona.version_number}
@@ -244,10 +228,8 @@ export function PersonaDetailPage() {
           onChanged: () => void scopedApi.get(scopeId, persona.id).then(setPersona),
           stateLabels: PERSONA_STATUS_LABEL, refreshKey: persona.status,
         }}
-        actions={[archive.item]}
-        lifecycle={lifecycle}
+                lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
 
         {readOnlyInProject && (

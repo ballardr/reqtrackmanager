@@ -18,13 +18,13 @@ def _by_local_name() -> dict[str, ResolvedMcpTool]:
 
 
 def test_context_strategy_mcp_tools_resolve_against_the_real_registry():
-    """All 75 declared tools resolve — no tool is silently excluded by
+    """All declared tools resolve — no tool is silently excluded by
     `build_mcp_tool_manifest`'s mechanical verification (a wrong path
     template, an unmatched route, or a mismatched method would exclude a
     tool rather than error, so this count is the actual regression guard —
     see that function's own docstring)."""
     by_name = _by_local_name()
-    assert len(by_name) == 62
+    assert len(by_name) == 56
 
 
 def test_context_strategy_read_only_tools_are_get_and_non_mutating():
@@ -81,24 +81,18 @@ def test_context_strategy_relationship_tools_resolve_to_the_right_paths():
 
 
 def test_context_strategy_gated_tools_are_present_and_mutating():
-    """The five approve/decide-tier tools the `require_ai_
-    approvals_enabled` gate applies to (per `service.py`'s own "MCP tools
-    and the `require_ai_approvals_enabled` gate" docstring section) —
-    Guiding Principle's own gated pair is `activate`/`retire`, not
-    `approve`, deliberately asymmetric with Strategy/Future State."""
+    """The approve/decide-tier tools the `require_ai_approvals_enabled` gate applies to (per `service.py`'s "MCP tools
+    and the `require_ai_approvals_enabled` gate" docstring section): approving a Strategy or a Guiding Principle (the
+    move into Active), retiring a Guiding Principle and resolving an Open Question."""
     by_name = _by_local_name()
     gated_names = {
-        "approve_strategy", "activate_guiding_principle",
+        "approve_strategy", "approve_guiding_principle",
         "retire_guiding_principle", "resolve_open_question",
     }
     for name in gated_names:
         tool = by_name[name]
         assert tool.method == "POST", name
         assert tool.mutates is True, name
-    # Guiding Principle's `approve` is declared but not gated; its gated pair
-    # is activate/retire (asymmetric with Strategy/Future State).
-    assert "approve_guiding_principle" in by_name
-    assert "approve_guiding_principle" not in gated_names
 
 
 def test_context_strategy_org_scoped_endpoints_have_no_mcp_tools():

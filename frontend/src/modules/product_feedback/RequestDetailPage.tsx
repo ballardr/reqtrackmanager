@@ -10,7 +10,7 @@
  * - **Lifecycle**: the next forward step is the track's Promote and every other move the server's
  *   `allowed_next_statuses` allows is a row of the actions menu; rejecting needs a reason (a required comment). Delivered is set manually: when every Requirement realising an accepted request is complete the page
  *   prompts "Ready to deliver?" and never moves the status itself.
- * - **Controls follow `GET .../access`**: someone who may not triage sees no edit, merge or archive
+ * - **Controls follow `GET .../access`**: someone who may not triage sees no edit or merge
  *   controls and cannot promote (the server refuses them regardless).
  * - **External references** and each requester's **channel** are edited here by a triager; neither is a version.
  * - **Problem and requesters** use the generic Links panel ("Addresses" a Pain Point, "Realised by" a Requirement,
@@ -46,7 +46,6 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { SectionOrderEditor } from "../../components/SectionOrderEditor";
 import { Spinner } from "../../components/Spinner";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -326,19 +325,6 @@ export function RequestDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "request",
-    isArchived: request?.is_archived ?? false,
-    hidden: !request || !access?.can_triage,
-    archiveBody: "This request will no longer appear in the active list. Nothing is deleted, and it stays available for the record.",
-    onToggle: async () => {
-      if (!scopeId || !request) return;
-      await run(
-        () => (request.is_archived ? scopedApi.unarchive(scopeId, request.id) : scopedApi.archive(scopeId, request.id)),
-        request.is_archived ? "Request restored." : "Request archived.", "Could not update the request.",
-      );
-    },
-  });
 
   const codeOwner = useRecordOwnerCode(request ?? {});
   const skipSteps = useSkipSteps<EnhancementRequest>({
@@ -348,7 +334,7 @@ export function RequestDetailPage() {
       return withLifecycleSkip(reason, () => scopedApi.transition(scopeId, request.id, target as RequestStatus));
     },
     onMoved: (updated) => { setRequest(updated); void refresh(); },
-    hidden: (request?.is_archived ?? false) || access?.can_triage !== true,
+    hidden: (request?.is_ended ?? false) || access?.can_triage !== true,
   });
 
   if (!scopeId || !requestId) return null;
@@ -360,14 +346,14 @@ export function RequestDetailPage() {
   const listPath = projectId
     ? `/projects/${projectId}/modules/product_feedback/requests`
     : organizationId ? orgResourcesPath(organizationId, ORG_REQUEST_INBOX_SECTION_KEY) : "/org-resources";
-  const moves = request.allowed_next_statuses.filter((to) => !request.is_archived && canTriage && to !== "withdrawn" && request.status !== "rejected" && request.status !== "withdrawn");
+  const moves = request.allowed_next_statuses.filter((to) => !request.is_ended && canTriage && to !== "withdrawn" && to !== "abandoned" && request.status !== "rejected" && request.status !== "withdrawn" && request.status !== "abandoned");
   // The next forward step; a person who may not triage sees it padlocked. Every other move is a row of the actions menu.
   const position = REQUEST_MAIN_PATH.indexOf(request.status);
   const nextStep = position === -1 ? undefined : lifecycle.nextOnPath(REQUEST_MAIN_PATH, request.status) as RequestStatus | undefined;
-  const promote: LifecyclePromote | undefined = !nextStep || request.is_archived || !request.allowed_next_statuses.includes(nextStep) ? undefined
+  const promote: LifecyclePromote | undefined = !nextStep || request.is_ended || !request.allowed_next_statuses.includes(nextStep) ? undefined
     : canTriage ? { to: nextStep, onPromote: () => setPending({ to: nextStep }) }
     : { to: nextStep, blockedReason: strings.lifecycle.notPermitted(REQUEST_STATUS_LABEL[nextStep]) };
-  const offPathStep = request.status === "rejected" || request.status === "withdrawn" ? {
+  const offPathStep = request.status === "rejected" || request.status === "withdrawn" || request.status === "abandoned" ? {
     key: request.status, label: REQUEST_STATUS_LABEL[request.status], description: REQUEST_STATUS_DESCRIPTION[request.status], after: request.status === "withdrawn" ? "accepted" : "new",
   } : undefined;
   const delivering = pending?.to === "completed";
@@ -394,7 +380,7 @@ export function RequestDetailPage() {
       <>
           {referencesShown && (
             <RequestReferencesCard
-              references={request.external_refs} canEdit={canTriage && !request.is_archived}
+              references={request.external_refs} canEdit={canTriage && !request.is_ended}
               onAdd={() => { setReferenceError(null); setEditingReference("new"); }}
               onEdit={(ref) => { setReferenceError(null); setEditingReference(ref); }}
               onRemove={setRemovingReference}
@@ -412,9 +398,9 @@ export function RequestDetailPage() {
           {projectId && (
             <RequestDemandPanel
               projectId={projectId} demand={demand} merges={merges} channels={channels}
-              canSetChannel={canTriage && !request.is_archived} onSetChannel={setChannel}
-              onAddRequesters={canTriage && !request.is_archived ? () => setAddingRequesters(true) : undefined}
-            onRemoveRequester={canTriage && !request.is_archived ? (linkId, name, kind) => setRemovingRequester({ linkId, name, kind }) : undefined}
+              canSetChannel={canTriage && !request.is_ended} onSetChannel={setChannel}
+              onAddRequesters={canTriage && !request.is_ended ? () => setAddingRequesters(true) : undefined}
+            onRemoveRequester={canTriage && !request.is_ended ? (linkId, name, kind) => setRemovingRequester({ linkId, name, kind }) : undefined}
               onShowMore={() => void showMoreRequesters()} loadingMore={loadingMore}
             />
           )}
@@ -453,7 +439,7 @@ export function RequestDetailPage() {
           <DetailCard heading="Evidence">
             <FileAttachmentList
               files={files}
-              disabled={!canTriage || request.is_archived}
+              disabled={!canTriage || request.is_ended}
               emptyHint={canTriage ? undefined : "Only a triager can attach evidence to a request."}
               onUpload={async (file) => { await uploadAttachment(file); }}
               onRemove={async (fileId) => {
@@ -511,7 +497,7 @@ export function RequestDetailPage() {
   return (
     <DetailLayout
       record={projectId ? { projectId, artefactType: "enhancement_request", artefactId: request.id } : undefined}
-      pictures={{ files, upload: !canTriage || request.is_archived ? undefined : uploadAttachment }}
+      pictures={{ files, upload: !canTriage || request.is_ended ? undefined : uploadAttachment }}
       // The sections are arranged by the person or the project (`requestSections`), so the page keeps that order instead of the default card order.
       orderCards={false}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="enhancement_request" artefactId={request.id} refreshToken={recordActivityKey(request)} /> : undefined}
@@ -533,7 +519,6 @@ export function RequestDetailPage() {
         version={request.version_number}
         badges={
           <>
-            {request.is_archived && <Badge tone="muted">Archived</Badge>}
             {painPointsAvailable && request.pain_point_count === 0 && !isDuplicate && request.status !== "rejected" && (
               <Badge tone="warning" title="This is a solution with no stated problem. Link the Pain Point it addresses with “Addresses” in the Links panel.">
                 No Pain Point linked
@@ -558,9 +543,8 @@ export function RequestDetailPage() {
             label: transitionLabel(request.status, to), danger: to === "rejected", onSelect: () => setPending({ to }),
           })),
           isDuplicate && canTriage && { label: "Undo merge", onSelect: () => setUnmerging(true) },
-          canTriage && !isDuplicate && !request.is_archived && { label: "Merge into another request…", onSelect: () => void openMerge() },
-          canTriage && !projectId && !request.is_archived && !isDuplicate && { label: "Move to a project…", onSelect: () => void openMove() },
-          archive.item,
+          canTriage && !isDuplicate && !request.is_ended && { label: "Merge into another request…", onSelect: () => void openMerge() },
+          canTriage && !projectId && !request.is_ended && !isDuplicate && { label: "Move to a project…", onSelect: () => void openMove() },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(lifecycleSteps(REQUEST_MAIN_PATH, REQUEST_STATUS_LABEL, { descriptions: REQUEST_STATUS_DESCRIPTION }), request.status),
@@ -570,7 +554,6 @@ export function RequestDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
       <div className="stack">
         {readyToDeliver && (

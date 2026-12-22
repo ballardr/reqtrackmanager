@@ -142,7 +142,7 @@ def test_requesters_are_ticked_off_one_by_one_on_a_delivered_request_and_the_ope
     assert len(client.get(project_base(pid) + "/close-the-loop", headers=h).json()) == 1
 
 
-def test_a_declined_request_has_a_loop_too_and_an_archived_one_is_left_out_and_cannot_be_changed(client, admin_token):
+def test_a_declined_request_has_a_loop_too_and_an_abandoned_one_is_left_out_and_cannot_be_changed(client, admin_token):
     org, project, token = _world(client, admin_token, "Feedback Rejected Loop Co")
     pid, base, h = project["id"], project_base(project["id"]), auth_headers(token)
     request = create_request(client, token, pid)
@@ -153,9 +153,12 @@ def test_a_declined_request_has_a_loop_too_and_an_archived_one_is_left_out_and_c
     assert loop["can_record"] and loop["decline_reason"] == "Out of scope." and loop["open_count"] == 1
     assert client.get(base + "/close-the-loop", headers=h).json()[0]["decline_reason"] == "Out of scope."
 
-    assert client.post(f"{base}/requests/{request['id']}/archive", headers=h).status_code == 200
-    assert client.get(base + "/close-the-loop", headers=h).json() == []
-    assert mark_informed(client, token, pid, request["id"], [("stakeholder", ann["id"])]).status_code == 409
+    dropped = create_request(client, token, pid, title="Dropped")
+    assert add_requester(client, token, org["id"], pid, dropped["id"], "stakeholder", ann["id"]).status_code == 201
+    assert client.post(f"{base}/requests/{dropped['id']}/archive", headers=h).status_code == 200
+    rows = client.get(base + "/close-the-loop", headers=h).json()
+    assert [row["request"]["id"] if isinstance(row["request"], dict) else row["request"] for row in rows] == [request["id"]]
+    assert mark_informed(client, token, pid, dropped["id"], [("stakeholder", ann["id"])]).status_code == 409
 
 
 def test_only_a_current_requester_can_be_ticked_off(client, admin_token):

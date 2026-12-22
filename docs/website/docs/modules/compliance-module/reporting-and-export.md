@@ -34,7 +34,7 @@ The same data is also offered as two reports in the project's **Reports** page (
 
 | Report | Answers | Options |
 | --- | --- | --- |
-| **Compliance assessment** | The project's assessments against its assigned standards, then the evidence register, review history and cross-standard mappings | Include archived assignments, Standard, Standard version, Requirement section |
+| **Compliance assessment** | The project's assessments against its assigned standards, then the evidence register, review history and cross-standard mappings | Include ended assignments, Standard, Standard version, Requirement section |
 | **Compliance roll-up** | Each project's assigned standards with their compliance, then the non-compliant requirements, pending approvals and expiring or expired evidence | Standard, Standard version, Requirement section |
 
 The roll-up covers every project of the organisation and is restricted to Compliance Managers, as the organisation **Export** is. A requirement is one line in these reports: its section path, title and any reasoning, clarification, justification and notes behind a label. The **Export** control on the Compliance pages is unchanged.

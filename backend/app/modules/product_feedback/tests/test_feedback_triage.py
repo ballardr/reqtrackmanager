@@ -221,4 +221,4 @@ def test_an_archived_request_keeps_its_archived_state_through_the_move(client, a
     inbox = create_inbox_request(client, token, org["id"])
     client.post(f"{org_base(org['id'])}/requests/{inbox['id']}/archive", headers=auth_headers(token))
     moved = move(client, token, org["id"], inbox["id"], project["id"]).json()
-    assert moved["is_archived"] is True and moved["scope"] == "project"
+    assert moved["is_ended"] is True and moved["scope"] == "project"

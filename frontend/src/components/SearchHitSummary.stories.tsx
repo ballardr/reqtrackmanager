@@ -49,12 +49,12 @@ export const SnippetAndArchivedBadge: Story = {
   args: {
     showSnippet: true,
     hit: buildSearchHit({
-      is_archived: true, snippet: { field_key: "description", field_label: "Description", text: "supply voltage sag", ranges: [[7, 12]] },
+      is_ended: true, snippet: { field_key: "description", field_label: "Description", text: "supply voltage sag", ranges: [[7, 12]] },
     }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText("Archived")).toBeInTheDocument();
+    await expect(canvas.getByText("Ended")).toBeInTheDocument();
     await expect(canvas.getByText(/Description:/)).toBeInTheDocument();
     await expect(canvasElement.querySelectorAll("mark")).toHaveLength(2); // the title's match and the snippet's
   },

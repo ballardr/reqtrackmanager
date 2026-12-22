@@ -67,8 +67,8 @@ _SCORING_MODEL = _query(
     "(key m_...) the organisation or project defined (default: the project's enabled models).",
 )
 _LIST_FILTERS = [
-    _query("include_archived", "boolean", "Also list archived requests."),
-    _query("status", "string", "Only this status: new, under_review, accepted, completed, rejected or withdrawn."),
+    _query("include_archived", "boolean", "Also list withdrawn and abandoned requests."),
+    _query("status", "string", "Only this status: new, under_review, accepted, completed, rejected, withdrawn or abandoned."),
     _query("open_only", "boolean", "Only new, under review or accepted requests."),
     _query("search", "string", "Case-insensitive match on code, title or description."),
     _query(
@@ -204,7 +204,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             description=(
                 "Marks a request as a duplicate of another request of the same project: its requesters then count "
                 "toward the canonical request's demand. Reversible with unmerge_request. Needs the Feedback Triager "
-                "role; refused (409) unless the duplicate is new, under review or accepted and neither is archived."
+                "role; refused (409) unless the duplicate is new, under review or accepted and neither is withdrawn or abandoned."
             ),
             method="POST", path_template=f"{_REQUEST}/merge",
             params=[_PROJECT_ID, _REQUEST_ID, _body("canonical_id", "uuid", "The request that stays.", required=True),

@@ -6,15 +6,15 @@ How a status change of an element, a connection, a diagram or a state machine di
 
 Responsibilities:
 - `sync_overlay`: after a direct status move (the Change status menu or the status endpoint), a move to Withdrawn writes the
-  overlay with the reason Retired and a move out of Withdrawn removes it, so every Withdrawn record shows its reason
-  however it got there.
+  overlay with the reason Retired, a move to Abandoned writes it with the reason Other, and a move out of either removes
+  it, so every ended record shows its reason however it got there.
 
 Design decisions:
-- A move made by `services.withdrawal` itself (Withdraw, Reinstate, Restart, Archive) does not call this: that service
+- A move made by `services.withdrawal` itself (Withdraw, Abandon, Reinstate, Restart, Archive) does not call this: that service
   writes or removes the overlay and the audit event.
-- The reason of a direct move to Withdrawn is the organisation's Retired reason, the one the earlier Retired state had.
+- The reason of a direct move is the organisation's Retired (Withdrawn) or Other (Abandoned) reason.
 
-Dependencies: `services.withdrawal`, `services.withdrawal_reasons`, `modules.architecture.enums`.
+Dependencies: `services.withdrawal`, `services.end_reasons`, `modules.architecture.enums`.
 """
 
 from __future__ import annotations
@@ -25,8 +25,9 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.modules.architecture.enums import RecordStatus
+from app.modules.registry import STATE_KIND_ABANDONED, STATE_KIND_WITHDRAWN
 from app.services import withdrawal
-from app.services.withdrawal_reasons import REASON_RETIRED, resolve_reason
+from app.services.end_reasons import REASON_OTHER, REASON_RETIRED, resolve_reason
 
 
 def sync_overlay(
@@ -44,10 +45,14 @@ def sync_overlay(
         previous: The status before the move.
         status: The status after the move.
     """
-    if status == RecordStatus.WITHDRAWN and previous != RecordStatus.WITHDRAWN.value:
-        withdrawal.record_withdrawal(
+    ended = (RecordStatus.WITHDRAWN.value, RecordStatus.ABANDONED.value)
+    if status.value in ended and previous not in ended:
+        end_kind = STATE_KIND_ABANDONED if status == RecordStatus.ABANDONED else STATE_KIND_WITHDRAWN
+        kind = REASON_OTHER if status == RecordStatus.ABANDONED else REASON_RETIRED
+        write = withdrawal.record_abandonment if status == RecordStatus.ABANDONED else withdrawal.record_withdrawal
+        write(
             db, actor, artefact_type, record_id, owner, previous_state=previous, target_state=status.value,
-            previous_version_id=None, reason=resolve_reason(db, None, REASON_RETIRED), note=None,
+            previous_version_id=None, reason=resolve_reason(db, None, kind, end_kind), note=None,
         )
-    elif previous == RecordStatus.WITHDRAWN.value and status != RecordStatus.WITHDRAWN:
+    elif previous in ended and status.value not in ended:
         withdrawal.delete_outcomes(db, artefact_type, [record_id])

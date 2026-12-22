@@ -68,7 +68,7 @@ export const ARefusalIsShown: Story = {
   },
 };
 
-/** A replaced workflow that is archived at once is reported by the page, from the answer's outcomes. */
+/** A replaced workflow that is withdrawn at once is reported by the page, from the answer's outcomes. */
 export const PassesTheOutcomesOn: Story = {
   args: {
     client: fakeWorkflowApi({

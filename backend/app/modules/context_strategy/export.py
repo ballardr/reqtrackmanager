@@ -107,6 +107,7 @@ from app.modules.context_strategy.submission_policy import (
 from app.modules.registry import get_scoring_targets
 from app.services import definition_suppression
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions, primed_current_version
@@ -249,8 +250,6 @@ def _versioned_json(
         **{f: getattr(version, f).value for f in spec.enum_fields},
         **{f: _j(getattr(version, f)) for f in spec.date_fields},
         "created_by_email": emails.get(record.creator_id), "created_at": _j(record.created_at),
-        "is_archived": record.is_archived, "archived_at": _j(record.archived_at),
-        "archived_by_email": emails.get(record.archived_by),
         "link_key": link_key(spec.artefact_type, record.id),
         "tags": record_tag_names(db, spec.artefact_type, record.id),
         "placements": record_placements(db, spec.artefact_type, record.id),
@@ -326,7 +325,6 @@ def _create_versioned(
         type_columns = _type_columns(db, owner_row, organization_id, project_id, entry, types)
     creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
     archived = bool(entry.get("is_archived"))
-    archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
     record = spec.identity(
         scope=scope, organization_id=organization_id if project_id is None else None, project_id=project_id,
         unique_code=generate_unique_code(
@@ -337,13 +335,14 @@ def _create_versioned(
             ),
         ),
         creator_id=creator_id,
-        is_archived=archived, archived_at=_dt(entry.get("archived_at")), archived_by=(archiver or creator_id) if archived else None,
     )
     db.add(record)
     db.flush()
     now = datetime.now(UTC)
     values: dict[str, Any] = {f: entry.get(f, "") for f in spec.text_fields}
     values.update({f: enum_cls(entry[f]) for f, enum_cls in spec.enum_fields.items() if entry.get(f)})
+    if "status" in values:
+        values["status"] = type(values["status"])(legacy_end_status(spec.artefact_type, values["status"].value, archived))
     values.update({f: _date(entry.get(f)) for f in spec.date_fields})
     if spec.owner:
         values.update(principal_columns_from_bundle(
@@ -407,7 +406,7 @@ def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, Fil
             select(spec.identity).where(spec.identity.organization_id == org.id, spec.identity.scope == spec.scope_enum.ORGANIZATION)
             .order_by(spec.identity.created_at)
         ).all())
-        emails = _emails(db, {r.creator_id for r in records} | {r.archived_by for r in records})
+        emails = _emails(db, {r.creator_id for r in records})
         prime_record_tag_names(db, spec.artefact_type, [r.id for r in records])
         prime_record_placements(db, spec.artefact_type, [r.id for r in records])
         prime_record_reviews(db, spec.artefact_type, [r.id for r in records])
@@ -555,8 +554,6 @@ def _pain_point_json(
         "type_name": type_name, "type_org_name": org_type_name, "type_is_project_local": type_is_local,
         "owner": principal_to_bundle(db, pp.owner_type, pp.owner_id), "date_identified": _j(pp.date_identified),
         "is_intentional": pp.is_intentional, "created_by_email": emails.get(pp.creator_id), "created_at": _j(pp.created_at),
-        "is_archived": pp.is_archived, "archived_at": _j(pp.archived_at),
-        "archived_by_email": (emails.get(pp.archived_by) if pp.archived_by else None),
         "link_key": link_key(PAIN_POINT_ARTEFACT_TYPE, pp.id),
         "tags": record_tag_names(db, PAIN_POINT_ARTEFACT_TYPE, pp.id),
         "placements": record_placements(db, PAIN_POINT_ARTEFACT_TYPE, pp.id),
@@ -607,7 +604,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             select(spec.identity).where(spec.identity.project_id == project.id, spec.identity.scope == spec.scope_enum.PROJECT)
             .order_by(spec.identity.unique_code)
         ).all())
-        emails = _emails(db, {r.creator_id for r in records} | {r.archived_by for r in records})
+        emails = _emails(db, {r.creator_id for r in records})
         prime_current_versions(db, spec.version, spec.fk, [r.id for r in records])
         prime_record_tag_names(db, spec.artefact_type, [r.id for r in records])
         prime_record_placements(db, spec.artefact_type, [r.id for r in records])
@@ -624,7 +621,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     levels = _level_refs(db, project)
     persona_labels = {t.id: t.label for t in get_scoring_targets(db, project.id, PERSONA_TARGET_TYPE)}
     pain_points = list(db.scalars(select(PainPoint).where(PainPoint.project_id == project.id).order_by(PainPoint.unique_code)))
-    emails = _emails(db, {p.creator_id for p in pain_points} | {p.archived_by for p in pain_points})
+    emails = _emails(db, {p.creator_id for p in pain_points})
     scorer_ids = {
         s.scored_by for s in db.scalars(select(PainPointScore).where(PainPointScore.pain_point_id.in_([p.id for p in pain_points])))
     } if pain_points else set()
@@ -653,7 +650,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     refs[PAIN_POINT_ARTEFACT_TYPE] = {p.id: p.unique_code for p in pain_points}
 
     questions = list(db.scalars(select(OpenQuestion).where(OpenQuestion.project_id == project.id).order_by(OpenQuestion.unique_code)))
-    emails = _emails(db, {q.creator_id for q in questions} | {q.archived_by for q in questions})
+    emails = _emails(db, {q.creator_id for q in questions})
     prime_record_tag_names(db, OPEN_QUESTION_ARTEFACT_TYPE, [q.id for q in questions])
     prime_record_placements(db, OPEN_QUESTION_ARTEFACT_TYPE, [q.id for q in questions])
     prime_record_references(db, OPEN_QUESTION_ARTEFACT_TYPE, [q.id for q in questions])
@@ -663,8 +660,6 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "ref": q.unique_code, "question": q.question, "context": q.context, "evidence": q.evidence,
             "priority": q.priority.value, "status": q.status.value, "owner": principal_to_bundle(db, q.owner_type, q.owner_id),
             "due_date": _j(q.due_date), "created_by_email": emails.get(q.creator_id), "created_at": _j(q.created_at),
-            "is_archived": q.is_archived, "archived_at": _j(q.archived_at),
-            "archived_by_email": (emails.get(q.archived_by) if q.archived_by else None),
             "link_key": link_key(OPEN_QUESTION_ARTEFACT_TYPE, q.id),
             "tags": record_tag_names(db, OPEN_QUESTION_ARTEFACT_TYPE, q.id),
             "placements": record_placements(db, OPEN_QUESTION_ARTEFACT_TYPE, q.id),
@@ -741,7 +736,7 @@ def reset_for_template(data: dict[str, Any]) -> None:
     drafts, Pain Points submitted (unscored) and Open Questions open with no due date."""
     for spec in _SPECS:
         fresh_drafts(data.get(spec.key, []), status="draft")
-    fresh_drafts(data.get("pain_points", []), status=PainPointStatus.SUBMITTED.value, empty=("scores",))
+    fresh_drafts(data.get("pain_points", []), status=PainPointStatus.UNDER_REVIEW.value, empty=("scores",))
     fresh_drafts(data.get("open_questions", []), status=OpenQuestionStatus.OPEN.value, clear=("due_date",))
 
 
@@ -794,16 +789,15 @@ def import_project_data(
         context = f"Pain Point {entry['ref']}"
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
         archived = bool(entry.get("is_archived"))
-        archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
         type_row = _type_row_for(db, project, entry, rows, org_types, warnings, context)
         pp = PainPoint(
             project_id=project.id, pain_point_type_id=type_row.id, creator_id=creator_id,
             unique_code=generate_unique_code(db, project, PAIN_POINT_ARTEFACT_TYPE, PAIN_POINT_CODE_PREFIX),
             title=entry["title"], description=entry.get("description", ""), source=entry.get("source", ""),
             impact=entry.get("impact", ""), evidence=entry.get("evidence", ""),
-            priority=PainPointPriority(entry.get("priority", "medium")), status=PainPointStatus(entry.get("status", "submitted")),
+            priority=PainPointPriority(entry.get("priority", "medium")), status=PainPointStatus(legacy_end_status(PAIN_POINT_ARTEFACT_TYPE,
+                entry.get("status", "under_review"), archived)),
             date_identified=_date(entry.get("date_identified")) or date.today(), is_intentional=bool(entry.get("is_intentional")),
-            is_archived=archived, archived_at=_dt(entry.get("archived_at")), archived_by=(archiver or creator_id) if archived else None,
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=organization_id, project_id=project.id, users=users, warnings=warnings,
                 context=f"{context} owner", required=False,
@@ -838,14 +832,13 @@ def import_project_data(
         context = f"Open Question {entry['ref']}"
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
         archived = bool(entry.get("is_archived"))
-        archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
         oq = OpenQuestion(
             project_id=project.id, creator_id=creator_id,
             unique_code=generate_unique_code(db, project, OPEN_QUESTION_ARTEFACT_TYPE, OPEN_QUESTION_CODE_PREFIX),
             question=entry["question"], context=entry.get("context", ""), evidence=entry.get("evidence", ""),
-            priority=OpenQuestionPriority(entry.get("priority", "medium")), status=OpenQuestionStatus(entry.get("status", "open")),
+            priority=OpenQuestionPriority(entry.get("priority",
+                "medium")), status=OpenQuestionStatus(legacy_end_status(OPEN_QUESTION_ARTEFACT_TYPE, entry.get("status", "open"), archived)),
             due_date=_date(entry.get("due_date")),
-            is_archived=archived, archived_at=_dt(entry.get("archived_at")), archived_by=(archiver or creator_id) if archived else None,
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=organization_id, project_id=project.id, users=users, warnings=warnings,
                 context=f"{context} owner", required=False,

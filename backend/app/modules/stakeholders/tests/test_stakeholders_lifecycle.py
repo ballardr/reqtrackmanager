@@ -47,4 +47,4 @@ def test_the_projects_lifecycle_view_lists_the_stakeholder_types(client, admin_t
     listed = {x["artefact_type"]: x for x in resp.json()["lifecycles"]}
     for artefact_type in TABLES:
         assert [step["key"] for step in listed[artefact_type]["path"]] == ["draft", "active"]
-        assert sorted(listed[artefact_type]["transitions"]["withdrawn"]) == ["active", "draft"]
+        assert sorted(listed[artefact_type]["transitions"]["withdrawn"]) == ["active"]

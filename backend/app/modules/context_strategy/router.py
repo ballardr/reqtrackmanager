@@ -44,6 +44,7 @@ from app.modules.context_strategy.comments import (
     STRATEGY_COMMENTS,
 )
 from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
+from app.modules.context_strategy.live import is_ended
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleFile,
@@ -84,8 +85,6 @@ from app.modules.context_strategy.schemas import (
 from app.modules.context_strategy.service import (
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
-    activate_guiding_principle,
-    activate_strategy,
     approve_guiding_principle,
     approve_strategy,
     archive_guiding_principle,
@@ -103,12 +102,12 @@ from app.modules.context_strategy.service import (
     get_current_version_for_update,
     is_guiding_principle_locked,
     is_locked,
-    propose_guiding_principle,
     propose_strategy,
     retire_guiding_principle,
     retire_strategy,
     send_guiding_principle_back_to_draft,
     send_strategy_back_to_draft,
+    submit_guiding_principle_for_review,
     submit_strategy_for_review,
     supersede_guiding_principle,
     supersede_strategy,
@@ -227,11 +226,9 @@ def archive_org_strategy(
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
     require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if strategy.is_archived:
+    if is_ended(db, strategy):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is already archived.")
     archive_strategy(db, strategy, current_user)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
@@ -243,11 +240,9 @@ def unarchive_org_strategy(
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
     require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if not strategy.is_archived:
+    if not is_ended(db, strategy):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
     unarchive_strategy(db, strategy, current_user)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
@@ -286,7 +281,7 @@ def send_org_strategy_back(
     organization_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED`/`UNDER_REVIEW` Strategy back to `DRAFT` for
+    """Sends a `UNDER_REVIEW` Strategy back to `DRAFT` for
     rework — this module's "reject"-equivalent (see `enums.StrategyStatus`'s
     own docstring). A comment is required, mirroring every other mandatory-
     comment-on-rejection rule in this codebase."""
@@ -312,21 +307,6 @@ def approve_org_strategy(
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         approve_strategy, db, strategy, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/activate", response_model=StrategyOut)
-def activate_org_strategy(
-    organization_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=organization_id, project_id=None, strategy=strategy)
-    current_version = get_current_version_for_update(db, strategy.id)
-    apply_value_error_as_conflict(
-        activate_strategy, db, strategy, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
@@ -738,11 +718,9 @@ def archive_org_guiding_principle(
 ):
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if guiding_principle.is_archived:
+    if is_ended(db, guiding_principle):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is already archived.")
     archive_guiding_principle(db, guiding_principle, current_user)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -756,11 +734,9 @@ def unarchive_org_guiding_principle(
 ):
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if not guiding_principle.is_archived:
+    if not is_ended(db, guiding_principle):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
     unarchive_guiding_principle(db, guiding_principle, current_user)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -778,7 +754,7 @@ def propose_org_guiding_principle(
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     _require_gp_creator_or_manage(db, current_user, organization_id, guiding_principle)
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(propose_guiding_principle, db, guiding_principle, current_version, current_user)
+    apply_value_error_as_conflict(submit_guiding_principle_for_review, db, guiding_principle, current_version, current_user)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -790,7 +766,7 @@ def send_org_guiding_principle_back(
     organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED` Guiding Principle back to `DRAFT` for rework —
+    """Sends a `UNDER_REVIEW` Guiding Principle back to `DRAFT` for rework —
     this module's "reject"-equivalent (see `enums.GuidingPrincipleStatus`'s
     own docstring). A comment is required, mirroring every other
     mandatory-comment-on-rejection rule in this codebase."""
@@ -825,25 +801,6 @@ def approve_org_guiding_principle(
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
     apply_value_error_as_conflict(
         approve_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/activate", response_model=GuidingPrincipleOut)
-def activate_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_approve_permission(
-        db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None,
-    )
-    current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(
-        activate_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return guiding_principle_to_out(

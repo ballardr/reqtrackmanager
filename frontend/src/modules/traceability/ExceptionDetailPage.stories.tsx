@@ -97,7 +97,7 @@ export const NotFound: Story = {
 export const ApprovesAndRejectsARequest: Story = {
   beforeEach: () => {
     mockApis(buildException({
-      status: "requested", covers: false, no_cover_reason: "not_approved", decided_at: null, decided_by_name: null,
+      status: "under_review", covers: false, no_cover_reason: "not_approved", decided_at: null, decided_by_name: null,
       actions: ["edit", "approve", "reject", "cancel", "review"],
     }));
     spyOn(api, "post").mockResolvedValue(buildException({ actions: ["resubmit"] }));

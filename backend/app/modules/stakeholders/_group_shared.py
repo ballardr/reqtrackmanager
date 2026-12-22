@@ -22,10 +22,11 @@ from sqlalchemy.orm import Session
 from app.models.enums import PermissionLevel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import dropped_states
 from app.modules.stakeholders import groups as grp
 from app.modules.stakeholders._stakeholder_shared import get_stakeholder_in_scope, require_stakeholder_manage
 from app.modules.stakeholders.enums import StakeholderScope
-from app.modules.stakeholders.models import Stakeholder, StakeholderGroup, StakeholderGroupMember
+from app.modules.stakeholders.models import Stakeholder, StakeholderGroup, StakeholderGroupMember, StakeholderVersion
 from app.modules.stakeholders.schemas import (
     GroupFromTextOut,
     GroupTextProposalOut,
@@ -35,12 +36,14 @@ from app.modules.stakeholders.schemas import (
     StakeholderGroupUpdate,
 )
 from app.modules.stakeholders.service import (
+    STAKEHOLDER_ARTEFACT_TYPE,
     get_current_stakeholder_version,
     hidden_stakeholder_ids,
     list_project_visible_stakeholders,
 )
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
+from app.services.ended_filter import live_versioned
 from app.services.ordering import move_ordered
 from app.services.permissions import encode_permission
 from app.services.rbac import get_effective_permissions, permission_satisfied
@@ -251,10 +254,11 @@ def list_members(db: Session, ctx: GroupContext, group_id: uuid.UUID, direct_onl
     ids = {group.id} if direct_only else {group.id, *grp.descendant_ids(universe, group.id)}
     direct = grp.member_ids(db, {group.id})
     hidden = _hidden(db, ctx)
+    dropped = dropped_states(STAKEHOLDER_ARTEFACT_TYPE)
     out = []
     for sid in grp.member_ids(db, ids) - hidden:
         stakeholder = db.get(Stakeholder, sid)
-        if stakeholder is None or stakeholder.is_archived:
+        if stakeholder is None or get_current_stakeholder_version(db, sid).status.value in dropped:
             continue
         out.append(StakeholderGroupMemberOut(
             stakeholder_id=sid, name=get_current_stakeholder_version(db, sid).name, scope=stakeholder.scope,
@@ -315,7 +319,7 @@ def _text_stakeholders(db: Session, ctx: GroupContext) -> list[Stakeholder]:
 
     return list(db.scalars(select(Stakeholder).where(
         Stakeholder.organization_id == ctx.organization_id, Stakeholder.scope == StakeholderScope.ORGANIZATION,
-        Stakeholder.is_archived.is_(False),
+        live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id),
     ).order_by(Stakeholder.created_at, Stakeholder.id)))
 
 

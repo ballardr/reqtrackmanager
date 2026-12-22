@@ -39,7 +39,6 @@ class EnhancementRequest(UUIDPKMixin, TimestampMixin, Base):
         project_id: Set (and `organization_id` null) for a project-owned request.
         unique_code: Human-readable code (e.g. `"ENH-003"`), numbered per owner and never reused.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
     """
 
     __tablename__ = "enhancement_requests"
@@ -62,9 +61,6 @@ class EnhancementRequest(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[EnhancementRequestVersion]] = relationship(
         back_populates="request", order_by="EnhancementRequestVersion.version_number"

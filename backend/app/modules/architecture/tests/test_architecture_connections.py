@@ -157,12 +157,12 @@ def test_status_archive_and_delete_rules(client, admin_token):
     assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 1, "status": "withdrawn"}, headers=h).status_code == 409
     assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 2, "status": "active"}, headers=h).status_code == 409
 
-    assert client.post(f"{base}/connections/{made['id']}/archive", headers=h).json()["is_archived"] is True
+    assert client.post(f"{base}/connections/{made['id']}/archive", headers=h).json()["is_ended"] is True
     assert client.get(f"{base}/connections", headers=h).json() == []
     client.post(f"{base}/elements/{a['id']}/archive", headers=h)
     assert client.post(f"{base}/connections/{made['id']}/unarchive", headers=h).status_code == 409
     client.post(f"{base}/elements/{a['id']}/unarchive", headers=h)
-    assert client.post(f"{base}/connections/{made['id']}/unarchive", headers=h).json()["is_archived"] is False
+    assert client.post(f"{base}/connections/{made['id']}/unarchive", headers=h).json()["is_ended"] is False
     assert client.delete(f"{base}/connections/{made['id']}", headers=h).status_code == 204
     assert client.get(f"{base}/connections/{made['id']}", headers=h).status_code == 404
 

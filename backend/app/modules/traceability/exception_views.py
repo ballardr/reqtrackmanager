@@ -30,7 +30,7 @@ from app.code_rules import leading_code
 from app.models.project import Project
 from app.models.user import User
 from app.modules import registry
-from app.modules.registry import ArtefactSummary
+from app.modules.registry import ArtefactSummary, dropped_states, summary_is_dropped
 from app.modules.traceability import exception_cover, exceptions, rules
 from app.modules.traceability._shared import EXCEPTION_ARTEFACT_TYPE
 from app.modules.traceability.enums import ExceptionNoCoverReason, ExceptionStatus
@@ -88,7 +88,7 @@ def _values(
         "status": row.status,
         "record": ExceptionRecordOut(
             artefact_type=row.artefact_type, artefact_type_label=registry.get_artefact_type_label(row.artefact_type),
-            id=row.artefact_id, code=code, label=title, removed=summary is None or summary.is_archived,
+            id=row.artefact_id, code=code, label=title, removed=summary is None or summary_is_dropped(row.artefact_type, summary),
         ),
         "rule_id": row.rule_id, "rule_name": row.rule_name if entry is None else entry.rule.name, "reason": row.reason,
         "requester": label_of(people, row.requester_type, row.requester_id),
@@ -96,10 +96,10 @@ def _values(
         "expires_on": row.expires_on, "review_date": row.review_date, "creator_id": row.creator_id,
         "decided_by_id": row.decided_by_id, "decided_by_name": deciders.get(row.decided_by_id) if row.decided_by_id else None,
         "decided_at": row.decided_at, "decision_comment": row.decision_comment,
-        "covers": reason is None and summary is not None and not summary.is_archived, "no_cover_reason": reason,
+        "covers": reason is None and summary is not None and not summary_is_dropped(row.artefact_type, summary), "no_cover_reason": reason,
         "expired": exception_cover.is_expired(row, today),
         "rule_changed": exception_cover.rule_changed(row, None if entry is None else entry.rule),
-        "needs_organisation_approval": entry is not None and entry.enforced, "is_archived": row.is_archived,
+        "needs_organisation_approval": entry is not None and entry.enforced, "is_ended": row.status.value in dropped_states(EXCEPTION_ARTEFACT_TYPE),
         "created_at": row.created_at, "updated_at": row.updated_at,
     }
 
@@ -143,8 +143,8 @@ def detail_out(db: Session, project: Project, row: TraceabilityException, user: 
 
 def is_open(out: ExceptionOut) -> bool:
     """Awaiting a decision, or approved and not expired: what a list's "Open only" view keeps."""
-    if out.is_archived:
+    if out.is_ended:
         return False
-    if out.status == ExceptionStatus.REQUESTED:
+    if out.status == ExceptionStatus.UNDER_REVIEW:
         return True
     return out.status == ExceptionStatus.APPROVED and out.no_cover_reason != ExceptionNoCoverReason.EXPIRED

@@ -47,6 +47,7 @@ from app.modules.registry import (
     RecordImportContext,
     get_all_registered_artefact_types,
     get_artefact_type_label,
+    summary_is_dropped,
 )
 from app.services import external_references as refs
 
@@ -407,7 +408,7 @@ class ReferencedRecord:
     id: uuid.UUID
     label: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     project_id: uuid.UUID | None
     project_name: str | None
     project_code: str | None
@@ -477,7 +478,7 @@ def find_records_by_reference(
         seen.add(identity)
         found.append(ReferencedRecord(
             hit.artefact_type, get_artefact_type_label(hit.artefact_type), hit.artefact_id, summary.label, summary.status,
-            summary.is_archived, summary.project_id, resolver.project_name(summary.project_id),
+            summary_is_dropped(hit.artefact_type, summary), summary.project_id, resolver.project_name(summary.project_id),
             resolver.project_code(summary.project_id), refs.reference_out(hit, names, templates),
         ))
         if len(found) > cap:

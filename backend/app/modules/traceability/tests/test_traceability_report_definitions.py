@@ -122,7 +122,7 @@ def test_the_exceptions_report_lists_each_exception_with_its_approval(client, ad
     assert section["rows"][0][section["columns"].index("Record")].startswith("Requirement:")
 
     pending = client.get(
-        f"/api/v1/projects/{s.project['id']}/modules/traceability{EXCEPTIONS}", params={"status": "requested"},
+        f"/api/v1/projects/{s.project['id']}/modules/traceability{EXCEPTIONS}", params={"status": "under_review"},
         headers=auth_headers(s.world.token),
     )
     assert _section(pending.json(), "exceptions")["rows"] == []

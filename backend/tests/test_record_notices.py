@@ -12,7 +12,14 @@ import uuid
 
 from app.models.notification import Notification
 from app.modules.registry import LifecycleDefinition, get_lifecycles
-from app.services.record_notices import APPROVED, REFUSED, REQUESTED, classify_move, queue_move_notice
+from app.services.record_notices import (
+    APPROVED,
+    REFUSED,
+    REQUESTED,
+    classify_move,
+    queue_move_notice,
+    requests_on_creation,
+)
 from tests.conftest import auth_headers, create_component_and_category, create_org_user, create_project, login
 
 _PATH = ("draft", "proposed", "review", "approved", "active")
@@ -62,6 +69,8 @@ def test_every_gated_type_is_covered_or_says_why_it_sends_its_own():
             continue
         for state in gated:
             index = definition.path.index(state)
+            if index == 1 and requests_on_creation(definition):
+                continue
             if index < 2:
                 uncovered.append(f"{artefact_type}: {state} follows the first state, so no move into a step before it exists")
                 continue

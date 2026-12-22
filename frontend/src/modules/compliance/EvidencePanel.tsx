@@ -43,11 +43,11 @@ const EVIDENCE_SORT_VALUES: Record<string, (e: ComplianceEvidence) => SortValue>
   issuing_organisation: (e) => e.issuing_organisation,
   expiry_date: (e) => e.expiry_date,
   validity: (e) => COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL[e.validity_state],
-  status: (e) => (e.is_archived ? "Archived" : "Active"),
+  status: (e) => (e.is_ended ? "Withdrawn" : "Active"),
 };
 
 /**
- * The evidence list for one project, with search, a "Show archived" filter, the tag and component filters and the Add evidence dialog.
+ * The evidence list for one project, with search, a "Show ended" filter, the tag and component filters and the Add evidence dialog.
  *
  * @param projectId The project whose evidence is listed.
  */
@@ -91,7 +91,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
     { key: "issuing_organisation", label: "Issuing organisation", sortable: true, optional: true, render: (e) => e.issuing_organisation ?? "—" },
     { key: "expiry_date", label: "Expiry", sortable: true, optional: true, render: (e) => e.expiry_date ?? "—" },
     { key: "validity", label: "Validity", sortable: true, optional: true, render: (e) => COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL[e.validity_state] },
-    { key: "status", label: "Status", sortable: true, render: (e) => (e.is_archived ? "Archived" : "Active") },
+    { key: "status", label: "Status", sortable: true, render: (e) => (e.is_ended ? "Withdrawn" : "Active") },
   ];
 
   const shown = useOptionalColumns("compliance_evidence", columns, { projectId, artefactType: "compliance_evidence", rows: evidence, rowId: (e) => e.id });
@@ -100,7 +100,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
   if (evidence === null) return <Spinner />;
 
   const filtered = sortedRows
-    .filter((e) => includeArchived || !e.is_archived)
+    .filter((e) => includeArchived || !e.is_ended)
     .filter((e) => !search || `${e.unique_code} ${e.title}`.toLowerCase().includes(search.toLowerCase()));
 
   return (
@@ -129,7 +129,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
           search={search} onSearchChange={setSearch} searchPlaceholder="Search evidence…" searchAriaLabel="Search evidence"
         >
           <SortField list={listSort} columns={columns} titleKey="title" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           <TagFilterField projectId={projectId} artefactType="compliance_evidence" filter={tagFilter} />
         </FilterPanel>
       </div>

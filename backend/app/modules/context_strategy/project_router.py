@@ -73,6 +73,7 @@ from app.modules.context_strategy.edits import (
     resolve_usable_pain_point_type,
 )
 from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
+from app.modules.context_strategy.live import is_ended, live
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleFile,
@@ -156,16 +157,12 @@ from app.modules.context_strategy.service import (
     PAIN_POINT_TYPE_HIDING,
     STRATEGY_ARTEFACT_TYPE,
     accept_pain_point,
-    activate_guiding_principle,
-    activate_strategy,
-    address_pain_point,
     approve_guiding_principle,
     approve_strategy,
     archive_guiding_principle,
     archive_open_question,
     archive_pain_point,
     archive_strategy,
-    cancel_open_question,
     close_pain_point,
     create_guiding_principle_link,
     create_guiding_principle_supersession,
@@ -184,9 +181,7 @@ from app.modules.context_strategy.service import (
     is_locked,
     is_open_question_locked,
     is_pain_point_locked,
-    mark_open_question_ready_for_decision,
     mark_pain_point_duplicate,
-    propose_guiding_principle,
     propose_strategy,
     reject_pain_point,
     resolve_effective_pain_point_types,
@@ -196,10 +191,10 @@ from app.modules.context_strategy.service import (
     send_guiding_principle_back_to_draft,
     send_strategy_back_to_draft,
     set_project_pain_point_type_override,
+    submit_guiding_principle_for_review,
     submit_strategy_for_review,
     supersede_guiding_principle,
     supersede_strategy,
-    triage_pain_point,
     unarchive_guiding_principle,
     unarchive_open_question,
     unarchive_pain_point,
@@ -344,11 +339,9 @@ def archive_project_strategy(
     project = project_or_404(db, project_id)
     strategy = _get_strategy(db, project_id, strategy_id)
     require_manage_role(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id)
-    if strategy.is_archived:
+    if is_ended(db, strategy):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is already archived.")
     archive_strategy(db, strategy, current_user)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
@@ -361,11 +354,9 @@ def unarchive_project_strategy(
     project = project_or_404(db, project_id)
     strategy = _get_strategy(db, project_id, strategy_id)
     require_manage_role(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id)
-    if not strategy.is_archived:
+    if not is_ended(db, strategy):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
     unarchive_strategy(db, strategy, current_user)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
@@ -406,7 +397,7 @@ def send_project_strategy_back(
     project_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED`/`UNDER_REVIEW` Strategy back to `DRAFT` for
+    """Sends a `UNDER_REVIEW` Strategy back to `DRAFT` for
     rework — this module's "reject"-equivalent (see `enums.StrategyStatus`'s
     own docstring). A comment is required."""
     if not (payload.comment or "").strip():
@@ -428,7 +419,7 @@ def approve_project_strategy(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Formally approves a Strategy (`UNDER_REVIEW` -> `APPROVED`). MCP-reachable
+    """Formally approves a Strategy (`UNDER_REVIEW` -> `ACTIVE`). MCP-reachable
     (`module.py`'s `mcp_tools`); through the MCP server it also requires the
     project and its organisation to enable AI approval
     (`require_ai_approvals_enabled`). A plain UI/API call is unaffected."""
@@ -440,22 +431,6 @@ def approve_project_strategy(
     current_version = get_current_version_for_update(db, strategy.id)
     apply_value_error_as_conflict(
         approve_strategy, db, strategy, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/activate", response_model=StrategyOut)
-def activate_project_strategy(
-    project_id: UUID, strategy_id: UUID, payload: StrategyTransitionRequest,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    strategy = _get_strategy(db, project_id, strategy_id)
-    require_approve_permission(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id, strategy=strategy)
-    current_version = get_current_version_for_update(db, strategy.id)
-    apply_value_error_as_conflict(
-        activate_strategy, db, strategy, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return strategy_to_out(strategy, get_current_version(db, strategy.id))
@@ -814,7 +789,7 @@ def create_project_pain_point(
     project_id: UUID, payload: PainPointCreate,
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """Creates a Pain Point in `SUBMITTED` status. Any project member with
+    """Creates a Pain Point in `UNDER_REVIEW` status. Any project member with
     the module enabled may create one — no `pain_point_manager` grant
     required (§6.5's broad-creation model: "restricting creation to
     administrators would prevent the system from capturing problems
@@ -911,11 +886,9 @@ def archive_project_pain_point(
     project = project_or_404(db, project_id)
     pain_point = _get_pain_point(db, project_id, pain_point_id)
     require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if pain_point.is_archived:
+    if is_ended(db, pain_point):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Pain Point is already archived.")
     archive_pain_point(db, pain_point, current_user)
-    log_event(db, entity_type=PAIN_POINT_ARTEFACT_TYPE, entity_id=pain_point.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return pain_point_to_out(db, pain_point)
 
@@ -928,11 +901,9 @@ def unarchive_project_pain_point(
     project = project_or_404(db, project_id)
     pain_point = _get_pain_point(db, project_id, pain_point_id)
     require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if not pain_point.is_archived:
+    if not is_ended(db, pain_point):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Pain Point is not archived.")
     unarchive_pain_point(db, pain_point, current_user)
-    log_event(db, entity_type=PAIN_POINT_ARTEFACT_TYPE, entity_id=pain_point.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return pain_point_to_out(db, pain_point)
 
@@ -998,7 +969,7 @@ def list_project_pain_point_scores(
     model = resolve_model(ctx, model_key)
     query = select(PainPoint).where(PainPoint.project_id == project_id)
     if not include_archived:
-        query = query.where(PainPoint.is_archived.is_(False))
+        query = query.where(live(PainPoint))
     pain_points = list(db.scalars(query.order_by(PainPoint.created_at)).all())
     summaries = build_pain_point_scoring(db, ctx, pain_points, model, method)
     return PainPointScoringListOut(
@@ -1082,25 +1053,12 @@ def set_project_pain_point_scores(
 # --- Pain Point lifecycle (branching) -----------------------------------------
 
 
-@router.post("/pain-points/{pain_point_id}/triage", response_model=PainPointOut)
-def triage_project_pain_point(
-    project_id: UUID, pain_point_id: UUID, payload: PainPointTransitionRequest,
-    current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    pain_point = _get_pain_point(db, project_id, pain_point_id)
-    require_pain_point_decide_permission(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    apply_value_error_as_conflict(triage_pain_point, db, pain_point, current_user, comment=payload.comment)
-    db.commit()
-    return pain_point_to_out(db, pain_point)
-
-
 @router.post("/pain-points/{pain_point_id}/reject", response_model=PainPointOut)
 def reject_project_pain_point(
     project_id: UUID, pain_point_id: UUID, payload: PainPointTransitionRequest,
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """`TRIAGED` -> `REJECTED`. A comment is required."""
+    """`UNDER_REVIEW` -> `REJECTED`. A comment is required."""
     if not (payload.comment or "").strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to reject a Pain Point.")
     project = project_or_404(db, project_id)
@@ -1116,7 +1074,7 @@ def mark_project_pain_point_duplicate(
     project_id: UUID, pain_point_id: UUID, payload: PainPointTransitionRequest,
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """`TRIAGED` -> `REJECTED`, as a duplicate. A comment is required (`service.mark_
+    """`UNDER_REVIEW` -> `REJECTED`, as a duplicate. A comment is required (`service.mark_
     pain_point_duplicate`'s own docstring — this is also where the
     canonical Pain Point is noted)."""
     if not (payload.comment or "").strip():
@@ -1143,19 +1101,6 @@ def accept_project_pain_point(
         comment=payload.comment,
     )
     apply_value_error_as_conflict(accept_pain_point, db, pain_point, current_user, comment=payload.comment)
-    db.commit()
-    return pain_point_to_out(db, pain_point)
-
-
-@router.post("/pain-points/{pain_point_id}/address", response_model=PainPointOut)
-def address_project_pain_point(
-    project_id: UUID, pain_point_id: UUID, payload: PainPointTransitionRequest,
-    current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    pain_point = _get_pain_point(db, project_id, pain_point_id)
-    require_pain_point_decide_permission(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    apply_value_error_as_conflict(address_pain_point, db, pain_point, current_user, comment=payload.comment)
     db.commit()
     return pain_point_to_out(db, pain_point)
 
@@ -1436,11 +1381,9 @@ def archive_project_guiding_principle(
     require_guiding_principle_manage_role(
         db, current_user, _GP_SCOPE, organization_id=project.organization_id, project_id=project_id,
     )
-    if guiding_principle.is_archived:
+    if is_ended(db, guiding_principle):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is already archived.")
     archive_guiding_principle(db, guiding_principle, current_user)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -1457,11 +1400,9 @@ def unarchive_project_guiding_principle(
     require_guiding_principle_manage_role(
         db, current_user, _GP_SCOPE, organization_id=project.organization_id, project_id=project_id,
     )
-    if not guiding_principle.is_archived:
+    if not is_ended(db, guiding_principle):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
     unarchive_guiding_principle(db, guiding_principle, current_user)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -1480,7 +1421,7 @@ def propose_project_guiding_principle(
     guiding_principle = _get_guiding_principle(db, project_id, guiding_principle_id)
     _require_gp_creator_or_manage(db, current_user, project, guiding_principle)
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(propose_guiding_principle, db, guiding_principle, current_version, current_user)
+    apply_value_error_as_conflict(submit_guiding_principle_for_review, db, guiding_principle, current_version, current_user)
     db.commit()
     return guiding_principle_to_out(
         db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
@@ -1492,7 +1433,7 @@ def send_project_guiding_principle_back(
     project_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Sends a `PROPOSED` Guiding Principle back to `DRAFT` for rework —
+    """Sends a `UNDER_REVIEW` Guiding Principle back to `DRAFT` for rework —
     this module's "reject"-equivalent. A comment is required."""
     if not (payload.comment or "").strip():
         raise HTTPException(
@@ -1518,31 +1459,10 @@ def send_project_guiding_principle_back(
 def approve_project_guiding_principle(
     project_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    guiding_principle = _get_guiding_principle(db, project_id, guiding_principle_id)
-    require_guiding_principle_approve_permission(
-        db, current_user, _GP_SCOPE, organization_id=project.organization_id, project_id=project_id,
-    )
-    current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
-    apply_value_error_as_conflict(
-        approve_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/activate", response_model=GuidingPrincipleOut)
-def activate_project_guiding_principle(
-    project_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleTransitionRequest,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """Activates an approved Guiding Principle. MCP-reachable; Guiding
-    Principle's `require_ai_approvals_enabled`-gated actions are `activate`
-    and `retire`, not `approve` (it has no review step)."""
+    """Approves a Guiding Principle (`UNDER_REVIEW` -> `ACTIVE`). Through the MCP server it also requires the project and its
+    organisation to enable AI approval (`require_ai_approvals_enabled`); a plain UI/API call is unaffected."""
     project = project_or_404(db, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
@@ -1552,7 +1472,7 @@ def activate_project_guiding_principle(
     )
     current_version = get_current_guiding_principle_version_for_update(db, guiding_principle.id)
     apply_value_error_as_conflict(
-        activate_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
+        approve_guiding_principle, db, guiding_principle, current_version, current_user, comment=payload.comment,
     )
     db.commit()
     return guiding_principle_to_out(
@@ -1587,8 +1507,7 @@ def retire_project_guiding_principle(
     channel: str = Depends(get_request_channel),
 ):
     """Retires a Guiding Principle. MCP-reachable — same
-    `require_ai_approvals_enabled` gate as `activate_project_guiding_
-    principle`, see that endpoint's own docstring."""
+    `require_ai_approvals_enabled` gate as `approve_project_guiding_principle`."""
     project = project_or_404(db, project_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
@@ -1853,11 +1772,9 @@ def archive_project_open_question(
     project = project_or_404(db, project_id)
     open_question = _get_open_question(db, project_id, open_question_id)
     require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if open_question.is_archived:
+    if is_ended(db, open_question):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Open Question is already archived.")
     archive_open_question(db, open_question, current_user)
-    log_event(db, entity_type=OPEN_QUESTION_ARTEFACT_TYPE, entity_id=open_question.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
     db.commit()
     return open_question_to_out(db, open_question)
 
@@ -1870,11 +1787,9 @@ def unarchive_project_open_question(
     project = project_or_404(db, project_id)
     open_question = _get_open_question(db, project_id, open_question_id)
     require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if not open_question.is_archived:
+    if not is_ended(db, open_question):
         raise HTTPException(status.HTTP_409_CONFLICT, "This Open Question is not archived.")
-    unarchive_open_question(db, open_question)
-    log_event(db, entity_type=OPEN_QUESTION_ARTEFACT_TYPE, entity_id=open_question.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
+    unarchive_open_question(db, open_question, current_user)
     db.commit()
     return open_question_to_out(db, open_question)
 
@@ -1897,47 +1812,13 @@ def investigate_project_open_question(
     return open_question_to_out(db, open_question)
 
 
-@router.post("/open-questions/{open_question_id}/mark-ready-for-decision", response_model=OpenQuestionOut)
-def mark_project_open_question_ready_for_decision(
-    project_id: UUID, open_question_id: UUID, payload: OpenQuestionTransitionRequest,
-    current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
-):
-    """`INVESTIGATING` -> `READY_FOR_DECISION`."""
-    project = project_or_404(db, project_id)
-    open_question = _get_open_question(db, project_id, open_question_id)
-    require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    apply_value_error_as_conflict(
-        mark_open_question_ready_for_decision, db, open_question, current_user, comment=payload.comment,
-    )
-    db.commit()
-    return open_question_to_out(db, open_question)
-
-
-@router.post("/open-questions/{open_question_id}/withdraw", response_model=OpenQuestionOut, include_in_schema=False)
-@router.post("/open-questions/{open_question_id}/cancel", response_model=OpenQuestionOut)
-def cancel_project_open_question(
-    project_id: UUID, open_question_id: UUID, payload: OpenQuestionTransitionRequest,
-    current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
-):
-    """`INVESTIGATING`/`READY_FOR_DECISION` -> `CANCELLED`. A comment is
-    required — §9.4's "Close" capability, `open_question_owner`-gated. The earlier `/withdraw` path is the same move."""
-    if not (payload.comment or "").strip():
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to cancel an Open Question.")
-    project = project_or_404(db, project_id)
-    open_question = _get_open_question(db, project_id, open_question_id)
-    require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    apply_value_error_as_conflict(cancel_open_question, db, open_question, current_user, comment=payload.comment)
-    db.commit()
-    return open_question_to_out(db, open_question)
-
-
 @router.post("/open-questions/{open_question_id}/resolve", response_model=OpenQuestionOut)
 def resolve_project_open_question(
     project_id: UUID, open_question_id: UUID, payload: OpenQuestionTransitionRequest,
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """`READY_FOR_DECISION` -> `COMPLETED`. §9.4's "Decision Maker: Resolve
+    """`INVESTIGATING` -> `COMPLETED`. §9.4's "Decision Maker: Resolve
     through a Decision" tier — gated separately from `open_question_owner`
     (`_shared.require_open_question_resolve_permission`). A plain status
     transition here, not the actual "Create Decision from Open Question"

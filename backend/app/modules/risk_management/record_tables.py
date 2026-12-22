@@ -46,6 +46,7 @@ from app.modules.risk_management.service import (
 from app.modules.risk_management.treatment import effective_treatment_counts
 from app.services import tags as tag_service
 from app.services.client_date import effective_today
+from app.services.ended_filter import live_versioned
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code
@@ -148,7 +149,7 @@ def _list_risks(db: Session, user: User, project_id: uuid.UUID, filters: RecordF
             continue
         if filters.flag("review_overdue") and not (
             version.review_date is not None and version.review_date < today
-            and version.status not in ENDED_STATUSES and not risk.is_archived
+            and version.status not in ENDED_STATUSES
         ):
             continue
         if filters.flag("untreated") and counts.get(risk.id, 0) > 0:
@@ -316,7 +317,8 @@ RISK_TABLE = RecordTableProvider(
     can_create=_may_create,
     can_update=_may_manage,
     approval_gated=True,
-    count=lambda db, user, project_id: count_rows(db, Risk, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Risk, project_id,
+        live=live_versioned(RISK_ARTEFACT_TYPE, Risk, RiskVersion, RiskVersion.risk_id)),
 )
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {RISK_ARTEFACT_TYPE: RISK_TABLE}

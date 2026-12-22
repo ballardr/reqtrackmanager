@@ -39,7 +39,7 @@ def upgrade() -> None:
     ), {"t": _TYPE})
     esm.migrate_versioned(
         artefact_type=_TYPE, record_table="enhancement_requests", version_table="enhancement_request_versions",
-        fk="request_id", approved_states=("accepted",), withdrawn_from={}, never_approved_to="new",
+        fk="request_id", approved_states=("accepted",), working_states=("new", "under_review"),
         renames={"delivered": "completed", "declined": "rejected", "duplicate": "rejected"},
     )
 
@@ -55,7 +55,8 @@ def downgrade() -> None:
         "DELETE FROM record_outcomes WHERE artefact_type = :t AND end_kind = 'rejected'"
     ), {"t": _TYPE})
     esm.unmigrate_versioned(
-        artefact_type=_TYPE, version_table="enhancement_request_versions", fk="request_id", by_kind={}, default="accepted",
+        artefact_type=_TYPE, record_table="enhancement_requests", version_table="enhancement_request_versions",
+        fk="request_id", by_kind={}, default="accepted", abandoned_to="new",
     )
     esm.rename_states("enhancement_request_versions", "status", {"completed": "delivered"})
     esm.rename_states(

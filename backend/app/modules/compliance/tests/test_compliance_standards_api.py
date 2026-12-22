@@ -98,7 +98,7 @@ def test_full_crud_happy_path(client, admin_token, org_id):
 
     standard = _create_standard(client, admin_token, org_id, reference="ISO-27001", name="Corporate Security Standard")
     assert standard["reference"] == "ISO-27001"
-    assert standard["is_archived"] is False
+    assert standard["is_withdrawn"] is False
     # owner defaults to the creating user when omitted.
     me = client.get("/api/v1/auth/me", headers=auth_headers(admin_token))
     assert me.status_code == 200
@@ -189,10 +189,10 @@ def test_full_crud_happy_path(client, admin_token, org_id):
     # Archive/unarchive the standard.
     archived = client.post(f"{_base(org_id)}/standards/{standard['id']}/archive", headers=auth_headers(admin_token))
     assert archived.status_code == 200
-    assert archived.json()["is_archived"] is True
+    assert archived.json()["is_withdrawn"] is True
     unarchived = client.post(f"{_base(org_id)}/standards/{standard['id']}/unarchive", headers=auth_headers(admin_token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_archived"] is False
+    assert unarchived.json()["is_withdrawn"] is False
 
 
 def test_requirement_and_required_action_move(client, admin_token, org_id):
@@ -294,7 +294,7 @@ def test_publish_retire_lifecycle_and_immutability(client, admin_token, org_id):
     )
     assert publish_resp.status_code == 200
     published = publish_resp.json()
-    assert published["status"] == "published"
+    assert published["status"] == "active"
     assert published["published_at"] is not None
     assert published["published_by"] is not None
 
@@ -329,7 +329,7 @@ def test_publish_retire_lifecycle_and_immutability(client, admin_token, org_id):
     )
     assert retire_resp.status_code == 200
     retired = retire_resp.json()
-    assert retired["status"] == "retired"
+    assert retired["status"] == "withdrawn"
     assert retired["retired_at"] is not None
     assert retired["retired_by"] is not None
 
@@ -345,7 +345,7 @@ def test_publish_retire_lifecycle_and_immutability(client, admin_token, org_id):
         f"{_base(org_id)}/standards/{standard['id']}/versions/{version2['id']}/retire", headers=auth_headers(admin_token)
     )
     assert retire_from_draft.status_code == 200
-    assert retire_from_draft.json()["status"] == "retired"
+    assert retire_from_draft.json()["status"] == "withdrawn"
 
 
 # --- Version cloning ------------------------------------------------------------
@@ -472,7 +472,7 @@ def test_mutations_are_audit_logged(client, admin_token, org_id):
         db.close()
 
     assert ("compliance_standard", "created") in events
-    assert ("compliance_standard", "archived") in events
+    assert ("compliance_standard", "withdrawn") in events
     assert ("compliance_standard_version", "created") in events
     assert ("compliance_standard_version", "published") in events
     assert ("compliance_requirement", "created") in events

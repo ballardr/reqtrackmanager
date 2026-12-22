@@ -97,10 +97,10 @@ export const FilterByOutcomeBadge: Story = {
   },
 };
 
-/** A stale response must not overwrite a newer one: the initial load resolves after the "Include archived" reload and the archived row stays. */
+/** A stale response must not overwrite a newer one: the initial load resolves after the "Include ended" reload and the archived row stays. */
 export const StaleResponseIsIgnored: Story = {
   beforeEach: () => {
-    const archived = buildRequirementAction({ id: "act3", unique_code: "ACT-003", title: "Archived action", is_archived: true });
+    const archived = buildRequirementAction({ id: "act3", unique_code: "ACT-003", title: "Withdrawn action", status: "withdrawn" });
     let releaseFirst: () => void = () => {};
     const firstLoad = new Promise<void>((resolve) => { releaseFirst = resolve; });
     let actionLoads = 0;
@@ -123,11 +123,11 @@ export const StaleResponseIsIgnored: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByLabelText("Include archived"));
-    await waitFor(() => expect(canvas.getByText("Archived action")).toBeInTheDocument());
+    await userEvent.click(await canvas.findByLabelText("Include ended"));
+    await waitFor(() => expect(canvas.getByText("Withdrawn action")).toBeInTheDocument());
     // Give the stale response time to land; the newer result must survive it.
     await new Promise((resolve) => setTimeout(resolve, 200));
-    await expect(canvas.getByText("Archived action")).toBeInTheDocument();
+    await expect(canvas.getByText("Withdrawn action")).toBeInTheDocument();
   },
 };
 

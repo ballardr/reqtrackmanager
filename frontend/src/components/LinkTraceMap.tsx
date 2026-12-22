@@ -318,7 +318,7 @@ function MapNode({
   const classes = [
     "link-trace__node",
     `link-trace__node--${placed.branch}`,
-    node.is_archived && "link-trace__node--archived",
+    node.is_ended && "link-trace__node--archived",
     elsewhere && "link-trace__node--elsewhere",
   ].filter(Boolean).join(" ");
   const chipX = x + (MAP_NODE_W - CHIP_W) / 2;

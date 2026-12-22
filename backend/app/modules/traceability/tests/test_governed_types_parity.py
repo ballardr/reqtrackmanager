@@ -9,7 +9,7 @@ import uuid
 
 from app.database import SessionLocal
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import propose_decision, submit_decision_for_review
+from app.modules.decisions.service import submit_decision_for_review
 from app.modules.decisions.tests.test_decisions_api import _base as decision_base
 from app.modules.decisions.tests.test_decisions_workflow import _create_decision, _current_user_id, _first_decision_type_id
 from app.modules.traceability.tests.test_governance_approval_policy import MEMBER, _enable, _member, _set_project, _world
@@ -26,7 +26,6 @@ def _under_review_decision(client, token, project_id) -> str:
     with SessionLocal() as db:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
     return str(decision_id)
@@ -43,8 +42,7 @@ def _create(client, token, url, payload):
 
 
 def _advance(client, token, url):
-    for step in ("propose", "submit-for-review"):
-        assert client.post(f"{url}/{step}", headers=auth_headers(token)).status_code == 200
+    assert client.post(f"{url}/submit-for-review", headers=auth_headers(token)).status_code == 200
 
 
 def test_a_decision_rejection_follows_the_approval_policy(client, admin_token):
@@ -96,8 +94,8 @@ def test_a_future_state_strategy_and_a_guiding_principle_follow_the_approval_pol
 
 def test_accepting_a_pain_point_is_an_approval_step_for_policy_and_separation(client, admin_token):
     from app.modules.context_strategy.tests.test_context_strategy_pain_point_api import (
-        _advance_to_triaged,
         _create_pain_point,
+        _get_pain_point,
     )
 
     org, project, token, _, _ = _world(client, admin_token, "Parity Pain Point Org")
@@ -105,13 +103,13 @@ def test_accepting_a_pain_point_is_an_approval_step_for_policy_and_separation(cl
     _, holder = _member(client, token, org["id"], project["id"], "member")
     base = _project_base(project["id"])
     pain_point = _create_pain_point(client, token, project["id"])
-    _advance_to_triaged(client, token, project["id"], pain_point["id"])
+    _get_pain_point(client, token, project["id"], pain_point["id"])
     accept = f"{base}/pain-points/{pain_point['id']}/accept"
 
     assert _post(client, holder, accept).status_code == 403
     _set_project(client, token, project["id"], "pain_point", [MEMBER])
     # A policy role admits accepting only; the other decision steps keep the decide-tier right.
-    assert _post(client, holder, f"{base}/pain-points/{pain_point['id']}/address").status_code == 403
+    assert _post(client, holder, f"{base}/pain-points/{pain_point['id']}/close").status_code == 403
     separate = client.put(
         f"/api/v1/projects/{project['id']}/approval-separation/pain_point", json={"separate_approver": True}, headers=auth_headers(token),
     )

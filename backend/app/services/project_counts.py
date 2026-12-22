@@ -33,6 +33,7 @@ from app.models.enums import BaselineKind, ChangeRequestStatus, StagePhaseKind
 from app.models.file import RequirementFile
 from app.models.project import ProjectStage
 from app.models.requirement import Baseline, BaselineItem, Requirement, RequirementVersion
+from app.services.requirement_state import live_requirement
 from app.services.stage_workflows import phase_index
 
 
@@ -73,7 +74,7 @@ def project_counts(db: Session, pid: UUID) -> ProjectCounts:
         The counts; every figure is zero for an empty project.
     """
     counts = ProjectCounts(id=pid)
-    live = (Requirement.project_id == pid, Requirement.is_archived.is_(False))
+    live = (Requirement.project_id == pid, live_requirement())
     counts.requirements, completed = db.execute(
         select(func.count(), func.count().filter(Requirement.is_completed.is_(True))).where(*live)
     ).one()
@@ -94,7 +95,7 @@ def project_counts(db: Session, pid: UUID) -> ProjectCounts:
     by_outcome = {outcome: total for outcome, total in db.execute(
         select(ChangeRequest.status, func.count()).where(ChangeRequest.project_id == pid).group_by(ChangeRequest.status)
     ).all()}
-    counts.proposed = by_outcome.get(ChangeRequestStatus.SUBMITTED, 0) + by_outcome.get(ChangeRequestStatus.UNDER_REVIEW, 0)
+    counts.proposed = by_outcome.get(ChangeRequestStatus.UNDER_REVIEW, 0)
     counts.approved = by_outcome.get(ChangeRequestStatus.APPROVED, 0)
     counts.rejected = by_outcome.get(ChangeRequestStatus.REJECTED, 0)
     return counts

@@ -70,7 +70,7 @@ const PAGE_SIZE = 30;
 // C-G-11: "completed" is no longer a `RequirementStatus` value — it's an
 // independent overlay marker (`Requirement.is_completed`), filtered via its
 // own `FilterCheckbox` below rather than a status option.
-const STATUS_OPTIONS: RequirementStatus[] = ["draft", "reviewed", "approved", "withdrawn"];
+const STATUS_OPTIONS: RequirementStatus[] = ["draft", "under_review", "approved", "withdrawn", "abandoned"];
 /**
  * The sort keys of the list. `component` is the default order (C-G-04: component, then category, then the project's own
  * order); it has no direction and the server is sent no `sort` for it.
@@ -160,7 +160,7 @@ export function RequirementsPage() {
   // (U-P-06 pagination makes "all matching the filter" unsafe to promise).
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkArchiveDialogOpen, setBulkArchiveDialogOpen] = useState(false);
+  const [bulkEndDialogOpen, setBulkEndDialogOpen] = useState(false);
   const [bulkMovePopoverOpen, setBulkMovePopoverOpen] = useState(false);
   const [bulkTagDialogOpen, setBulkTagDialogOpen] = useState(false);
   const [bulkMoveStageId, setBulkMoveStageId] = useState("");
@@ -325,8 +325,8 @@ export function RequirementsPage() {
     }
   }
 
-  async function bulkArchive() {
-    setBulkArchiveDialogOpen(false);
+  async function bulkEnd() {
+    setBulkEndDialogOpen(false);
     await runBulkAction((r) => api.delete(`/api/v1/projects/${projectId}/requirements/${r.id}`));
   }
 
@@ -430,7 +430,6 @@ export function RequirementsPage() {
             {REQUIREMENT_STATUS_LABEL[r.status]}
           </FilterBadge>
           {r.is_completed && <Badge>{strings.requirements.completedBadge}</Badge>}
-          {r.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
           {badges(r)}
         </div>
       ),
@@ -574,8 +573,8 @@ export function RequirementsPage() {
                   <button className="btn" onClick={() => setBulkTagDialogOpen(true)} disabled={bulkRunning}>
                     {strings.requirements.bulkTagSelected}
                   </button>
-                  <button className="btn btn-danger" onClick={() => setBulkArchiveDialogOpen(true)} disabled={bulkRunning}>
-                    {strings.requirements.bulkArchiveSelected}
+                  <button className="btn btn-danger" onClick={() => setBulkEndDialogOpen(true)} disabled={bulkRunning}>
+                    {strings.requirements.bulkEndSelected}
                   </button>
                   <button
                     ref={bulkMoveTriggerRef}
@@ -615,13 +614,13 @@ export function RequirementsPage() {
               </div>
             )}
 
-            {bulkArchiveDialogOpen && (
+            {bulkEndDialogOpen && (
               <ConfirmDialog
-                title={strings.requirements.bulkArchiveTitle(selectedIds.size)}
-                message={strings.requirements.bulkArchiveConfirm}
-                confirmLabel={strings.requirements.bulkArchiveSelected}
-                onConfirm={bulkArchive}
-                onCancel={() => setBulkArchiveDialogOpen(false)}
+                title={strings.requirements.bulkEndTitle(selectedIds.size)}
+                message={strings.requirements.bulkEndConfirm}
+                confirmLabel={strings.requirements.bulkEndSelected}
+                onConfirm={bulkEnd}
+                onCancel={() => setBulkEndDialogOpen(false)}
               />
             )}
 
@@ -692,8 +691,7 @@ export function RequirementsPage() {
                         {/* C-G-11: own badge; completion is independent of the
                             status badge, which stays "Approved". */}
                         {r.is_completed && <Badge>{strings.requirements.completedBadge}</Badge>}
-                        {r.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
-                      </div>
+                                    </div>
                       <div className="row" style={{ gap: "var(--space-3)" }}>{badges(r)}</div>
                     </div>
                     <div className="text-muted" style={{ fontSize: "0.85rem" }}>

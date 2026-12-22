@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, TypeVar
 
 from sqlalchemy import select
@@ -264,7 +264,7 @@ def _export_workflows(
             "line_names": w.line_names, "connection_routing": w.connection_routing,
             "boundary_symbol": w.boundary_symbol, "boundary_position": w.boundary_position,
             "type_name": typed[w.id].name,
-            "status": w.status, "is_archived": w.is_archived,
+            "status": w.status,
             "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
@@ -358,8 +358,8 @@ class _Importer:
             connection_routing=_value(ConnectionRouting, entry.get("connection_routing"), ConnectionRouting.MERGE.value),
             boundary_symbol=_value(BoundarySymbol, entry.get("boundary_symbol"), BoundarySymbol.CROSS.value),
             boundary_position=_value(BoundaryPosition, entry.get("boundary_position"), BoundaryPosition.ON_EDGE.value),
-            status=WorkflowStatus.DRAFT.value, creator_id=creator_id, is_archived=entry.get("is_archived") is True,
-            archived_at=datetime.now(UTC) if entry.get("is_archived") is True else None,
+            status=(WorkflowStatus.ABANDONED if entry.get("is_archived") is True else WorkflowStatus.DRAFT).value,
+            creator_id=creator_id,
             **self._type_columns(entry.get("type_name"), context),
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,

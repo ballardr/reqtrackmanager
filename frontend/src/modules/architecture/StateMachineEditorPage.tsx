@@ -50,7 +50,7 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useEscapeToLeaveMode } from "../../hooks/useEscapeToLeaveMode";
@@ -221,22 +221,6 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   useEscapeToLeaveMode(placingNote || commentLayer.commentMode, () => { setNoteMode(false); commentLayer.setCommentMode(false); });
 
   const diagram = model?.diagram ?? null;
-  const archive = useArchiveAction({
-    noun: "State machine diagram",
-    isArchived: diagram?.is_archived ?? false,
-    hidden: !diagram,
-    archiveBody: "This state machine diagram will no longer appear in lists. Nothing is deleted, and the element it describes is untouched.",
-    onToggle: async () => {
-      if (!diagram) return;
-      try {
-        await (diagram.is_archived ? api.unarchive(diagram.id) : api.archive(diagram.id));
-        await editor.reload(false);
-        showToast(diagram.is_archived ? "State machine diagram unarchived." : "State machine diagram archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update this state machine diagram."), "error");
-      }
-    },
-  });
   const remove = useConfirmedAction(diagram ? {
     label: "Delete permanently", danger: true, title: "Delete this state machine diagram permanently?",
     message: "The diagram, its states and transitions, and the links that name its states are deleted. The element it describes is not changed. This cannot be undone.",
@@ -256,7 +240,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (model === null || diagram === null) return <Spinner />;
 
-  const editable = !diagram.is_archived;
+  const editable = !diagram.is_ended;
 
   /**
    * Adds a state of `kind` to the diagram at once, with a default name that is not in use: at `at` (the centre of a drop; a
@@ -584,7 +568,6 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
         returnTo={<ReturnToDiagram projectId={projectId} elementId={diagram.element_id} from={searchParams.get("from")} />}
         badges={
           <>
-            {diagram.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={ARCHITECTURE_STATUS_TONE[diagram.status]}>{ARCHITECTURE_STATUS_LABEL[diagram.status]}</Badge>
             {diagram.error_count > 0 && <Badge tone="danger">{diagram.error_count} {diagram.error_count === 1 ? "error" : "errors"}</Badge>}
             {diagram.warning_count > 0 && <Badge tone="warning">{diagram.warning_count} {diagram.warning_count === 1 ? "warning" : "warnings"}</Badge>}
@@ -597,10 +580,9 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
           artefactType: "architecture_state_machine_diagram", recordId: diagram.id, projectId, onChanged: () => void editor.reload(false),
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: diagram.status,
         }}
-        actions={[...menuRows, archive.item, remove.item]}
+        actions={[...menuRows, remove.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {remove.dialog}
 
       {editor.conflict && <EditorConflictNotice record="state machine diagram" onReload={() => void editor.reload(true)} />}

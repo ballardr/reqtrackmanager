@@ -24,7 +24,7 @@ def test_create_action_and_get(client, admin_token, org_id):
     assert body["title"] == "Review the design"
     assert "outcome_status" not in body and "completed_at" not in body
     assert body["results"] == [] and body["result_summary"] == {"uses": 1, "recorded": 0, "passed": 0, "failed": 0}
-    assert body["is_archived"] is False
+    assert body["status"] == "active"
 
     fetched = client.get(f"/api/v1/projects/{project['id']}/actions/{body['id']}", headers=auth_headers(admin_token))
     assert fetched.status_code == 200
@@ -144,10 +144,9 @@ def test_archive_action_hides_it_from_default_list(client, admin_token, org_id):
 
     archived = client.post(f"/api/v1/projects/{project['id']}/actions/{action['id']}/archive", headers=auth_headers(admin_token))
     assert archived.status_code == 200
-    assert archived.json()["is_archived"] is True
-    assert archived.json()["archived_at"] is not None
+    assert archived.json()["status"] == "withdrawn"
 
-    default_list = client.get(f"/api/v1/projects/{project['id']}/actions", headers=auth_headers(admin_token)).json()
+    default_list = client.get(f"/api/v1/projects/{project['id']}/actions?open_only=true", headers=auth_headers(admin_token)).json()
     assert action["id"] not in [a["id"] for a in default_list]
 
     with_archived = client.get(
@@ -155,9 +154,9 @@ def test_archive_action_hides_it_from_default_list(client, admin_token, org_id):
     ).json()
     assert action["id"] in [a["id"] for a in with_archived]
 
-    # Archiving again is refused (already archived), not silently accepted.
+    # Archiving an action that has ended leaves it as it is.
     resp = client.post(f"/api/v1/projects/{project['id']}/actions/{action['id']}/archive", headers=auth_headers(admin_token))
-    assert resp.status_code == 409
+    assert resp.status_code == 200 and resp.json()["status"] == "withdrawn"
 
 
 def test_unarchive_action_restores_it_and_is_idempotent(client, admin_token, org_id):
@@ -176,8 +175,7 @@ def test_unarchive_action_restores_it_and_is_idempotent(client, admin_token, org
 
     resp = client.post(f"/api/v1/projects/{project['id']}/actions/{action['id']}/unarchive", headers=auth_headers(admin_token))
     assert resp.status_code == 200
-    assert resp.json()["is_archived"] is False
-    assert resp.json()["archived_at"] is None
+    assert resp.json()["status"] == "active"
 
     default_list = client.get(f"/api/v1/projects/{project['id']}/actions", headers=auth_headers(admin_token)).json()
     assert action["id"] in [a["id"] for a in default_list]
@@ -185,7 +183,7 @@ def test_unarchive_action_restores_it_and_is_idempotent(client, admin_token, org
     # Idempotent: unarchiving an already-active action doesn't error.
     again = client.post(f"/api/v1/projects/{project['id']}/actions/{action['id']}/unarchive", headers=auth_headers(admin_token))
     assert again.status_code == 200
-    assert again.json()["is_archived"] is False
+    assert again.json()["status"] == "active"
 
 
 def test_unarchive_action_requires_manage_role(client, admin_token, org_id):

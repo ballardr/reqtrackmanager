@@ -143,7 +143,7 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
             options={labelOptions(STRATEGY_PRIORITY_LABEL)}
           />
           <SortField list={listSort} columns={columns} titleKey="title" />
-          <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
         </FilterPanel>
       </div>
 

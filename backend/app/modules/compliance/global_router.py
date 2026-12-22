@@ -85,7 +85,7 @@ def get_nav_visibility(
                 select(ComplianceStandard.id)
                 .where(
                     ComplianceStandard.organization_id == organization_id,
-                    ComplianceStandard.is_archived.is_(False),
+                    ComplianceStandard.is_withdrawn.is_(False),
                 )
                 .limit(1)
             )

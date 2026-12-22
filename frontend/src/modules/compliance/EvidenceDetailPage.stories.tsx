@@ -17,7 +17,7 @@ function evidence(overrides: Partial<ComplianceEvidence> = {}): ComplianceEviden
     id: EVIDENCE_ID, project_id: PROJECT_ID, unique_code: "EVD-001", title: "IPX6 Test Certificate", description: "Lab certificate for the housing.",
     issuing_organisation: "TÜV", issued_date: "2026-01-01", expiry_date: "2026-12-31",
     provided_by: "user-1", provided_at: "2026-01-01T00:00:00Z", notes: "", validity_state: "valid",
-    is_archived: false, archived_at: null, archived_by: null,
+    status: "active", is_ended: false,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     linked_requirement_ids: [], linked_required_action_assessment_ids: [], ...overrides,
   };
@@ -70,12 +70,11 @@ export const ShowsFieldsFilesLinksAndHistory: Story = {
   },
 };
 
-export const ExpiredAndArchivedAreFlagged: Story = {
-  beforeEach: () => mockApis(evidence({ validity_state: "expired", is_archived: true })),
+export const ExpiredAndWithdrawnIsReadOnly: Story = {
+  beforeEach: () => mockApis(evidence({ validity_state: "expired", status: "withdrawn", is_ended: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Expired")).toHaveClass("badge--danger"));
-    await expect(canvas.getByText("Archived")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   },
 };
@@ -112,23 +111,6 @@ export const EditSavesTheChangedFields: Story = {
     await userEvent.click(body.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith(BASE, expect.objectContaining({ title: "IPX7 Test Certificate" })));
     await waitFor(() => expect(canvas.getByRole("heading", { name: "IPX7 Test Certificate" })).toBeInTheDocument());
-  },
-};
-
-export const ArchiveAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockApis(evidence());
-    spyOn(api, "post").mockResolvedValue(evidence({ is_archived: true }));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const body = within(document.body);
-    await canvas.findByRole("heading", { name: "IPX6 Test Certificate" });
-    await chooseRecordAction(canvas, "Evidence", "Archive");
-    const dialog = await waitFor(() => body.getByRole("dialog", { name: /Archive this evidence/ }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/archive`));
-    await waitFor(() => expect(canvas.getByText("Archived")).toBeInTheDocument());
   },
 };
 

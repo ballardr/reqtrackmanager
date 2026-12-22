@@ -55,37 +55,34 @@ export const STRATEGY_TIME_HORIZON_LABEL: Record<StrategyTimeHorizon, string> = 
   long_term: "Long term",
 };
 
-export type StrategyStatus = "draft" | "proposed" | "under_review" | "approved" | "active" | "withdrawn";
+export type StrategyStatus = "draft" | "under_review" | "active" | "withdrawn" | "abandoned";
 
 export const STRATEGY_STATUS_LABEL: Record<StrategyStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
   under_review: "Under review",
-  approved: "Approved",
   active: "Active",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 // Tone convention as `DECISION_STATUS_TONE` (modules/decisions/types.ts): muted = not yet actionable or no longer
-// current, info = awaiting a decision, accent = in force. `withdrawn` is `muted`, not `danger`: it is an end-of-force
-// outcome with a reason (superseded, retired, archived), not a negative one.
+// current, info = awaiting a decision, accent = in force. `withdrawn` and `abandoned` are `muted`, not `danger`: they are
+// end-of-life outcomes with a reason (superseded, retired, not needed), not negative ones.
 export const STRATEGY_STATUS_TONE: Record<StrategyStatus, import("../../api/types").BadgeTone> = {
   draft: "muted",
-  proposed: "info",
   under_review: "info",
-  approved: "accent",
   active: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Strategy state means; the lifecycle track shows it as the step's tooltip. */
 export const STRATEGY_STATUS_DESCRIPTION: Record<StrategyStatus, string> = {
   draft: "The Strategy is being written and its content can be edited.",
-  proposed: "The Strategy has been put forward and awaits submission for review.",
   under_review: "An approver is reviewing the Strategy; it can still be sent back to Draft.",
-  approved: "The Strategy has been formally approved and awaits activation.",
-  active: "The Strategy is currently in force.",
-  withdrawn: "The Strategy was taken out of force with a reason (superseded, retired or archived).",
+  active: "The Strategy is approved and currently in force.",
+  withdrawn: "The Strategy was taken out of force with a reason (superseded, retired or revoked).",
+  abandoned: "The Strategy was dropped before it was approved, with a reason.",
 };
 
 /** Why a Strategy or Guiding Principle past review cannot be edited; the lifecycle track shows it beside the padlock. */
@@ -153,9 +150,6 @@ export interface Strategy extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   title: string;
   objective: string;
@@ -308,40 +302,37 @@ export interface OrgPainPointSubmissionSettings {
   submission_policy: PainPointSubmissionPolicy | null;
 }
 
-export type PainPointStatus = "submitted" | "triaged" | "rejected" | "accepted" | "addressed" | "completed" | "withdrawn";
+export type PainPointStatus = "under_review" | "rejected" | "accepted" | "completed" | "withdrawn" | "abandoned";
 
 export const PAIN_POINT_STATUS_LABEL: Record<PainPointStatus, string> = {
-  submitted: "Submitted",
-  triaged: "Triaged",
+  under_review: "Under review",
   rejected: "Rejected",
   accepted: "Accepted",
-  addressed: "Addressed",
   completed: "Completed",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 // muted = not yet actionable or terminal-but-neutral, info = awaiting a decision or in progress, accent = a positive
 // outcome, danger = a negative terminal outcome, as `STRATEGY_STATUS_TONE` and `DECISION_STATUS_TONE`. A duplicate is
 // `rejected` with the original as its successor (`PainPointLinkKind.DUPLICATE_OF`).
 export const PAIN_POINT_STATUS_TONE: Record<PainPointStatus, import("../../api/types").BadgeTone> = {
-  submitted: "muted",
-  triaged: "info",
+  under_review: "info",
   rejected: "danger",
   accepted: "info",
-  addressed: "info",
   completed: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Pain Point state means; the lifecycle track shows it as the step's tooltip. */
 export const PAIN_POINT_STATUS_DESCRIPTION: Record<PainPointStatus, string> = {
-  submitted: "The Pain Point has been raised and awaits triage.",
-  triaged: "The Pain Point has been assessed and awaits a decision to accept, reject or mark as a duplicate.",
+  under_review: "The Pain Point has been raised and awaits a decision to accept, reject or mark as a duplicate.",
   rejected: "The Pain Point was rejected, or repeats another Pain Point that tracks it, and will not be worked on.",
   accepted: "The Pain Point is accepted and is in active work.",
-  addressed: "The underlying problem has been dealt with and awaits completion.",
   completed: "The Pain Point's work is complete.",
   withdrawn: "The Pain Point was taken out of force with a reason.",
+  abandoned: "The Pain Point was dropped before a decision, with a reason.",
 };
 
 /** Why a Pain Point or Open Question at a terminal outcome cannot be edited; the lifecycle track shows it beside the padlock. */
@@ -410,9 +401,6 @@ export interface PainPoint extends ProjectScopedRow {
   pain_point_type_id: string;
   pain_point_type_name: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   title: string;
   description: string;
@@ -563,9 +551,9 @@ export interface PainPointComment {
 // --- Guiding Principle -------------------------------------------
 //
 // Organisation- or project-scoped, like Strategy, with its own three-value priority enum (a separate
-// backend `enum.Enum`; the frontend reuses `STRATEGY_PRIORITY_LABEL`'s content) and a shorter six-state lifecycle:
-// `Draft -> Proposed -> Approved -> Active -> Superseded/Retired`. There is no `under_review` step (`PROPOSED` moves
-// straight to `APPROVED`), and `PROPOSED` can send back to `DRAFT` with a mandatory comment.
+// backend `enum.Enum`; the frontend reuses `STRATEGY_PRIORITY_LABEL`'s content) and the same lifecycle as Strategy:
+// `Draft -> Under review -> Active`, then Withdrawn or Abandoned. A Principle under review can send back to `DRAFT`
+// with a mandatory comment.
 
 export type GuidingPrincipleScope = StrategyScope;
 
@@ -575,32 +563,32 @@ export type GuidingPrinciplePriority = "low" | "medium" | "high";
 
 export const GUIDING_PRINCIPLE_PRIORITY_LABEL: Record<GuidingPrinciplePriority, string> = STRATEGY_PRIORITY_LABEL;
 
-export type GuidingPrincipleStatus = "draft" | "proposed" | "approved" | "active" | "withdrawn";
+export type GuidingPrincipleStatus = "draft" | "under_review" | "active" | "withdrawn" | "abandoned";
 
 export const GUIDING_PRINCIPLE_STATUS_LABEL: Record<GuidingPrincipleStatus, string> = {
   draft: "Draft",
-  proposed: "Proposed",
-  approved: "Approved",
+  under_review: "Under review",
   active: "Active",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
-// Same tone convention as `STRATEGY_STATUS_TONE`: `withdrawn` is `muted` (no longer in force, not a rejection).
+// Same tone convention as `STRATEGY_STATUS_TONE`: `withdrawn` and `abandoned` are `muted` (no longer in force, not a rejection).
 export const GUIDING_PRINCIPLE_STATUS_TONE: Record<GuidingPrincipleStatus, import("../../api/types").BadgeTone> = {
   draft: "muted",
-  proposed: "info",
-  approved: "accent",
+  under_review: "info",
   active: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** What each Guiding Principle state means; the lifecycle track shows it as the step's tooltip. */
 export const GUIDING_PRINCIPLE_STATUS_DESCRIPTION: Record<GuidingPrincipleStatus, string> = {
   draft: "The Guiding Principle is being written and its content can be edited.",
-  proposed: "The Guiding Principle has been put forward and awaits approval; it can still be sent back to Draft.",
-  approved: "The Guiding Principle has been formally approved and awaits activation.",
-  active: "The Guiding Principle is currently in force.",
-  withdrawn: "The Guiding Principle was taken out of force with a reason (superseded, retired or archived).",
+  under_review: "The Guiding Principle awaits approval; it can still be sent back to Draft.",
+  active: "The Guiding Principle is approved and currently in force.",
+  withdrawn: "The Guiding Principle was taken out of force with a reason (superseded, retired or revoked).",
+  abandoned: "The Guiding Principle was dropped before it was approved, with a reason.",
 };
 
 // --- Guiding Principle relationship kinds -------------------------
@@ -625,9 +613,6 @@ export interface GuidingPrinciple extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   name: string;
   principle_statement: string;
@@ -695,36 +680,32 @@ export type OpenQuestionPriority = "low" | "medium" | "high";
 
 export const OPEN_QUESTION_PRIORITY_LABEL: Record<OpenQuestionPriority, string> = STRATEGY_PRIORITY_LABEL;
 
-// A branching lifecycle with two branch points: `CANCELLED` is reachable from `OPEN`, `INVESTIGATING` and
-// `READY_FOR_DECISION` (a question can turn moot while under investigation), and `OPEN` only advances to
-// `INVESTIGATING`. See `service.OpenQuestionStatus` for the backend account.
-export type OpenQuestionStatus = "open" | "investigating" | "ready_for_decision" | "completed" | "cancelled";
+// `ABANDONED` is reachable from `OPEN` and `INVESTIGATING` (a question can turn moot while under investigation), and
+// `OPEN` only advances to `INVESTIGATING`. See `service.OpenQuestionStatus` for the backend account.
+export type OpenQuestionStatus = "open" | "investigating" | "completed" | "abandoned";
 
 export const OPEN_QUESTION_STATUS_LABEL: Record<OpenQuestionStatus, string> = {
   open: "Open",
   investigating: "Investigating",
-  ready_for_decision: "Ready for decision",
   completed: "Completed",
-  cancelled: "Cancelled",
+  abandoned: "Abandoned",
 };
 
-// Same tone convention as `PAIN_POINT_STATUS_TONE`: `CANCELLED` is `muted` (a question that turned moot or was
+// Same tone convention as `PAIN_POINT_STATUS_TONE`: `ABANDONED` is `muted` (a question that turned moot or was
 // answered elsewhere, not a negative judgement) and `COMPLETED` is the positive terminal outcome.
 export const OPEN_QUESTION_STATUS_TONE: Record<OpenQuestionStatus, import("../../api/types").BadgeTone> = {
   open: "muted",
   investigating: "info",
-  ready_for_decision: "info",
   completed: "accent",
-  cancelled: "muted",
+  abandoned: "muted",
 };
 
 /** What each Open Question state means; the lifecycle track shows it as the step's tooltip. */
 export const OPEN_QUESTION_STATUS_DESCRIPTION: Record<OpenQuestionStatus, string> = {
   open: "The question has been raised and awaits investigation.",
   investigating: "The question is being investigated.",
-  ready_for_decision: "Investigation is complete and a decision can be made.",
   completed: "A decision has been reached and the question is answered.",
-  cancelled: "The question was cancelled because it is no longer relevant or was answered elsewhere.",
+  abandoned: "The question was dropped because it is no longer relevant or was answered elsewhere.",
 };
 
 // --- Open Question relationship kinds -----------------------------
@@ -746,9 +727,6 @@ export interface OpenQuestion extends ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
 
   question: string;
   context: string;
@@ -790,11 +768,11 @@ export interface OpenQuestionComment {
   reacted_by_me: boolean;
 }
 
-/** Pain Points still being worked (not rejected, addressed, completed or withdrawn); mirrors the report's `OPEN_PAIN_POINT_STATUSES`. */
-export const PAIN_POINT_OPEN_STATUSES: readonly PainPointStatus[] = ["submitted", "triaged", "accepted"];
+/** Pain Points still being worked (not rejected, completed, withdrawn or abandoned); mirrors the report's `OPEN_PAIN_POINT_STATUSES`. */
+export const PAIN_POINT_OPEN_STATUSES: readonly PainPointStatus[] = ["under_review", "accepted"];
 
 /** Open Questions still unresolved; mirrors the report's `OPEN_QUESTION_OPEN_STATUSES`. */
-export const OPEN_QUESTION_OPEN_STATUSES: readonly OpenQuestionStatus[] = ["open", "investigating", "ready_for_decision"];
+export const OPEN_QUESTION_OPEN_STATUSES: readonly OpenQuestionStatus[] = ["open", "investigating"];
 
-/** Strategies still expected to arrive (not withdrawn); mirrors the report's `ROADMAP_FUTURE_STATE_STATUSES`. */
-export const FUTURE_STATE_ROADMAP_STATUSES: readonly StrategyStatus[] = ["draft", "proposed", "under_review", "approved", "active"];
+/** Strategies still expected to arrive (not withdrawn or abandoned); mirrors the report's `ROADMAP_FUTURE_STATE_STATUSES`. */
+export const FUTURE_STATE_ROADMAP_STATUSES: readonly StrategyStatus[] = ["draft", "under_review", "active"];

@@ -35,9 +35,10 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
-    STATE_KIND_CANCELLED,
     STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
     STATE_KIND_WITHDRAWN,
     LifecycleDefinition,
     StateAccess,
@@ -52,7 +53,7 @@ from app.services.codes import qualify
 from app.services.lifecycles import table_from_enum
 from app.services.principals import principal_ref
 
-_LIVE = (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED)
+_LIVE = (ExceptionStatus.UNDER_REVIEW, ExceptionStatus.APPROVED)
 
 
 def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
@@ -87,30 +88,22 @@ def _access() -> StateAccess:
                 raise ValueError(str(exc.detail)) from exc
             raise
 
-    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
-        exception = db.get(TraceabilityException, record_id)
-        return exception is not None and exception.is_archived
 
-    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-        exception = db.get(TraceabilityException, record_id)
-        if exception is not None:
-            exception.is_archived = archived
-            exception.archived_at = datetime.now(UTC) if archived else None
-            exception.archived_by = user.id if archived else None
 
-    return StateAccess(current=current, move=move, is_archived=is_archived, set_archived=set_archived)
+    return StateAccess(current=current, move=move)
 
 
 LIFECYCLES: dict[str, LifecycleDefinition] = {
     EXCEPTION_ARTEFACT_TYPE: LifecycleDefinition(
         label="Traceability exception",
-        path=(ExceptionStatus.REQUESTED.value, ExceptionStatus.APPROVED.value),
+        path=(ExceptionStatus.UNDER_REVIEW.value, ExceptionStatus.APPROVED.value),
         transitions=table_from_enum(exceptions.TRANSITIONS), labels=EXCEPTION_STATUS_LABEL,
         gated=(ExceptionStatus.APPROVED.value,), entry_guard=_entry_guard, record_model=TraceabilityException,
         self_approval_org_admins_only=True, access=_access(),
         state_kinds={
-            ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED, ExceptionStatus.REJECTED.value: STATE_KIND_REJECTED,
-            ExceptionStatus.WITHDRAWN.value: STATE_KIND_WITHDRAWN, ExceptionStatus.CANCELLED.value: STATE_KIND_CANCELLED,
+            ExceptionStatus.UNDER_REVIEW.value: STATE_KIND_UNDER_REVIEW, ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED,
+            ExceptionStatus.REJECTED.value: STATE_KIND_REJECTED,
+            ExceptionStatus.WITHDRAWN.value: STATE_KIND_WITHDRAWN, ExceptionStatus.ABANDONED.value: STATE_KIND_ABANDONED,
         },
         notifies_itself="A request tells the nominated approver, and a decision tells the requester.",
     ),
@@ -122,7 +115,7 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
 
 def _live_conditions(today: date) -> tuple:
     return (
-        TraceabilityException.review_date.is_not(None), TraceabilityException.is_archived.is_(False),
+        TraceabilityException.review_date.is_not(None),
         TraceabilityException.status.in_(_LIVE),
         or_(TraceabilityException.expires_on.is_(None), TraceabilityException.expires_on >= today),
     )
@@ -211,7 +204,7 @@ def measure_exceptions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     )
     total, done = db.execute(
         select(func.count(), func.count().filter(in_force)).where(
-            TraceabilityException.project_id == project_id, TraceabilityException.is_archived.is_(False),
+            TraceabilityException.project_id == project_id,
             TraceabilityException.status.in_(_LIVE),
         )
     ).one()

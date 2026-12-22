@@ -34,19 +34,20 @@ Unlike Pain Point, a Guiding Principle has no `type` field or configurable type 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> Proposed: propose
-    Proposed --> Draft: send back (comment required)
-    Proposed --> Approved: approve
-    Approved --> Active: activate
-    Active --> Withdrawn: withdraw (a reason; Superseded when a new Guiding Principle that supersedes this one is itself Approved)
-    Approved --> Withdrawn: withdraw (a reason)
-    Withdrawn --> Approved: reinstate
-    Withdrawn --> Draft: restart
+    Draft --> UnderReview: submit for review
+    UnderReview --> Draft: send back (comment required)
+    UnderReview --> Active: approve
+    Draft --> Abandoned: abandon (a reason)
+    UnderReview --> Abandoned: abandon (a reason)
+    Active --> Withdrawn: withdraw (a reason; Superseded when a new Guiding Principle that supersedes this one is itself Active)
+    Withdrawn --> Active: reinstate
+    Withdrawn --> Draft: restart (a new draft copy)
+    Abandoned --> Draft: restart
 ```
 
-Shorter than Strategy's lifecycle — there is no separate `Under Review` step; a proposed Guiding Principle moves directly to Approved. **Withdrawn** (with a reason such as Superseded or Retired) is still kept as its own state (despite the shorter chain) for exactly the version-history reason in this page's own intro above.
+Approving a Guiding Principle moves it from **Under review** to **Active** and takes the approval gate. A project can turn **Under review** off, so a Draft goes straight to Active through the same approval. **Withdrawn** (with a reason such as Superseded or Retired) is kept as its own state for exactly the version-history reason in this page's own intro above.
 
-**Content lock:** from **Approved** onward — Approved, Active and Withdrawn all lock, the same rule as Strategy.
+**Content lock:** from **Active** onward — Active, Withdrawn and Abandoned all lock, the same rule as Strategy.
 
 **Version history:** full (`GuidingPrincipleVersion`) — see this page's own intro for why this one matters more here than it might first appear.
 
@@ -55,7 +56,7 @@ Shorter than Strategy's lifecycle — there is no separate `Under Review` step; 
 | Role | Scope | Grants |
 | --- | --- | --- |
 | **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
-| **Guiding Principle Approver** | Project | Approves, activates, supersedes, and withdraws a project's Guiding Principle records. |
+| **Guiding Principle Approver** | Project | Approves, supersedes, and withdraws a project's Guiding Principle records. |
 | **Organisation Guiding Principle Owner** | Organisation | The organisation-scoped equivalent of Guiding Principle Owner. |
 | **Organisation Guiding Principle Approver** | Organisation | The organisation-scoped equivalent of Guiding Principle Approver. |
 
@@ -72,7 +73,7 @@ Creating a relationship from a Guiding Principle, or a supersession below, requi
 
 ## Supersession
 
-A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy use: creating the link and having the new Guiding Principle itself reach Approved is what withdraws the old one with the reason Superseded.
+A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy use: creating the link and having the new Guiding Principle itself reach Active is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

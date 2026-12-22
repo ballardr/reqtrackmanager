@@ -50,6 +50,7 @@ from app.modules.registry import (
     read_artefact_summaries_for_bundle,
     read_artefact_summary,
     restricts_organization_records,
+    summary_is_dropped,
 )
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import (
@@ -155,7 +156,7 @@ def options(db: Session, user: User, owner: RecordOwner) -> list[LaneActorOut]:
             summaries += [
                 (artefact_type, summary)
                 for summary in organization_summaries_for_user(db, owner.organization_id, artefact_type, user)
-                if summary.project_id is None and not summary.is_archived
+                if summary.project_id is None and not summary_is_dropped(artefact_type, summary)
             ]
     else:
         offered = [
@@ -164,7 +165,7 @@ def options(db: Session, user: User, owner: RecordOwner) -> list[LaneActorOut]:
             for summary in list_artefact_summaries(db, owner.project.id, artefact_type)
         ]
         found = visible(db, user, owner, offered)
-        summaries = [(ref[0], found[ref]) for ref in offered if ref in found and not found[ref].is_archived]
+        summaries = [(ref[0], found[ref]) for ref in offered if ref in found and not summary_is_dropped(ref[0], found[ref])]
     order = {artefact_type: number for number, artefact_type in enumerate(ACTOR_TYPES)}
     return sorted(
         (actor_out((artefact_type, summary.id), summary) for artefact_type, summary in summaries),

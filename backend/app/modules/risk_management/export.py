@@ -44,6 +44,7 @@ from app.modules.risk_management.models import (
 from app.modules.risk_management.scoring import LEVEL_COLUMN_AXES, RISK_SCORING_SCHEME_KEY
 from app.modules.risk_management.service import RISK_ARTEFACT_TYPE, RISK_TYPES
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.link_type_scope import resolve_link_type_scope
@@ -158,7 +159,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     ))
     own_org_types = {
         t.id: t for t in db.scalars(select(RiskTypeDefinition).where(
-            RiskTypeDefinition.id.in_({r.org_type_id for r in own_rows if r.org_type_id is not None})
+            RiskTypeDefinition.id.in_(sorted({r.org_type_id for r in own_rows if r.org_type_id is not None}))
         ))
     } if own_rows else {}
     for row in own_rows:
@@ -192,7 +193,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     prime_file_links(db, RiskFile, "risk_id", risk_ids)
     user_ids: set[UUID | None] = set()
     for risk, version in pairs:
-        user_ids |= {risk.creator_id, risk.archived_by, version.created_by}
+        user_ids |= {risk.creator_id, version.created_by}
         user_ids |= {r.reviewed_by for r in reviews_by_risk.get(risk.id, [])}
     user_ids |= {a.assessed_by for a in verdicts_by_link.values()}
     links_by_risk: dict[UUID, list[ArtefactLink]] = {r: [] for r in risk_ids}
@@ -213,7 +214,6 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "status": version.status.value,
             "owner": principal_to_bundle(db, version.owner_type, version.owner_id), "review_date": _j(version.review_date),
             "created_by_email": emails.get(risk.creator_id), "created_at": _j(risk.created_at),
-            "is_archived": risk.is_archived, "archived_at": _j(risk.archived_at), "archived_by_email": emails.get(risk.archived_by),
             "review_notified_for": {"due": _j(risk.review_due_notified_for), "overdue": _j(risk.review_overdue_notified_for)},
             "link_key": link_key(RISK_ARTEFACT_TYPE, risk.id),
             "tags": record_tag_names(db, RISK_ARTEFACT_TYPE, risk.id),
@@ -321,12 +321,9 @@ def import_project_data(
         seen_codes.add(code)
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"Risk {code} creator")
         archived = bool(entry.get("is_archived"))
-        archiver_id = users.resolve(entry.get("archived_by_email"), required=False, context=f"Risk {code} archiver")
         notified = entry.get("review_notified_for") or {}
         risk = Risk(
-            project_id=project.id, unique_code=code, creator_id=creator_id, is_archived=archived,
-            archived_at=_dt(entry.get("archived_at")),
-            archived_by=(archiver_id or creator_id) if archived else None,
+            project_id=project.id, unique_code=code, creator_id=creator_id,
             review_due_notified_for=_date(notified.get("due")), review_overdue_notified_for=_date(notified.get("overdue")),
         )
         db.add(risk)
@@ -348,7 +345,7 @@ def import_project_data(
             risk_id=risk.id, version_number=1, valid_from=now, valid_to=None, title=entry["title"],
             **{f: entry.get(f, "") for f in _TEXT_FIELDS if f != "title"}, project_type_id=type_row.id if type_row else None,
             treatment_strategy=TreatmentStrategy(entry["treatment_strategy"]) if entry.get("treatment_strategy") else None,
-            status=RiskStatus(entry.get("status", "identified")),
+            status=RiskStatus(legacy_end_status(RISK_ARTEFACT_TYPE, entry.get("status", "identified"), archived)),
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=organization_id, project_id=project.id, users=users,
                 warnings=warnings, context=f"Risk {code} owner", required=False,

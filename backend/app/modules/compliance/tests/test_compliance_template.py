@@ -53,7 +53,7 @@ def test_a_template_clone_copies_assignments_assessments_and_evidence_without_ap
     assert [a["standard_version_id"] for a in assignments] == [version["id"]]
     new_pcr = _find_pcr(client, admin_token, new_id, assignments[0]["id"], child["id"])
     assert new_pcr["compliance_status"] == "compliant" and new_pcr["notes"] == "Thermal test passed"
-    assert new_pcr["approval_state"] in ("not_assessed", "assessed")
+    assert new_pcr["approval_state"] in ("needs_assessment", "assessed")
     copied = client.get(f"{_project_base(new_id)}/evidence", headers=h).json()
     assert [e["title"] for e in copied] == ["Thermal Test Certificate"]
     assert len(copied[0]["linked_requirement_ids"]) == 1

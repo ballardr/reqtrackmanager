@@ -59,30 +59,24 @@ import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
 import { orgResourcesPath } from "../orgResources";
 import { ORG_GUIDING_PRINCIPLES_SECTION_KEY } from "./orgResourceKeys";
 
-/** Every lifecycle action this page offers; keys the confirm-dialog copy as in `StrategyDetailPage.tsx`, with `approve` going straight from Proposed to Approved. */
-type TransitionAction = "approve" | "activate";
+/** Every lifecycle action this page offers; keys the confirm-dialog copy as in `StrategyDetailPage.tsx`, with `approve` moving a Principle under review to Active. */
+type TransitionAction = "approve";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
     title: "Approve this Guiding Principle?",
-    body: "This records a formal approval in the audit trail. A comment is optional.",
+    body: "This records a formal approval in the audit trail and puts the Guiding Principle in force. A comment is optional.",
     confirmLabel: "Approve",
-  },
-  activate: {
-    title: "Activate this Guiding Principle?",
-    body: "This marks the Guiding Principle as currently in force. A comment is optional.",
-    confirmLabel: "Activate",
   },
 };
 
-const MAIN_PATH = ["draft", "proposed", "approved", "active"] as const;
+const MAIN_PATH = ["draft", "under_review", "active"] as const;
 
 export function GuidingPrincipleDetailPage() {
   const { projectId, organizationId, guidingPrincipleId } = useParams<{
@@ -202,26 +196,12 @@ export function GuidingPrincipleDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Guiding Principle",
-    isArchived: guidingPrinciple?.is_archived ?? false,
-    hidden: !guidingPrinciple,
-    archiveBody: "This Guiding Principle will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!scopeId || !guidingPrinciple) return;
-      await runTransition(
-        () => (guidingPrinciple.is_archived ? scopedApi.unarchive(scopeId, guidingPrinciple.id) : scopedApi.archive(scopeId, guidingPrinciple.id)),
-        guidingPrinciple.is_archived ? "Guiding Principle unarchived." : "Guiding Principle archived.",
-      );
-    },
-  });
-
   const codeOwner = useRecordOwnerCode(guidingPrinciple ?? {});
   const skipSteps = useSkipSteps<GuidingPrinciple>({
     lifecycle, current: guidingPrinciple?.status ?? "", labels: GUIDING_PRINCIPLE_STATUS_LABEL, noun: "Guiding Principle",
     move: (target, reason) => {
       if (!scopeId || !guidingPrinciple) return Promise.reject(new Error("This move is not available."));
-      if (target === "approved") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, guidingPrinciple.id));
+      if (target === "active") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, guidingPrinciple.id));
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setGuidingPrinciple,
@@ -239,26 +219,24 @@ export function GuidingPrincipleDetailPage() {
   };
 
   // The next forward move: a plain call, or the comment dialog of the approval and activation steps.
-  // It goes to the next step the project uses (a project may turn Proposed off).
+  // It goes to the next step the project uses (a project may turn Under review off).
   const next = lifecycle.nextOnPath(MAIN_PATH, guidingPrinciple.status);
   let promote: LifecyclePromote | undefined;
-  if (next === "proposed") {
-    promote = { to: "proposed", onPromote: () => runTransition(() => scopedApi.propose(scopeId, guidingPrinciple.id), "Guiding Principle proposed.") };
-  } else if (next === "approved") {
-    promote = approval.approve("approved", () => setTransitionAction("approve"));
+  if (next === "under_review") {
+    promote = { to: "under_review", onPromote: () => runTransition(() => scopedApi.propose(scopeId, guidingPrinciple.id), "Guiding Principle submitted for review.") };
   } else if (next === "active") {
-    promote = { to: "active", onPromote: () => setTransitionAction("activate") };
+    promote = approval.approve("active", () => setTransitionAction("approve"));
   }
 
-  // An ended Guiding Principle sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = guidingPrinciple.status === "withdrawn"
+  // A withdrawn Guiding Principle was in force, so it sits after Active; an abandoned one was dropped before approval, after Draft.
+  const offPath = guidingPrinciple.status === "withdrawn" || guidingPrinciple.status === "abandoned"
     ? {
         key: guidingPrinciple.status,
         label: GUIDING_PRINCIPLE_STATUS_LABEL[guidingPrinciple.status],
         description: GUIDING_PRINCIPLE_STATUS_DESCRIPTION[guidingPrinciple.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: guidingPrinciple.status === "withdrawn" ? "active" : "draft",
       }
     : undefined;
 
@@ -315,14 +293,13 @@ export function GuidingPrincipleDetailPage() {
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(guidingPrinciple.status, "draft", guidingPrinciple.status === "proposed") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          archive.item,
+          lifecycle.canMove(guidingPrinciple.status, "draft", guidingPrinciple.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
             lifecycleSteps(MAIN_PATH, GUIDING_PRINCIPLE_STATUS_LABEL, {
               descriptions: GUIDING_PRINCIPLE_STATUS_DESCRIPTION,
-              locked: { approved: REVIEWED_LOCKED_REASON, active: REVIEWED_LOCKED_REASON },
+              locked: { active: REVIEWED_LOCKED_REASON },
             }),
             guidingPrinciple.status,
           ),
@@ -332,7 +309,6 @@ export function GuidingPrincipleDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
 
         <DetailCard>

@@ -147,7 +147,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
         const replace = discard === true || !loaded.current || (justSaved !== null && signatureOf(latest.current) === signatureOf(justSaved));
         if (replace) {
           const stored = startHistory(layoutFromView(resolved));
-          const draft = discard !== true && !loaded.current && !record.is_archived
+          const draft = discard !== true && !loaded.current && !record.is_ended
             ? readEditorDraft(userId, diagramDraftKey(diagramId), isLayout) : null;
           if (draft && signatureOf(draft.value) !== signatureOf(stored.present)) {
             setHistory(commit(stored, mergeView(draft.value, resolved)));
@@ -230,7 +230,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     diagram, view, model, layout: history.present, loadError, saveError, conflict: conflict || stale, saving,
     signature, baseVersion: diagram?.version ?? 0,
     // Only while the diagram held is the one asked for: after a change of address the old layout is never kept or saved under the new one.
-    draftKey: diagram && diagram.id === diagramId && !diagram.is_archived ? diagramDraftKey(diagramId) : null,
+    draftKey: diagram && diagram.id === diagramId && !diagram.is_ended ? diagramDraftKey(diagramId) : null,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
     editAndSave: (change) => {

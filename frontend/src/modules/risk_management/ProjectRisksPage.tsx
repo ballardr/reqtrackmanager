@@ -289,7 +289,7 @@ export function ProjectRisksPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="risk" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
@@ -323,7 +323,7 @@ export function ProjectRisksPage() {
                 emptyState={
                   <p className="text-muted">
                     {emptyBecauseOfOpenOnly
-                      ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected, completed and withdrawn ones."
+                      ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected, completed, withdrawn and abandoned ones."
                       : risks.length === 0 ? "No Risks recorded for this project yet." : "No Risks match these filters."}
                   </p>
                 }

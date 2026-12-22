@@ -19,7 +19,7 @@ from app.models.audit import AuditEvent
 from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.modules.decisions.models import Decision
-from app.modules.decisions.service import propose_decision, submit_decision_for_review
+from app.modules.decisions.service import submit_decision_for_review
 from app.modules.decisions.tests.test_decisions_api import _base as _decision_base
 from app.modules.decisions.tests.test_decisions_workflow import _create_decision, _first_decision_type_id
 from app.modules.traceability import bundle, health, status_list
@@ -487,7 +487,6 @@ def test_a_module_types_approval_runs_the_check_through_the_shared_approval_rule
     with SessionLocal() as db:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, scenario.world.user_id)
         submit_decision_for_review(db, decision, scenario.world.user_id)
         db.commit()
     _add_rule(client, token, pid, _body("Decisions cite a requirement", source="decision", level="required", requires=_leaf()))

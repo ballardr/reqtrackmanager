@@ -51,7 +51,7 @@ def test_a_template_clone_copies_context_strategy_configuration_and_fresh_drafts
 
         pain_points = {p.title: p for p in db.scalars(select(PainPoint).where(PainPoint.project_id == new_id))}
         assert set(pain_points) == {"Slow reports", "Confusing menu"}
-        assert all(p.status.value == "submitted" and not p.is_archived for p in pain_points.values())
+        assert all(p.status.value == "under_review" for p in pain_points.values())
         # query-order-ok: truth test
         assert not db.scalars(select(PainPointScore).where(PainPointScore.pain_point_id.in_([p.id for p in pain_points.values()]))).all()
         assert db.scalar(select(PainPointFile).where(PainPointFile.pain_point_id == pain_points["Slow reports"].id)) is not None

@@ -65,7 +65,7 @@ The **Owner** and **Champion** of a Persona, the **Owner** of a [Stakeholder](./
 
 ## Lifecycle
 
-A Persona moves **Draft → Active → Withdrawn**, with a withdrawal reason such as Retired. A Withdrawn Persona can be reinstated inside the reinstate window, or restarted as a Draft at any time. There is no approval step: the Persona Owner makes each change directly, with an optional comment, and can create a Persona already Active with [**Save and activate**](./people-page.md#save-and-activate). Every edit creates a new version, so the full history of a Persona is kept. **Archive** is separate from Withdrawn: it hides a Persona from the default list without changing its status, and is reversible.
+A Persona moves **Draft → Active → Withdrawn**, with a withdrawal reason such as Retired. A Withdrawn Persona can be reinstated inside the reinstate window, or restarted as a new Draft copy at any time; a Draft that is no longer wanted is **Abandoned** with a reason and restarted as the same Draft. There is no approval step: the Persona Owner makes each change directly, with an optional comment, and can create a Persona already Active with [**Save and activate**](./people-page.md#save-and-activate). Every edit creates a new version, so the full history of a Persona is kept.
 
 ## Persona types
 

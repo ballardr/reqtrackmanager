@@ -8,7 +8,7 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 import type { Principal, PrincipalRef } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 
-export type WorkflowStatus = "draft" | "under_review" | "approved" | "withdrawn";
+export type WorkflowStatus = "draft" | "under_review" | "approved" | "withdrawn" | "abandoned";
 /** The three ways of looking at a workflow's one set of steps. */
 export type ViewKind = "outline" | "bpmn" | "blueprint";
 export const VIEW_KINDS: readonly ViewKind[] = ["outline", "bpmn", "blueprint"];
@@ -94,7 +94,7 @@ export interface LaneActor {
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
-  draft: "Draft", under_review: "Under review", approved: "Approved", withdrawn: "Withdrawn",
+  draft: "Draft", under_review: "Under review", approved: "Approved", withdrawn: "Withdrawn", abandoned: "Abandoned",
 };
 
 /**
@@ -123,15 +123,16 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
   under_review: "Submitted and waiting for an approver.",
   approved: "Approved by an approver and in use. It is read-only until a revision is started.",
   withdrawn: "Taken out of use, with a reason. Kept for the record; it can be reinstated.",
+  abandoned: "Dropped before it was approved, with a reason. It can be restarted.",
 };
 
 export type VersionEvent =
-  | "saved" | "submitted" | "withdrawn" | "returned" | "approved" | "archived" | "left_use" | "reinstated" | "before_restore"
+  | "saved" | "submitted" | "withdrawn" | "returned" | "approved" | "abandoned" | "left_use" | "reinstated" | "before_restore"
   | "discarded" | "imported" | "published" | "published_from_project" | "before_republish" | "copied";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
-  approved: "Approved", archived: "Archived", left_use: "Withdrawn from use", reinstated: "Reinstated", before_restore: "Before a restore",
+  approved: "Approved", abandoned: "Abandoned", left_use: "Withdrawn from use", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", imported: "Imported from a BPMN file",
   published: "Published to organisation", published_from_project: "Published from a project",
   before_republish: "Before publishing again", copied: "Copied from a workflow",
@@ -158,7 +159,7 @@ export const APPROVAL_SOURCE_PILL: Record<ApprovalSource, string> = {
 };
 
 export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "muted"> = {
-  draft: "info", under_review: "info", approved: "accent", withdrawn: "muted",
+  draft: "info", under_review: "info", approved: "accent", withdrawn: "muted", abandoned: "muted",
 };
 
 export const STEP_TYPE_LABEL: Record<StepType, string> = {
@@ -373,8 +374,8 @@ export interface Workflow extends ProjectScopedRow {
   /** What the type means; read on the workflow's own page, not in a list. */
   workflow_type_definition: string | null;
   status: WorkflowStatus;
-  /** The archive flag, set with or without a withdrawal. */
-  is_archived: boolean;
+  /** Withdrawn or abandoned: out of use and read-only. */
+  is_ended: boolean;
   /** An approved version is still served while a draft revision of it is being written. */
   has_pending_revision: boolean;
   owner: Principal | null;

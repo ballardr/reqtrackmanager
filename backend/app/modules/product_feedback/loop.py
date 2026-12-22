@@ -32,7 +32,8 @@ from app.modules.product_feedback.models import (
     EnhancementRequestMerge,
     EnhancementRequestVersion,
 )
-from app.modules.product_feedback.service import get_current_version, has_active_merge
+from app.modules.product_feedback.service import REQUEST_ARTEFACT_TYPE, get_current_version, has_active_merge, live_requests
+from app.modules.registry import dropped_states
 
 _S = EnhancementRequestStatus
 
@@ -87,11 +88,11 @@ def set_informed(
         How many parties changed (one already in the wanted state is left alone).
 
     Raises:
-        ValueError: If the request is archived, has no outcome yet (recording only) or a party is not one of its
+        ValueError: If the request is withdrawn or abandoned, has no outcome yet (recording only) or a party is not one of its
             requesters.
     """
-    if request.is_archived:
-        raise ValueError("An archived request cannot be changed; unarchive it first.")
+    if get_current_version(db, request.id).status.value in dropped_states(REQUEST_ARTEFACT_TYPE):
+        raise ValueError("A withdrawn or abandoned request cannot be changed; reinstate it first.")
     version = get_current_version(db, request.id)
     if informed and (version.status not in CLOSED_STATUSES or has_active_merge(db, request.id)):
         raise ValueError(
@@ -142,7 +143,7 @@ class OpenLoop:
 
 
 def open_loop_requests(db: Session, project: Project) -> list[OpenLoop]:
-    """The project's delivered or rejected, unarchived requests that have a requester not yet told, oldest first,
+    """The project's delivered or rejected, live requests that have a requester not yet told, oldest first,
     in a fixed number of statements.
 
     Args:
@@ -156,7 +157,7 @@ def open_loop_requests(db: Session, project: Project) -> list[OpenLoop]:
         select(EnhancementRequest, EnhancementRequestVersion)
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
         .where(
-            EnhancementRequest.project_id == project.id, EnhancementRequest.is_archived.is_(False),
+            EnhancementRequest.project_id == project.id, live_requests(),
             EnhancementRequestVersion.valid_to.is_(None), EnhancementRequestVersion.status.in_(CLOSED_STATUSES),
             EnhancementRequest.id.not_in(merged_duplicate_ids()),
         ).order_by(EnhancementRequest.unique_code)

@@ -112,19 +112,7 @@ export function updateDecision(projectId: string, decisionId: string, values: De
   return api.put<Decision>(`${projectBase(projectId)}/${decisionId}`, values);
 }
 
-export function archiveDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/archive`);
-}
-
-export function unarchiveDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/unarchive`);
-}
-
 // --- Lifecycle transitions ------------------------------------------------------
-
-export function proposeDecision(projectId: string, decisionId: string) {
-  return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/propose`);
-}
 
 export function submitDecisionForReview(projectId: string, decisionId: string) {
   return api.post<Decision>(`${projectBase(projectId)}/${decisionId}/submit-for-review`);

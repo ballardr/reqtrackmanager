@@ -323,7 +323,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           artefactType: "workflow", recordId: workflow.id,
           projectId: scope.kind === "project" ? scope.projectId : undefined,
           organizationId: scope.kind === "org" ? scope.organizationId : undefined,
-          onChanged: reload, stateLabels: WORKFLOW_STATUS_LABEL, refreshKey: `${workflow.status}:${workflow.is_archived}`,
+          onChanged: reload, stateLabels: WORKFLOW_STATUS_LABEL, refreshKey: workflow.status,
         } : undefined}
         actions={[
           ...states.menuRows,
@@ -339,7 +339,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         ]}
         badges={
           <>
-            {workflow.is_archived && <Badge tone="muted">Archived</Badge>}
             {workflow.revision && <Badge tone="warning">{revisionBadgeLabel(workflow)}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {noLongerValid && (
@@ -393,7 +392,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             setForm(null);
             const archived = updated.archive_outcomes.filter((outcome) => outcome.archived);
             showToast(archived.length > 0
-              ? `Recorded. ${archived.map((outcome) => code(outcome.workflow.unique_code ?? "")).join(", ")} archived.`
+              ? `Recorded. ${archived.map((outcome) => code(outcome.workflow.unique_code ?? "")).join(", ")} withdrawn.`
               : "Recorded.");
             reload();
           }}

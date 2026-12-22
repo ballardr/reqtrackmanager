@@ -101,9 +101,11 @@ from app.modules.compliance.schemas import (
     ReplacedRequirementOut,
     StandardVersionDiffOut,
 )
+from app.modules.registry import dropped_states
 from app.schemas.principal import PrincipalOut
 from app.services import relationships
 from app.services.client_date import effective_today
+from app.services.ended_filter import live_flat
 from app.services.lookups import get_or_404, project_or_404
 from app.services.permissions import encode_permission
 from app.services.principals import principal_labels, principal_ref
@@ -130,8 +132,8 @@ def standards_to_out(db: Session, standards: Sequence[ComplianceStandard]) -> li
         ComplianceStandardOut(
             id=s.id, organization_id=s.organization_id, reference=s.reference, name=s.name,
             description=s.description, issuing_organisation=s.issuing_organisation,
-            owner=labels[(s.owner_type, s.owner_id)], creator_id=s.creator_id, is_archived=s.is_archived,
-            archived_at=s.archived_at, archived_by=s.archived_by, applicability_default=s.applicability_default,
+            owner=labels[(s.owner_type, s.owner_id)], creator_id=s.creator_id, is_withdrawn=s.is_withdrawn,
+            withdrawn_at=s.withdrawn_at, withdrawn_by=s.withdrawn_by, applicability_default=s.applicability_default,
             created_at=s.created_at, updated_at=s.updated_at,
         )
         for s in standards
@@ -231,7 +233,7 @@ def has_assignable_standard(db: Session, organization_id: uuid.UUID) -> bool:
             .join(ComplianceStandard, ComplianceStandard.id == ComplianceStandardVersion.standard_id)
             .where(
                 ComplianceStandard.organization_id == organization_id,
-                ComplianceStandardVersion.status == ComplianceStandardVersionStatus.PUBLISHED,
+                ComplianceStandardVersion.status == ComplianceStandardVersionStatus.ACTIVE,
             )
             .limit(1)
         )
@@ -254,7 +256,7 @@ def get_latest_published_version(db: Session, standard_id: uuid.UUID) -> Complia
         select(ComplianceStandardVersion)
         .where(
             ComplianceStandardVersion.standard_id == standard_id,
-            ComplianceStandardVersion.status == ComplianceStandardVersionStatus.PUBLISHED,
+            ComplianceStandardVersion.status == ComplianceStandardVersionStatus.ACTIVE,
         )
         .order_by(ComplianceStandardVersion.version_number.desc())
         .limit(1)
@@ -384,7 +386,7 @@ def reconcile_new_project_for_all_standards(
         select(ComplianceStandard).where(
             ComplianceStandard.organization_id == project.organization_id,
             ComplianceStandard.applicability_default == ComplianceStandardApplicabilityDefault.APPLIES_TO_ALL_PROJECTS,
-            ComplianceStandard.is_archived.is_(False),
+            ComplianceStandard.is_withdrawn.is_(False),
         ).order_by(ComplianceStandard.reference, ComplianceStandard.id)
     ).all()
     reconciled: list[ProjectCompliance] = []
@@ -488,7 +490,7 @@ def materialize_assessment_rows(
     action set is immutable, so there is nothing to reconcile later).
 
     Every row starts at its column defaults (`NOT_STARTED`/`None`
-    explicit applicability/`NOT_ASSESSED` approval/not completed) — this
+    explicit applicability/`NEEDS_ASSESSMENT` approval/not completed) — this
     function does not accept or infer any initial values.
     """
     requirements = db.scalars(
@@ -548,10 +550,9 @@ class ProjectComplianceStatusSummary:
 
 _APPROVAL_STATE_PRECEDENCE: tuple[ComplianceApprovalState, ...] = (
     ComplianceApprovalState.REJECTED,
-    ComplianceApprovalState.REQUIRES_REASSESSMENT,
     ComplianceApprovalState.PENDING_APPROVAL,
     ComplianceApprovalState.ASSESSED,
-    ComplianceApprovalState.NOT_ASSESSED,
+    ComplianceApprovalState.NEEDS_ASSESSMENT,
     ComplianceApprovalState.APPROVED,
 )
 
@@ -564,16 +565,16 @@ def _aggregate_approval_state(states: list[ComplianceApprovalState]) -> Complian
     but still have an overall status of 'Pending Approval'" — the same
     "worst wins" principle applied generically across every
     `ComplianceApprovalState` member, not just that one example pairing).
-    Only the approval workflow moves a row off `NOT_ASSESSED` — see
+    Only the approval workflow moves a row off `NEEDS_ASSESSMENT` — see
     `models.py`'s own docstring.
     """
     if not states:
-        return ComplianceApprovalState.NOT_ASSESSED
+        return ComplianceApprovalState.NEEDS_ASSESSMENT
     present = set(states)
     for candidate in _APPROVAL_STATE_PRECEDENCE:
         if candidate in present:
             return candidate
-    return ComplianceApprovalState.NOT_ASSESSED
+    return ComplianceApprovalState.NEEDS_ASSESSMENT
 
 
 def summarize_project_compliance(
@@ -778,7 +779,7 @@ def build_status_out(db: Session, project_compliance: ProjectCompliance) -> Proj
 # --- Approval / sign-off workflow -----------------------------------------
 
 #: `approval_state` values a material change (an applicability change or a change to supporting evidence) downgrades to
-#: `REQUIRES_REASSESSMENT`: exactly `{PENDING_APPROVAL, APPROVED}` (see `invalidate_approval_if_in_flight`).
+#: `NEEDS_ASSESSMENT`: exactly `{PENDING_APPROVAL, APPROVED}` (see `invalidate_approval_if_in_flight`).
 _IN_FLIGHT_APPROVAL_STATES = (ComplianceApprovalState.PENDING_APPROVAL, ComplianceApprovalState.APPROVED)
 
 
@@ -797,7 +798,7 @@ def advance_approval_state_on_assessment(pcr: ProjectComplianceRequirement) -> C
     This is deliberately unconditional, including from `APPROVED` — unlike
     `invalidate_approval_if_in_flight` below, which flags `REQUIRES_
     REASSESSMENT` for a change *not* accompanied by an actual reassessment.
-    Landing an assessment endpoint's own effect on `REQUIRES_REASSESSMENT`
+    Landing an assessment endpoint's own effect on `NEEDS_ASSESSMENT`
     would be self-contradictory (that state means "a reassessment is still
     needed," but a reassessment was just performed) — `ASSESSED` is always
     the correct result here, satisfying §12's "must not simply remain
@@ -827,12 +828,12 @@ def invalidate_approval_if_in_flight(pcr: ProjectComplianceRequirement) -> Compl
     archived or revalidated.
 
     Rule: if `approval_state` is currently `PENDING_APPROVAL` or `APPROVED`,
-    it moves to `REQUIRES_REASSESSMENT` — a pending decision is no longer
+    it moves to `NEEDS_ASSESSMENT` — a pending decision is no longer
     trustworthy once its underlying material changes, and an already-
     `APPROVED` row must not simply remain so (§12's explicit rule, §27's
     "material change... should identify whether reassessment/reapproval is
-    required"). Every other state (`NOT_ASSESSED`, `ASSESSED`, `REJECTED`,
-    already-`REQUIRES_REASSESSMENT`) is left untouched — none of them
+    required"). Every other state (`NEEDS_ASSESSMENT`, `ASSESSED`, `REJECTED`,
+    already-`NEEDS_ASSESSMENT`) is left untouched — none of them
     represent a decision or pending decision that could be invalidated.
 
     Args:
@@ -844,7 +845,7 @@ def invalidate_approval_if_in_flight(pcr: ProjectComplianceRequirement) -> Compl
     """
     if pcr.approval_state in _IN_FLIGHT_APPROVAL_STATES:
         previous = pcr.approval_state
-        pcr.approval_state = ComplianceApprovalState.REQUIRES_REASSESSMENT
+        pcr.approval_state = ComplianceApprovalState.NEEDS_ASSESSMENT
         return previous
     return None
 
@@ -910,13 +911,13 @@ def compute_evidence_validity_state(
       -> `EXPIRING_SOON`.
     - Otherwise -> `VALID`.
 
-    Independent of `evidence.is_archived` — an archived (no-longer-
-    applicable) row is still assigned a real validity state; see
+    Independent of `evidence.status` — a withdrawn (no-longer-applicable)
+    row is still assigned a real validity state; see
     `ComplianceEvidenceValidityState`'s own docstring for why these are
     deliberately different questions. Callers that want to exclude
-    archived/no-longer-applicable evidence from an "expiring/expired"
-    listing (e.g. `list_expiring_or_expired_evidence` below) filter on
-    `is_archived` themselves, not by folding it into this function.
+    withdrawn evidence from an "expiring/expired" listing (e.g.
+    `list_expiring_or_expired_evidence` below) filter on `status`
+    themselves, not by folding it into this function.
 
     Args:
         evidence: The row to evaluate.
@@ -975,9 +976,8 @@ def build_evidence_out(db: Session, evidence: ComplianceEvidence, *, links: list
         provided_at=evidence.provided_at,
         notes=evidence.notes,
         validity_state=compute_evidence_validity_state(evidence),
-        is_archived=evidence.is_archived,
-        archived_at=evidence.archived_at,
-        archived_by=evidence.archived_by,
+        status=evidence.status,
+        is_ended=evidence.status in dropped_states(ARTEFACT_TYPE_EVIDENCE),
         created_at=evidence.created_at,
         updated_at=evidence.updated_at,
         linked_requirement_ids=requirement_ids,
@@ -986,16 +986,16 @@ def build_evidence_out(db: Session, evidence: ComplianceEvidence, *, links: list
 
 
 def list_expiring_or_expired_evidence(db: Session, *, project_id: uuid.UUID) -> list[ComplianceEvidence]:
-    """Every non-archived `ComplianceEvidence` row for `project_id` whose
+    """Every live (not withdrawn) `ComplianceEvidence` row for `project_id` whose
     computed validity is `EXPIRING_SOON` or `EXPIRED` (§14) — backs both
     `GET .../expiring-evidence` and the `compliance_list_expiring_evidence`
-    MCP tool. Archived (no-longer-applicable) evidence is excluded: a row
+    MCP tool. Withdrawn (no-longer-applicable) evidence is excluded: a row
     the project has already marked as no longer relevant isn't something
     worth surfacing as needing attention (see `ComplianceEvidenceValidityState`'s
     own docstring on why "applicable" and "valid" are different axes)."""
     all_evidence = db.scalars(
         select(ComplianceEvidence)
-        .where(ComplianceEvidence.project_id == project_id, ComplianceEvidence.is_archived.is_(False))
+        .where(ComplianceEvidence.project_id == project_id, live_flat(ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence.status))
         .order_by(ComplianceEvidence.unique_code, ComplianceEvidence.id)
     ).all()
     return [
@@ -1383,7 +1383,7 @@ def validate_fallback_group_member_removal(
     standard_ids = db.scalars(  # query-order-ok: a failing standard gives the same message whichever comes first
         select(ComplianceStandard.id).where(
             ComplianceStandard.organization_id == settings.organization_id,
-            ComplianceStandard.is_archived.is_(False),
+            ComplianceStandard.is_withdrawn.is_(False),
         )
     ).all()
     for standard_id in standard_ids:
@@ -1420,7 +1420,7 @@ def validate_fallback_group_deletion(db: Session, org_group_id: uuid.UUID) -> st
     standard_ids = db.scalars(  # query-order-ok: a failing standard gives the same message whichever comes first
         select(ComplianceStandard.id).where(
             ComplianceStandard.organization_id == settings.organization_id,
-            ComplianceStandard.is_archived.is_(False),
+            ComplianceStandard.is_withdrawn.is_(False),
         )
     ).all()
     if any(not standard_has_direct_manager_grant(db, standard_id) for standard_id in standard_ids):
@@ -1621,7 +1621,7 @@ def diff_standard_versions(
         db.scalars(
             select(ComplianceRequirementMapping)
             .where(
-                ComplianceRequirementMapping.is_archived.is_(False),
+                ComplianceRequirementMapping.is_withdrawn.is_(False),
                 (ComplianceRequirementMapping.from_requirement_id.in_(all_requirements_by_id))
                 | (ComplianceRequirementMapping.to_requirement_id.in_(all_requirements_by_id)),
             )
@@ -1841,7 +1841,7 @@ def migrate_project_compliance(
       `applicability_set_at`, `applicability_set_by` and `approval_state` are copied, keeping the real provenance of the
       assessment. `approval_decided_at`, `approval_decided_by` and `decision_note` are not copied: they describe a
       sign-off against the old row, and the new row needs a fresh decision. `invalidate_approval_if_in_flight` is then
-      applied to the copied state, so `PENDING_APPROVAL` and `APPROVED` become `REQUIRES_REASSESSMENT` (§27); other
+      applied to the copied state, so `PENDING_APPROVAL` and `APPROVED` become `NEEDS_ASSESSMENT` (§27); other
       states stay as copied.
     - Left at materialised defaults: every `added` or `modified` requirement and every `replaced` one except the case
       below, because nobody has assessed them against the new wording.

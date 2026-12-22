@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
+from app.modules.registry import summary_is_dropped
 from app.modules.traceability import cross_project, exception_cover, rule_evaluation, rules
 from app.modules.traceability._shared import BASELINE_POLICIES, TRACEABILITY_MODULE_KEY
 from app.modules.traceability.enums import (
@@ -189,7 +190,7 @@ def record_statuses(
         record_summaries.list_summaries(db, project.id, artefact_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project.id, artefact_type, sorted(record_ids)).values())
     )
-    live = {s.id: s for s in summaries if not s.is_archived}
+    live = {s.id: s for s in summaries if not summary_is_dropped(artefact_type, s)}
     ids = sorted(live)
     found: dict[uuid.UUID, list[RuleStatus]] = {i: [] for i in ids}
     unevaluated: list[str] = []

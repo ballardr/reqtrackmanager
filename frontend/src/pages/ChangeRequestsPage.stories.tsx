@@ -51,7 +51,7 @@ function mockChangeRequestsListApis({ links = false }: { links?: boolean } = {})
   });
   spyOn(api, "getPage").mockResolvedValue({
     items: [
-      buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "submitted", proposed_target_stage_id: "s1" }),
+      buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "under_review", proposed_target_stage_id: "s1" }),
       buildChangeRequest({ id: "cr2", requirement_id: "req-1", kind: "new_requirement", status: "draft", proposed_name: "Add SSO login" }),
     ],
     total: 2,
@@ -357,13 +357,13 @@ export const StatusFilterDefaultsToActiveAndWidensToAll: Story = {
     spyOn(api, "getPage").mockImplementation(async (path: string) => {
       if (path.includes("active_only=true")) {
         return {
-          items: [buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "submitted", proposed_target_stage_id: "s1" })],
+          items: [buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "under_review", proposed_target_stage_id: "s1" })],
           total: 1,
         };
       }
       return {
         items: [
-          buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "submitted", proposed_target_stage_id: "s1" }),
+          buildChangeRequest({ id: "cr1", requirement_id: "req-1", status: "under_review", proposed_target_stage_id: "s1" }),
           buildChangeRequest({ id: "cr3", requirement_id: "req-1", kind: "new_requirement", status: "approved", proposed_name: "Approved CR" }),
         ],
         total: 2,

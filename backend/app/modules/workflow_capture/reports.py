@@ -77,7 +77,7 @@ _WORKFLOW = ReportParamDefinition(
     "workflow", "string", label="Workflow", description="Only the workflow with this code (for example WFL-001) or title.",
 )
 _ARCHIVED = ReportParamDefinition(
-    "include_archived", "boolean", default=False, label="Include archived", description="Whether archived workflows are covered.",
+    "include_archived", "boolean", default=False, label="Include ended", description="Whether withdrawn and abandoned workflows are covered.",
 )
 _TEXT_CLIP = 300
 

@@ -178,9 +178,13 @@ A name that element types and connection types of the System Architecture module
 
 A part of the product: a service, a board, a datastore. It has a code (`ELM-001`), a type, an optional parent and any number of [ports](#port). Elements are drawn as boxes on block diagrams, each at least as large as its symbol, code and name need. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
 
+#### End reason
+
+Why a record ended. A withdrawn record has **Superseded** (a successor replaces it), **Retired** (nothing replaces it) or **Revoked** (an approval is taken back, with a required note); an abandoned record has **Not needed**, **Replaced** or **Inactive**; **Other** serves both. An organisation and a project can name their own reasons over these kinds. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
+
 #### End state
 
-One of the five standard kinds a record's state can have when it is in force or has left it: Approved, Completed, Withdrawn, Cancelled or Rejected. Every record type declares which of its own states are which kind, so a list, a badge and a report say the same thing for every type. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+One of the standard kinds a record's state can have when it is in force or has left it: Approved, Completed, Withdrawn, Abandoned or Rejected. Every record type declares which of its own states are which kind, so a list, a badge and a report say the same thing for every type. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Enablement
 
@@ -264,7 +268,7 @@ A named record standing in for someone an import bundle names who is not a membe
 
 #### Identity (requirement identity)
 
-The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and archival state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+The part of a requirement that never changes once created: its project, component, category, generated ID, creator, and end state. Distinct from its versioned content. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
 #### Import mode
 
@@ -284,7 +288,7 @@ A built-in, read-only group on the Policies page, readable without signing in: t
 
 #### Lifecycle (requirement lifecycle)
 
-The fixed sequence a requirement moves through: Draft → Reviewed → Approved → Completed, with Withdrawn available as an exit from Approved. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+The fixed sequence a requirement moves through: Draft → Under review → Approved, with Withdrawn available as an exit from Approved and Abandoned as an exit from Draft or Under review. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
 #### Line hop
 
@@ -300,7 +304,7 @@ A typed relationship between two records of the same project (or a parent and ch
 
 #### Link review
 
-The mark a link carries when the record at its other end is no longer in force (Withdrawn, Rejected, Cancelled or archived). The mark stays until a person confirms the link, replaces it with a link to another record or removes it, and a record that returns to force clears it. A [link review policy](../modules/traceability-governance-module/link-review-policies.md) says whether a marked link refuses an approval, is counted by traceability rules and tells the owner and project managers. See [Links and traceability → Links to records that left force](../core-features/links-and-traceability.md#links-to-records-that-left-force).
+The mark a link carries when the record at its other end is no longer in force (Withdrawn, Rejected or Abandoned). The mark stays until a person confirms the link, replaces it with a link to another record or removes it, and a record that returns to force clears it. A [link review policy](../modules/traceability-governance-module/link-review-policies.md) says whether a marked link refuses an approval, is counted by traceability rules and tells the owner and project managers. See [Links and traceability → Links to records that left force](../core-features/links-and-traceability.md#links-to-records-that-left-force).
 
 #### Link type
 
@@ -336,7 +340,7 @@ Text placed on one diagram only, with a tone, an optional **Title** (drawn in bo
 
 #### Orphan
 
-A record with no [link](#link) to any record that exists and is not archived, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
+A record with no [link](#link) to any record that exists and is not ended, whatever the link type. Record lists and exports can be narrowed to orphans. See [Traceability matrices](../modules/traceability-governance-module/matrices-and-coverage.md).
 
 #### Organisation
 
@@ -384,7 +388,7 @@ A lane is who or what does the work in a workflow, optionally named for a Person
 
 #### Restart
 
-Returns a Withdrawn, Rejected or Cancelled record to Draft. The record keeps its history, links and tags, and the move is recorded in its history. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+Returns a Rejected or Abandoned record to its first state, or starts a new draft copy of a Withdrawn record that carries its links. The move is recorded in the history. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Revision (workflow)
 
@@ -472,7 +476,7 @@ The letters new records of a type are numbered with, such as `ADR` in `ADR-006`.
 
 #### Reinstate
 
-Returns a Withdrawn record to Approved, with a comment, inside the [reinstate window](#reinstate-window). See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+Returns a Withdrawn record to Approved, with a comment, inside the [reinstate window](#reinstate-window). See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Required group
 
@@ -480,7 +484,7 @@ A group, with its roles, that a [governance profile](#governance-profile) requir
 
 #### Reinstate window
 
-The number of days after a withdrawal in which **Reinstate** is offered. After it closes a record can only be restarted as a Draft. An organisation, a project or a governance profile sets it as a number of days, **Never** or **No limit**; the shortest window applies, and with none set the default is 7 days. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+The number of days after a withdrawal in which **Reinstate** is offered. After it closes a record can only be restarted as a Draft. An organisation, a project or a governance profile sets it as a number of days, **Never** or **No limit**; the shortest window applies, and with none set the default is 7 days. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path).
 
 #### Requirement hierarchy
 
@@ -572,7 +576,7 @@ A server role, granted by a server administrator, that permanently deletes an or
 
 #### Supersedes
 
-The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow withdraws the replaced one (reason Archived), unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
+The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow withdraws the replaced one (reason Superseded), unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
 
 #### Symbol
 
@@ -657,10 +661,6 @@ Following a record to be told of its new comments. A person subscribes from the 
 #### Weighted demand
 
 The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
-
-#### Withdrawal reason
-
-Why an Approved record left force: **Superseded** (a successor replaces it), **Retired** (nothing replaces it), **Archived** (it is also hidden from the default lists) or **Revoked** (an approval is taken back, with a required note). An organisation and a project can name their own reasons over these four kinds. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
 
 #### Workflow
 

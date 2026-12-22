@@ -144,10 +144,10 @@ def test_archive_and_unarchive(client, admin_token):
     h = auth_headers(token)
     risk = create_risk(client, token, project["id"])
     url = f"{_risks(project['id'])}/{risk['id']}"
-    assert client.post(url + "/archive", headers=h).json()["is_archived"] is True
+    assert client.post(url + "/archive", headers=h).json()["status"] == "abandoned"
     assert client.get(_risks(project["id"]), headers=h).json() == []
     assert len(client.get(_risks(project["id"]) + "?include_archived=true", headers=h).json()) == 1
-    assert client.post(url + "/unarchive", headers=h).json()["is_archived"] is False
+    assert client.post(url + "/unarchive", headers=h).json()["status"] == "identified"
     assert len(client.get(_risks(project["id"]), headers=h).json()) == 1
 
 
@@ -398,7 +398,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     with SessionLocal() as db:
         actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == risk["id"]))}
         type_actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "project_risk_type"))}
-    assert actions >= {"created", "updated", "archived", "unarchived", "comment_added", "comment_edited"}
+    assert actions >= {"created", "updated", "abandoned", "restarted", "comment_added", "comment_edited"}
     assert type_actions >= {"created", "updated", "deleted"}
 
 

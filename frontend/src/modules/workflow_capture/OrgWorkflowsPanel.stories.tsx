@@ -157,7 +157,7 @@ export const ShowArchivedAsksForArchivedWorkflows: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Organisation workflows" });
     const fields = await filterFields(canvas);
-    await userEvent.click(fields.getByRole("checkbox", { name: "Show archived" }));
+    await userEvent.click(fields.getByRole("checkbox", { name: "Show ended" }));
     await waitFor(() => expect(args.client!.list).toHaveBeenLastCalledWith(
       { kind: "org", organizationId: ORG_ID }, { include_archived: true, search: undefined, types: [] },
     ));

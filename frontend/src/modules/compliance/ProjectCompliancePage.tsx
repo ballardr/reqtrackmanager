@@ -267,7 +267,7 @@ function AssignStandardModal({
   useEffect(() => {
     if (!standardId) return;
     complianceApi.listStandardVersions(orgId, standardId).then((all) => {
-      const published = all.filter((v) => v.status === "published");
+      const published = all.filter((v) => v.status === "active");
       setVersions(published);
       setVersionId(published[0]?.id ?? "");
     }).catch((err) => {
@@ -289,7 +289,7 @@ function AssignStandardModal({
               label="Standard"
               value={standardId}
               onChange={setStandardId}
-              options={standards.filter((s) => !s.is_archived).map((s) => ({ value: s.id, label: `${s.reference} — ${s.name}` }))}
+              options={standards.filter((s) => !s.is_withdrawn).map((s) => ({ value: s.id, label: `${s.reference} — ${s.name}` }))}
               placeholder="Select a standard…"
             />
             {standardId && (

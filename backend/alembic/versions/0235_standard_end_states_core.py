@@ -5,14 +5,15 @@ Revises: 0234
 Create Date: 2026-12-19
 
 Adds `record_outcomes` (the reason, note, successor and previous state of a Withdrawn record), the two-tier withdrawal
-reason vocabulary (`withdrawal_reason_definitions`, `project_withdrawal_reasons`), the reinstate window settings of an
+reason vocabulary (`end_reason_definitions`, `project_end_reasons`), the reinstate window settings of an
 organisation and of a project, and `requirement_action_results` (an action's Passed or Failed result per requirement it
 serves). Every organisation receives one reason name per kind.
 
-Data of the core types: a requirement whose status is `archived` becomes Withdrawn (reason Archived) when an approved
-version exists in its history, otherwise Draft with the archive flag; an approved requirement that carries the archive flag
-becomes Withdrawn (reason Archived); a change request `in_review` becomes `under_review` and `withdrawn` becomes
-`cancelled`. An action's outcome moves to its results: Completed becomes Passed and Failed becomes Failed on every
+Data of the core types: a requirement whose status is `archived` becomes Withdrawn (reason Retired) when an approved
+version exists in its history, otherwise Abandoned; a requirement that carries the archive flag becomes Withdrawn (Retired)
+from `approved` and Abandoned from a working state; `reviewed` becomes `under_review`; a change request `submitted` or
+`in_review` becomes `under_review` and a pulled-back `withdrawn` one becomes `abandoned`. An action takes a status (`active`
+or `withdrawn`) in place of its archive flag. An action's outcome moves to its results: Completed becomes Passed and Failed becomes Failed on every
 requirement the action serves (one row with no requirement for an action that serves none), then the outcome columns are
 dropped. Guarded so a database built from the current models passes. The downgrade maps each back.
 """
@@ -60,33 +61,35 @@ def _create_tables() -> None:
     op.execute("CREATE INDEX IF NOT EXISTS ix_record_outcomes_organization_id ON record_outcomes (organization_id)")
     op.execute(
         """
-        CREATE TABLE IF NOT EXISTS withdrawal_reason_definitions (
+        CREATE TABLE IF NOT EXISTS end_reason_definitions (
             id UUID PRIMARY KEY,
             created_at TIMESTAMPTZ NOT NULL,
             updated_at TIMESTAMPTZ NOT NULL,
             organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
             name VARCHAR(100) NOT NULL,
             kind VARCHAR(16) NOT NULL,
+            end_kind VARCHAR(16),
             sort_order INTEGER NOT NULL DEFAULT 0,
             is_active BOOLEAN NOT NULL DEFAULT true,
-            CONSTRAINT uq_withdrawal_reason_definitions_org_name UNIQUE (organization_id, name)
+            CONSTRAINT uq_end_reason_definitions_org_name UNIQUE (organization_id, name)
         )
         """
     )
     op.execute(
         """
-        CREATE TABLE IF NOT EXISTS project_withdrawal_reasons (
+        CREATE TABLE IF NOT EXISTS project_end_reasons (
             id UUID PRIMARY KEY,
             created_at TIMESTAMPTZ NOT NULL,
             updated_at TIMESTAMPTZ NOT NULL,
             project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-            org_type_id UUID REFERENCES withdrawal_reason_definitions(id) ON DELETE SET NULL,
+            org_type_id UUID REFERENCES end_reason_definitions(id) ON DELETE SET NULL,
             name_override VARCHAR(100),
             display_order_override INTEGER,
             is_enabled BOOLEAN NOT NULL DEFAULT true,
             kind VARCHAR(16),
-            CONSTRAINT uq_project_withdrawal_reasons_project_org UNIQUE (project_id, org_type_id),
-            CONSTRAINT ck_project_withdrawal_reasons_local_has_name_and_kind CHECK (
+            end_kind VARCHAR(16),
+            CONSTRAINT uq_project_end_reasons_project_org UNIQUE (project_id, org_type_id),
+            CONSTRAINT ck_project_end_reasons_local_has_name_and_kind CHECK (
                 org_type_id IS NOT NULL OR (name_override IS NOT NULL AND kind IS NOT NULL)
             )
         )
@@ -143,33 +146,38 @@ def _create_tables() -> None:
 
 
 def _move_requirements() -> None:
-    """An archived requirement becomes Withdrawn (Archived) when it was ever approved, else Draft with the flag; an approved
-    one with the archive flag becomes Withdrawn (Archived)."""
-    conn = op.get_bind()
-    current = "FROM requirements r JOIN requirement_versions v ON v.requirement_id = r.id AND v.valid_to IS NULL"
-    ever_approved = (
-        "EXISTS (SELECT 1 FROM requirement_versions h WHERE h.requirement_id = r.id AND h.status = 'approved')"
+    """Requirement states and the archive flag onto the standard end states (see `migrate_versioned`)."""
+    esm.migrate_versioned(
+        artefact_type="requirement", record_table="requirements", version_table="requirement_versions",
+        fk="requirement_id", approved_states=("approved",), working_states=("draft", "reviewed"),
+        withdrawn_from={"archived": "retired"}, renames={"reviewed": "under_review"}, has_organization=False,
     )
-    esm.insert_outcomes(
-        artefact_type="requirement", id_expr="r.id", project_expr="r.project_id", organization_expr="NULL",
-        reason_kind="archived", previous_state="approved", when_expr="COALESCE(r.archived_at, v.created_at)",
-        from_sql=current, where_sql=f"(v.status = 'archived' AND {ever_approved}) OR (v.status = 'approved' AND r.is_archived)",
-    )
-    conn.execute(text(
-        "UPDATE requirements r SET is_archived = true, archived_at = COALESCE(r.archived_at, now()) "
-        "FROM requirement_versions v WHERE v.requirement_id = r.id AND v.valid_to IS NULL AND v.status = 'archived'"
-    ))
-    conn.execute(text(
-        "UPDATE requirement_versions v SET status = 'withdrawn' FROM requirements r "
-        "WHERE v.requirement_id = r.id AND v.valid_to IS NULL AND r.is_archived AND v.status IN ('approved', 'archived') "
-        "AND EXISTS (SELECT 1 FROM record_outcomes o WHERE o.artefact_type = 'requirement' AND o.artefact_id = r.id)"
-    ))
-    esm.rename_states("requirement_versions", "status", {"archived": "draft"})
+    esm.rename_lifecycle_config("requirement", {"reviewed": "under_review"})
 
 
 def _move_change_requests() -> None:
-    esm.rename_states("change_requests", "status", {"in_review": "under_review", "withdrawn": "cancelled"})
-    esm.rename_lifecycle_config("change_request", {"in_review": "under_review"})
+    """`submitted` and `in_review` merge into `under_review`; a pulled-back request (`withdrawn`) is Abandoned."""
+    esm.migrate_flat(
+        artefact_type="change_request", table="change_requests", approved_states=("approved",),
+        working_states=("draft", "submitted", "in_review"), abandoned_from={"withdrawn": "not_needed"},
+        renames={"submitted": "under_review", "in_review": "under_review"}, flag_column=None,
+    )
+    esm.rename_lifecycle_config("change_request", {"submitted": "under_review", "in_review": "under_review"})
+
+
+def _move_actions_status() -> None:
+    """An action takes a status (Active, Withdrawn) in place of its archive flag."""
+    op.execute("ALTER TABLE requirement_actions ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'active'")
+    if esm.column_exists("requirement_actions", "is_archived"):
+        conn = op.get_bind()
+        esm.insert_outcomes(
+            artefact_type="requirement_action", from_sql="FROM requirement_actions r", where_sql="r.is_archived",
+            id_expr="r.id", project_expr="r.project_id", organization_expr="NULL", reason_kind="retired",
+            previous_state="active", when_expr="COALESCE(r.archived_at, r.updated_at)",
+        )
+        conn.execute(text("UPDATE requirement_actions SET status = 'withdrawn' WHERE is_archived"))
+        for column in ("is_archived", "archived_at", "archived_by"):
+            op.execute(f"ALTER TABLE requirement_actions DROP COLUMN IF EXISTS {column}")
 
 
 def _move_actions_up() -> None:
@@ -215,6 +223,7 @@ def upgrade() -> None:
     _move_requirements()
     _move_change_requests()
     _move_actions_up()
+    _move_actions_status()
 
 
 def downgrade() -> None:
@@ -233,16 +242,24 @@ def downgrade() -> None:
         WHERE EXISTS (SELECT 1 FROM requirement_action_results r WHERE r.action_id = a.id)
         """
     ))
-    esm.rename_states("change_requests", "status", {"under_review": "in_review", "cancelled": "withdrawn"})
-    esm.rename_lifecycle_config("change_request", {"under_review": "in_review"})
-    esm.restore_outcomes(
-        artefact_type="requirement", table="requirement_versions", column="status", by_kind={"archived": "archived"},
-        withdrawn_default="archived", id_column="requirement_id",
+    esm.unmigrate_flat(
+        artefact_type="change_request", table="change_requests", by_kind={}, default="approved", abandoned_to="withdrawn",
+        renames={"under_review": "in_review"},
     )
-    esm.delete_outcomes("requirement")
+    esm.rename_lifecycle_config("change_request", {"under_review": "in_review"})
+    esm.unmigrate_versioned(
+        artefact_type="requirement", record_table="requirements", version_table="requirement_versions",
+        fk="requirement_id", by_kind={"retired": "archived"}, default="archived", abandoned_to="draft",
+        renames={"under_review": "reviewed"},
+    )
+    esm.rename_lifecycle_config("requirement", {"under_review": "reviewed"})
+    esm.restore_flag("requirement_actions")
+    conn.execute(text("UPDATE requirement_actions SET is_archived = true WHERE status = 'withdrawn'"))
+    op.execute("ALTER TABLE requirement_actions DROP COLUMN IF EXISTS status")
+    esm.delete_outcomes("requirement_action")
     op.execute("DROP TABLE IF EXISTS requirement_action_results")
     op.execute("DROP TABLE IF EXISTS organization_reinstate_windows")
     op.execute("DROP TABLE IF EXISTS project_reinstate_windows")
-    op.execute("DROP TABLE IF EXISTS project_withdrawal_reasons")
-    op.execute("DROP TABLE IF EXISTS withdrawal_reason_definitions")
+    op.execute("DROP TABLE IF EXISTS project_end_reasons")
+    op.execute("DROP TABLE IF EXISTS end_reason_definitions")
     op.execute("DROP TABLE IF EXISTS record_outcomes")

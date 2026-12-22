@@ -66,19 +66,19 @@ STRATEGY = "strategy"
 GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = "guiding_principle", "pain_point", "open_question"
 
 _LIFECYCLE_MIX = (
-    ("draft", 0.2), ("proposed", 0.1), ("under_review", 0.1), ("approved", 0.1), ("active", 0.4), ("withdrawn", 0.1),
+    ("draft", 0.2), ("under_review", 0.2), ("active", 0.4), ("withdrawn", 0.1), ("abandoned", 0.1),
 )
-_PRINCIPLE_MIX = (("draft", 0.2), ("proposed", 0.1), ("approved", 0.1), ("active", 0.5), ("withdrawn", 0.1))
+_PRINCIPLE_MIX = (("draft", 0.2), ("under_review", 0.1), ("active", 0.5), ("withdrawn", 0.1), ("abandoned", 0.1))
 _PER_PERSONA_AXES = ("severity", "frequency", "confidence", "value")
 _AXES = (*_PER_PERSONA_AXES, "time_criticality", "risk_reduction", "job_size")
 _PRIORITY_MIX = (("low", 0.25), ("medium", 0.5), ("high", 0.25))
 _PAIN_STATUS_MIX = tuple((s, w) for s, w in (
-    (PainPointStatus.SUBMITTED, 0.25), (PainPointStatus.TRIAGED, 0.15), (PainPointStatus.ACCEPTED, 0.25),
-    (PainPointStatus.ADDRESSED, 0.15), (PainPointStatus.COMPLETED, 0.1), (PainPointStatus.REJECTED, 0.05), (PainPointStatus.WITHDRAWN, 0.05),
+    (PainPointStatus.UNDER_REVIEW, 0.4), (PainPointStatus.ACCEPTED, 0.25), (PainPointStatus.COMPLETED, 0.2),
+    (PainPointStatus.REJECTED, 0.05), (PainPointStatus.WITHDRAWN, 0.05), (PainPointStatus.ABANDONED, 0.05),
 ))
 _QUESTION_MIX = tuple((s, w) for s, w in (
-    (OpenQuestionStatus.OPEN, 0.4), (OpenQuestionStatus.INVESTIGATING, 0.2), (OpenQuestionStatus.READY_FOR_DECISION, 0.1),
-    (OpenQuestionStatus.COMPLETED, 0.25), (OpenQuestionStatus.CANCELLED, 0.05),
+    (OpenQuestionStatus.OPEN, 0.4), (OpenQuestionStatus.INVESTIGATING, 0.3), (OpenQuestionStatus.COMPLETED, 0.25),
+    (OpenQuestionStatus.ABANDONED, 0.05),
 ))
 
 
@@ -104,12 +104,10 @@ def _versioned(
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         final = status_enum(pick_weighted(rng, status_mix))
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         _columns, title = content(rng, 1)
         batch.add(
-            {"id": record_id, "scope": scope, "organization_id": None, "is_archived": archived,
-             "archived_at": created + timedelta(days=90) if archived else None, "archived_by": creator if archived else None},
+            {"id": record_id, "scope": scope, "organization_id": None},
             creator=creator, at=created, title=title,
         )
         extra = extra_versions(rng, ctx.spec.ratios.versions_per_requirement)
@@ -208,7 +206,6 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
     batch = RecordBatch.start(ctx, PAIN_POINT, PAIN_POINT_CODE_PREFIX, PainPoint)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
-        archived = rng.random() < 0.03
         title = textgen.title(rng)
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
         record_id = batch.add(
@@ -220,8 +217,6 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
                 "priority": PainPointPriority(pick_weighted(rng, _PRIORITY_MIX)), "status": pick_weighted(rng, _PAIN_STATUS_MIX),
                 "owner_type": "user" if owner else None, "owner_id": owner,
                 "date_identified": (created + timedelta(days=rng.randint(0, 5))).date(), "is_intentional": rng.random() < 0.05,
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=title,
         )
@@ -259,7 +254,6 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
     batch = RecordBatch.start(ctx, OPEN_QUESTION, OPEN_QUESTION_CODE_PREFIX, OpenQuestion)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
-        archived = rng.random() < 0.03
         question = textgen.title(rng) + "?"
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
         batch.add(
@@ -269,8 +263,6 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
                 "priority": OpenQuestionPriority(pick_weighted(rng, _PRIORITY_MIX)), "status": pick_weighted(rng, _QUESTION_MIX),
                 "owner_type": "user" if owner else None, "owner_id": owner,
                 "due_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 700)) if rng.random() < 0.5 else None,
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=question,
         )

@@ -205,7 +205,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="architecture_element" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

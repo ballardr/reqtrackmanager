@@ -166,10 +166,10 @@ def test_archive_hides_from_default_list(client, admin_token):
     _, project, token = _setup(client, admin_token, "Persona Archive Co")
     persona = _create_project_persona(client, token, project["id"])
     base = f"{_project_base(project['id'])}/personas"
-    assert client.post(f"{base}/{persona['id']}/archive", headers=auth_headers(token)).json()["is_archived"] is True
+    assert client.post(f"{base}/{persona['id']}/archive", headers=auth_headers(token)).json()["status"] == "abandoned"
     assert client.get(base, headers=auth_headers(token)).json() == []
     assert len(client.get(base + "?include_archived=true", headers=auth_headers(token)).json()) == 1
-    assert client.post(f"{base}/{persona['id']}/unarchive", headers=auth_headers(token)).json()["is_archived"] is False
+    assert client.post(f"{base}/{persona['id']}/unarchive", headers=auth_headers(token)).json()["status"] == "draft"
 
 
 # --- Lifecycle ---------------------------------------------------------------
@@ -471,9 +471,10 @@ def test_scoring_target_provider_lists_active_personas_with_weights(client, admi
 
     with SessionLocal() as db:
         targets = {t.label: t for t in get_scoring_targets(db, uuid.UUID(project["id"]), "persona")}
-    assert set(targets) == {"Active one", "Draft one"}  # archived excluded
+    assert set(targets) == {"Active one", "Draft one", "Archived one"}  # an ended persona stays listed, not counted
     assert targets["Active one"].is_active is True and targets["Active one"].weight == 4.0
     assert targets["Draft one"].is_active is False and targets["Draft one"].weight is None
+    assert targets["Archived one"].is_active is False
 
 
 def test_scoring_target_provider_is_empty_when_module_disabled(client, admin_token):

@@ -22,6 +22,7 @@ from app.modules.product_feedback.enums import EnhancementRequestStatus
 from app.modules.product_feedback.labels import request_status_label
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestMerge
 from app.modules.product_feedback.service import REQUEST_ARTEFACT_TYPE, apply_new_version, get_current_version
+from app.modules.registry import dropped_states
 from app.services import withdrawal
 
 _S = EnhancementRequestStatus
@@ -61,7 +62,7 @@ def merge_requests(
         The new active merge row (flushed).
 
     Raises:
-        ValueError: If they are the same request, belong to different owners, either is archived, the
+        ValueError: If they are the same request, belong to different owners, either is withdrawn or abandoned, the
             canonical is itself a duplicate, the duplicate already heads a merge, or the duplicate's status
             is not open.
     """
@@ -71,9 +72,12 @@ def merge_requests(
         duplicate.scope, duplicate.project_id, duplicate.organization_id,
     ):
         raise ValueError("Only requests of the same project (or the same organisation inbox) can be merged.")
-    if canonical.is_archived or duplicate.is_archived:
-        raise ValueError("An archived request cannot be merged; unarchive it first.")
     duplicate_version = get_current_version(db, duplicate.id)
+    if (
+        get_current_version(db, canonical.id).status.value in dropped_states(REQUEST_ARTEFACT_TYPE)
+        or duplicate_version.status.value in dropped_states(REQUEST_ARTEFACT_TYPE)
+    ):
+        raise ValueError("A withdrawn or abandoned request cannot be merged; reinstate it first.")
     if active_merge_of(db, canonical.id) is not None:
         raise ValueError(f"{canonical.unique_code} is itself a duplicate; merge into the request it duplicates.")
     if db.scalar(select(EnhancementRequestMerge.id).where(

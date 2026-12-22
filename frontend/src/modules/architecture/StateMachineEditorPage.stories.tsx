@@ -131,7 +131,7 @@ export const DrawsStatesMarkersAndTransitionsFromTheModel: Story = {
     await expect(within(canvas.getByLabelText("Idle, node")).getByText(/entry \/ stop motor/)).toBeInTheDocument();
     await expect(canvas.getByText("Describes", { exact: false })).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
-    await expect((await recordActionNames(canvas, "State machine diagram")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
+    await expect((await recordActionNames(canvas, "State machine diagram")).slice(0, 4)).toEqual(["Promote to Under review", "Copy", "Activate directly", "Reject"]);
   },
 };
 
@@ -967,9 +967,9 @@ export const CommentsAreATabOfTheSelectionCard: Story = {
   },
 };
 
-export const AnArchivedDiagramCannotBeEdited: Story = {
+export const AnEndedDiagramCannotBeEdited: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ stateMachineModel: buildStateMachineModel({ diagram: buildStateMachine({ is_archived: true }) }) });
+    mockArchitectureReads({ stateMachineModel: buildStateMachineModel({ diagram: buildStateMachine({ is_ended: true }) }) });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -1267,9 +1267,9 @@ export const TheDeleteKeyRemovesASelectedNoteAtOnceAndUndoBringsItBack: Story = 
   },
 };
 
-export const AnArchivedDiagramCannotPlaceOrEditNotes: Story = {
+export const AnEndedDiagramCannotPlaceOrEditNotes: Story = {
   beforeEach: () => {
-    mockArchitectureReads({ elements: [buildElement()], stateMachineModel: { ...modelWithNotes(), diagram: buildStateMachine({ is_archived: true }) } });
+    mockArchitectureReads({ elements: [buildElement()], stateMachineModel: { ...modelWithNotes(), diagram: buildStateMachine({ is_ended: true }) } });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

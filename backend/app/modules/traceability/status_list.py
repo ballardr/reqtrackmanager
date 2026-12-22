@@ -32,6 +32,7 @@ from typing import Any, Literal
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.modules.registry import summary_is_dropped
 from app.modules.traceability import exception_views, labels
 from app.modules.traceability import status as traceability_status
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES
@@ -164,7 +165,7 @@ def status_page(
             record_summaries.list_summaries(db, project_id, artefact_type) if record_ids is None
             else list(record_summaries.read_summaries(db, project_id, artefact_type, sorted(record_ids)).values())
         )
-        return [Entry(s.id, *exception_views.record_code_and_title(s)) for s in summaries if not s.is_archived]
+        return [Entry(s.id, *exception_views.record_code_and_title(s)) for s in summaries if not summary_is_dropped(artefact_type, s)]
 
     entries = scope.collect(
         db, project, user_id, artefact_type, entries_of,

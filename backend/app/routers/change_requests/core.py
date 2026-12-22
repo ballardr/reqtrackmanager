@@ -74,7 +74,7 @@ def _require_can_create_change_request(db: Session, user: User, project: Project
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission to submit change requests on this project.")
 
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.UNDER_REVIEW,)
 
 
 @dataclass

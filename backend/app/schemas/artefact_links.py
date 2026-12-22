@@ -83,7 +83,7 @@ class ArtefactLinkOtherEnd(BaseModel):
     type_label: str
     label: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     project_id: UUID | None = None
 
 

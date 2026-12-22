@@ -103,7 +103,7 @@ import { PersonalDataPolicyPanel } from "../components/PersonalDataPolicyPanel";
 import { ProjectCodePolicyPanel } from "../components/ProjectCodePolicyPanel";
 import { OrgExternalSystemsPanel } from "../components/ExternalSystemsPanels";
 import { OrgRequirementTypesPanel } from "../components/RequirementTypesPanels";
-import { OrgWithdrawalReasonsPanel, ReinstateWindowPanel } from "../components/WithdrawalSettingsPanels";
+import { OrgEndReasonsPanel, ReinstateWindowPanel } from "../components/EndSettingsPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { MemberRoleVisibilitySettingsPanel } from "../components/MemberRoleVisibilitySettingsPanel";
 import { RequirementAliasSettingsPanel } from "../components/RequirementAliasSettingsPanel";
@@ -2560,11 +2560,11 @@ export function OrgAdminPage() {
               <OrgExternalSystemsPanel orgId={org.id} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.withdrawalReasons" title={strings.withdrawalSettings.reasonsHeading} help={strings.withdrawalSettings.reasonsOrgHelp}>
-              <OrgWithdrawalReasonsPanel orgId={org.id} />
+            <CollapsibleSection sectionKey="orgAdmin.withdrawalReasons" title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsOrgHelp}>
+              <OrgEndReasonsPanel orgId={org.id} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.reinstateWindow" title={strings.withdrawalSettings.windowHeading} help={strings.withdrawalSettings.windowHelp}>
+            <CollapsibleSection sectionKey="orgAdmin.reinstateWindow" title={strings.endSettings.windowHeading} help={strings.endSettings.windowHelp}>
               <ReinstateWindowPanel organizationId={org.id} />
             </CollapsibleSection>
 

@@ -28,6 +28,7 @@ from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, DECISION_TYPES, decision_type_names
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -107,7 +108,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     assets: dict[uuid.UUID, FileAsset] = {}
     decisions = list(db.scalars(select(Decision).where(Decision.project_id == project.id).order_by(Decision.unique_code)))
     type_names = decision_type_names(db, [d.decision_type_id for d in decisions])
-    user_ids = {d.creator_id for d in decisions} | {d.archived_by for d in decisions}
+    user_ids = {d.creator_id for d in decisions}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_({u for u in user_ids if u})))} if decisions else {}
     prime_record_tag_names(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
     prime_record_placements(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
@@ -120,8 +121,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "type_name": type_names.get(d.decision_type_id), "status": d.status.value,
             "decision_date": _j(d.decision_date), "decision_maker": principal_to_bundle(db, d.decision_maker_type, d.decision_maker_id),
             "owner": principal_to_bundle(db, d.owner_type, d.owner_id), **{f: getattr(d, f) for f in _TEXT_FIELDS},
-            "created_by_email": emails.get(d.creator_id), "created_at": _j(d.created_at), "is_archived": d.is_archived,
-            "archived_at": _j(d.archived_at), "archived_by_email": (emails.get(d.archived_by) if d.archived_by else None),
+            "created_by_email": emails.get(d.creator_id), "created_at": _j(d.created_at),
             "link_key": link_key(DECISION_ARTEFACT_TYPE, d.id),
             "tags": record_tag_names(db, DECISION_ARTEFACT_TYPE, d.id),
             "placements": record_placements(db, DECISION_ARTEFACT_TYPE, d.id),
@@ -165,8 +165,6 @@ def import_project_data(
         context = f"Decision {entry['ref']}"
         type_id = types.row_id(entry.get("type_name") or "Imported")
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
-        archived = bool(entry.get("is_archived"))
-        archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
         maker = principal_columns_from_bundle(
             db, entry, "decision_maker", organization_id=organization_id, project_id=project.id, users=users,
             warnings=warnings, context=f"{context} decision maker", required=False,
@@ -174,14 +172,14 @@ def import_project_data(
         decision = Decision(
             project_id=project.id, unique_code=generate_unique_code(db, project, DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX),
             title=entry["title"], decision_statement=entry["decision_statement"], decision_type_id=type_id,
-            status=DecisionStatus(entry.get("status", "draft")), decision_date=_date(entry.get("decision_date")),
+            status=DecisionStatus(legacy_end_status(DECISION_ARTEFACT_TYPE, entry.get("status", "draft"),
+                bool(entry.get("is_archived")))), decision_date=_date(entry.get("decision_date")),
             **maker,
             **principal_columns_from_bundle(
                 db, entry, "owner", organization_id=organization_id, project_id=project.id, users=users, warnings=warnings,
                 context=f"{context} owner", required=True,
             ),
-            **{f: entry.get(f) for f in _TEXT_FIELDS}, creator_id=creator_id, is_archived=archived,
-            archived_at=_dt(entry.get("archived_at")), archived_by=(archiver or creator_id) if archived else None,
+            **{f: entry.get(f) for f in _TEXT_FIELDS}, creator_id=creator_id,
         )
         db.add(decision)
         db.flush()

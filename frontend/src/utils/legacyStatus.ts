@@ -3,7 +3,7 @@
  *
  * The status spellings that links and bookmarks made before the standard end states still carry, and the status each now
  * means, for `useUrlChoice`'s `aliases`. A spelling applies only where the page's own list of statuses has the new value
- * and not the old one, so `withdrawn` reads as `cancelled` on a type that has no Withdrawn state and stays itself on one that has.
+ * and not the old one, so `withdrawn` reads as `abandoned` on a type that has no Withdrawn state and stays itself on one that has.
  *
  * Responsibilities:
  * - `LEGACY_STATUS_PARAMS`: one map of old spelling to current status for every page that filters on a status.
@@ -23,5 +23,9 @@ export const LEGACY_STATUS_PARAMS: Readonly<Record<string, string>> = {
   retired: "withdrawn",
   revoked: "withdrawn",
   archived: "withdrawn",
-  withdrawn: "cancelled",
+  withdrawn: "abandoned",
+  cancelled: "abandoned",
+  requested: "under_review",
+  proposed: "under_review",
+  published: "active",
 };

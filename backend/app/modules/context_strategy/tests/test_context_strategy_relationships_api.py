@@ -147,7 +147,7 @@ def _create_requirement(client, token, project_id, component_id, category_id, na
 
 def _advance_strategy_to_active(client, token, project_id, strategy_id) -> None:
     base = f"{_project_base(project_id)}/strategies/{strategy_id}"
-    for action in ("propose", "submit-for-review", "approve", "activate"):
+    for action in ("submit-for-review", "approve"):
         resp = client.post(f"{base}/{action}", json={}, headers=auth_headers(token))
         assert resp.status_code == 200, resp.text
 
@@ -382,7 +382,6 @@ def test_approve_strategy_via_mcp_requires_ai_approvals_enabled(client, admin_to
     org, project, token = _setup(client, admin_token, "Relationships MCP Approve Co")
     strategy = _create_strategy(client, token, project["id"])
     base = f"{_project_base(project['id'])}/strategies/{strategy['id']}"
-    client.post(f"{base}/propose", json={}, headers=auth_headers(token))
     client.post(f"{base}/submit-for-review", json={}, headers=auth_headers(token))
 
     # MCP-originated, neither flag enabled yet: rejected.
@@ -392,14 +391,13 @@ def test_approve_strategy_via_mcp_requires_ai_approvals_enabled(client, admin_to
     # A plain UI/API call is unaffected by the flags either way.
     resp = client.post(f"{base}/approve", json={}, headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_approve_strategy_via_mcp_succeeds_once_both_flags_enabled(client, admin_token):
     org, project, token = _setup(client, admin_token, "Relationships MCP Approve Enabled Co")
     strategy = _create_strategy(client, token, project["id"])
     base = f"{_project_base(project['id'])}/strategies/{strategy['id']}"
-    client.post(f"{base}/propose", json={}, headers=auth_headers(token))
     client.post(f"{base}/submit-for-review", json={}, headers=auth_headers(token))
 
     _set_org_ai_approvals(client, token, org["id"], True)
@@ -407,7 +405,7 @@ def test_approve_strategy_via_mcp_succeeds_once_both_flags_enabled(client, admin
 
     resp = client.post(f"{base}/approve", json={}, headers=_mcp_headers(token))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_deleting_the_org_removes_its_artefact_links_and_type_overrides(client, admin_token):

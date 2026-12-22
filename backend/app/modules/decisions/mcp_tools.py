@@ -1,7 +1,7 @@
 """
 Module: modules.decisions.mcp_tools
 
-The MCP tools that author a Decision: create a draft, edit it and move it forward to Proposed and Under review. Approval and
+The MCP tools that author a Decision: create a draft, edit it and move it forward to Under review. Approval and
 rejection stay with `module.py`'s gated tools, and a Decision is never approved here.
 
 Each tool is a declaration over an existing route (`project_router/core.py`, `project_router/workflow.py`), so the route's
@@ -56,7 +56,7 @@ _CONTENT = [
 AUTHORING_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="create_decision",
-        description="Creates a Decision in Draft status. Move it forward with `decisions_propose_decision`.",
+        description="Creates a Decision in Draft status. Move it forward with `decisions_submit_decision_for_review`.",
         method="POST", path_template=_PREFIX, params=[_PROJECT, *_CONTENT],
     ),
     McpToolDefinition(
@@ -69,13 +69,16 @@ AUTHORING_TOOLS: tuple[McpToolDefinition, ...] = (
     ),
     McpToolDefinition(
         name="propose_decision",
-        description="Moves a Draft Decision to Proposed, ready for others to review. The owner or a Decision role holder may do it.",
+        description=(
+            "Moves a Draft Decision to Under review, ready for an approver to decide it (the same move as "
+            "`decisions_submit_decision_for_review`). The owner or a Decision role holder may do it."
+        ),
         method="POST", path_template=f"{_PREFIX}/{{decision_id}}/propose", params=[_PROJECT, _DECISION],
     ),
     McpToolDefinition(
         name="submit_decision_for_review",
         description=(
-            "Moves a Proposed Decision to Under review, where an approver can decide it. Approval is a separate step "
+            "Moves a Draft Decision to Under review, where an approver can decide it. Approval is a separate step "
             "(`decisions_approve_decision`)."
         ),
         method="POST", path_template=f"{_PREFIX}/{{decision_id}}/submit-for-review", params=[_PROJECT, _DECISION],

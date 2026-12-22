@@ -105,7 +105,6 @@ class Risk(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Project-scoped identifier (e.g. `"RSK-003"`), from
             `services.sequences.generate_unique_code`.
         creator_id: Who created the record.
-        is_archived / archived_at / archived_by: Soft-delete.
         review_due_notified_for / review_overdue_notified_for: The `review_date`
             value for which the "review due soon" / "review overdue" notification
             was last sent. Bookkeeping so each sweep notifies once per date; a
@@ -120,9 +119,6 @@ class Risk(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     review_due_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_overdue_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
 

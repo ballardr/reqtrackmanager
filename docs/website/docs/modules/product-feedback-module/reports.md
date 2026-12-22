@@ -28,7 +28,7 @@ An **organisation-wide** version of each report is on the Organisation overview'
 | **Triage ageing** (F4) | Requests waiting for a decision | Waiting longer than (days), Include the inbox |
 | **Problem demand** (F5) | Pain Points by how many people ask for a fix | none |
 
-Archived requests and merged duplicates never appear (a duplicate's demand and links belong to its canonical request). **Include the inbox** applies to organisation-wide runs only.
+Withdrawn and abandoned requests and merged duplicates never appear (a duplicate's demand and links belong to its canonical request). **Include the inbox** applies to organisation-wide runs only.
 
 ### Demand ranking (F1)
 

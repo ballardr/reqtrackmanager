@@ -364,7 +364,7 @@ export const BulkTagSelectedOpensTheTagDialog: Story = {
 
 /** Filter select options render the existing `REQUIREMENT_STATUS_LABEL` map
  *, not the raw
- * backend enum string — "Under review", not "in_review". */
+ * backend enum string — "Under review", not "under_review". */
 export const StatusFilterOptionsUseLabelMap: Story = {
   beforeEach: () => mockRequirementsListApis("manager"),
   play: async ({ canvasElement }) => {
@@ -372,14 +372,14 @@ export const StatusFilterOptionsUseLabelMap: Story = {
     await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
     const statusSelect = canvas.getByLabelText("Status") as HTMLSelectElement;
     const optionLabels = Array.from(statusSelect.options).map((o) => o.textContent);
-    await expect(optionLabels).toContain("Reviewed");
-    await expect(optionLabels).not.toContain("reviewed");
+    await expect(optionLabels).toContain("Under review");
+    await expect(optionLabels).not.toContain("under_review");
   },
 };
 
-/** The "Include archived" checkbox makes an archived requirement reachable;
+/** The "Include ended" checkbox makes a withdrawn requirement reachable;
  * the default list excludes them. */
-export const IncludeArchivedFilterShowsArchivedRequirement: Story = {
+export const IncludeEndedFilterShowsWithdrawnRequirement: Story = {
   beforeEach: () => {
     mockRequirementsListApis("manager");
     spyOn(api, "getPage").mockImplementation(async (path: string) => {
@@ -387,7 +387,7 @@ export const IncludeArchivedFilterShowsArchivedRequirement: Story = {
         return {
           items: [
             buildRequirement({ id: "r1", unique_code: "AUTH-LOG-001", name: "Reset password", component_id: "c1", category_id: "cat1", target_stage_id: "s1" }),
-            buildRequirement({ id: "r3", unique_code: "AUTH-LOG-003", name: "Retired requirement", component_id: "c1", category_id: "cat1", target_stage_id: "s1", is_archived: true }),
+            buildRequirement({ id: "r3", unique_code: "AUTH-LOG-003", name: "Retired requirement", component_id: "c1", category_id: "cat1", target_stage_id: "s1", status: "withdrawn" }),
           ],
           total: 2,
         };
@@ -403,9 +403,9 @@ export const IncludeArchivedFilterShowsArchivedRequirement: Story = {
     await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
     await expect(canvas.queryByText("Retired requirement")).not.toBeInTheDocument();
 
-    await userEvent.click(canvas.getByLabelText("Include archived"));
+    await userEvent.click(canvas.getByLabelText("Include ended"));
     await waitFor(() => expect(canvas.getByText("Retired requirement")).toBeInTheDocument());
-    await expect(canvas.getByText("Archived", { selector: "span.badge" })).toBeInTheDocument();
+    await expect(canvas.getAllByText("Withdrawn", { selector: ".badge" }).length).toBeGreaterThan(0);
   },
 };
 
@@ -711,7 +711,7 @@ export const BulkSelectShowsToolbar: Story = {
     await expect(canvas.getByText("1 selected")).toBeInTheDocument();
     await userEvent.click(canvas.getByLabelText("Select RPT-EXP-002 Nightly export"));
     await expect(canvas.getByText("2 selected")).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Archive selected" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "End selected" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Move to stage" })).toBeInTheDocument();
 
     await userEvent.click(canvas.getByRole("button", { name: "Clear selection" }));
@@ -761,11 +761,11 @@ export const BulkArchiveConfirmAndToast: Story = {
     await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "List view" }));
     await userEvent.click(canvas.getByLabelText("Select all"));
-    await userEvent.click(canvas.getByRole("button", { name: "Archive selected" }));
+    await userEvent.click(canvas.getByRole("button", { name: "End selected" }));
 
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Archive 2 requirements?" }));
+    const dialog = within(within(document.body).getByRole("dialog", { name: "End 2 requirements?" }));
     await expect(dialog.getByText("They move out of the active list, but their history and links are kept.")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Archive selected" }));
+    await userEvent.click(dialog.getByRole("button", { name: "End selected" }));
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/r1`));
     await expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/r2`);
@@ -826,10 +826,10 @@ export const BulkArchivePartialFailureShowsToast: Story = {
     await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "List view" }));
     await userEvent.click(canvas.getByLabelText("Select all"));
-    await userEvent.click(canvas.getByRole("button", { name: "Archive selected" }));
+    await userEvent.click(canvas.getByRole("button", { name: "End selected" }));
 
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Archive 2 requirements?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Archive selected" }));
+    const dialog = within(within(document.body).getByRole("dialog", { name: "End 2 requirements?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "End selected" }));
 
     await waitFor(() => expect(within(document.body).getByText("1 updated, 1 failed")).toBeInTheDocument());
   },

@@ -5,16 +5,17 @@ The Context & Strategy Module: four artefact types (Strategy, Pain Point, Guidin
 Question) and the relationships between them. The package owns its enums, models and `ModuleDefinition`, not
 `app.models`.
 
-- Strategy (organisation or project scope): `Draft -> Proposed -> Under Review -> Approved -> Active ->
-  Superseded/Retired`, with a version-history table.
+- Strategy (organisation or project scope): `Draft -> Under review -> Active -> Withdrawn` (or `Abandoned` before it is
+  active), with a version-history table.
 - A Future State is a Strategy of the type "Future state": the organisation's Strategy type list (`strategy_types`) names
   the types, each with an optional code prefix.
-- Pain Point (project only): no version history; a branching `Submitted -> Triaged -> {Rejected | Duplicate | Accepted
-  -> Addressed -> Closed}` lifecycle and a two-tier (organisation base, project override) type vocabulary.
-- Guiding Principle (organisation or project scope, version history): a shorter lifecycle without `Under Review` (see
+- Pain Point (project only): no version history; a branching `Under review -> {Rejected | Accepted ->
+  Completed}` lifecycle (a duplicate is Rejected; Withdrawn or Abandoned ends it) and a two-tier (organisation base, project override)
+  type vocabulary.
+- Guiding Principle (organisation or project scope, version history): the Strategy lifecycle (see
   `enums.GuidingPrincipleStatus`).
-- Open Question (project only, no version history): a branching `Open -> Investigating -> {Withdrawn | Ready for
-  Decision -> {Resolved | Withdrawn}}` lifecycle and two project roles (`open_question_owner`,
+- Open Question (project only, no version history): a branching `Open -> Investigating -> Completed` lifecycle (Abandoned
+  ends it) and two project roles (`open_question_owner`,
   `open_question_resolver`; §9.4's "Question Owner / Project Manager" and "Decision Maker" tiers; see `module.py`).
 
 Responsibilities:

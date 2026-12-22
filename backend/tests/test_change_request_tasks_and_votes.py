@@ -157,4 +157,4 @@ def test_voting_is_advisory_and_does_not_auto_decide(client, admin_token, org_id
         json={"vote": "reject"}, headers=auth_headers(admin_token),
     )
     resp = client.get(f"/api/v1/projects/{project['id']}/change-requests/{cr['id']}", headers=auth_headers(admin_token))
-    assert resp.json()["status"] == "submitted"
+    assert resp.json()["status"] == "under_review"

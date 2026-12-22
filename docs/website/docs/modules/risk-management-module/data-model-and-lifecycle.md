@@ -37,7 +37,7 @@ A **Risk type** categorises a Risk. An organisation starts with twelve: Safety, 
 
 ## Lifecycle
 
-The main line is *Identified → Assessed → Treatment planned → Treatment in progress → Mitigated → Completed*. A Risk can instead reach an outcome such as **Accepted**, **Transferred**, **Avoided**, **Realised** or **Rejected**, and each of those leads to **Completed**. An Accepted Risk can also be **Withdrawn** with a reason, and reinstated or restarted from Identified.
+The main line is *Identified → Assessed → Treatment planned → Treatment in progress → Mitigated → Completed*. A Risk can instead reach an outcome such as **Accepted**, **Transferred**, **Avoided**, **Realised** or **Rejected**, and each of those but Rejected leads to **Completed**. An Accepted Risk can also be **Withdrawn** with a reason, and reinstated or restarted as a new copy. A Risk that is still being worked on can be **Abandoned** with a reason, and an abandoned or rejected Risk is restarted from Identified.
 
 ```mermaid
 stateDiagram-v2
@@ -57,7 +57,7 @@ stateDiagram-v2
     Transferred --> Completed
     Avoided --> Completed
     Realised --> Completed
-    Rejected --> Completed
+    Identified --> Abandoned: abandon (a reason)
     Accepted --> Withdrawn: withdraw (a reason)
     Withdrawn --> Accepted: reinstate
     Completed --> Assessed: reopen
@@ -87,9 +87,9 @@ A move is refused, naming what is missing, until the Risk has the facts the **ta
 
 Once a Risk is **Accepted**, its levels, acceptance criteria and treatment strategy can't be edited in place. To change them, move the Risk back to Assessed first. Otherwise a Risk Manager could change the residual rating after the acceptor had signed it off, which would defeat having a separate acceptor.
 
-### Archiving
+### Abandoning
 
-An archived Risk keeps its history but is hidden from the register unless **Show archived** is ticked, and can't change status until unarchived.
+An abandoned Risk keeps its history but is hidden from the register unless **Show ended** is ticked, and can't change status until it is restarted.
 
 ## Where this fits
 

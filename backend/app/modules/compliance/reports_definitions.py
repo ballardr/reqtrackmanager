@@ -146,11 +146,11 @@ def _evidence_cells(ctx: ReportContext, evidence: ComplianceReportEvidenceRow) -
     return [
         code, evidence.title, evidence.issuing_organisation, evidence.issued_date, evidence.expiry_date,
         compliance_evidence_validity_state_label(evidence.validity_state), str(evidence.linked_requirement_count),
-        "Yes" if evidence.is_archived else "No", evidence.tags,
+        "Yes" if evidence.is_withdrawn else "No", evidence.tags,
     ]
 
 
-_EVIDENCE_COLUMNS = ["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Linked to", "Archived", "Tags"]
+_EVIDENCE_COLUMNS = ["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Linked to", "Withdrawn", "Tags"]
 _VALIDITY_COLUMN = _EVIDENCE_COLUMNS.index("Validity")
 
 

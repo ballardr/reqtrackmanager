@@ -175,12 +175,10 @@ class RequestOut(ProjectScopedRow):
     project_id: UUID | None = None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None = None
-    archived_by: UUID | None = None
     title: str
     description: str
     status: EnhancementRequestStatus
+    is_ended: bool = False
     allowed_next_statuses: list[EnhancementRequestStatus]
     owner: PrincipalOut | None = None
     external_refs: list[ExternalRefOut] = Field(default_factory=list)

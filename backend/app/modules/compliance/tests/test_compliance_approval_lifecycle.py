@@ -32,7 +32,7 @@ def test_the_definition_is_valid_and_registered_instead_of_carrying_a_reason():
     assert validate_definition(LIFECYCLES[TYPE]) == []
     module_key, definition = get_lifecycles()[TYPE]
     assert module_key == "compliance"
-    assert definition.path == ("not_assessed", "assessed", "pending_approval", "approved")
+    assert definition.path == ("needs_assessment", "assessed", "pending_approval", "approved")
     assert (definition.optional, definition.gated) == (("pending_approval",), ("approved",))
     assert TYPE not in get_no_lifecycle_types()
 

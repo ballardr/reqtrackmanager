@@ -24,15 +24,12 @@ from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.services.search_core import record_comments_of
 
-_IS_ARCHIVED = Workflow.in_use.is_(False)
-
-
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     WORKFLOW_ARTEFACT_TYPE: ArtefactSearchProvider(
         from_clause=Workflow.__table__,
         columns=SearchColumns(
             id=Workflow.id, project_id=Workflow.project_id, code=Workflow.unique_code, title=Workflow.title,
-            status=Workflow.served_status, is_archived=_IS_ARCHIVED, updated_at=Workflow.updated_at,
+            status=Workflow.served_status, updated_at=Workflow.updated_at,
             organization_id=Workflow.organization_id, version=Workflow.row_version,
         ),
         fields=(
@@ -52,7 +49,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         .join(Workflow.__table__, Workflow.id == WorkflowStep.workflow_id),
         columns=SearchColumns(
             id=WorkflowStep.id, project_id=WorkflowStep.project_id, code=WorkflowStep.unique_code, title=WorkflowStep.name,
-            status=Workflow.served_status, is_archived=_IS_ARCHIVED, updated_at=WorkflowStep.updated_at,
+            status=Workflow.served_status, updated_at=WorkflowStep.updated_at,
             organization_id=WorkflowStep.organization_id, owner_id=WorkflowStep.workflow_id,
             version=WorkflowStep.row_version,
         ),

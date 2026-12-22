@@ -202,7 +202,7 @@ REVIEW = StarterLayout(
                 [("code", "Code"), ("title", "Requirement"), ("status", "Status"), ("owner", "Owner"),
                  ("reviewer", "Reviewer"), ("review_date", "Review date")],
                 empty="No requirements are awaiting review.",
-                where=[{"field": "status", "op": "in", "value": ["draft", "reviewed"]}],
+                where=[{"field": "status", "op": "in", "value": ["draft", "under_review"]}],
             ),
         )),
         (20, section(
@@ -212,7 +212,7 @@ REVIEW = StarterLayout(
                 "change_request",
                 [("code", "Code"), ("title", "Change request"), ("kind", "Kind"), ("status", "Status"), ("submitted_at", "Submitted")],
                 empty="No change requests are under review.",
-                where=[{"field": "status", "op": "in", "value": ["submitted", "under_review"]}],
+                where=[{"field": "status", "op": "in", "value": ["under_review"]}],
             ),
         )),
     ),

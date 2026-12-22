@@ -47,12 +47,12 @@ def _status(client, token, project_id, record_id) -> str:
 
 
 def _reasons(client, token, project_id) -> dict[str, dict]:
-    rows = client.get(f"/api/v1/projects/{project_id}/withdrawal-reasons", headers=auth_headers(token))
+    rows = client.get(f"/api/v1/projects/{project_id}/end-reasons", headers=auth_headers(token))
     assert rows.status_code == 200, rows.text
     return {row["kind"]: row for row in rows.json()}
 
 
-@pytest.mark.parametrize("kind", ["superseded", "retired", "archived"])
+@pytest.mark.parametrize("kind", ["superseded", "retired", "revoked"])
 def test_a_record_is_withdrawn_with_each_reason_and_reads_back_its_overlay(client, admin_token, kind):
     _, project, token = _setup(client, admin_token, f"Withdraw {kind} Co")
     pid, record = project["id"], _approved_requirement(client, token, project["id"])
@@ -88,7 +88,7 @@ def test_revoked_needs_a_note_and_a_draft_cannot_be_withdrawn(client, admin_toke
     assert client.post(_route(pid, draft, "withdraw"), json={"reason_id": revoked["id"], "note": "x"}, headers=auth_headers(token)).status_code == 409
 
 
-def test_reinstating_inside_the_window_restores_the_state_and_restarting_makes_a_draft(client, admin_token):
+def test_reinstating_inside_the_window_restores_the_state_and_restarting_makes_a_draft_copy(client, admin_token):
     _, project, token = _setup(client, admin_token, "Withdraw Reinstate Co")
     pid, record = project["id"], _approved_requirement(client, token, project["id"])
     retired = _reasons(client, token, pid)["retired"]
@@ -104,7 +104,10 @@ def test_reinstating_inside_the_window_restores_the_state_and_restarting_makes_a
     assert client.post(_route(pid, record, "withdraw"), json={"reason_id": retired["id"]}, headers=auth_headers(token)).status_code == 200
     restarted = client.post(_route(pid, record, "restart"), json={"comment": "Start over"}, headers=auth_headers(token))
     assert restarted.status_code == 200, restarted.text
-    assert _status(client, token, pid, record) == "draft"
+    copy = restarted.json()["restarted_as"]
+    assert copy is not None and copy["id"] != record
+    assert _status(client, token, pid, record) == "withdrawn"
+    assert _status(client, token, pid, copy["id"]) == "draft"
 
 
 def test_a_closed_window_refuses_reinstate_and_leaves_restart(client, admin_token):
@@ -118,7 +121,8 @@ def test_a_closed_window_refuses_reinstate_and_leaves_restart(client, admin_toke
     withdrawn = client.post(_route(pid, record, "withdraw"), json={"reason_id": retired["id"]}, headers=auth_headers(token)).json()
     assert withdrawn["outcome"]["can_reinstate"] is False
     assert client.post(_route(pid, record, "reinstate"), json={"comment": "x"}, headers=auth_headers(token)).status_code == 409
-    assert client.post(_route(pid, record, "restart"), json={"comment": "x"}, headers=auth_headers(token)).status_code == 200
+    restarted = client.post(_route(pid, record, "restart"), json={"comment": "x"}, headers=auth_headers(token))
+    assert restarted.status_code == 200 and restarted.json()["restarted_as"] is not None
 
     cleared = client.delete(f"/api/v1/projects/{pid}/reinstate-window", headers=auth_headers(token))
     assert cleared.status_code == 200 and cleared.json()["has_setting"] is False
@@ -146,10 +150,10 @@ def test_a_project_hides_and_restores_an_organisation_reason(client, admin_token
     _, project, token = _setup(client, admin_token, "Withdraw Reasons Co")
     pid = project["id"]
     superseded = _reasons(client, token, pid)["superseded"]
-    assert client.delete(f"/api/v1/projects/{pid}/withdrawal-reasons/{superseded['id']}", headers=auth_headers(token)).status_code == 204
+    assert client.delete(f"/api/v1/projects/{pid}/end-reasons/{superseded['id']}", headers=auth_headers(token)).status_code == 204
     reasons = _reasons(client, token, pid)
     assert "superseded" not in {r["kind"] for r in reasons.values() if r["is_enabled"]} or "superseded" not in reasons
-    restored = client.post(f"/api/v1/projects/{pid}/withdrawal-reasons/restore", json={"org_type_ids": None}, headers=auth_headers(token))
+    restored = client.post(f"/api/v1/projects/{pid}/end-reasons/restore", json={"org_type_ids": None}, headers=auth_headers(token))
     assert restored.status_code in (200, 204), restored.text
     assert "superseded" in _reasons(client, token, pid)
 
@@ -265,3 +269,96 @@ def test_a_successor_of_another_organisation_is_refused(client, admin_token):
         json={"reason_id": superseded["id"], "successor_type": REQUIREMENT, "successor_id": home}, headers=auth_headers(token),
     )
     assert accepted.status_code == 200, accepted.text
+
+
+def _draft_requirement(client, token, project_id, name="Draft boot") -> str:
+    component_id, category_id = create_component_and_category(client, token, project_id)
+    created = client.post(
+        f"/api/v1/projects/{project_id}/requirements",
+        json={"name": name, "component_id": component_id, "category_id": category_id}, headers=auth_headers(token),
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+@pytest.mark.parametrize("kind", ["not_needed", "replaced", "inactive", "other"])
+def test_a_working_record_is_abandoned_with_each_reason_and_restarted_as_the_same_record(client, admin_token, kind):
+    _, project, token = _setup(client, admin_token, f"Abandon {kind} Co")
+    pid, record = project["id"], _draft_requirement(client, token, project["id"])
+    reason = _reasons(client, token, pid)[kind]
+
+    before = client.get(_route(pid, record, "end-state"), headers=auth_headers(token)).json()
+    assert before["can_abandon"] is True and before["can_withdraw"] is False
+
+    done = client.post(_route(pid, record, "abandon"), json={"reason_id": reason["id"], "note": "Dropped"}, headers=auth_headers(token))
+    assert done.status_code == 200, done.text
+    assert _status(client, token, pid, record) == "abandoned"
+    state = done.json()
+    assert state["kind"] == "abandoned" and state["can_abandon"] is False and state["can_restart"] is True
+    assert state["outcome"]["reason_kind"] == kind and state["outcome"]["end_kind"] == "abandoned"
+
+    restarted = client.post(_route(pid, record, "restart"), json={}, headers=auth_headers(token))
+    assert restarted.status_code == 200, restarted.text
+    assert restarted.json()["restarted_as"] is None
+    assert _status(client, token, pid, record) == "draft"
+    assert client.get(_route(pid, record, "end-state"), headers=auth_headers(token)).json()["outcome"] is None
+
+
+def test_abandon_refuses_an_approved_record_and_a_reason_that_serves_only_withdrawal(client, admin_token):
+    _, project, token = _setup(client, admin_token, "Abandon Refusals Co")
+    pid = project["id"]
+    approved = _approved_requirement(client, token, pid)
+    placed = client.get(f"/api/v1/projects/{pid}/requirements/{approved}", headers=auth_headers(token)).json()
+    draft = client.post(
+        f"/api/v1/projects/{pid}/requirements",
+        json={"name": "Draft boot", "component_id": placed["component_id"], "category_id": placed["category_id"]},
+        headers=auth_headers(token),
+    ).json()["id"]
+    reasons = _reasons(client, token, pid)
+
+    refused = client.post(_route(pid, approved, "abandon"), json={"reason_id": reasons["not_needed"]["id"]}, headers=auth_headers(token))
+    assert refused.status_code == 409
+    assert _status(client, token, pid, approved) == "approved"
+    wrong = client.post(_route(pid, draft, "abandon"), json={"reason_id": reasons["retired"]["id"]}, headers=auth_headers(token))
+    assert wrong.status_code in (409, 422), wrong.text
+    assert client.post(_route(pid, draft, "abandon"), json={}, headers=auth_headers(token)).status_code in (400, 409, 422)
+    assert _status(client, token, pid, draft) == "draft"
+    not_in_force = client.post(_route(pid, draft, "withdraw"), json={"reason_id": reasons["not_needed"]["id"]}, headers=auth_headers(token))
+    assert not_in_force.status_code == 409
+
+
+def test_an_abandoned_record_is_frozen(client, admin_token):
+    _, project, token = _setup(client, admin_token, "Abandon Frozen Co")
+    pid, record = project["id"], _draft_requirement(client, token, project["id"])
+    reason = _reasons(client, token, pid)["not_needed"]
+    assert client.post(_route(pid, record, "abandon"), json={"reason_id": reason["id"]}, headers=auth_headers(token)).status_code == 200
+    current = client.get(f"/api/v1/projects/{pid}/requirements/{record}", headers=auth_headers(token)).json()
+    edited = client.put(
+        f"/api/v1/projects/{pid}/requirements/{record}",
+        json={"name": "Renamed", "component_id": current["component_id"], "category_id": current["category_id"],
+              "owner": {"type": current["owner"]["type"], "id": current["owner"]["id"]}},
+        headers=auth_headers(token),
+    )
+    assert edited.status_code in (403, 409), edited.text
+
+
+def test_the_reason_list_has_the_seven_kinds_and_an_organisation_adds_hides_and_restores_a_name(client, admin_token):
+    org, project, token = _setup(client, admin_token, "End Reasons Co")
+    pid = project["id"]
+    assert set(_reasons(client, token, pid)) == {"superseded", "retired", "revoked", "not_needed", "replaced", "inactive", "other"}
+
+    added = client.post(
+        f"/api/v1/orgs/{org['id']}/end-reasons", json={"name": "Merged away", "kind": "replaced"}, headers=auth_headers(token),
+    )
+    assert added.status_code in (200, 201), added.text
+    names = {r["name"] for r in client.get(f"/api/v1/projects/{pid}/end-reasons", headers=auth_headers(token)).json()}
+    assert "Merged away" in names
+
+    mine = next(r for r in client.get(f"/api/v1/projects/{pid}/end-reasons", headers=auth_headers(token)).json() if r["name"] == "Merged away")
+    assert client.delete(f"/api/v1/projects/{pid}/end-reasons/{mine['id']}", headers=auth_headers(token)).status_code == 204
+    hidden = {r["name"] for r in client.get(f"/api/v1/projects/{pid}/end-reasons", headers=auth_headers(token)).json()}
+    assert "Merged away" not in hidden
+    restore = client.post(f"/api/v1/projects/{pid}/end-reasons/restore", json={"org_type_ids": None}, headers=auth_headers(token))
+    assert restore.status_code in (200, 204)
+    restored = {r["name"] for r in client.get(f"/api/v1/projects/{pid}/end-reasons", headers=auth_headers(token)).json()}
+    assert "Merged away" in restored

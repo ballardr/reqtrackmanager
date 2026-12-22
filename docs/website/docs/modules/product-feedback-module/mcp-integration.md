@@ -19,7 +19,7 @@ Product Feedback contributes 34 tools to ReqTrackManager's [MCP server](../../ap
 | Organisation inbox | 5 | Listing and creating inbox requests, the inbox's scoring scheme and system list, and moving an inbox request into a project. |
 | Reports | 5 | The five [reports](./reports.md), read-only. |
 
-Requesters, Pain Points and Requirements are linked with the **core link tools** (link types **Requested by**, **Addresses** and **Realised by**). There is **no tool to delete or archive a request**, and none that defines or hides scoring criteria: those stay in the app. Moving a request to **Delivered** is left to a person's judgement; an assistant should do it only when asked.
+Requesters, Pain Points and Requirements are linked with the **core link tools** (link types **Requested by**, **Addresses** and **Realised by**). There is **no tool to delete a request**, and none that defines or hides scoring criteria: those stay in the app. Moving a request to **Delivered** is left to a person's judgement; an assistant should do it only when asked.
 
 ## What you can ask for
 

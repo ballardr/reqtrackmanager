@@ -24,7 +24,6 @@ import { RecordTags } from "../../components/RecordTags";
 import { DetailLayout } from "../../components/DetailLayout";
 import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { MarkdownView } from "../../components/MarkdownView";
 import { RecordField, RecordFieldGroup, VersionHistoryTable } from "../../components/RecordDetailParts";
@@ -58,7 +57,7 @@ import { withLifecycleSkip } from "../../api/client";
 const ACCEPTED_LOCKED_REASON = "Locked: the rating, acceptance criteria and treatment strategy are signed off.";
 
 /** Outcome statuses, drawn as the one branch step while current. */
-const OUTCOME_STATUSES: readonly RiskStatus[] = ["accepted", "transferred", "avoided", "realised", "rejected", "withdrawn"];
+const OUTCOME_STATUSES: readonly RiskStatus[] = ["accepted", "transferred", "avoided", "realised", "rejected", "withdrawn", "abandoned"];
 
 /** The menu row that moves a risk to a status other than the next forward step. */
 function moveLabel(target: RiskStatus): string {
@@ -151,22 +150,6 @@ export function RiskDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Risk",
-    isArchived: risk?.is_archived ?? false,
-    hidden: !risk,
-    archiveBody: "This Risk will no longer appear in the active register. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!projectId || !risk) return;
-      try {
-        setRisk(await (risk.is_archived ? riskApi.unarchive(projectId, risk.id) : riskApi.archive(projectId, risk.id)));
-        showToast(risk.is_archived ? "Risk unarchived." : "Risk archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update this Risk."), "error");
-      }
-    },
-  });
-
   const skipSteps = useSkipSteps<Risk>({
     lifecycle, current: risk?.status ?? "", labels: RISK_STATUS_LABEL, noun: "Risk",
     move: (target, reason) => {
@@ -174,29 +157,30 @@ export function RiskDetailPage() {
       return withLifecycleSkip(reason, () => riskApi.transition(projectId, risk.id, target as RiskStatus, ""));
     },
     onMoved: setRisk,
-    hidden: risk?.is_archived ?? false,
+    hidden: !risk || risk.status === "completed" || risk.status === "withdrawn" || risk.status === "abandoned",
   });
 
   if (!projectId || !riskId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (risk === null || project === null) return <Spinner />;
 
+  const isEnded = risk.status === "completed" || risk.status === "withdrawn" || risk.status === "abandoned";
+
   // The next forward move, when the backend allows it; every other allowed move is a row of the actions menu.
   const nextOnPath = lifecycle.nextOnPath(RISK_MAIN_PATH, risk.status) as RiskStatus | undefined;
-  const promoteTo: RiskStatus | undefined = risk.is_archived ? undefined
-    : OUTCOME_STATUSES.includes(risk.status) && risk.status !== "withdrawn" ? "completed"
+  const promoteTo: RiskStatus | undefined = OUTCOME_STATUSES.includes(risk.status) && risk.status !== "withdrawn" && risk.status !== "abandoned" ? "completed"
     : nextOnPath;
   const promote = promoteTo && risk.allowed_next_statuses.includes(promoteTo)
     ? { to: promoteTo, onPromote: () => setMoveTarget(promoteTo) }
     : undefined;
-  const moveRows: ActionMenuItem[] = risk.is_archived ? [] : risk.allowed_next_statuses
-    .filter((s) => s !== promote?.to && s !== "withdrawn" && risk.status !== "completed" && risk.status !== "withdrawn")
+  const moveRows: ActionMenuItem[] = risk.allowed_next_statuses
+    .filter((s) => s !== promote?.to && s !== "withdrawn" && s !== "abandoned" && risk.status !== "completed" && risk.status !== "withdrawn" && risk.status !== "abandoned")
     .map((s) => ({ label: moveLabel(s), onSelect: () => setMoveTarget(s), danger: s === "rejected" }));
   const offPathStep = OUTCOME_STATUSES.includes(risk.status) ? {
     key: risk.status,
     label: RISK_STATUS_LABEL[risk.status],
     description: RISK_STATUS_DESCRIPTION[risk.status],
-    after: risk.status === "rejected" ? "identified" : risk.status === "withdrawn" ? "accepted" : "assessed",
+    after: risk.status === "rejected" ? "identified" : risk.status === "withdrawn" ? "accepted" : risk.status === "abandoned" ? "identified" : "assessed",
     ...(risk.status === "accepted" ? { locked: true, lockedReason: ACCEPTED_LOCKED_REASON } : {}),
   } : undefined;
 
@@ -229,7 +213,6 @@ export function RiskDetailPage() {
         badges={
           <>
             {risk.is_review_overdue && <Badge tone="danger">Review overdue</Badge>}
-            {risk.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={RISK_STATUS_TONE[risk.status]}>{RISK_STATUS_LABEL[risk.status]}</Badge>
           </>
         }
@@ -240,12 +223,12 @@ export function RiskDetailPage() {
             {risk.treatment_strategy ? `Strategy: ${TREATMENT_STRATEGY_LABEL[risk.treatment_strategy]}` : "No treatment strategy"}
           </>
         }
-        onEdit={risk.is_archived ? undefined : () => setEditing(true)}
+        onEdit={isEnded ? undefined : () => setEditing(true)}
         endState={{
           artefactType: "risk", recordId: risk.id, projectId, onChanged: () => void reloadRisk(),
           stateLabels: RISK_STATUS_LABEL, refreshKey: risk.status,
         }}
-        actions={[skipSteps.menuRow, ...moveRows, archive.item]}
+        actions={[skipSteps.menuRow, ...moveRows]}
         lifecycle={{
           steps: lifecycle.visibleSteps(lifecycleSteps(RISK_MAIN_PATH, RISK_STATUS_LABEL, { descriptions: RISK_STATUS_DESCRIPTION }), risk.status),
           current: risk.status,
@@ -254,7 +237,6 @@ export function RiskDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
       {skipSteps.dialog}
 
       {moveTarget && (
@@ -318,8 +300,8 @@ export function RiskDetailPage() {
           recordId={risk.id}
           noun="Risk"
           currentUserId={user?.id}
-          attachmentsReadOnly={risk.is_archived}
-          attachmentsHint="This Risk is archived; new attachments can no longer be added."
+          attachmentsReadOnly={isEnded}
+          attachmentsHint="This Risk has ended; new attachments can no longer be added."
         />
 
       {editing && (

@@ -16,58 +16,52 @@ PRIORITY_LABEL: dict[str, str] = {"low": "Low", "medium": "Medium", "high": "Hig
 # Strategy and Guiding Principle share their lifecycle wording.
 LIFECYCLE_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "proposed": "Proposed",
     "under_review": "Under review",
-    "approved": "Approved",
     "active": "Active",
     "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tones, mirroring the `*_STATUS_TONE` maps in `frontend/src/modules/context_strategy/types.ts` by hand (a test
 # pins them). Strategy and Guiding Principle share one set.
 LIFECYCLE_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
-    "proposed": "info",
     "under_review": "info",
-    "approved": "accent",
     "active": "accent",
     "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 PAIN_POINT_STATUS_LABEL: dict[str, str] = {
-    "submitted": "Submitted",
-    "triaged": "Triaged",
+    "under_review": "Under review",
     "rejected": "Rejected",
     "accepted": "Accepted",
-    "addressed": "Addressed",
     "completed": "Completed",
     "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 PAIN_POINT_STATUS_TONE: dict[str, str] = {
-    "submitted": "muted",
-    "triaged": "info",
+    "under_review": "info",
     "rejected": "danger",
     "accepted": "info",
-    "addressed": "info",
     "completed": "accent",
     "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 OPEN_QUESTION_STATUS_LABEL: dict[str, str] = {
     "open": "Open",
     "investigating": "Investigating",
-    "ready_for_decision": "Ready for decision",
     "completed": "Completed",
-    "cancelled": "Cancelled",
+    "abandoned": "Abandoned",
 }
 
 OPEN_QUESTION_STATUS_TONE: dict[str, str] = {
     "open": "muted",
     "investigating": "info",
-    "ready_for_decision": "info",
     "completed": "accent",
-    "cancelled": "muted",
+    "abandoned": "muted",
 }
 
 SCOPE_LABEL: dict[str, str] = {"organization": "Organisation", "project": "Project"}

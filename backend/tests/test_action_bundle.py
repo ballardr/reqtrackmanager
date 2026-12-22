@@ -102,14 +102,14 @@ def test_a_bundle_carries_actions_with_everything_attached(client, admin_token):
     for title, action in original.items():
         assert copied[title]["unique_code"] == action["unique_code"], "an action keeps its code"
         assert copied[title]["result_summary"] == action["result_summary"]
-        assert copied[title]["is_archived"] == action["is_archived"]
+        assert copied[title]["status"] == action["status"]
     review = copied["Review wiring"]
     assert review["description"] == "Check every harness" and review["due_date"] == "2026-12-01"
     assert review["assignee"]["id"] == str(world.user_id)
     assert {r["result"] for r in review["results"]} == {"passed", "failed"}
     assert {r["note"] for r in review["results"]} == {"Signed off", None}
     assert all(r["requirement_id"] is not None for r in review["results"])
-    assert copied["Old action"]["is_archived"] is True
+    assert copied["Old action"]["status"] == "withdrawn"
 
     types = _api(world, "get", f"{_base(copy)}/action-types").json()
     assert {t["name"] for t in types} == {"Review", "Test", "Audit"}

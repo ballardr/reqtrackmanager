@@ -149,16 +149,16 @@ def test_the_code_may_be_qualified_with_the_project_code(world):
 def test_a_gated_record_is_copied_at_its_first_status_whatever_the_source_status(world):
     project = world.project()
     source_id = world.pain_point(project, "Slow reports")
-    triaged = world.client.post(
-        f"/api/v1/projects/{project['id']}/modules/context_strategy/pain-points/{source_id}/triage", json={},
+    accepted = world.client.post(
+        f"/api/v1/projects/{project['id']}/modules/context_strategy/pain-points/{source_id}/accept", json={},
         headers=auth_headers(world.token),
     )
-    assert triaged.status_code == 200, triaged.text
+    assert accepted.status_code == 200, accepted.text
     source_code = _only_code(world, project, PAIN)
     copied = _copy(world, project, PAIN, source_code).json()
     rows = _export_rows(world, project, PAIN)
     assert rows[copied["code"]]["title"] == "Slow reports (copy)"
-    assert rows[source_code]["status"] != rows[copied["code"]]["status"] == "Submitted"
+    assert rows[source_code]["status"] != rows[copied["code"]]["status"] == "Under review"
 
 
 def test_a_copy_carries_tags_and_places_but_not_comments_or_links(world):

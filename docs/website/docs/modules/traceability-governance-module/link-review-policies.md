@@ -4,7 +4,7 @@ sidebar_position: 53.5
 
 # Link review policies
 
-A **link review policy** says what happens to a link whose other record is Withdrawn, Rejected, Cancelled or archived. The link is always [marked for review](../../core-features/links-and-traceability.md#links-to-records-that-left-force); the policy decides what the mark causes for the record that holds the link.
+A **link review policy** says what happens to a link whose other record is Withdrawn, Rejected or Abandoned. The link is always [marked for review](../../core-features/links-and-traceability.md#links-to-records-that-left-force); the policy decides what the mark causes for the record that holds the link.
 
 ## Rows
 
@@ -18,7 +18,7 @@ A policy is a list of rows. Each row names a **record type** (the record that ho
 
 With no row for a record type and link type, the link is marked, the owner and project managers are told, nothing is refused and rules still count the link. A row for one record type and link type applies before a row that names every type.
 
-An archived record counts towards a traceability rule unless a row sets its links aside.
+An abandoned record counts towards a traceability rule unless a row sets its links aside.
 
 ## Where a policy comes from
 

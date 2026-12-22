@@ -10,10 +10,11 @@ from __future__ import annotations
 
 RECORD_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "proposed": "Proposed",
+    "under_review": "Under review",
     "active": "Active",
     "withdrawn": "Withdrawn",
     "rejected": "Rejected",
+    "abandoned": "Abandoned",
 }
 
 PORT_DIRECTION_LABEL: dict[str, str] = {
@@ -49,7 +50,7 @@ NOTE_SIZE_MODE_LABEL: dict[str, str] = {
 }
 
 #: Statuses that mean a record is no longer in force, for "Open only" filters and the inactive style.
-INACTIVE_STATUSES: tuple[str, ...] = ("withdrawn", "rejected")
+INACTIVE_STATUSES: tuple[str, ...] = ("withdrawn", "abandoned", "rejected")
 
 
 def record_status_label(value: str) -> str:

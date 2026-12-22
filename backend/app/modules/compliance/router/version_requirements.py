@@ -235,7 +235,7 @@ def clarify_requirement(
     It does not call `service.invalidate_approval_if_in_flight`: a clarification does not change the compliance
     obligation, so an in-flight approval stands."""
     _, version, requirement = _get_requirement_or_404(db, organization_id, standard_id, version_id, requirement_id)
-    if version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Only a requirement on a published version can be clarified. Use the ordinary edit endpoint for a "

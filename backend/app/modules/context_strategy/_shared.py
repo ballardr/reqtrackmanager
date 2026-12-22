@@ -160,8 +160,6 @@ def strategy_to_out(
     return StrategyOut(
         id=strategy.id, scope=strategy.scope, organization_id=strategy.organization_id,
         project_id=strategy.project_id, unique_code=strategy.unique_code, creator_id=strategy.creator_id,
-        is_archived=strategy.is_archived,
-        archived_at=strategy.archived_at, archived_by=strategy.archived_by,
         title=version.title, objective=version.objective, current_state=version.current_state,
         desired_future_state=version.desired_future_state, rationale=version.rationale,
         expected_outcomes=version.expected_outcomes, constraints=version.constraints,
@@ -358,8 +356,7 @@ def pain_point_to_out(
     return PainPointOut(
         id=pain_point.id, project_id=pain_point.project_id, unique_code=pain_point.unique_code,
         pain_point_type_id=pain_point.pain_point_type_id,
-        pain_point_type_name=type_name, creator_id=pain_point.creator_id, is_archived=pain_point.is_archived,
-        archived_at=pain_point.archived_at, archived_by=pain_point.archived_by,
+        pain_point_type_name=type_name, creator_id=pain_point.creator_id,
         title=pain_point.title, description=pain_point.description, source=pain_point.source,
         impact=pain_point.impact, evidence=pain_point.evidence, priority=pain_point.priority,
         status=pain_point.status, owner=owner_of(labels, pain_point), date_identified=pain_point.date_identified,
@@ -475,8 +472,6 @@ def guiding_principle_to_out(
         id=guiding_principle.id, scope=guiding_principle.scope, organization_id=guiding_principle.organization_id,
         project_id=guiding_principle.project_id, unique_code=guiding_principle.unique_code,
         creator_id=guiding_principle.creator_id,
-        is_archived=guiding_principle.is_archived, archived_at=guiding_principle.archived_at,
-        archived_by=guiding_principle.archived_by,
         name=version.name, principle_statement=version.principle_statement, rationale=version.rationale,
         priority=version.priority, status=version.status, owner=owner_of(labels, version),
         version_number=version.version_number, is_locked=is_guiding_principle_locked(version),
@@ -595,9 +590,7 @@ def open_question_to_out(db: Session, open_question: OpenQuestion, labels: Owner
     labels = labels if labels is not None else owner_labels(db, [open_question])
     return OpenQuestionOut(
         id=open_question.id, project_id=open_question.project_id, unique_code=open_question.unique_code,
-        creator_id=open_question.creator_id,
-        is_archived=open_question.is_archived, archived_at=open_question.archived_at,
-        archived_by=open_question.archived_by, question=open_question.question, context=open_question.context,
+        creator_id=open_question.creator_id, question=open_question.question, context=open_question.context,
         evidence=open_question.evidence, priority=open_question.priority, status=open_question.status,
         owner=owner_of(labels, open_question), due_date=open_question.due_date, is_locked=is_open_question_locked(open_question),
         created_at=open_question.created_at, updated_at=open_question.updated_at,

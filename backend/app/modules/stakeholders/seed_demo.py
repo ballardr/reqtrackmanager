@@ -32,7 +32,6 @@ from app.seeding.demo_api import (
     set_pain_point_scores,
     set_project_scoring_cell_ratings,
     tag_record,
-    triage_pain_point,
     web,
 )
 
@@ -317,7 +316,6 @@ def seed_records(ctx: SeedContext) -> None:
         " status poll.", evidence="Observed in 3 of 10 BVLOS trial flights.",
         priority="high", date_identified="2026-09-02",
     )
-    triage_pain_point(h_pm, drone["id"], pp_scored["id"])
     accept_pain_point(h_pm, drone["id"], pp_scored["id"])
     # Evidence pictures on a Pain Point that is still open (a Pain Point at a terminal outcome takes no more attachments).
     for picture in (TRIAL_SITE_PICTURE, ARCHITECTURE_DIAGRAM):

@@ -160,7 +160,7 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
         decisions = list(db.scalars(select(Decision).where(Decision.project_id == new_id).order_by(Decision.unique_code, Decision.id)))
         assert [d.title for d in decisions] == ["Use Postgres"]  # the archived one is not a starting point
         copied = decisions[0]
-        assert copied.status.value == "draft" and copied.decision_date is None and not copied.is_archived
+        assert copied.status.value == "draft" and copied.decision_date is None
         assert copied.unique_code != "" and copied.id != uuid.UUID(kept_id)
         assert db.scalar(select(DecisionFile).where(DecisionFile.decision_id == copied.id)) is not None
     finally:

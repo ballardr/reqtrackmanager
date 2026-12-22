@@ -186,7 +186,7 @@ export function PublishDialog({
             )}
             {target && !replaceable && (
               <InlineMessage tone="warning">
-                {`The organisation copy ${organizationCode(target.unique_code)} ${target.title} is archived, so a separate copy is made.`}
+                {`The organisation copy ${organizationCode(target.unique_code)} ${target.title} is withdrawn, so a separate copy is made.`}
               </InlineMessage>
             )}
             {target && updating && (

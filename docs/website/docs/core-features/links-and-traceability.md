@@ -161,7 +161,7 @@ Where [traceability rules](../modules/traceability-governance-module/status-and-
 
 ## Links to records that left force
 
-When a record is **Withdrawn**, **Rejected** or **Cancelled**, or is archived, each link that points at it is marked for review: the link stays, shows a **Review required** pill, and the record that holds it shows a note with **Review links** under its title. A **Completed** record does not mark its links. A link made to a record that has already left force is marked as it is made. Links with their own action, such as Supersedes, are never marked.
+When a record is **Withdrawn**, **Rejected** or **Abandoned**, each link that points at it is marked for review: the link stays, shows a **Review required** pill, and the record that holds it shows a note with **Review links** under its title. A **Completed** record does not mark its links. A link made to a record that has already left force is marked as it is made. Links with their own action, such as Supersedes, are never marked.
 
 Each marked link is handled in one of these ways, in its row menu, each recorded in the record's activity:
 
@@ -172,7 +172,7 @@ Each marked link is handled in one of these ways, in its row menu, each recorded
 | **Replace link…** | Points the link at another record of your choice, with the same relationship, and removes the old link. |
 | **Remove** | Removes the link. |
 
-The mark also clears when the record at the other end returns to force (Reinstate, Restart or unarchive). Confirm, replace and remove need the same permission as changing any other link. A marked link to a record you cannot open is counted in a note and never named.
+The mark also clears when the record at the other end returns to force (Reinstate or Restart). Confirm, replace and remove need the same permission as changing any other link. A marked link to a record you cannot open is counted in a note and never named.
 
 What a mark causes is set by the [link review policy](../modules/traceability-governance-module/link-review-policies.md). With no policy the link is marked, the owner of the record that holds it and the project managers are told, and nothing is refused.
 
@@ -233,7 +233,7 @@ flowchart LR
 | The same decision drawn by direction on tinted lanes, with a **Key** button for the marks; a related record shows one hop until you click its Show more pill |
 | ![The Trace window on the Map tab: a decision in the centre with a requirement and a pain point upstream, a superseding decision downstream, and a related stakeholder below with a Show more pill](../../static/img/screenshots/links-trace-map.png) |
 
-**Hide inactive records** (a tick box under the tabs, shared by both views) skips records that are no longer live: archived ones, and those that are superseded, retired, rejected, withdrawn, closed or marked as a duplicate. What a skipped record linked to is joined straight to the record in front of it, so tracing a decision that supersedes an older one shows the older decision's requirements and pain points directly, marked "via" the record they came through (a dashed line on the map). The record you are tracing is never hidden, even if it is itself superseded.
+**Hide inactive records** (a tick box under the tabs, shared by both views) skips records that are no longer live: those that are withdrawn (including superseded and retired), abandoned, rejected, closed or marked as a duplicate. What a skipped record linked to is joined straight to the record in front of it, so tracing a decision that supersedes an older one shows the older decision's requirements and pain points directly, marked "via" the record they came through (a dashed line on the map). The record you are tracing is never hidden, even if it is itself superseded.
 
 Both views follow the same rules as the panel: records you can't see, or that are in a module that is off, are left out and never followed through, and following a record's link takes you to its page.
 

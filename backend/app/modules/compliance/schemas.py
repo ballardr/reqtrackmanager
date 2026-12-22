@@ -96,9 +96,9 @@ class ComplianceStandardOut(BaseModel):
     issuing_organisation: str | None
     owner: PrincipalOut
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    is_withdrawn: bool
+    withdrawn_at: datetime | None
+    withdrawn_by: UUID | None
     applicability_default: ComplianceStandardApplicabilityDefault
     created_at: datetime
     updated_at: datetime
@@ -596,9 +596,8 @@ class ComplianceEvidenceOut(ProjectScopedRow):
     provided_at: datetime
     notes: str
     validity_state: ComplianceEvidenceValidityState
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    status: str
+    is_ended: bool
     created_at: datetime
     updated_at: datetime
     linked_requirement_ids: list[UUID]
@@ -819,9 +818,9 @@ class ComplianceRequirementMappingOut(BaseModel):
     relationship_type_id: UUID
     notes: str
     created_by: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
+    is_withdrawn: bool
+    withdrawn_at: datetime | None
+    withdrawn_by: UUID | None
     created_at: datetime
     updated_at: datetime
 

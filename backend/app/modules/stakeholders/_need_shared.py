@@ -89,9 +89,7 @@ def need_to_out(
 ) -> NeedOut:
     """Merges a need with its current version (`labels` is a pre-resolved batch for list endpoints)."""
     return NeedOut.model_validate(dict(
-        id=need.id, project_id=need.project_id, unique_code=need.unique_code, creator_id=need.creator_id,
-        is_archived=need.is_archived,
-        archived_at=need.archived_at, archived_by=need.archived_by, name=version.name,
+        id=need.id, project_id=need.project_id, unique_code=need.unique_code, creator_id=need.creator_id, name=version.name,
         description=version.description, rationale=version.rationale, status=version.status,
         version_number=version.version_number, created_at=need.created_at, updated_at=need.updated_at,
         **principals_of(
@@ -200,7 +198,7 @@ def transition_need_endpoint(
     lock_row_for_update(db, StakeholderNeed, need.id)
     current = get_current_need_version(db, need.id)
     if new_status == NeedStatus.WITHDRAWN:
-        withdrawal.withdraw(db, actor, "stakeholder_need", need.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment))
+        withdrawal.withdraw(db, actor, "stakeholder_need", need.id, withdrawal.EndRequest(reason_kind="retired", note=comment))
     elif current.status == NeedStatus.WITHDRAWN and new_status == NeedStatus.ACTIVE:
         withdrawal.reinstate(db, actor, "stakeholder_need", need.id, comment or "Reinstated.")
     else:

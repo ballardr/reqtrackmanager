@@ -105,8 +105,7 @@ def persona_to_out(
         effective_weight, weight_source, override = context["weights"][persona.id]
     return PersonaOut.model_validate(dict(
         id=persona.id, scope=persona.scope, organization_id=persona.organization_id, project_id=persona.project_id,
-        unique_code=persona.unique_code, creator_id=persona.creator_id, is_archived=persona.is_archived, archived_at=persona.archived_at,
-        archived_by=persona.archived_by, name=version.name, description=version.description,
+        unique_code=persona.unique_code, creator_id=persona.creator_id, name=version.name, description=version.description,
         persona_type_id=type_ref,
         persona_type_name=(
             type_names[(version.org_type_id, version.project_type_id)] if type_names is not None
@@ -390,7 +389,7 @@ def transition_persona_endpoint(
     current = get_current_persona_version(db, persona.id)
     if new_status == PersonaStatus.WITHDRAWN:
         withdrawal.withdraw(
-            db, actor, "persona", persona.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+            db, actor, "persona", persona.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
         )
     elif current.status == PersonaStatus.WITHDRAWN and new_status == PersonaStatus.ACTIVE:
         withdrawal.reinstate(db, actor, "persona", persona.id, comment or "Reinstated.")

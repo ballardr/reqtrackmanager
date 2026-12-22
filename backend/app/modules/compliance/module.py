@@ -64,7 +64,7 @@ from sqlalchemy.orm import Session
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
 from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
 from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
-from app.modules.compliance.lifecycles import LIFECYCLES
+from app.modules.compliance.lifecycles import LIFECYCLES, NOT_ABANDONABLE
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.compliance.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
@@ -448,15 +448,12 @@ MODULE_DEFINITION = ModuleDefinition(
     approval_gates=ASSESSMENT_APPROVAL_GATES,
     configuration_checks=CONFIGURATION_CHECKS,
     lifecycles=LIFECYCLES,
+    not_abandonable=NOT_ABANDONABLE,
     approved_change={"project_compliance_requirement": "reassessment"},
     no_lifecycle={
         "compliance_requirement": (
-            "A requirement of a standard version has no status of its own: its version is Draft, Published or Retired, "
+            "A requirement of a standard version has no status of its own: its version is Draft, Active or Withdrawn, "
             "an immutability switch of the organisation's standard."
-        ),
-        "compliance_evidence": (
-            "Evidence has a validity state derived from its expiry date and archive flag, not a path of steps a person "
-            "moves it along."
         ),
         "compliance_required_action_assessment": (
             "A required action's assessment is complete or not, with a due date; it has no path of steps."
@@ -738,7 +735,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="list_expiring_evidence",
             description=(
-                "Lists a project's non-archived supporting evidence that is approaching or has "
+                "Lists a project's supporting evidence that has not ended that is approaching or has "
                 "already passed its expiry date."
             ),
             method="GET",
@@ -876,24 +873,24 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="archive_standard",
-            description="Archives a compliance standard.",
+            description="Withdraws a compliance standard.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/archive",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
                  "description": "The organisation that owns the standard."},
-                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to archive."},
+                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to withdraw."},
             ],
         ),
         McpToolDefinition(
             name="unarchive_standard",
-            description="Unarchives a previously archived compliance standard.",
+            description="Reinstates a previously withdrawn compliance standard.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/standards/{{standard_id}}/unarchive",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
                  "description": "The organisation that owns the standard."},
-                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to unarchive."},
+                {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard to reinstate."},
             ],
         ),
         McpToolDefinition(

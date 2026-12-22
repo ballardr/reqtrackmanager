@@ -14,7 +14,7 @@ import type { TraceabilityException } from "./types";
 const ROWS: TraceabilityException[] = [
   buildException(),
   buildException({
-    id: "tex-2", unique_code: "TEX-002", title: "Exception awaiting a decision", status: "requested", covers: false,
+    id: "tex-2", unique_code: "TEX-002", title: "Exception awaiting a decision", status: "under_review", covers: false,
     no_cover_reason: "not_approved", expires_on: null, decided_at: null, decided_by_name: null,
   }),
 ];
@@ -58,7 +58,7 @@ export const ListsExceptionsWithTheirCover: Story = {
     await expect(approved.getByText("Covering")).toBeInTheDocument();
     await expect(approved.getByText("SW-PERF-001 Respond within one second")).toBeInTheDocument();
     const waiting = within(within(table).getByRole("link", { name: "TEX-002" }).closest("tr")!);
-    await expect(waiting.getByText("Requested")).toBeInTheDocument();
+    await expect(waiting.getByText("Under review")).toBeInTheDocument();
     await expect(waiting.getByText("Not approved")).toBeInTheDocument();
     await expect(within(table).getByRole("link", { name: "TEX-001" })).toHaveAttribute(
       "href", `/projects/${EXCEPTION_PROJECT_ID}/modules/traceability/exceptions/tex-1`,

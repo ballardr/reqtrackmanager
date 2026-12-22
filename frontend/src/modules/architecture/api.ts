@@ -240,8 +240,6 @@ function elementCalls(base: string) {
       api.put<ArchitectureElement>(url(id), { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<ArchitectureElement>(`${url(id)}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureElement>(`${url(id)}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureElement>(`${url(id)}/unarchive`),
     remove: (id: string) => api.delete<void>(url(id)),
     addPort: (id: string, values: PortValues) => api.post<Port>(`${url(id)}/ports`, values),
     updatePort: (id: string, portId: string, values: Partial<PortValues>) =>
@@ -274,8 +272,6 @@ export const projectConnectionApi = (projectId: string) => {
       api.put<ArchitectureConnection>(`${base}/${id}`, { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<ArchitectureConnection>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureConnection>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureConnection>(`${base}/${id}/unarchive`),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     /** The block diagrams that draw the connection, including as a line rolled up to ancestors of its ends (the Diagrams card). */
     diagrams: (id: string) => api.get<RecordDiagram[]>(`${base}/${id}/diagrams`),
@@ -304,8 +300,6 @@ export const projectDiagramApi = (projectId: string) => {
       api.put<ArchitectureDiagram>(`${base}/${id}`, { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<ArchitectureDiagram>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<ArchitectureDiagram>(`${base}/${id}/unarchive`),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     /** The diagram resolved for the caller on the saved view-switch defaults: its boxes, notes and switches. */
     view: (id: string) => api.get<DiagramView>(`${base}/${id}/view`),
@@ -375,8 +369,6 @@ export const projectStateMachineApi = (projectId: string) => {
       api.put<StateMachineDiagram>(`${base}/${id}`, { version, ...values }),
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
       api.post<StateMachineDiagram>(`${base}/${id}/status`, { version, status }),
-    archive: (id: string) => api.post<StateMachineDiagram>(`${base}/${id}/archive`),
-    unarchive: (id: string) => api.post<StateMachineDiagram>(`${base}/${id}/unarchive`),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     saveLayout: (id: string, version: number, states: StateLayoutValues[], transitions: TransitionPointsValues[], notes: NoteValues[]) =>
       api.put<StateMachineDiagram>(`${base}/${id}/layout`, { version, states, transitions, notes }),

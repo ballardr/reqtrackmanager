@@ -67,7 +67,7 @@ export function buildScore(overrides: Partial<RequestScore> = {}): RequestScore 
 export function buildRequest(overrides: Partial<EnhancementRequest> = {}): EnhancementRequest {
   return {
     id: REQUEST_ID, scope: "project", organization_id: ORG_ID, project_id: PROJECT_ID, unique_code: "ENH-001",
-    creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    creator_id: "user-1", is_ended: false,
     title: "Export the list to Excel", description: "Support asked for a one-click export.",
     status: "new", allowed_next_statuses: ["under_review", "rejected"], owner: null,
     external_refs: [], decline_reason: "",

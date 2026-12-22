@@ -80,7 +80,7 @@ export const ListsEngagementsWithLabelledChannels: Story = {
     // Participants combine named and anonymous ones.
     await expect(table.getByText("5")).toBeInTheDocument();
     await expect(table.getByText("Review due")).toBeInTheDocument();
-    await expect(canvas.queryByText("Show archived")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Show ended")).not.toBeInTheDocument();
   },
 };
 

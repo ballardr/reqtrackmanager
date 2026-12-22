@@ -3,7 +3,7 @@ Tests for the Open Question API (project-scoped only) through the real HTTP
 endpoints (`project_router.py`).
 
 Covers create/get, broad creation (any member), the branching lifecycle (both
-terminal outcomes, illegal transition 409, mandatory withdraw comment), the
+terminal outcomes, illegal transition 409, abandon with a reason), the
 owner versus resolver role split, a permission grant for resolve, disabled
 module/sub-component 404s, cross-project isolation, comments and attachments.
 """
@@ -79,13 +79,19 @@ def _create_open_question(client, token, project_id, **extra) -> dict:
     return resp.json()
 
 
-def _advance_to_ready_for_decision(client, token, project_id, open_question_id) -> dict:
+def _advance_to_investigating(client, token, project_id, open_question_id) -> dict:
     base = f"{_project_base(project_id)}/open-questions/{open_question_id}"
     resp = client.post(f"{base}/investigate", json={}, headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
-    resp = client.post(f"{base}/mark-ready-for-decision", json={}, headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+def _abandon(client, token, project_id, open_question_id, **body):
+    """Abandons an Open Question through the shared end-state route."""
+    return client.post(
+        f"/api/v1/projects/{project_id}/artefacts/open_question/{open_question_id}/abandon", json=body,
+        headers=auth_headers(token),
+    )
 
 
 # --- CRUD ---------------------------------------------------------------------
@@ -144,10 +150,10 @@ def test_owner_can_update_an_open_question(client, admin_token):
 # --- Branching lifecycle -------------------------------------------------------
 
 
-def test_full_branch_ready_for_decision_through_resolved(client, admin_token):
+def test_full_branch_investigating_through_completed(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Resolve Branch Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
+    _advance_to_investigating(client, org_admin_token, project["id"], open_question["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/open-questions/{open_question['id']}/resolve", json={},
@@ -158,56 +164,34 @@ def test_full_branch_ready_for_decision_through_resolved(client, admin_token):
     assert resp.json()["is_locked"] is True
 
 
-def test_branch_withdrawn_from_ready_for_decision_requires_a_comment(client, admin_token):
-    _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Withdraw Branch Co")
+def test_an_investigating_question_is_abandoned_with_a_reason(client, admin_token):
+    _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Abandon Branch Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
+    _advance_to_investigating(client, org_admin_token, project["id"], open_question["id"])
 
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel", json={},
-        headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 400, resp.text
+    refused = _abandon(client, org_admin_token, project["id"], open_question["id"])
+    assert refused.status_code == 422, refused.text
 
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
-        json={"comment": "Superseded by a broader fleet-standardisation decision."},
-        headers=auth_headers(org_admin_token),
+    resp = _abandon(
+        client, org_admin_token, project["id"], open_question["id"], reason_kind="not_needed",
+        note="Already answered in an unrelated design review.",
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "cancelled"
-    assert resp.json()["is_locked"] is True
+    shown = client.get(
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}", headers=auth_headers(org_admin_token),
+    ).json()
+    assert shown["status"] == "abandoned" and shown["is_locked"] is True
 
 
-def test_branch_withdrawn_directly_from_investigating(client, admin_token):
-    """Unlike `READY_FOR_DECISION`, `OPEN` cannot skip straight to
-    `WITHDRAWN` — only `INVESTIGATING`/`READY_FOR_DECISION` can. Covers the
-    mid-chain branch (`enums.OpenQuestionStatus`'s own docstring)."""
-    _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Early Withdraw Co")
+def test_an_open_question_can_be_abandoned_directly(client, admin_token):
+    _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Early Abandon Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/investigate", json={},
-        headers=auth_headers(org_admin_token),
-    )
+    resp = _abandon(client, org_admin_token, project["id"], open_question["id"], reason_kind="not_needed")
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "investigating"
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
-        json={"comment": "Already answered in an unrelated design review."}, headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "cancelled"
-
-
-def test_open_cannot_skip_directly_to_withdrawn(client, admin_token):
-    _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion No Skip Co")
-    open_question = _create_open_question(client, org_admin_token, project["id"])
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
-        json={"comment": "Not relevant."}, headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 409, resp.text
+    shown = client.get(
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}", headers=auth_headers(org_admin_token),
+    ).json()
+    assert shown["status"] == "abandoned"
 
 
 def test_illegal_transition_is_409(client, admin_token):
@@ -260,7 +244,7 @@ def test_open_question_owner_alone_cannot_resolve(client, admin_token):
     )
     _grant_project_module_role(client, org_admin_token, project["id"], user_id, "open_question_owner")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
+    _advance_to_investigating(client, org_admin_token, project["id"], open_question["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/open-questions/{open_question['id']}/resolve", json={},
@@ -276,7 +260,7 @@ def test_open_question_resolver_role_can_resolve(client, admin_token):
     )
     _grant_project_module_role(client, org_admin_token, project["id"], user_id, "open_question_resolver")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
+    _advance_to_investigating(client, org_admin_token, project["id"], open_question["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/open-questions/{open_question['id']}/resolve", json={},
@@ -292,7 +276,7 @@ def test_resolve_reachable_via_custom_role_grant_of_approve_baseline_permission(
         client, org_admin_token, org["id"], project["id"], "oq_custom_role@example.com"
     )
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
+    _advance_to_investigating(client, org_admin_token, project["id"], open_question["id"])
 
     resp = client.post(
         f"{_project_base(project['id'])}/open-questions/{open_question['id']}/resolve", json={},
@@ -425,21 +409,7 @@ def test_any_member_may_upload_evidence_file(client, admin_token):
 def test_evidence_file_upload_locked_once_terminal(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Evidence Locked Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
-        json={"comment": "Not relevant."}, headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 409, resp.text  # OPEN cannot skip directly to WITHDRAWN (comment mandatory-check passes first)
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/investigate", json={},
-        headers=auth_headers(org_admin_token),
-    )
-    assert resp.status_code == 200, resp.text
-    resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
-        json={"comment": "No longer relevant."}, headers=auth_headers(org_admin_token),
-    )
+    resp = _abandon(client, org_admin_token, project["id"], open_question["id"], reason_kind="not_needed")
     assert resp.status_code == 200, resp.text
 
     resp = client.post(

@@ -14,7 +14,7 @@ const ACTION_TYPES: ComplianceActionType[] = [{ id: "at-1", organization_id: ORG
 const STANDARD: ComplianceStandard = {
   id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001",
   description: "Information security management.", issuing_organisation: "ISO", owner: { type: "user", id: "user-1", label: "Demo User", member_count: null, exists: true },
-  creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null, applicability_default: "opt_in",
+  creator_id: "user-1", is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, applicability_default: "opt_in",
   created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 
@@ -49,8 +49,8 @@ function mockWorkspaceApis() {
     throw new Error(`unmocked GET: ${path}`);
   });
   spyOn(api, "post").mockImplementation(async (path: string) => {
-    if (path.endsWith("/publish")) return version({ status: "published" });
-    if (path.endsWith("/retire")) return version({ status: "retired" });
+    if (path.endsWith("/publish")) return version({ status: "active" });
+    if (path.endsWith("/retire")) return version({ status: "withdrawn" });
     throw new Error(`unmocked POST: ${path}`);
   });
   spyOn(api, "patch").mockImplementation(async (path: string, body?: unknown) => {
@@ -72,7 +72,7 @@ export default meta;
 
 type Story = StoryObj<typeof VersionWorkspace>;
 
-export const DraftVersionOffersPublishAndRetire: Story = {
+export const DraftVersionOffersPublishAndWithdraw: Story = {
   args: { version: version(), versions: [version()] },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement, args }) => {
@@ -81,11 +81,11 @@ export const DraftVersionOffersPublishAndRetire: Story = {
     await expect(canvas.getByText("Draft")).toBeInTheDocument();
     await expect(canvas.queryByText(/its requirements and required actions are immutable/)).not.toBeInTheDocument();
 
-    // The title row holds one primary button and one actions menu; Retire is a row of the menu, not a button.
+    // The title row holds one primary button and one actions menu; Withdraw is a row of the menu, not a button.
     const titleRow = canvasElement.querySelector<HTMLElement>(".page-title")!;
     await expect(within(titleRow).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["Publish", "List actions"]);
-    await expect(canvas.queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
-    await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Retire" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
+    await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Withdraw" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.click(canvas.getByRole("button", { name: "Publish" }));
 
@@ -100,17 +100,17 @@ export const DraftVersionOffersPublishAndRetire: Story = {
   },
 };
 
-export const PublishedVersionShowsImmutableNoteAndRetireOnly: Story = {
-  args: { version: version({ status: "published" }), versions: [version({ status: "published" })] },
+export const PublishedVersionShowsImmutableNoteAndWithdrawOnly: Story = {
+  args: { version: version({ status: "active" }), versions: [version({ status: "active" })] },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
-    await expect(canvas.getByText(/This version is published — its requirements and required actions are immutable/)).toBeInTheDocument();
+    await expect(canvas.getByText(/This version is active — its requirements and required actions are immutable/)).toBeInTheDocument();
 
-    await userEvent.click((await openListMenu(canvas)).getByRole("menuitem", { name: "Retire" }));
+    await userEvent.click((await openListMenu(canvas)).getByRole("menuitem", { name: "Withdraw" }));
     const body = within(document.body);
-    await userEvent.click(within(body.getByRole("dialog")).getByRole("button", { name: "Retire" }));
+    await userEvent.click(within(body.getByRole("dialog")).getByRole("button", { name: "Withdraw" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/modules/compliance/standards/std-1/versions/ver-1/retire`
@@ -119,14 +119,14 @@ export const PublishedVersionShowsImmutableNoteAndRetireOnly: Story = {
   },
 };
 
-export const RetiredVersionOffersNeitherAction: Story = {
-  args: { version: version({ status: "retired" }), versions: [version({ status: "retired" })] },
+export const WithdrawnVersionOffersNeitherAction: Story = {
+  args: { version: version({ status: "withdrawn" }), versions: [version({ status: "withdrawn" })] },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
-    await expect((await openListMenu(canvas)).queryByRole("menuitem", { name: "Retire" })).not.toBeInTheDocument();
-    await expect(canvas.getByText(/This version is retired/)).toBeInTheDocument();
+    await expect((await openListMenu(canvas)).queryByRole("menuitem", { name: "Withdraw" })).not.toBeInTheDocument();
+    await expect(canvas.getByText(/This version is withdrawn/)).toBeInTheDocument();
   },
 };
 
@@ -164,7 +164,7 @@ export const EntitySwitcherOffersSiblingVersion: Story = {
   decorators: [withRouter(`/standards/std-1/versions/ver-1`, "/standards/:standardId/versions/:versionId")],
   args: {
     version: version(),
-    versions: [version(), version({ id: "ver-2", version_label: "v1.1", version_number: 2, status: "published" })],
+    versions: [version(), version({ id: "ver-2", version_label: "v1.1", version_number: 2, status: "active" })],
   },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement }) => {
@@ -191,8 +191,8 @@ export const NoSiblingVersionHidesSwitcher: Story = {
 
 // --- always-editable version summary ------------------------------
 
-export const EditSummaryOnRetiredVersion: Story = {
-  args: { version: version({ status: "retired" }), versions: [version({ status: "retired" })] },
+export const EditSummaryOnWithdrawnVersion: Story = {
+  args: { version: version({ status: "withdrawn" }), versions: [version({ status: "withdrawn" })] },
   beforeEach: () => mockWorkspaceApis(),
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
@@ -216,7 +216,7 @@ export const EditSummaryOnRetiredVersion: Story = {
 
 /** The version's requirements export from the organisation tier, narrowed to this standard and version; no import is offered. */
 export const RequirementsExportForThisVersion: Story = {
-  args: { version: version({ status: "published" }), versions: [version({ status: "published" })] },
+  args: { version: version({ status: "active" }), versions: [version({ status: "active" })] },
   beforeEach: () => {
     mockWorkspaceApis();
     spyOn(api, "getForBlob").mockResolvedValue(new Blob(["code\n"], { type: "text/csv" }));
@@ -232,5 +232,5 @@ export const RequirementsExportForThisVersion: Story = {
   },
 };
 
-export const LightTheme: Story = { ...DraftVersionOffersPublishAndRetire };
-export const DarkTheme: Story = { ...DraftVersionOffersPublishAndRetire, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...DraftVersionOffersPublishAndWithdraw };
+export const DarkTheme: Story = { ...DraftVersionOffersPublishAndWithdraw, globals: { theme: "dark" } };

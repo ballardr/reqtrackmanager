@@ -136,7 +136,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       };
       await page.getByRole("link", { name: /ELM-002/ }).click();
       await moveTo("Promote to Proposed", "Element moved to Proposed.");
-      await expect(page.locator('[aria-current="step"]', { hasText: "Proposed" })).toBeVisible();
+      await expect(page.locator('[aria-current="step"]', { hasText: "Under review" })).toBeVisible();
       await moveTo("Promote to Active", "Element moved to Active.");
 
       await page.goBack();

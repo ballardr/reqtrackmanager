@@ -56,13 +56,13 @@ test.describe("System Architecture: one actions menu per page", () => {
       await page.keyboard.press("Escape");
     });
 
-    await test.step("a row has one actions menu: Edit, Change status and Archive", async () => {
+    await test.step("a row has one actions menu: Edit and Change status", async () => {
       const row = page.getByRole("row", { name: new RegExp(element) });
       await expect(row.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
       await row.getByRole("button", { name: `Actions for ${element}` }).click();
       await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible();
-      await clickMenuRow(page, "Archive");
-      await expect(page.getByText("Element archived.")).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Archive", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Escape");
     });
 
     await test.step("a collection card has one actions menu holding Edit and Delete", async () => {

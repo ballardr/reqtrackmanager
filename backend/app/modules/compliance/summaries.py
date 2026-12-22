@@ -42,6 +42,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.compliance.labels import compliance_evidence_validity_state_label
 from app.modules.compliance.models import (
+    ARTEFACT_TYPE_EVIDENCE,
     ComplianceEvidence,
     ComplianceRequiredAction,
     ComplianceRequiredActionAssessment,
@@ -53,6 +54,7 @@ from app.modules.compliance.models import (
 )
 from app.modules.compliance.service import compute_evidence_validity_state
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
+from app.services.ended_filter import live_flat
 
 ARTEFACT_TYPE_LABELS: dict[str, str] = {
     "compliance_requirement": "Compliance standard clause",
@@ -64,7 +66,7 @@ ARTEFACT_TYPE_LABELS: dict[str, str] = {
 
 def _provider(
     id_column: Any, project_id_column: Any, select_columns: Sequence[Any], joins: Callable[[Any], Any],
-    to_summary: Callable[[Any], ArtefactSummary], archived_column: Any, browse_levels: tuple[BrowseLevel, ...],
+    to_summary: Callable[[Any], ArtefactSummary], live: Callable[[], Any], browse_levels: tuple[BrowseLevel, ...],
 ) -> ArtefactSummaryProvider:
     """Builds a provider over one joined query.
 
@@ -74,7 +76,8 @@ def _provider(
         select_columns: What to select (everything `to_summary` reads).
         joins: Adds the joins the columns need to a `select(...)`.
         to_summary: Maps one result row to an `ArtefactSummary`.
-        archived_column: Column that is true when the record is archived.
+        live: Builds the condition that keeps a record that is not withdrawn or archived (read per call: the lifecycle
+            registry is not complete when this module is imported).
         browse_levels: The type's finder levels; each reads a facet `to_summary` sets.
 
     Returns:
@@ -89,7 +92,7 @@ def _provider(
         return None if row is None else to_summary(row)
 
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-        rows = db.execute(query(project_id_column == project_id, archived_column.is_(False))).all()
+        rows = db.execute(query(project_id_column == project_id, live())).all()
         return sorted((to_summary(r) for r in rows), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
@@ -125,8 +128,8 @@ def _evidence_summary(row: Any) -> ArtefactSummary:
     evidence = row[0]
     state = compute_evidence_validity_state(evidence).value
     return ArtefactSummary(
-        id=evidence.id, project_id=evidence.project_id, label=f"{evidence.unique_code} {evidence.title}", status=None,
-        is_archived=evidence.is_archived,
+        id=evidence.id, project_id=evidence.project_id, label=f"{evidence.unique_code} {evidence.title}",
+        status=evidence.status,
         facets={"validity": (state, compliance_evidence_validity_state_label(state))},
     )
 
@@ -136,7 +139,7 @@ def _requirement_summary(row: Any) -> ArtefactSummary:
     label = f"{requirement.reference} {requirement.name}" if requirement.reference else requirement.name
     return ArtefactSummary(
         id=link.id, project_id=assignment.project_id, label=label, status=link.compliance_status.value,
-        is_archived=assignment.is_archived, facets=_standard_version_facets(standard, version),
+        facets=_standard_version_facets(standard, version),
     )
 
 
@@ -144,7 +147,7 @@ def _assessment_summary(row: Any) -> ArtefactSummary:
     assessment, action, assignment, version, standard = row
     return ArtefactSummary(
         id=assessment.id, project_id=assignment.project_id, label=action.name,
-        status="completed" if assessment.is_completed else "open", is_archived=assignment.is_archived,
+        status="completed" if assessment.is_completed else "open",
         facets=_standard_version_facets(standard, version),
     )
 
@@ -169,7 +172,7 @@ def _clause_summary(row: Any) -> ArtefactSummary:
     clause, version, standard = row
     return ArtefactSummary(
         id=clause.id, project_id=None, organization_id=standard.organization_id,
-        label=_clause_label(standard, version, clause), status=version.status.value, is_archived=standard.is_archived,
+        label=_clause_label(standard, version, clause), status=version.status.value,
     )
 
 
@@ -194,7 +197,7 @@ def _clause_options(
     like = f"%{query}%"
     if level == "standard":
         stmt = select(ComplianceStandard).where(
-            ComplianceStandard.organization_id == org_id, ComplianceStandard.is_archived.is_(False)
+            ComplianceStandard.organization_id == org_id, ComplianceStandard.is_withdrawn.is_(False)
         )
         if query:
             stmt = stmt.where(ComplianceStandard.reference.ilike(like) | ComplianceStandard.name.ilike(like))
@@ -250,7 +253,7 @@ def _clause_get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUI
 
 def _clause_list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     org_id = _project_org_id(db, project_id)
-    rows = db.execute(_clause_query(ComplianceStandard.organization_id == org_id, ComplianceStandard.is_archived.is_(False))).all()
+    rows = db.execute(_clause_query(ComplianceStandard.organization_id == org_id, ComplianceStandard.is_withdrawn.is_(False))).all()
     return sorted((_clause_summary(r) for r in rows), key=lambda s: s.label.lower())
 
 
@@ -260,7 +263,7 @@ def _clause_filter(
     """Unarchived clauses of the project's organisation, narrowed by the chosen standard / version /
     clause and by text matched against the standard, version, reference and name (at most `limit` + 1)."""
     org_id = _project_org_id(db, project_id)
-    conditions: list[Any] = [ComplianceStandard.organization_id == org_id, ComplianceStandard.is_archived.is_(False)]
+    conditions: list[Any] = [ComplianceStandard.organization_id == org_id, ComplianceStandard.is_withdrawn.is_(False)]
     if (standard_id := _uuid(selected.get("standard"))) is not None:
         conditions.append(ComplianceStandard.id == standard_id)
     if (version_id := _uuid(selected.get("version"))) is not None:
@@ -292,7 +295,7 @@ ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
     ),
     "compliance_evidence": _provider(
         ComplianceEvidence.id, ComplianceEvidence.project_id, (ComplianceEvidence,), lambda q: q,
-        _evidence_summary, ComplianceEvidence.is_archived, (BrowseLevel("validity", "Validity"),),
+        _evidence_summary, lambda: live_flat(ARTEFACT_TYPE_EVIDENCE, ComplianceEvidence.status), (BrowseLevel("validity", "Validity"),),
     ),
     "project_compliance_requirement": _provider(
         ProjectComplianceRequirement.id, ProjectCompliance.project_id,
@@ -302,7 +305,7 @@ ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
             .join(ComplianceRequirement, ComplianceRequirement.id == ProjectComplianceRequirement.requirement_id)
             .join(ProjectCompliance, ProjectCompliance.id == ProjectComplianceRequirement.project_compliance_id)
         ),
-        _requirement_summary, ProjectCompliance.is_archived, _STANDARD_VERSION_LEVELS,
+        _requirement_summary, lambda: ProjectCompliance.is_archived.is_(False), _STANDARD_VERSION_LEVELS,
     ),
     "compliance_required_action_assessment": _provider(
         ComplianceRequiredActionAssessment.id, ProjectCompliance.project_id,
@@ -319,6 +322,6 @@ ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
             )
             .join(ProjectCompliance, ProjectCompliance.id == ProjectComplianceRequirement.project_compliance_id)
         ),
-        _assessment_summary, ProjectCompliance.is_archived, _STANDARD_VERSION_LEVELS,
+        _assessment_summary, lambda: ProjectCompliance.is_archived.is_(False), _STANDARD_VERSION_LEVELS,
     ),
 }

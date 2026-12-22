@@ -1,8 +1,8 @@
 """
 Module: schemas.withdrawal
 
-Request and response schemas of the standard end-state moves (`routers.withdrawal`): Withdraw, Reinstate, Restart and
-Reopen, the overlay a withdrawn record carries and the reinstate window settings.
+Request and response schemas of the standard end-state moves (`routers.withdrawal`): Withdraw, Abandon, Reinstate, Restart
+and Reopen, the overlay an ended record carries and the reinstate window settings.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ from app.schemas.type_vocabulary import (
 
 
 class WithdrawIn(BaseModel):
-    """Withdraw an approved record: a reason (chosen from the list, or a bare kind), a note and, for Superseded, the successor."""
+    """Withdraw an approved record or abandon one in a working state: a reason (chosen from the list, or a bare kind), a
+    note and, for Superseded or Replaced, the successor."""
 
     reason_id: UUID | None = None
     reason_kind: str | None = Field(default=None, max_length=16)
@@ -35,7 +36,7 @@ class WithdrawIn(BaseModel):
 
 
 class ArchiveIn(BaseModel):
-    """Archive an approved record: the note the withdrawal with the reason Archived carries."""
+    """The released archive call, accepted as Abandon or Withdraw: the note the move carries."""
 
     note: str | None = Field(default=None, max_length=OUTCOME_NOTE_LIMIT)
 
@@ -48,7 +49,7 @@ class CommentIn(BaseModel):
 
 
 class OutcomeOut(BaseModel):
-    """The overlay on a Withdrawn record, with whether and until when it may be reinstated."""
+    """The overlay on a Withdrawn or Abandoned record, with whether and until when it may be reinstated (Withdrawn only)."""
 
     end_kind: str
     reason_kind: str | None
@@ -65,18 +66,30 @@ class OutcomeOut(BaseModel):
     can_reinstate: bool
 
 
+class RestartedOut(BaseModel):
+    """The new record a Restart of a Withdrawn record made, with how many of the old record's links it carries."""
+
+    id: UUID
+    code: str
+    links_copied: int
+    links_skipped: int
+
+
 class EndStateOut(BaseModel):
     """What a record's end-state moves are right now: its state kind, its overlay and the moves the caller may make, and how
-    many of its links point to a record that left force and wait for a person (`links_to_review`)."""
+    many of its links point to a record that left force and wait for a person (`links_to_review`). `restarted_as` is set
+    on the response to a Restart that made a copy."""
 
     state: str
     kind: str | None
     outcome: OutcomeOut | None
     can_withdraw: bool
+    can_abandon: bool = False
     can_reinstate: bool
     can_restart: bool
     reopen_to: list[str]
     links_to_review: int = 0
+    restarted_as: RestartedOut | None = None
 
 
 class ReinstateWindowIn(BaseModel):
@@ -95,33 +108,38 @@ class ReinstateWindowOut(BaseModel):
 
 
 class ReasonOrgCreate(OrgTypeCreate):
-    """A new organisation reason name over a kind."""
+    """A new organisation reason name over a kind; a name over Other may be limited to one end kind."""
 
     kind: str = Field(max_length=16)
+    end_kind: str | None = Field(default=None, max_length=16)
 
 
 class ReasonOrgUpdate(OrgTypeUpdate):
     """Partial change of an organisation reason (the kind is changed too)."""
 
     kind: str | None = Field(default=None, max_length=16)
+    end_kind: str | None = Field(default=None, max_length=16)
 
 
 class ReasonOrgOut(OrgTypeOut):
-    """An organisation withdrawal reason."""
+    """An organisation end reason."""
 
     kind: str
+    end_kind: str | None = None
 
 
 class ReasonEffectiveOut(EffectiveTypeOut):
     """One reason of a project's effective list."""
 
     kind: str | None = None
+    end_kind: str | None = None
 
 
 class ReasonProjectCreate(ProjectTypeCreate):
     """A reason of a project's own."""
 
     kind: str = Field(max_length=16)
+    end_kind: str | None = Field(default=None, max_length=16)
 
 
 class ReasonProjectOverride(ProjectTypeOverrideUpdate):
@@ -132,3 +150,4 @@ class ReasonProjectOut(ProjectTypeOut):
     """A raw project reason row."""
 
     kind: str | None = None
+    end_kind: str | None = None

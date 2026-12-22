@@ -5,18 +5,17 @@
  * owner assignment through a dedicated `RecordPrincipalField`. It mirrors `PainPointDetailPage.tsx`, since both are
  * project-scoped only, with a branching lifecycle and no version table, with two differences:
  *
- * 1. Two branch points: `Open -> Investigating -> {Cancelled | Ready for decision -> {Completed | Cancelled}}`
- *    (`enums.OpenQuestionStatus`); `WITHDRAWN` is reachable from both `INVESTIGATING` and `READY_FOR_DECISION`.
- *    Confirmation tiers follow `docs/ux-style-guide.md`: `investigate` is a plain click; `mark-ready-for-decision` and
- *    `resolve` use a `ConfirmDialog` with an optional comment; `cancel` uses one with a mandatory comment, matching
- *    the backend (`project_router.cancel_project_open_question` returns 400 without one).
- * 2. Two roles gate the lifecycle: `open_question_owner` gates `investigate`, `mark-ready-for-decision`, `cancel`,
- *    edit and archive, and a separate `open_question_resolver` gates `resolve` alone. Every action button renders
- *    whatever the caller's role (see `StrategyDetailPage.tsx`) and a 403 surfaces as a toast.
+ * 1. One path with one off-path end: `Open -> Investigating -> Completed` (`enums.OpenQuestionStatus`); `ABANDONED`
+ *    is reachable from Open and Investigating through the shared Abandon dialog (a reason is required), and a
+ *    withdrawn or abandoned question is restarted from the same menu. `investigate` is a plain click and `resolve`
+ *    uses a `ConfirmDialog` with an optional comment (confirmation tiers: `docs/ux-style-guide.md`).
+ * 2. Two roles gate the lifecycle: `open_question_owner` gates `investigate`, abandon, edit and end-state changes,
+ *    and a separate `open_question_resolver` gates `resolve` alone. Every action button renders whatever the
+ *    caller's role (see `StrategyDetailPage.tsx`) and a 403 surfaces as a toast.
  *
  * Evidence upload is open to any project member and only removal is owner-gated:
  * `upload_project_open_question_file` requires `_require_open_question_view` (module enabled plus project membership),
- * not the manage role, and `is_locked` covers only the terminal states (`RESOLVED`, `WITHDRAWN`), so
+ * not the manage role, and `is_locked` covers only the terminal states (`COMPLETED`, `WITHDRAWN`, `ABANDONED`), so
  * `FileAttachmentList`'s `disabled={openQuestion.is_locked}` is as open as the backend allows.
  *
  * `owner` (a user, an organisation group or a project group) is assigned through `RecordPrincipalField`, not an
@@ -53,23 +52,16 @@ import { useProjectLifecycle } from "../../hooks/useProjectLifecycle";
 import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
 import { markdownPlainText } from "../../utils/markdownPlain";
 
-/** The two optional-comment, positive/neutral-progression actions — mirrors
- * `PainPointDetailPage.tsx`'s `OptionalCommentAction`/`OPTIONAL_COMMENT_COPY`
- * shape for its own `accept`/`address`/`close` tier. */
-type OptionalCommentAction = "mark_ready_for_decision" | "resolve";
+/** The optional-comment completion action — mirrors `PainPointDetailPage.tsx`'s
+ * `OptionalCommentAction`/`OPTIONAL_COMMENT_COPY` shape. */
+type OptionalCommentAction = "resolve";
 
 const OPTIONAL_COMMENT_COPY: Record<OptionalCommentAction, { title: string; body: string; confirmLabel: string }> = {
-  mark_ready_for_decision: {
-    title: "Mark this Open Question ready for decision?",
-    body: "This signals investigation is complete and a decision can now be made. A comment is optional.",
-    confirmLabel: "Mark ready for decision",
-  },
   resolve: {
     title: "Complete this Open Question?",
     body: "This ends its lifecycle with a decision reached. A comment is optional.",
@@ -77,7 +69,7 @@ const OPTIONAL_COMMENT_COPY: Record<OptionalCommentAction, { title: string; body
   },
 };
 
-const MAIN_PATH = ["open", "investigating", "ready_for_decision", "completed"] as const;
+const MAIN_PATH = ["open", "investigating", "completed"] as const;
 
 export function OpenQuestionDetailPage() {
   const { projectId, openQuestionId } = useParams<{ projectId: string; openQuestionId: string }>();
@@ -95,7 +87,6 @@ export function OpenQuestionDetailPage() {
   const [editing, setEditing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [optionalAction, setOptionalAction] = useState<OptionalCommentAction | null>(null);
-  const [withdrawConfirm, setWithdrawConfirm] = useState(false);
 
   useEffect(() => {
     if (!projectId) return;
@@ -175,25 +166,10 @@ export function OpenQuestionDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Open Question",
-    isArchived: openQuestion?.is_archived ?? false,
-    hidden: !openQuestion,
-    archiveBody: "This Open Question will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!projectId || !openQuestion) return;
-      await runTransition(
-        () => (openQuestion.is_archived ? projectOpenQuestionApi.unarchive(projectId, openQuestion.id) : projectOpenQuestionApi.archive(projectId, openQuestion.id)),
-        openQuestion.is_archived ? "Open Question unarchived." : "Open Question archived.",
-      );
-    },
-  });
-
   const skipSteps = useSkipSteps<OpenQuestion>({
     lifecycle, current: openQuestion?.status ?? "", labels: OPEN_QUESTION_STATUS_LABEL, noun: "Open Question",
     move: (target, reason) => {
       if (!projectId || !openQuestion) return Promise.reject(new Error("This move is not available."));
-      if (target === "ready_for_decision") return withLifecycleSkip(reason, () => projectOpenQuestionApi.markReadyForDecision(projectId, openQuestion.id));
       if (target === "completed") return withLifecycleSkip(reason, () => projectOpenQuestionApi.resolve(projectId, openQuestion.id));
       return Promise.reject(new Error("This move is not available."));
     },
@@ -220,18 +196,16 @@ export function OpenQuestionDetailPage() {
       to: "investigating",
       onPromote: () => runTransition(() => projectOpenQuestionApi.investigate(projectId, openQuestion.id), "Open Question moved to Investigating."),
     };
-  } else if (next === "ready_for_decision") {
-    promote = { to: "ready_for_decision", onPromote: () => setOptionalAction("mark_ready_for_decision") };
   } else if (next === "completed") {
     promote = { to: "completed", onPromote: () => setOptionalAction("resolve") };
   }
 
-  // A cancelled question was cancelled from Investigating or Ready for decision, so it had reached at least Investigating.
-  const offPath = openQuestion.status === "cancelled"
+  // An abandoned question was dropped from Open or Investigating; it sits after Investigating when that step was reached.
+  const offPath = openQuestion.status === "abandoned"
     ? {
-        key: "cancelled",
-        label: OPEN_QUESTION_STATUS_LABEL.cancelled,
-        description: OPEN_QUESTION_STATUS_DESCRIPTION.cancelled,
+        key: "abandoned",
+        label: OPEN_QUESTION_STATUS_LABEL.abandoned,
+        description: OPEN_QUESTION_STATUS_DESCRIPTION.abandoned,
         locked: true,
         lockedReason: TERMINAL_LOCKED_REASON,
         after: lifecycle.lastOnPath(MAIN_PATH, "investigating"),
@@ -278,10 +252,7 @@ export function OpenQuestionDetailPage() {
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(openQuestion.status, "cancelled", openQuestion.status === "investigating" || openQuestion.status === "ready_for_decision") && {
-            label: "Cancel question", danger: true, onSelect: () => setWithdrawConfirm(true),
-          },
-          archive.item,
+
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -297,7 +268,6 @@ export function OpenQuestionDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
 
         <DetailCard>
@@ -370,36 +340,13 @@ export function OpenQuestionDetailPage() {
           ariaLabel="Transition comment"
           confirmLabel={OPTIONAL_COMMENT_COPY[optionalAction].confirmLabel}
           onConfirm={async (comment) => {
-            const action = optionalAction;
             setOptionalAction(null);
-            if (action === "mark_ready_for_decision") {
-              await runTransition(
-                () => projectOpenQuestionApi.markReadyForDecision(projectId, openQuestion.id, comment),
-                "Open Question marked ready for decision.",
-              );
-            } else {
-              await runTransition(
-                () => projectOpenQuestionApi.resolve(projectId, openQuestion.id, comment),
-                "Open Question completed.",
-              );
-            }
+            await runTransition(
+              () => projectOpenQuestionApi.resolve(projectId, openQuestion.id, comment),
+              "Open Question completed.",
+            );
           }}
           onCancel={() => setOptionalAction(null)}
-        />
-      )}
-
-      {withdrawConfirm && (
-        <CommentConfirmDialog
-          title="Cancel this Open Question?"
-          intro="A comment explaining why is required."
-          commentLabel="Cancellation comment"
-          commentRequired
-          confirmLabel="Cancel question"
-          onConfirm={async (comment) => {
-            setWithdrawConfirm(false);
-            await runTransition(() => projectOpenQuestionApi.cancel(projectId, openQuestion.id, comment), "Open Question cancelled.");
-          }}
-          onCancel={() => setWithdrawConfirm(false)}
         />
       )}
 

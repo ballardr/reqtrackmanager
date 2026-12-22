@@ -48,7 +48,7 @@ interface Props {
   standardId: string;
   versionId: string;
   isDraft: boolean;
-  /** Whether the owning version is `published` (not `draft` or `retired`), the one status the "Clarify" action is offered on
+  /** Whether the owning version is `active` (not `draft` or `withdrawn`), the one status the "Clarify" action is offered on
    * (the backend's `clarify_requirement` returns 409 on any other). */
   isPublished: boolean;
   actionTypes: ComplianceActionType[];

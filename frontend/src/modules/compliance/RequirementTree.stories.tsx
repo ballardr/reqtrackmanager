@@ -371,7 +371,7 @@ export const ReadOnlyWhenVersionNotDraft: Story = {
     await expect(canvas.queryByRole("button", { name: "Add requirement" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit Access control" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Delete Access control" })).not.toBeInTheDocument();
-    // Retired (not draft, not published) — no "Clarify" either; that's
+    // Withdrawn (not draft, not active) — no "Clarify" either; that's
     // offered only on a published version.
     await expect(canvas.queryByRole("button", { name: "Clarify Access control" })).not.toBeInTheDocument();
     // "View mappings" stays available — mappings aren't a mutation of this

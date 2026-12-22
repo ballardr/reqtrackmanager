@@ -38,18 +38,18 @@ from app.services.summary_facets import status_facet
 BROWSE_LEVELS = (BrowseLevel("status", "Status"),)
 
 
-def _summary(record: Workflow | WorkflowStep, label: str, status: str, in_use: bool) -> ArtefactSummary:
-    """One record's summary; `in_use` is false for an archived or withdrawn workflow."""
+def _summary(record: Workflow | WorkflowStep, label: str, status: str) -> ArtefactSummary:
+    """One record's summary."""
     return ArtefactSummary(
         id=record.id, project_id=record.project_id, organization_id=record.organization_id, label=label, status=status,
-        is_archived=not in_use, facets={"status": status_facet(status, WORKFLOW_STATUS_LABEL)},
+        facets={"status": status_facet(status, WORKFLOW_STATUS_LABEL)},
     )
 
 
 def _workflows(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the workflows meeting `conditions`, ordered by code."""
     rows = db.scalars(select(Workflow).where(*conditions).order_by(Workflow.unique_code, Workflow.id))
-    return [_summary(w, f"{w.unique_code} {w.title}", w.served_status, w.in_use) for w in rows]
+    return [_summary(w, f"{w.unique_code} {w.title}", w.served_status) for w in rows]
 
 
 def _steps(db: Session, *conditions: Any) -> list[ArtefactSummary]:
@@ -60,7 +60,7 @@ def _steps(db: Session, *conditions: Any) -> list[ArtefactSummary]:
         .where(WorkflowStep.removed_at.is_(None), *conditions)
         .order_by(WorkflowStep.unique_code, WorkflowStep.id)
     ).all()
-    return [_summary(step, f"{step.unique_code} {step.name}", status, in_use) for step, status, in_use in rows]
+    return [_summary(step, f"{step.unique_code} {step.name}", status) for step, status, _in_use in rows]
 
 
 def _organization_of(db: Session, project_id: UUID) -> UUID:

@@ -15,11 +15,11 @@ from sqlalchemy import event
 
 from app.database import SessionLocal, engine
 from app.models.project import Project
-from app.models.requirement import Requirement
 from app.services import link_graph, report_traversal
 from app.services.link_graph import ArtefactResolver
 from app.services.report_fields import UnknownReportFieldError, load_records
 from app.services.report_traversal import LinkDirection, linked_records, root_records
+from tests.db_helpers import end_requirement
 from tests.link_world import REQ, World
 
 PAIN = "pain_point"
@@ -64,11 +64,10 @@ def test_roots_are_the_projects_visible_records_in_code_order(world, db):
     assert roots.hidden == 0 and roots.unavailable == 0 and not roots.truncated
 
 
-def test_archived_roots_need_the_flag(world, db):
+def test_ended_roots_need_the_flag(world, db):
     project = world.project("Archive P")
     live, archived = world.requirement(project, "Live"), world.requirement(project, "Old")
-    db.query(Requirement).filter(Requirement.id == archived).update({"is_archived": True})
-    db.commit()
+    end_requirement(db, archived)
     resolver, row = _resolver(db, world, project)
 
     assert _ids(root_records(db, resolver, row, REQ, [row.id]).summaries) == [live]

@@ -98,10 +98,10 @@ def test_requirement_full_lifecycle_create_get_update_delete(client, admin_token
         f"/api/v1/projects/{project['id']}/requirements/{requirement_id}", headers=auth_headers(admin_token)
     )
     assert after_delete.status_code == 200  # archiving is a soft-delete: the record still reads back
-    assert after_delete.json()["is_archived"] is True
+    assert after_delete.json()["status"] == "abandoned"
 
     active_list = client.get(
-        f"/api/v1/projects/{project['id']}/requirements", headers=auth_headers(admin_token)
+        f"/api/v1/projects/{project['id']}/requirements?open_only=true", headers=auth_headers(admin_token)
     ).json()
     assert requirement_id not in [r["id"] for r in active_list]
 
@@ -131,17 +131,17 @@ def test_change_request_full_lifecycle_create_get_submit_withdraw(client, admin_
         f"/api/v1/projects/{project['id']}/change-requests/{cr_id}/submit", headers=auth_headers(admin_token)
     )
     assert submitted.status_code == 200
-    assert submitted.json()["status"] == "submitted"
+    assert submitted.json()["status"] == "under_review"
 
-    # Withdrawing a change request that is not approved cancels it: it has no hard-delete endpoint, since the record
+    # Withdrawing a change request that is not approved abandons it: it has no hard-delete endpoint, since the record
     # must stay for audit.
     withdrawn = client.post(
         f"/api/v1/projects/{project['id']}/change-requests/{cr_id}/withdraw", headers=auth_headers(admin_token)
     )
     assert withdrawn.status_code == 200
-    assert withdrawn.json()["status"] == "cancelled"
+    assert withdrawn.json()["status"] == "abandoned"
 
-    # A cancelled change request cannot be submitted again.
+    # An abandoned change request cannot be submitted again.
     resubmit = client.post(
         f"/api/v1/projects/{project['id']}/change-requests/{cr_id}/submit", headers=auth_headers(admin_token)
     )

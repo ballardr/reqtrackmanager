@@ -8,11 +8,11 @@ installCleanupHook();
 /**
  * Job to be done: every record's object actions live in one place, the "{Record} actions" menu at the
  * right edge of the header's title row, at every viewport width and however long the title is, so a
- * user can learn once where Archive, Restore and Subscribe are.
+ * user can learn once where Abandon, Withdraw and Subscribe are.
  *
  * Covers: the requirement and action detail pages (200-character titles) at 375, 1024 and 1440px:
  * the menu trigger sits on the title row, at the header's right edge, and opens to the record's actions.
- * Archive/Restore through the menu is covered by requirement-and-action-restore.spec.ts.
+ * Ending and returning a record through the menu is covered by requirement-and-action-end-and-restart.spec.ts.
  *
  * Builds its own project and records through the API, so it depends on no shared fixture.
  */
@@ -58,18 +58,18 @@ test.describe("record header", () => {
 
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
     const base = `/projects/${project.projectId}`;
-    const pages: [string, string, string][] = [
-      ["requirement", "Requirement", `${base}/requirements/${requirement.id}`],
-      ["action", "Action", `${base}/actions/${action.id}`],
+    const pages: [string, string, string, string][] = [
+      ["requirement", "Requirement", `${base}/requirements/${requirement.id}`, "Abandon"],
+      ["action", "Action", `${base}/actions/${action.id}`, "Withdraw"],
     ];
-    for (const [label, recordLabel, url] of pages) {
+    for (const [label, recordLabel, url, endRow] of pages) {
       await test.step(`${label} detail`, async () => {
         await page.goto(url);
         for (const width of WIDTHS) await expectMenuAtHeaderRightEdge(page, recordLabel, width);
 
         await page.getByRole("button", { name: `${recordLabel} actions` }).click();
         const menu = page.getByRole("menu", { name: `${recordLabel} actions` });
-        await expect(menu.getByRole("menuitem", { name: "Archive", exact: true })).toBeVisible();
+        await expect(menu.getByRole("menuitem", { name: endRow, exact: true })).toBeVisible();
         await page.keyboard.press("Escape");
       });
     }

@@ -35,7 +35,6 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, TypedDict
 
 from fastapi import HTTPException
@@ -93,6 +92,7 @@ from app.modules.architecture.visibility import (
     is_shared_out,
     visible_element_ids,
 )
+from app.modules.registry import dropped_states
 from app.schemas.principal import PrincipalRef
 from app.services import placements as placement_service
 from app.services import record_comments as comment_service
@@ -100,6 +100,7 @@ from app.services import tags as tag_service
 from app.services import withdrawal
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.external_references import forget_record_references
 from app.services.lifecycles import check_move
 from app.services.principals import label_of, principal_columns, principal_labels, principal_ref, validate_principal
@@ -259,7 +260,7 @@ def list_elements(db: Session, project_id: uuid.UUID, *, include_archived: bool 
     """The project's elements ordered by code."""
     query = select(ArchitectureElement).where(ArchitectureElement.project_id == project_id)
     if not include_archived:
-        query = query.where(ArchitectureElement.is_archived.is_(False))
+        query = query.where(live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status))
     return list(db.scalars(query.order_by(ArchitectureElement.unique_code)))
 
 
@@ -267,7 +268,7 @@ def list_org_elements(db: Session, organization_id: uuid.UUID, *, include_archiv
     """The organisation's own elements ordered by code."""
     query = select(ArchitectureElement).where(ArchitectureElement.organization_id == organization_id)
     if not include_archived:
-        query = query.where(ArchitectureElement.is_archived.is_(False))
+        query = query.where(live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status))
     return list(db.scalars(query.order_by(ArchitectureElement.unique_code)))
 
 
@@ -292,7 +293,7 @@ def list_shared_elements(
         return []
     query = select(ArchitectureElement).where(ArchitectureElement.id.in_(ids))
     if not include_archived:
-        query = query.where(ArchitectureElement.is_archived.is_(False))
+        query = query.where(live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status))
     return list(db.scalars(query.order_by(ArchitectureElement.unique_code)))
 
 
@@ -302,7 +303,7 @@ def list_connections(
     """The project's connections ordered by code."""
     query = select(ArchitectureConnection).where(ArchitectureConnection.project_id == project_id)
     if not include_archived:
-        query = query.where(ArchitectureConnection.is_archived.is_(False))
+        query = query.where(live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status))
     return list(db.scalars(query.order_by(ArchitectureConnection.unique_code)))
 
 
@@ -427,19 +428,19 @@ def _check_parent(db: Session, owner: ElementOwner, element_id: uuid.UUID | None
     """Checks `parent_id` can hold `element_id` (a new element when `element_id` is `None`).
 
     Raises:
-        RuleError: 400 if the parent has another owner or is archived, the move makes a cycle, or the tree
+        RuleError: 400 if the parent has another owner or is withdrawn or abandoned, the move makes a cycle, or the tree
             would be deeper than `MAX_DEPTH`.
     """
     # query-order-ok: builds id-keyed maps and a lookup by id
     rows = db.execute(
-        select(ArchitectureElement.id, ArchitectureElement.parent_id, ArchitectureElement.is_archived)
+        select(ArchitectureElement.id, ArchitectureElement.parent_id, ArchitectureElement.status)
         .where(owner.element_filter)
     ).all()
     parents = {row.id: row.parent_id for row in rows}
     if parent_id not in parents:
         raise RuleError("The parent element does not belong to the same owner.", 400)
-    if next(row.is_archived for row in rows if row.id == parent_id):
-        raise RuleError("An archived element cannot hold children.", 400)
+    if next(row.status for row in rows if row.id == parent_id) in dropped_states(ELEMENT_ARTEFACT_TYPE):
+        raise RuleError("A withdrawn or abandoned element cannot hold children.", 400)
     children: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
     for child, parent in parents.items():
         if parent is not None:
@@ -555,7 +556,7 @@ def create_element(db: Session, owner: ElementOwner, actor: User, payload: Eleme
         element_type_id=payload.element_type_id,
         parent_id=payload.parent_id, symbol_id=payload.symbol_id, folder_id=payload.folder_id,
         status=(RecordStatus.ACTIVE if payload.activate else RecordStatus.DRAFT).value, version=1, creator_id=actor.id,
-        is_archived=False, **principal_columns("owner", payload.owner),
+        **principal_columns("owner", payload.owner),
     )
     db.add(element)
     db.flush()
@@ -628,7 +629,7 @@ def change_element_status(
     db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID, version: int, status: RecordStatus,
     *, via_withdrawal: bool = False,
 ) -> ArchitectureElement:
-    """Moves an element to `status`. Withdrawing or rejecting needs every child to be withdrawn, rejected or archived. A move
+    """Moves an element to `status`. Withdrawing or rejecting needs every child to be withdrawn, abandoned or rejected. A move
     to or from Withdrawn keeps the withdrawal overlay in step unless `via_withdrawal` (`services.withdrawal` makes that move
     and writes the overlay and the audit event itself). The caller commits.
 
@@ -656,10 +657,10 @@ def change_element_status(
 
 
 def _require_children_finished(db: Session, element: ArchitectureElement, verb: str) -> None:
-    """Raises 409 when a child of `element` is not out of use (withdrawn or rejected) and not archived."""
+    """Raises 409 when a child of `element` is still in use (not withdrawn, abandoned or rejected)."""
     open_children = db.scalar(
         select(func.count()).select_from(ArchitectureElement).where(
-            ArchitectureElement.parent_id == element.id, ArchitectureElement.is_archived.is_(False),
+            ArchitectureElement.parent_id == element.id,
             ArchitectureElement.status.not_in(INACTIVE_STATUSES),
         )
     )
@@ -670,37 +671,25 @@ def _require_children_finished(db: Session, element: ArchitectureElement, verb: 
 def set_element_archived(
     db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID, archived: bool,
 ) -> ArchitectureElement:
-    """Archives or unarchives an element (archiving needs every child withdrawn or archived). An active element is withdrawn
-    with the reason Archived (`services.withdrawal.archive_record`), and unarchiving reinstates one withdrawn that way inside the
-    reinstate window. The caller commits.
+    """Archives or restores an element through the standard end: an element in use is withdrawn with the reason Retired, one
+    not yet in force is abandoned, and restoring reinstates it inside the window (`services.withdrawal`). Ending needs every
+    child withdrawn, abandoned or rejected, and restoring needs the parent to be in use. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 409 if archiving with children in use or the parent is archived on restore.
+        RuleError: 404 if absent; 409 if ending with children in use or the parent is ended on restore.
     """
     element = get_element(db, owner, element_id, lock=True)
-    if element.is_archived == archived:
+    ended = element.status in dropped_states(ELEMENT_ARTEFACT_TYPE)
+    if ended == archived:
         return element
     if archived:
-        _require_children_finished(db, element, "archive")
+        _require_children_finished(db, element, "end")
     elif element.parent_id is not None:
         parent = db.get(ArchitectureElement, element.parent_id)
-        if parent is not None and parent.is_archived:
+        if parent is not None and parent.status in dropped_states(ELEMENT_ARTEFACT_TYPE):
             raise RuleError("Restore the parent element first.", 409)
     _archive_or_restore(db, actor, ELEMENT_ARTEFACT_TYPE, element, archived)
-    if not (archived and element.status == RecordStatus.WITHDRAWN.value):
-        _audit_element(db, element.id, "archived" if archived else "unarchived", actor, owner)
     return element
-
-
-def set_archive_flag(
-    record: ArchitectureElement | ArchitectureConnection | ArchitectureDiagram | ArchitectureStateMachineDiagram,
-    actor: User | None, archived: bool,
-) -> None:
-    """Sets or clears the archive flag on a record and advances its version (no state change)."""
-    record.is_archived = archived
-    record.archived_at = datetime.now(UTC) if archived else None
-    record.archived_by = actor.id if archived and actor is not None else None
-    record.version += 1
 
 
 def _archive_or_restore(
@@ -708,19 +697,16 @@ def _archive_or_restore(
     record: ArchitectureElement | ArchitectureConnection | ArchitectureDiagram | ArchitectureStateMachineDiagram,
     archived: bool,
 ) -> None:
-    """Archives or restores a record: an active one is withdrawn with the reason Archived, and a record withdrawn that way is
-    reinstated inside the window (`services.withdrawal`); any other only gets or loses the flag.
+    """Ends or restores a record through `services.withdrawal` (the end writes its own overlay and audit event).
 
     Raises:
-        RuleError: 409 with the withdrawal's message when the person may not withdraw it or the type refuses the move.
+        RuleError: 409 with the withdrawal's message when the person may not end it or the type refuses the move.
     """
     try:
-        if archived and record.status == RecordStatus.ACTIVE.value:
+        if archived:
             withdrawal.archive_record(db, actor, artefact_type, record.id)
-        elif not archived:
-            withdrawal.unarchive_record(db, actor, artefact_type, record.id)
         else:
-            set_archive_flag(record, actor, True)
+            withdrawal.unarchive_record(db, actor, artefact_type, record.id)
     except HTTPException as exc:
         raise RuleError(str(exc.detail), exc.status_code) from exc
     db.flush()
@@ -860,7 +846,7 @@ def delete_port(db: Session, owner: ElementOwner, actor: User, element_id: uuid.
 def _check_end(
     db: Session, viewer: Viewer, element_id: uuid.UUID, port_id: uuid.UUID | None, side: str,
 ) -> None:
-    """Checks one end of a connection: an unarchived element the viewer may read (the project's own, or one another
+    """Checks one end of a connection: an element in use the viewer may read (the project's own, or one another
     owner shares) and, if named, one of its ports. A retired element another owner shares cannot be newly connected
     to (it stays visible to those already using it).
 
@@ -868,7 +854,7 @@ def _check_end(
         RuleError: 400 otherwise (an element the viewer cannot see looks the same as one that does not exist).
     """
     element = db.get(ArchitectureElement, element_id) if element_id in visible_element_ids(db, viewer, [element_id]) else None
-    if element is None or element.is_archived:
+    if element is None or element.status in dropped_states(ELEMENT_ARTEFACT_TYPE):
         raise RuleError(f"The {side} element is not an available element for this project.", 400)
     if element.project_id != viewer.project_id and element.status in INACTIVE_STATUSES:
         raise RuleError(f"The {side} element is {element.status} and cannot be connected to.", 400)
@@ -901,7 +887,7 @@ def create_connection(db: Session, project: Project, actor: User, payload: Conne
         protocol=(kind.default_protocol if payload.protocol is None else payload.protocol).strip(),
         description=payload.description, folder_id=payload.folder_id,
         status=(RecordStatus.ACTIVE if payload.activate else RecordStatus.DRAFT).value,
-        version=1, creator_id=actor.id, is_archived=False,
+        version=1, creator_id=actor.id,
     )
     db.add(connection)
     db.flush()
@@ -996,22 +982,21 @@ def change_connection_status(
 def set_connection_archived(
     db: Session, project: Project, actor: User, connection_id: uuid.UUID, archived: bool,
 ) -> ArchitectureConnection:
-    """Archives or unarchives a connection. Restoring needs both ends to be unarchived. The caller commits.
+    """Archives or restores a connection through the standard end. Restoring needs both ends to be in use. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 409 if an end is archived on restore.
+        RuleError: 404 if absent; 409 if an end is withdrawn or abandoned on restore.
     """
     connection = get_connection(db, project.id, connection_id, lock=True)
-    if connection.is_archived == archived:
+    ended = connection.status in dropped_states(CONNECTION_ARTEFACT_TYPE)
+    if ended == archived:
         return connection
     if not archived and db.scalar(select(func.count()).select_from(ArchitectureElement).where(
         ArchitectureElement.id.in_((connection.source_element_id, connection.target_element_id)),
-        ArchitectureElement.is_archived.is_(True),
+        ArchitectureElement.status.in_(sorted(dropped_states(ELEMENT_ARTEFACT_TYPE))),
     )):
-        raise RuleError("An end of this connection is archived; restore it first.", 409)
+        raise RuleError("An end of this connection is withdrawn or abandoned; restore it first.", 409)
     _archive_or_restore(db, actor, CONNECTION_ARTEFACT_TYPE, connection, archived)
-    if not (archived and connection.status == RecordStatus.WITHDRAWN.value):
-        _audit_connection(db, connection.id, "archived" if archived else "unarchived", actor, project.id)
     return connection
 
 
@@ -1074,6 +1059,7 @@ def element_outs(
     `viewer_project_id` is the project the elements are shown in: an element it does not own is `shared`, and
     its connection count then covers only the viewer's own connections (another owner's are not disclosed).
     """
+    dropped_elements = dropped_states(ELEMENT_ARTEFACT_TYPE)
     ids = [e.id for e in elements]
     moves = ProjectMoves(db, ELEMENT_ARTEFACT_TYPE)
     ports = ports_for(db, ids)
@@ -1090,7 +1076,7 @@ def element_outs(
                 .group_by(ArchitectureElement.parent_id)
             ).tuples() if parent_id is not None
         }
-        live = ArchitectureConnection.is_archived.is_(False)
+        live = live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status)
         shared_ids = {e.id for e in elements if viewer_project_id is not None and e.project_id != viewer_project_id}
         for column in (ArchitectureConnection.source_element_id, ArchitectureConnection.target_element_id):
             # query-order-ok: sums counts into a dict keyed by element id
@@ -1115,7 +1101,7 @@ def element_outs(
             folder_id=None if viewer_project_id is not None and e.project_id != viewer_project_id else e.folder_id,
             owner=label_of(labels, e.owner_type, e.owner_id), status=e.status,
             allowed_status_moves=moves.of(e.project_id, e.status), version=e.version, creator_id=e.creator_id,
-            is_archived=e.is_archived, archived_at=e.archived_at, created_at=e.created_at,
+            is_ended=e.status in dropped_elements, created_at=e.created_at,
             updated_at=e.updated_at, child_count=child_counts.get(e.id, 0), connection_count=connection_counts.get(e.id, 0),
             ports=[port_out(p, connection_types) for p in ports.get(e.id, ())],
         )
@@ -1127,6 +1113,7 @@ def connection_outs(db: Session, connections: Sequence[ArchitectureConnection], 
     """API shapes for `connections` as the viewer sees them: types, ends and ports are read in bulk. An end the viewer
     cannot read (its sharing was revoked) is a locked placeholder holding only its code, with no name and no port name."""
     moves = ProjectMoves(db, CONNECTION_ARTEFACT_TYPE)
+    dropped_connections = dropped_states(CONNECTION_ARTEFACT_TYPE)
     end_ids = {c.source_element_id for c in connections} | {c.target_element_id for c in connections}
     ends = {
         row.id: row for row in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(end_ids)))
@@ -1181,7 +1168,7 @@ def connection_outs(db: Session, connections: Sequence[ArchitectureConnection], 
             protocol=c.protocol, description=c.description, folder_id=c.folder_id,
             folder_path=paths.get(c.folder_id) if c.folder_id else None, status=c.status,
             allowed_status_moves=moves.of(c.project_id, c.status), version=c.version,
-            creator_id=c.creator_id, is_archived=c.is_archived, archived_at=c.archived_at, created_at=c.created_at,
+            creator_id=c.creator_id, is_ended=c.status in dropped_connections, created_at=c.created_at,
             updated_at=c.updated_at, realises=realises.get(c.id, []), realised_by=realised_by.get(c.id, []),
         )
         for c in connections

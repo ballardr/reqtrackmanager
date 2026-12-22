@@ -29,7 +29,6 @@ import { RecordField, RecordPrincipalField, VersionHistoryTable } from "../../co
 import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { RepresentationPanel } from "./RepresentationPanel";
 import type { Need, NeedFieldValues, NeedHolderKind, NeedVersion } from "./types";
 import { NEED_STATUS_DESCRIPTION, NEED_STATUS_LABEL, NEED_STATUS_TONE } from "./types";
@@ -108,20 +107,6 @@ export function NeedDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Stakeholder Need",
-    isArchived: need?.is_archived ?? false,
-    hidden: !need,
-    archiveBody: "This Stakeholder Need will no longer appear in the active list. Nothing is deleted.",
-    onToggle: async () => {
-      if (!projectId || !need) return;
-      await run(
-        () => (need.is_archived ? projectNeedApi.unarchive(projectId, need.id) : projectNeedApi.archive(projectId, need.id)),
-        need.is_archived ? "Stakeholder Need unarchived." : "Stakeholder Need archived.",
-      );
-    },
-  });
-
   const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder Need",
     status: need?.status ?? "draft",
@@ -179,7 +164,6 @@ export function NeedDetailPage() {
         badges={
           <>
             <Badge tone={NEED_STATUS_TONE[need.status]}>{NEED_STATUS_LABEL[need.status]}</Badge>
-            {need.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={need.version_number}
@@ -189,10 +173,8 @@ export function NeedDetailPage() {
           onChanged: () => void projectNeedApi.get(projectId, need.id).then(setNeed),
           stateLabels: NEED_STATUS_LABEL, refreshKey: need.status,
         }}
-        actions={[archive.item]}
-        lifecycle={lifecycle}
+                lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
 
         <DetailCard>

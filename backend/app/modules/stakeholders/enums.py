@@ -32,6 +32,7 @@ class PersonaStatus(str, enum.Enum):
     DRAFT = "draft"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object):
@@ -55,6 +56,7 @@ class StakeholderStatus(str, enum.Enum):
     DRAFT = "draft"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object):
@@ -84,6 +86,7 @@ class NeedStatus(str, enum.Enum):
     DRAFT = "draft"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object):

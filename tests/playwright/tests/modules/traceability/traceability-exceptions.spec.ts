@@ -55,7 +55,7 @@ test.describe("Traceability exceptions", () => {
       await page.getByRole("tab", { name: "Exceptions" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Traceability" })).toBeVisible();
       const row = page.getByRole("row", { name: /Verification deferred/ });
-      await expect(row.getByText("Requested")).toBeVisible();
+      await expect(row.getByText("Under review")).toBeVisible();
       await expect(row.getByText("Not approved")).toBeVisible();
       await expect(page.getByRole("button", { name: "New exception" })).toBeVisible();
     });

@@ -38,7 +38,9 @@ from app.modules.architecture.models import (
     ArchitectureStateMachineDiagram,
 )
 from app.modules.architecture.schemas import RecordDiagramOut
+from app.modules.architecture.service import DIAGRAM_ARTEFACT_TYPE, STATE_MACHINE_ARTEFACT_TYPE
 from app.modules.architecture.visibility import Viewer, ancestor_parents, visible_element_ids
+from app.services.ended_filter import live_flat
 
 BLOCK = "block"
 STATE_MACHINE = "state_machine"
@@ -69,7 +71,7 @@ def _placements(db: Session, project_id: uuid.UUID, element_ids: Iterable[uuid.U
         select(ArchitectureDiagram, ArchitectureDiagramPlacement.element_id)
         .join(ArchitectureDiagramPlacement, ArchitectureDiagramPlacement.diagram_id == ArchitectureDiagram.id)
         .where(
-            ArchitectureDiagram.project_id == project_id, ArchitectureDiagram.is_archived.is_(False),
+            ArchitectureDiagram.project_id == project_id, live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status),
             ArchitectureDiagramPlacement.element_id.in_(wanted),
         )
     ).tuples().all()
@@ -129,7 +131,7 @@ def element_diagrams(
         # query-order-ok: `_ordered` sorts the result by code
         for machine in db.scalars(select(ArchitectureStateMachineDiagram).where(
             ArchitectureStateMachineDiagram.project_id == project_id, ArchitectureStateMachineDiagram.element_id == element.id,
-            ArchitectureStateMachineDiagram.is_archived.is_(False),
+            live_flat(STATE_MACHINE_ARTEFACT_TYPE, ArchitectureStateMachineDiagram.status),
         )):
             found.append(_out(machine, STATE_MACHINE, DESCRIBES))
     return _ordered(found)

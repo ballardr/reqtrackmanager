@@ -169,7 +169,6 @@ class Strategy(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Human-readable code (e.g. `"STR-003"`), from `services.sequences.generate_unique_code`;
             numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
         creator_id: Who created this record.
-        is_archived / archived_at / archived_by: Soft-delete, matching
             `Requirement`/`Decision`'s own convention.
     """
 
@@ -193,9 +192,6 @@ class Strategy(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[StrategyVersion]] = relationship(
         back_populates="strategy", order_by="StrategyVersion.version_number"
@@ -432,7 +428,6 @@ class PainPoint(UUIDPKMixin, TimestampMixin, Base):
             rankings by default and reported separately.
         creator_id: Who submitted this Pain Point (§6.5's broad-creation
             model — any project member).
-        is_archived / archived_at / archived_by: Soft-delete, matching
             `Strategy`'s own convention.
     """
 
@@ -456,15 +451,12 @@ class PainPoint(UUIDPKMixin, TimestampMixin, Base):
     priority: Mapped[PainPointPriority] = mapped_column(
         str_enum(PainPointPriority, 20), default=PainPointPriority.MEDIUM
     )
-    status: Mapped[PainPointStatus] = mapped_column(str_enum(PainPointStatus, 20), default=PainPointStatus.SUBMITTED)
+    status: Mapped[PainPointStatus] = mapped_column(str_enum(PainPointStatus, 20), default=PainPointStatus.UNDER_REVIEW)
     owner_type: Mapped[str | None] = principal_type_column(nullable=True)
     owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     date_identified: Mapped[date] = mapped_column(Date)
     is_intentional: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_text("false"))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class PainPointScore(UUIDPKMixin, TimestampMixin, Base):
@@ -610,7 +602,6 @@ class GuidingPrinciple(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Human-readable code (e.g. `"GP-003"`), from `services.sequences.generate_unique_code`;
             numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
         creator_id: Who created this record.
-        is_archived / archived_at / archived_by: Soft-delete, matching
             `Strategy`'s own convention.
     """
 
@@ -634,9 +625,6 @@ class GuidingPrinciple(UUIDPKMixin, TimestampMixin, Base):
     )
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
     versions: Mapped[list[GuidingPrincipleVersion]] = relationship(
         back_populates="guiding_principle", order_by="GuidingPrincipleVersion.version_number"
@@ -760,7 +748,6 @@ class OpenQuestion(UUIDPKMixin, TimestampMixin, Base):
         due_date: The due/review date (§9.2) — `NULL` if none has been set.
         creator_id: Who raised this Open Question (§9.4's broad-creation
             model — any project member).
-        is_archived / archived_at / archived_by: Soft-delete, matching
             `PainPoint`/`Strategy`'s own convention.
     """
 
@@ -784,9 +771,6 @@ class OpenQuestion(UUIDPKMixin, TimestampMixin, Base):
     owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 class OpenQuestionFile(UUIDPKMixin, Base):

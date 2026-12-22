@@ -47,6 +47,7 @@ from app.services.report_model import (
     VerticalSpace,
 )
 from tests.conftest import auth_headers
+from tests.db_helpers import end_requirement
 from tests.link_world import REQ, World
 
 PAIN = "pain_point"
@@ -437,12 +438,11 @@ def test_if_chooses_a_branch_on_a_field_and_on_a_groups_count(world, db):
     assert lines(run(db, world, project, by_state).document) == ["P No: 1", "P Yes: 1"]
 
 
-def test_archived_records_need_include_archived(world, db):
+def test_ended_records_need_include_archived(world, db):
     project = world.project("Archive P")
     requirement(world, project, "live")
     old = requirement(world, project, "old")
-    db.query(Requirement).filter(Requirement.id == old).update({"is_archived": True})
-    db.commit()
+    end_requirement(db, old)
 
     def tree(**source: Any) -> dict[str, Any]:
         return each_title(sort=[{"field": "title"}], **source)

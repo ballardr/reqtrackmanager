@@ -46,6 +46,7 @@ from app.modules.stakeholders.models import (
     StakeholderVersion,
 )
 from app.modules.stakeholders.service import hidden_persona_ids, hidden_stakeholder_ids
+from app.services.ended_filter import live_versioned
 from app.services.summary_facets import status_facet, two_tier_type_facets
 
 ARTEFACT_TYPE_LABELS: dict[str, str] = {
@@ -64,13 +65,14 @@ ENGAGEMENT_CHANNEL_LABELS: dict[str, str] = {
 
 
 def _provider(
-    model: Any, version_model: Any, fk_name: str, hidden_ids: Callable[[Session, UUID], set[UUID]] | None,
+    artefact_type: str, model: Any, version_model: Any, fk_name: str, hidden_ids: Callable[[Session, UUID], set[UUID]] | None,
     type_models: tuple[Any, Any] | None, levels: tuple[BrowseLevel, ...],
 ) -> ArtefactSummaryProvider:
     """Provider for a versioned record (`Persona`, `Stakeholder`, `StakeholderNeed`).
 
     Args:
-        model: The record model (has `id`, `project_id`, `is_archived`, and
+        artefact_type: The registered type (its dropped states leave the list).
+        model: The record model (has `id`, `project_id`, and
             `organization_id` when `hidden_ids` is given).
         version_model: Its version model (has `name`, `status`, `valid_to`, and
             `org_type_id`/`project_type_id` when `type_models` is given).
@@ -105,7 +107,7 @@ def _provider(
             out.append(ArtefactSummary(
                 id=row.id, project_id=row.project_id, organization_id=getattr(row, "organization_id", None),
                 label=f"{row.unique_code} {version.name}",
-                status=version.status.value, is_archived=row.is_archived, facets=facets,
+                status=version.status.value, facets=facets,
             ))
         return out
 
@@ -129,7 +131,8 @@ def _provider(
         return build(db, [p for p in pairs if p[0].id not in hidden])
 
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-        pairs = db.execute(query(visible_conditions(db, project_id), model.is_archived.is_(False))).all()
+        pairs = db.execute(query(visible_conditions(db, project_id),
+            live_versioned(artefact_type, model, version_model, getattr(version_model, fk_name)))).all()
         return sorted(visible(db, project_id, pairs), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
@@ -238,15 +241,15 @@ def _finding_facets(db: Session, rows: Sequence[ResearchFinding]) -> list[dict[s
 
 ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
     "persona": _provider(
-        Persona, PersonaVersion, "persona_id", hidden_persona_ids, (PersonaTypeDefinition, ProjectPersonaType),
+        "persona", Persona, PersonaVersion, "persona_id", hidden_persona_ids, (PersonaTypeDefinition, ProjectPersonaType),
         (BrowseLevel("type", "Persona type"),),
     ),
     "stakeholder": _provider(
-        Stakeholder, StakeholderVersion, "stakeholder_id", hidden_stakeholder_ids,
+        "stakeholder", Stakeholder, StakeholderVersion, "stakeholder_id", hidden_stakeholder_ids,
         (StakeholderTypeDefinition, ProjectStakeholderType), (BrowseLevel("type", "Stakeholder type"),),
     ),
     "stakeholder_need": _provider(
-        StakeholderNeed, StakeholderNeedVersion, "need_id", None, None, (BrowseLevel("status", "Status"),)
+        "stakeholder_need", StakeholderNeed, StakeholderNeedVersion, "need_id", None, None, (BrowseLevel("status", "Status"),)
     ),
     "stakeholder_group": _group_provider(),
     "engagement": _project_record_provider(

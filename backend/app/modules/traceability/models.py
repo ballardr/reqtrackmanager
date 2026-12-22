@@ -830,7 +830,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
         project_id: The project, which holds both the record and the rule's evaluation.
         unique_code: Project-scoped code (`TEX-001`).
         creator_id: Who raised the record.
-        is_archived / archived_at / archived_by: Soft delete; an archived exception covers nothing.
         title: Short name shown in lists and links.
         artefact_type / artefact_id: The record excepted.
         rule_id: The rule excepted, `None` once the rule is deleted.
@@ -858,9 +857,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     unique_code: Mapped[str] = mapped_column(String(64))
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     title: Mapped[str] = mapped_column(String(EXCEPTION_TITLE_MAX_LENGTH))
     artefact_type: Mapped[str] = mapped_column(String(64))
     artefact_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
@@ -873,7 +869,7 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     requester_id: Mapped[uuid.UUID] = principal_id_column()
     approver_type: Mapped[str | None] = principal_type_column(nullable=True)
     approver_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
-    status: Mapped[ExceptionStatus] = mapped_column(str_enum(ExceptionStatus, 16), default=ExceptionStatus.REQUESTED)
+    status: Mapped[ExceptionStatus] = mapped_column(str_enum(ExceptionStatus, 16), default=ExceptionStatus.UNDER_REVIEW)
     expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     decided_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)

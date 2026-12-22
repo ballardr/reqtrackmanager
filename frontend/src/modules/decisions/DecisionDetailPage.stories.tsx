@@ -34,8 +34,7 @@ function decision(overrides: Partial<Decision> = {}): Decision {
     status: "under_review", decision_date: "2026-02-01", decision_maker: USER_ALEX, owner: GROUP_PLATFORM,
     context: "The legacy MySQL cluster is nearing end of life.", options_considered: "PostgreSQL, MySQL 8, CockroachDB.",
     chosen_option: "PostgreSQL", rationale: "Best fit for our existing operational tooling.", consequences: null,
-    assumptions: null, constraints: null, document: null, creator_id: "user-1", is_archived: false, archived_at: null,
-    archived_by: null, is_locked: false, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
+    assumptions: null, constraints: null, document: null, creator_id: "user-1", is_locked: false, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     ...overrides,
   };
 }
@@ -80,7 +79,7 @@ export const UnderReviewShowsPromoteToApprovedAndReject: Story = {
     await waitFor(() => expect(canvas.getByText("Adopt PostgreSQL for the new service")).toBeInTheDocument());
     await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Under review");
     await expect(canvas.getByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Approved", "Reject", "Archive"]);
+    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Approved", "Reject"]);
     // Owner (a group, with its kind and size) and decision maker (a user) are shown.
     await expect(canvas.getByText("Platform Architecture")).toBeInTheDocument();
     await expect(canvas.getByText("Organisation group, 3 members")).toBeInTheDocument();
@@ -114,12 +113,12 @@ export const NoDocumentNoCard: Story = {
   },
 };
 
-/** With Proposed and Under review turned off, Draft promotes straight to Approved through the approval dialog. */
+/** With Under review turned off, Draft promotes straight to Approved through the approval dialog. */
 export const ReviewStepsTurnedOffPromoteDraftToApproved: Story = {
   beforeEach: () => mockDetailApis(
     decision({ status: "draft" }),
     buildDecisionLifecycle({
-      disabled: ["proposed", "under_review"], own_disabled: ["proposed", "under_review"], source: "project",
+      disabled: ["under_review"], own_disabled: ["under_review"], source: "project",
       transitions: { draft: ["approved", "rejected"], approved: ["withdrawn"] },
     }),
   ),
@@ -127,7 +126,6 @@ export const ReviewStepsTurnedOffPromoteDraftToApproved: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Next step: Approved" }));
     await expect(await within(document.body).findByRole("button", { name: "Promote to Approved" })).toBeInTheDocument();
-    await expect(canvas.queryByText("Proposed")).not.toBeInTheDocument();
     await expect(canvas.queryByText("Under review")).not.toBeInTheDocument();
   },
 };
@@ -147,7 +145,7 @@ export const SkipStepsMovesDraftToApproved: Story = {
     await chooseRecordAction(canvas, "Decision", "Skip steps…");
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Skip steps of this Decision" }));
     const select = dialog.getByRole("combobox", { name: /Move to/ });
-    await expect(within(select).getByRole("option", { name: "Approved (skips Proposed, Under review)" })).toBeInTheDocument();
+    await expect(within(select).getByRole("option", { name: "Approved (skips Under review)" })).toBeInTheDocument();
     await userEvent.selectOptions(select, "approved");
     await userEvent.type(dialog.getByLabelText(/Reason/), "Agreed in the design review");
     await userEvent.click(dialog.getByRole("button", { name: "Skip steps" }));
@@ -158,23 +156,18 @@ export const SkipStepsMovesDraftToApproved: Story = {
   },
 };
 
-/** Draft and Proposed each promote straight to the next step, with no dialog. */
-export const DraftPromotesToProposedThenUnderReview: Story = {
+/** Draft promotes to Under review with no dialog. */
+export const DraftPromotesToUnderReview: Story = {
   beforeEach: () => {
     mockDetailApis(decision({ status: "draft" }));
     spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/propose")) return decision({ status: "proposed" });
       if (path.endsWith("/submit-for-review")) return decision({ status: "under_review" });
       throw new Error(`Unmocked POST: ${path}`);
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Proposed" }));
-    await userEvent.click(await within(document.body).findByRole("button", { name: "Promote to Proposed" }));
-    await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Proposed"));
-    await expect(await recordActionNames(canvas, "Decision")).toEqual(["Promote to Under review", "Archive"]);
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Under review" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Next step: Under review" }));
     await userEvent.click(await within(document.body).findByRole("button", { name: "Promote to Under review" }));
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Under review"));
   },

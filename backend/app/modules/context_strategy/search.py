@@ -39,7 +39,7 @@ def _simple_provider(model, title, status_labels, fields, comments) -> ArtefactS
         from_clause=model.__table__,
         columns=SearchColumns(
             id=model.id, project_id=model.project_id, code=model.unique_code, title=title, status=model.status,
-            is_archived=model.is_archived, updated_at=model.updated_at,
+            updated_at=model.updated_at,
         ),
         fields=fields,
         status_labels=status_labels,

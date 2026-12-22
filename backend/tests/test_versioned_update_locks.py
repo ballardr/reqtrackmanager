@@ -262,7 +262,7 @@ def test_a_context_strategy_edit_and_transition_apply_on_top_of_a_concurrent_edi
 
     proposed = _raced(world, model, version_model, fk_name, record["id"], "POST", f"{base}/{record['id']}/propose", None)
     assert proposed["version_number"] == 5
-    assert proposed["status"] == "proposed"
+    assert proposed["status"] == "under_review"
 
 
 @pytest.mark.parametrize(

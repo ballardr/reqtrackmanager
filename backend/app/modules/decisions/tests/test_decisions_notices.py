@@ -62,11 +62,10 @@ def test_submitting_for_review_tells_the_approvers_only(client, admin_token):
     assert _inbox(client, author, APPROVAL) == [], "the person who made the move is never told"
 
 
-def test_a_proposal_alone_asks_nobody_while_the_review_step_is_on(client, admin_token):
+def test_a_draft_asks_nobody_while_the_review_step_is_on(client, admin_token):
     _org, project, type_id, _admin, (_aid, author), (_pid, approver), _bystander = _world(client, admin_token, "Decision notices two")
     decision = _create_decision(client, author, project["id"], type_id)
-    resp = client.post(f"{_base(project['id'])}/{decision['id']}/propose", headers=auth_headers(author))
-    assert resp.status_code == 200, resp.text
+    assert decision["status"] == "draft"
     assert _inbox(client, approver, APPROVAL) == []
 
 

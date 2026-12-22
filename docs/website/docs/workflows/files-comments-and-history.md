@@ -19,13 +19,13 @@ Every record, whatever its type (Requirements, Change requests, Actions, Decisio
 
 Commenting on a requirement notifies the people subscribed to it; this works even on a locked requirement, since a comment is not part of the governed content.
 
-## Archiving, deleting and subscribing to a record
+## Ending, deleting and subscribing to a record
 
 On every record's page (a requirement, action, change request, or a module record such as a Decision, Risk or Persona) the same controls sit in the same place: the **Edit** pencil and a **⋮ "\{Record\} actions"** menu at the right of the title.
 
 | In the menu | What it does |
 | --- | --- |
-| **Archive** / **Restore** | Moves the record out of, or back into, the active list. Archiving asks for confirmation; restoring does not. |
+| **Withdraw** / **Abandon** | Ends the record with a reason: Withdraw for a record in force, Abandon for one that is still a Draft or Under review. Ended records leave the default lists. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path). |
 | **Delete permanently** | Only on records that can be erased (an Engagement, a Stakeholder). Asks you to type the record's name first. |
 | **Subscribe** / **Unsubscribe** | On requirements and change requests; the page shows a **Subscribed** pill while you are. |
 
@@ -48,7 +48,7 @@ The page opens from a list at the place you left it: **Back** (labelled with the
 A record with states (a requirement, change request, Decision, Risk, Persona and the like) shows a row of steps across the page under its title:
 
 - The **current** step is filled, earlier steps are tinted and later steps are plain. A padlock on a step means the record cannot be edited directly in that state; hover the padlock for the reason (for example, use a change request to modify).
-- A state outside the main path (Rejected, Withdrawn, Cancelled) appears as one extra step at the end while the record is in it.
+- A state outside the main path (Rejected, Withdrawn, Abandoned) appears as one extra step at the end while the record is in it.
 - The **next step** is a button. Press it and choose **Promote to \<step\>**; the same **Promote to \<step\>** is the first item of the **⋮ "\{Record\} actions"** menu. Moves that need an approval or a comment open the same dialog as before.
 - Every other move (Reject, Send back, Withdraw, Reinstate, Restart, Reopen) is an item of the actions menu.
 - A padlock on the next step means you do not have permission to promote the record; the server checks the permission in every case.
@@ -56,7 +56,7 @@ A record with states (a requirement, change request, Decision, Risk, Persona and
 
 | A Decision with its lifecycle track and the Promote popover on the next step |
 | --- |
-| ![Decision header with a track of Draft, Proposed, Under review and Approved steps and a popover offering to promote the record to Proposed](../../static/img/screenshots/lifecycle-promote.png) |
+| ![Decision header with a track of Draft, Under review and Approved steps and a popover offering to promote the record to Under review](../../static/img/screenshots/lifecycle-promote.png) |
 
 ## Browsing every file in a project
 

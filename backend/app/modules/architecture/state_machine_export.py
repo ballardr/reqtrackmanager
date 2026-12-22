@@ -57,6 +57,7 @@ from app.modules.architecture.service import (
 )
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import BundleImportWarnings, UserResolver
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -235,7 +236,6 @@ def export_state_machines(
                 for n in by_machine_notes.get(m.id, [])
             ],
             "created_by_email": email_of(m.creator_id), "created_at": _stamp(m.created_at),
-            "is_archived": m.is_archived, "archived_at": _stamp(m.archived_at), "archived_by_email": email_of(m.archived_by),
             **_classification(db, STATE_MACHINE_ARTEFACT_TYPE, m.id),
             **comments.get(m.id, _NO_COMMENTS),
         }
@@ -349,11 +349,9 @@ def import_state_machines(
             project_id=project.id,
             unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
             name=entry["name"], description=entry.get("description", ""), element_id=element_id,
-            line_hops=bool(entry.get("line_hops")), line_shape=bundle_default_shape(entry), status=entry.get("status", "draft"),
-            version=1, creator_id=creator, is_archived=archived,
-            archived_at=_instant(entry.get("archived_at")),
-            archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"State machine diagram {code} archiver") or creator)
-            if archived else None,
+            line_hops=bool(entry.get("line_hops")), line_shape=bundle_default_shape(entry),
+            status=RecordStatus(legacy_end_status(STATE_MACHINE_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value,
+            version=1, creator_id=creator,
         )
         created_at = _instant(entry.get("created_at"))
         if created_at is not None:

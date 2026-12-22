@@ -69,7 +69,7 @@ def test_a_project_round_trips_its_requests_policy_and_evidence_numbered_afresh(
     assert [(r["system_name"], r["key"]) for r in got["Keep"]["external_refs"]] == [("Other", "P-1")]
     assert got["Keep"]["version_number"] == 1
     assert got["Reject"]["status"] == "rejected" and got["Reject"]["decline_reason"] == "Not now."
-    assert got["Archived"]["is_archived"] is True
+    assert got["Archived"]["status"] == "abandoned"
     assert sorted(r["unique_code"] for r in got.values()) == ["ENH-001", "ENH-002", "ENH-003"]
     assert client.get(project_base(imported["id"]) + "/settings", headers=h).json() == {
         "submission_policy": "triagers", "request_page_sections": ["demand", "details"],

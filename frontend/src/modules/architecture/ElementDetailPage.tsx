@@ -27,7 +27,7 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
@@ -91,21 +91,6 @@ export function ElementDetailPage() {
     return () => { live = false; };
   }, [projectId, elementId, refreshKey]);
 
-  const archive = useArchiveAction({
-    noun: "Element",
-    isArchived: element?.is_archived ?? false,
-    hidden: !element || element.shared,
-    archiveBody: "This element will no longer appear in lists or pickers. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!element) return;
-      try {
-        setElement(await (element.is_archived ? elementApi.unarchive(element.id) : elementApi.archive(element.id)));
-        showToast(element.is_archived ? "Element unarchived." : "Element archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update this element."), "error");
-      }
-    },
-  });
   const remove = useConfirmedAction(element && !element.shared ? {
     label: "Delete permanently", danger: true, title: "Delete this element permanently?",
     message: "The element, its ports and its place in diagrams are removed. This cannot be undone. An element that other records use cannot be deleted; retire it instead.",
@@ -184,7 +169,6 @@ export function ElementDetailPage() {
         badges={
           <>
             {element.shared && <Badge tone="info">Shared</Badge>}
-            {element.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={ARCHITECTURE_STATUS_TONE[element.status]}>{ARCHITECTURE_STATUS_LABEL[element.status]}</Badge>
           </>
         }
@@ -192,15 +176,14 @@ export function ElementDetailPage() {
         subtitle={
           <>{element.element_type_name} · Owner: <PrincipalBadge principal={element.owner} placeholder="None" /></>
         }
-        onEdit={readOnly || element.is_archived ? undefined : () => setEditing(true)}
+        onEdit={readOnly || element.is_ended ? undefined : () => setEditing(true)}
         endState={readOnly ? undefined : {
           artefactType: "architecture_element", recordId: element.id, projectId, onChanged: reload,
           stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: element.status,
         }}
-        actions={[...menuRows, archive.item, remove.item]}
+        actions={[...menuRows, remove.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {remove.dialog}
         <DetailCard>
           {element.description && <MarkdownView text={element.description} />}
@@ -220,12 +203,12 @@ export function ElementDetailPage() {
 
         <RecordDiagramsCard
           projectId={projectId} record={{ kind: "element", id: element.id }}
-          action={element.is_archived ? undefined : <NewStateMachineDiagramButton projectId={projectId} element={element} candidates={[...owned, ...shared]} />}
+          action={element.is_ended ? undefined : <NewStateMachineDiagramButton projectId={projectId} element={element} candidates={[...owned, ...shared]} />}
         />
 
         <DetailCard heading="Ports" help={ARCHITECTURE_HELP.elementPorts}>
           <PortList
-            ports={element.ports} connectionTypes={reference.connectionTypes} readOnly={readOnly || element.is_archived}
+            ports={element.ports} connectionTypes={reference.connectionTypes} readOnly={readOnly || element.is_ended}
             onAdd={portsApi.add} onChange={portsApi.change} onRemove={portsApi.remove}
           />
         </DetailCard>

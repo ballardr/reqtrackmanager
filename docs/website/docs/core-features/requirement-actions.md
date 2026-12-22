@@ -19,11 +19,11 @@ The **Actions** list and the action's page show a group assignee with its icon a
 
 ## Results
 
-An action has no outcome state of its own. Its **Results** card on the detail page lists each requirement the action serves with a **Result**, **Passed**, **Failed** or **Not recorded**, and a note, stamping who recorded it and when. An action that serves no requirement records one result of its own. A result for one requirement never changes another's, so one test run can pass one requirement and fail another. Unlike a requirement, an action has no versioned content of its own and does not go through draft, review or approval; it is active until archived.
+An action has no outcome state of its own. Its **Results** card on the detail page lists each requirement the action serves with a **Result**, **Passed**, **Failed** or **Not recorded**, and a note, stamping who recorded it and when. An action that serves no requirement records one result of its own. A result for one requirement never changes another's, so one test run can pass one requirement and fail another. Unlike a requirement, an action has no versioned content of its own and does not go through draft, review or approval; it is Active until it is withdrawn.
 
-## Filtering and archiving
+## Filtering and withdrawing
 
-The Actions list filters by type and result (**Not recorded**, **All passed** or **Has a failed result**), and **Include archived** brings back actions that have been archived rather than deleted — actions, like requirements, are never hard-deleted, only archived, so the record of what was done is preserved.
+The Actions list filters by type and result (**Not recorded**, **All passed** or **Has a failed result**), and **Include ended** brings back actions that have been withdrawn rather than deleted — actions, like requirements, are never hard-deleted, only withdrawn with a reason, so the record of what was done is preserved.
 
 ## Where this fits
 

@@ -696,38 +696,37 @@ export function healthIntervalLabel(hours: number): string {
 
 // --- Traceability exceptions ------------------------------------------------------------------------------------
 
-export type ExceptionStatus = "requested" | "approved" | "rejected" | "withdrawn" | "cancelled";
+export type ExceptionStatus = "under_review" | "approved" | "rejected" | "withdrawn" | "abandoned";
 
 export const EXCEPTION_STATUS_LABEL: Record<ExceptionStatus, string> = {
-  requested: "Requested",
+  under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-  cancelled: "Cancelled",
+  abandoned: "Abandoned",
 };
 
 export const EXCEPTION_STATUS_DESCRIPTION: Record<ExceptionStatus, string> = {
-  requested: "Awaiting a decision. The record is not yet excepted.",
+  under_review: "Awaiting a decision. The record is not yet excepted.",
   approved: "Approved. The record is excepted from the rule until the exception expires or is withdrawn.",
   rejected: "Refused. It can be requested again.",
   withdrawn: "The approval was withdrawn, with a reason. It can be reinstated or requested again.",
-  cancelled: "Ended by the requester before a decision. It can be requested again.",
+  abandoned: "Ended by the requester before a decision. It can be requested again.",
 };
 
 export const EXCEPTION_STATUS_TONE: Record<ExceptionStatus, BadgeTone> = {
-  requested: "info",
+  under_review: "info",
   approved: "accent",
   rejected: "danger",
   withdrawn: "muted",
-  cancelled: "muted",
+  abandoned: "muted",
 };
 
 /** Why an exception does not cover its rule for its record. */
-export type ExceptionNoCoverReason = "not_approved" | "archived" | "expired" | "rule_removed" | "needs_organisation_approval";
+export type ExceptionNoCoverReason = "not_approved" | "expired" | "rule_removed" | "needs_organisation_approval";
 
 export const EXCEPTION_NO_COVER_LABEL: Record<ExceptionNoCoverReason, string> = {
   not_approved: "Not approved",
-  archived: "Archived",
   expired: "Expired",
   rule_removed: "Rule no longer applies",
   needs_organisation_approval: "Needs organisation approval",
@@ -766,7 +765,7 @@ export interface TraceabilityException extends ProjectScopedRow {
   expired: boolean;
   rule_changed: boolean;
   needs_organisation_approval: boolean;
-  is_archived: boolean;
+  is_ended: boolean;
   created_at: string;
   updated_at: string;
 }

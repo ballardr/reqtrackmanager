@@ -85,7 +85,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     traceability_exception: exceptionListPath,
   },
   artefactStatusLabels: { traceability_exception: EXCEPTION_STATUS_LABEL },
-  artefactInactiveStatuses: { traceability_exception: ["rejected", "withdrawn", "cancelled"] },
+  artefactInactiveStatuses: { traceability_exception: ["rejected", "withdrawn", "abandoned"] },
   recordListColumns: [
     {
       key: "status",

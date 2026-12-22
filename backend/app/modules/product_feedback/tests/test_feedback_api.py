@@ -146,7 +146,7 @@ def test_a_request_cannot_be_withdrawn_by_a_status_move_and_a_merged_one_cannot_
     for target in ("under_review", "accepted"):
         transition(client, token, base, request["id"], target)
     resp = transition(client, token, base, request["id"], "withdrawn")
-    assert resp.status_code == 409 and "Withdraw" in resp.json()["detail"]
+    assert resp.status_code == 409 and "End action" in resp.json()["detail"]
     assert "withdrawn" not in get_request(client, token, project["id"], request["id"])["allowed_next_statuses"]
     merged = client.post(
         f"{base}/requests/{other['id']}/merge", json={"canonical_id": request["id"]}, headers=auth_headers(token),
@@ -161,12 +161,12 @@ def test_archiving_hides_a_request_from_the_list_and_blocks_status_changes(clien
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
     resp = client.post(f"{base}/requests/{request['id']}/archive", headers=auth_headers(token))
-    assert resp.status_code == 200 and resp.json()["is_archived"] is True
+    assert resp.status_code == 200 and resp.json()["is_ended"] is True
     assert client.get(base + "/requests", headers=auth_headers(token)).json() == []
     assert len(client.get(base + "/requests", params={"include_archived": "true"}, headers=auth_headers(token)).json()) == 1
     assert transition(client, token, base, request["id"], "under_review").status_code == 409
     resp = client.post(f"{base}/requests/{request['id']}/unarchive", headers=auth_headers(token))
-    assert resp.json()["is_archived"] is False
+    assert resp.json()["is_ended"] is False
     assert transition(client, token, base, request["id"], "under_review").status_code == 200
 
 
@@ -271,7 +271,7 @@ def test_every_mutation_is_audit_logged_against_the_request(client, admin_token)
     request = create_request(client, token, project["id"])
     path = f"{base}/requests/{request['id']}"
     client.put(path, json={"description": "Changed."}, headers=h)
-    transition(client, token, base, request["id"], "rejected", "Not now.")
+    transition(client, token, base, request["id"], "under_review", "Looking.")
     client.post(f"{path}/archive", headers=h)
     client.post(f"{path}/unarchive", headers=h)
     client.post(f"{path}/comments", json={"body": "Hello"}, headers=h)
@@ -280,9 +280,11 @@ def test_every_mutation_is_audit_logged_against_the_request(client, admin_token)
             select(AuditEvent).where(AuditEvent.entity_type == "enhancement_request", AuditEvent.entity_id == request["id"])
             .order_by(AuditEvent.created_at)
         ))
-    assert [e.action for e in events] == ["created", "updated", "status_changed", "archived", "unarchived", "comment_added"]
+    assert [e.action for e in events] == [
+        "created", "updated", "status_changed", "abandoned", "archived", "restarted", "unarchived", "comment_added",
+    ]
     assert all(str(e.project_id) == project["id"] for e in events)
-    assert events[2].detail == {"from": "new", "to": "rejected", "comment": "Not now."}
+    assert events[2].detail == {"from": "new", "to": "under_review", "comment": "Looking."}
     assert "Changed." not in str([e.detail for e in events])  # content is never put in the audit trail
 
 

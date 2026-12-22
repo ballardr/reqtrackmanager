@@ -37,7 +37,7 @@ test.describe("Links to records that left force", () => {
     });
     expect(linked.ok(), await linked.text()).toBeTruthy();
     expect((await page.request.post(`${base}/requirements/${needed.id}/approve`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
-    const reasons = await (await page.request.get(`${base}/withdrawal-reasons`, { headers: adminHeaders })).json();
+    const reasons = await (await page.request.get(`${base}/end-reasons`, { headers: adminHeaders })).json();
     const retired = reasons.find((r: { kind: string }) => r.kind === "retired");
     const withdrawn = await page.request.post(`${base}/artefacts/requirement/${needed.id}/withdraw`, {
       headers: adminHeaders, data: { reason_id: retired.id, note: "No longer needed." },

@@ -70,9 +70,10 @@ def test_an_inbox_request_runs_the_same_lifecycle_and_versioning(client, admin_t
     assert transition(client, token, base, request["id"], "rejected", "Not for us.").json()["decline_reason"] == "Not for us."
     versions = client.get(f"{base}/requests/{request['id']}/versions", headers=auth_headers(token)).json()
     assert [v["status"] for v in versions] == ["new", "rejected"]
-    archived = client.post(f"{base}/requests/{request['id']}/archive", headers=auth_headers(token))
-    assert archived.status_code == 200 and archived.json()["is_archived"] is True
-    assert client.get(base + "/requests", headers=auth_headers(token)).json() == []
+    dropped = create_inbox_request(client, token, org["id"])
+    archived = client.post(f"{base}/requests/{dropped['id']}/archive", headers=auth_headers(token))
+    assert archived.status_code == 200 and archived.json()["status"] == "abandoned"
+    assert [r["id"] for r in client.get(base + "/requests", headers=auth_headers(token)).json()] == [request["id"]]
 
 
 def test_inbox_files_are_organisation_resources_that_members_can_download(client, admin_token):

@@ -84,12 +84,6 @@ function buildStrategyApi(base: (id: string) => string) {
     listVersions(id: string, strategyId: string) {
       return api.get<StrategyVersion[]>(`${base(id)}/strategies/${strategyId}/versions`);
     },
-    archive(id: string, strategyId: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/archive`);
-    },
-    unarchive(id: string, strategyId: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/unarchive`);
-    },
 
     // --- Lifecycle transitions ------------------------------------------------
     propose(id: string, strategyId: string) {
@@ -103,9 +97,6 @@ function buildStrategyApi(base: (id: string) => string) {
     },
     approve(id: string, strategyId: string, comment?: string) {
       return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, strategyId: string, comment?: string) {
-      return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/activate`, { comment: comment || null });
     },
     supersede(id: string, strategyId: string, comment?: string) {
       return api.post<Strategy>(`${base(id)}/strategies/${strategyId}/supersede`, { comment: comment || null });
@@ -351,17 +342,8 @@ export const projectPainPointApi = {
       `${projectBase(projectId)}/pain-points/${painPointId}/scores${scoringQuery(params)}`, { scores },
     );
   },
-  archive(projectId: string, painPointId: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/archive`);
-  },
-  unarchive(projectId: string, painPointId: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/unarchive`);
-  },
 
   // --- Lifecycle (branching) -------------------------------------------------
-  triage(projectId: string, painPointId: string, comment?: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/triage`, { comment: comment || null });
-  },
   reject(projectId: string, painPointId: string, comment: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/reject`, { comment });
   },
@@ -370,9 +352,6 @@ export const projectPainPointApi = {
   },
   accept(projectId: string, painPointId: string, comment?: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/accept`, { comment: comment || null });
-  },
-  address(projectId: string, painPointId: string, comment?: string) {
-    return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/address`, { comment: comment || null });
   },
   close(projectId: string, painPointId: string, comment?: string) {
     return api.post<PainPoint>(`${projectBase(projectId)}/pain-points/${painPointId}/close`, { comment: comment || null });
@@ -455,12 +434,6 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     listVersions(id: string, guidingPrincipleId: string) {
       return api.get<GuidingPrincipleVersion[]>(`${base(id)}/guiding-principles/${guidingPrincipleId}/versions`);
     },
-    archive(id: string, guidingPrincipleId: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/archive`);
-    },
-    unarchive(id: string, guidingPrincipleId: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/unarchive`);
-    },
 
     // --- Lifecycle transitions (no `submit-for-review` — Guiding Principle's
     // own shorter lifecycle has no `under_review` step) ------------------------
@@ -472,9 +445,6 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     },
     approve(id: string, guidingPrincipleId: string, comment?: string) {
       return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, guidingPrincipleId: string, comment?: string) {
-      return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/activate`, { comment: comment || null });
     },
     supersede(id: string, guidingPrincipleId: string, comment?: string) {
       return api.post<GuidingPrinciple>(`${base(id)}/guiding-principles/${guidingPrincipleId}/supersede`, { comment: comment || null });
@@ -568,24 +538,10 @@ export const projectOpenQuestionApi = {
   update(projectId: string, openQuestionId: string, values: OpenQuestionFieldValues & { owner: PrincipalRef | null }) {
     return api.put<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}`, values);
   },
-  archive(projectId: string, openQuestionId: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/archive`);
-  },
-  unarchive(projectId: string, openQuestionId: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/unarchive`);
-  },
 
-  // --- Lifecycle (branching, two branch points) -------------------------------
+  // --- Lifecycle (branching) -------------------------------
   investigate(projectId: string, openQuestionId: string, comment?: string) {
     return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/investigate`, { comment: comment || null });
-  },
-  markReadyForDecision(projectId: string, openQuestionId: string, comment?: string) {
-    return api.post<OpenQuestion>(
-      `${projectBase(projectId)}/open-questions/${openQuestionId}/mark-ready-for-decision`, { comment: comment || null }
-    );
-  },
-  cancel(projectId: string, openQuestionId: string, comment: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/cancel`, { comment });
   },
   resolve(projectId: string, openQuestionId: string, comment?: string) {
     return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/resolve`, { comment: comment || null });

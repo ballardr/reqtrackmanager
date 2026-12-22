@@ -8,7 +8,7 @@ installCleanupHook();
 const API_BASE_URL = "http://localhost:8000";
 
 /**
- * Job to be done: e2e coverage of Strategy's create -> propose -> approve flow
+ * Job to be done: e2e coverage of Strategy's create -> review -> approve flow
  * (`frontend/src/modules/context_strategy/`) against a real backend, ending Active on its detail page.
  *
  * Mirrors `modules/decisions/decision-lifecycle.spec.ts`. Uses a disposable org + admin + project created via
@@ -17,7 +17,7 @@ const API_BASE_URL = "http://localhost:8000";
  * Project-scoped flow only: the org-scoped lifecycle is identical server-side (`orgStrategyApi` and
  * `projectStrategyApi` share one factory in `modules/context_strategy/api.ts`).
  */
-test.describe("Context & Strategy: create -> propose -> approve -> activate a Strategy", () => {
+test.describe("Context & Strategy: create -> review -> approve a Strategy", () => {
   test("moves a project-scoped Strategy through its lifecycle to Active", async ({ page }) => {
     const suffix = Date.now();
     const orgName = `E2E Context Strategy Org ${suffix}`;
@@ -87,23 +87,15 @@ test.describe("Context & Strategy: create -> propose -> approve -> activate a St
     await expect(page.getByRole("heading", { name: strategyTitle })).toBeVisible();
     await expectCurrentStep(page, "Draft");
 
-    // --- Walk the lifecycle: Draft -> Proposed -> Under review -> Approved -> Active.
-    await promoteTo(page, "Proposed");
-    await expectCurrentStep(page, "Proposed");
-
+    // --- Walk the lifecycle: Draft -> Under review -> Active (approval makes it Active and locks it).
     await promoteTo(page, "Under review");
     await expectCurrentStep(page, "Under review");
 
-    await promoteTo(page, "Approved");
+    await promoteTo(page, "Active");
     const approveDialog = page.getByRole("dialog", { name: "Approve this Strategy?" });
     await approveDialog.getByRole("button", { name: "Approve" }).click();
-    await expectCurrentStep(page, "Approved");
-    await expectRecordLocked(page);
-
-    await promoteTo(page, "Active");
-    const activateDialog = page.getByRole("dialog", { name: "Activate this Strategy?" });
-    await activateDialog.getByRole("button", { name: "Activate" }).click();
     await expectCurrentStep(page, "Active");
+    await expectRecordLocked(page);
 
     // --- Back on the list, the Strategy shows its final status.
     await page.getByRole("link", { name: "← Strategies", exact: true }).click();

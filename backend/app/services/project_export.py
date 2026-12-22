@@ -143,6 +143,7 @@ from app.services.report_pack_bundle import export_project_packs, import_project
 from app.services.report_placement_bundle import export_project_placements, import_project_placements
 from app.services.report_snippet_bundle import export_project_snippets, import_project_snippets
 from app.services.requirement_aliases import MODES, aliases_for_requirements
+from app.services.requirement_state import END_REQUIREMENT_STATUSES
 from app.services.requirement_types import REQUIREMENT_TYPES
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.scoring_config import export_project_scoring, import_project_scoring
@@ -375,8 +376,6 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             user_ids.add(v.approval_authority_id)
     for r in requirements:
         user_ids.add(r.creator_id)
-        if r.archived_by:
-            user_ids.add(r.archived_by)
         if r.completed_by:
             user_ids.add(r.completed_by)
     for link in links:
@@ -462,9 +461,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "unique_code": r.unique_code, "component_prefix": component_prefix_by_id.get(r.component_id),
             bundle_record_links.LINK_KEY: bundle_record_links.link_key(ArtefactType.REQUIREMENT.value, r.id),
             "category_prefix": category_prefix, "creator_email": email(r.creator_id),
-            "is_archived": r.is_archived, "archived_at": _j(r.archived_at), "archived_by_email": email(r.archived_by),
-            # C-G-11 overlay marker (`models.requirement.Requirement.is_completed`),
-            # round-tripped the same way as the sibling archive overlay above.
+            # C-G-11 overlay marker (`models.requirement.Requirement.is_completed`).
             "is_completed": r.is_completed, "completed_at": _j(r.completed_at), "completed_by_email": email(r.completed_by),
             "versions": [serialize_requirement_version(v) for v in versions_by_req.get(r.id, [])],
             "keywords": keywords_by_req.get(r.id, []), "attachments": attachments_by_req.get(r.id, []),
@@ -963,8 +960,6 @@ def _apply_project_data(
         requirement = Requirement(
             project_id=project.id, component_id=component_id, category_id=category_id, unique_code=r["unique_code"],
             creator_id=users.resolve(r.get("creator_email"), required=True, context=f"Requirement {r['unique_code']} creator"),
-            is_archived=r.get("is_archived", False), archived_at=_dt(r.get("archived_at")),
-            archived_by=users.resolve(r.get("archived_by_email"), required=False, context=f"Requirement {r['unique_code']} archiver"),
             is_completed=r.get("is_completed", False), completed_at=_dt(r.get("completed_at")),
             completed_by=users.resolve(r.get("completed_by_email"), required=False, context=f"Requirement {r['unique_code']} completer"),
         )
@@ -993,12 +988,19 @@ def _apply_project_data(
                 retired_at=_dt(alias_entry.get("retired_at")), created_by=current_user.id,
             ))
 
+        legacy_archived = bool(r.get("is_archived"))
         for v in r.get("versions", []):
+            status_value = RequirementStatus(v["status"])
+            if legacy_archived and v.get("valid_to") is None and status_value not in END_REQUIREMENT_STATUSES:
+                # A bundle that predates end states flagged an ended record; it now sits in the matching end state.
+                status_value = (
+                    RequirementStatus.WITHDRAWN if status_value == RequirementStatus.APPROVED else RequirementStatus.ABANDONED
+                )
             version = RequirementVersion(
                 requirement_id=requirement.id, version_number=v["version_number"],
                 valid_from=_dt(v["valid_from"]) or datetime.now(UTC), valid_to=_dt(v.get("valid_to")),
                 name=v["name"], reasoning=v.get("reasoning", ""), clarification=v.get("clarification", ""),
-                description=v.get("description", ""), status=RequirementStatus(v["status"]),
+                description=v.get("description", ""), status=status_value,
                 target_stage_id=stage_id_by_name.get(v.get("target_stage")) or fallback_stage_id,
                 level=RequirementLevel(v["level"]), project_type_id=requirement_types.row_id(v.get("type")),
                 **principal_columns_from_bundle(

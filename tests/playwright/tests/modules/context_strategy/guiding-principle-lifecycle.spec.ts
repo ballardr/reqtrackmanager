@@ -18,7 +18,7 @@ const API_BASE_URL = "http://localhost:8000";
  * step: `Propose` is followed by `Approve`/`Send back`. The spec walks the send-back path (mandatory comment)
  * before re-proposing and completing to `Active`, covering rework and happy path together.
  */
-test.describe("Context & Strategy: create -> propose -> send back -> re-propose -> approve -> activate a Guiding Principle", () => {
+test.describe("Context & Strategy: create -> submit -> send back -> resubmit -> approve a Guiding Principle", () => {
   test("moves a project-scoped Guiding Principle through its lifecycle to Active", async ({ page }) => {
     const suffix = Date.now();
     const orgName = `E2E Guiding Principle Org ${suffix}`;
@@ -89,11 +89,9 @@ test.describe("Context & Strategy: create -> propose -> send back -> re-propose 
     await expect(page.getByRole("heading", { name: guidingPrincipleName })).toBeVisible();
     await expectCurrentStep(page, "Draft");
 
-    // Propose, then send back for rework (mandatory comment), Guiding Principle's "reject" equivalent. There is
-    // no "Under review" step: `Propose` goes straight to offering `Approve`/`Send back`.
-    await promoteTo(page, "Proposed");
-    await expectCurrentStep(page, "Proposed");
-    await expect(page.getByRole("list", { name: "Lifecycle" }).getByText("Under review")).toHaveCount(0);
+    // Submit for review, then send back for rework (mandatory comment), Guiding Principle's "reject" equivalent.
+    await promoteTo(page, "Under review");
+    await expectCurrentStep(page, "Under review");
 
     await chooseRecordMenuAction(page, "Send back");
     const sendBackDialog = page.getByRole("dialog", { name: "Send this Guiding Principle back to Draft?" });
@@ -102,20 +100,15 @@ test.describe("Context & Strategy: create -> propose -> send back -> re-propose 
     await sendBackDialog.getByRole("button", { name: "Send back" }).click();
     await expectCurrentStep(page, "Draft");
 
-    // --- Re-propose and complete the happy path: Proposed -> Approved -> Active.
-    await promoteTo(page, "Proposed");
-    await expectCurrentStep(page, "Proposed");
-
-    await promoteTo(page, "Approved");
-    const approveDialog = page.getByRole("dialog", { name: "Approve this Guiding Principle?" });
-    await approveDialog.getByRole("button", { name: "Approve" }).click();
-    await expectCurrentStep(page, "Approved");
-    await expectRecordLocked(page);
+    // --- Resubmit and complete the happy path: Under review -> Active.
+    await promoteTo(page, "Under review");
+    await expectCurrentStep(page, "Under review");
 
     await promoteTo(page, "Active");
-    const activateDialog = page.getByRole("dialog", { name: "Activate this Guiding Principle?" });
-    await activateDialog.getByRole("button", { name: "Activate" }).click();
+    const approveDialog = page.getByRole("dialog", { name: "Approve this Guiding Principle?" });
+    await approveDialog.getByRole("button", { name: "Approve" }).click();
     await expectCurrentStep(page, "Active");
+    await expectRecordLocked(page);
 
     // --- Back on the list, the Guiding Principle shows its final status.
     await page.getByRole("link", { name: "← Guiding principles", exact: true }).click();

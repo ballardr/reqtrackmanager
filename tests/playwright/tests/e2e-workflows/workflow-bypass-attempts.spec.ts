@@ -19,7 +19,7 @@ const apiBaseUrl = "http://localhost:8000";
 test.describe("attempts to bypass requirement/change-request workflow guarantees", () => {
   installCleanupHook();
 
-  test("locking a stage, then probing edit/archive/approve boundaries", async ({ page, request }) => {
+  test("locking a stage, then probing edit/abandon/approve boundaries", async ({ page, request }) => {
     const suffix = Date.now();
     const targetReqName = `E2E Bypass Target ${suffix}`;
     const api = `${apiBaseUrl}/api/v1`;
@@ -78,13 +78,13 @@ test.describe("attempts to bypass requirement/change-request workflow guarantees
       expect(resp.status()).toBe(409);
     });
 
-    await test.step("archiving a locked requirement is hidden from a non-PM stakeholder", async () => {
+    await test.step("abandoning a locked requirement is hidden from a non-PM stakeholder", async () => {
       await logout(page);
       await loginAs(page, PERSONAS.stakeholderAlpha.email);
       await page.goto(`/projects/${projectId}`);
       await page.getByRole("link", { name: "Requirements", exact: true }).click();
       await openRequirementByName(page, targetReqName);
-      expect(await recordActionNames(page, "Requirement")).not.toContain("Archive");
+      expect(await recordActionNames(page, "Requirement")).not.toContain("Abandon");
     });
 
     await test.step("cross-org ID guessing: a single-org user cannot open another org's project by URL", async () => {

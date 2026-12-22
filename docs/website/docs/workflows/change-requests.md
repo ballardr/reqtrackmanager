@@ -37,9 +37,9 @@ While a change request is open, anyone with access can:
 - Add a **task** — a short description, an optional assignee and due date, and a done/not-done checkbox — for tracking follow-up work the change implies.
 - Cast an **advisory stakeholder vote** (approve/reject, with an optional comment). This is a visible signal for whoever decides the change request; it never itself approves or rejects it. **View comments** next to the vote tally shows every comment left with a vote.
 
-## Cancelling a change request
+## Abandoning a change request
 
-The creator — or a manager, on their behalf — can cancel a change request any time before it's decided, with **Cancel request**. A cancelled change request has the status **Cancelled**.
+The creator — or a manager, on their behalf — can abandon a change request any time before it's decided, with **Abandon** and a reason. An abandoned change request has the status **Abandoned**, and **Restart** returns it to Draft.
 
 ## Where this fits
 

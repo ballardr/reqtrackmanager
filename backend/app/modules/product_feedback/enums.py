@@ -16,8 +16,8 @@ class EnhancementRequestStatus(str, enum.Enum):
 
     `NEW -> UNDER_REVIEW -> ACCEPTED -> COMPLETED` is the main line. `REJECTED` (a reason is mandatory) is the other
     outcome; a request merged into a canonical one is also `REJECTED`, with the canonical request as its successor and an
-    `EnhancementRequestMerge` row, never by a direct transition. An Accepted request can be `WITHDRAWN`
-    (`services.withdrawal`). The legal moves are `service.ALLOWED_TRANSITIONS`. The values `delivered`, `declined` and
+    `EnhancementRequestMerge` row, never by a direct transition. An Accepted request can be `WITHDRAWN` and a New or Under review one
+    `ABANDONED` (`services.withdrawal`). The legal moves are `service.ALLOWED_TRANSITIONS`. The values `delivered`, `declined` and
     `duplicate` are accepted on input as `COMPLETED`, `REJECTED` and `REJECTED`.
     """
 
@@ -27,6 +27,7 @@ class EnhancementRequestStatus(str, enum.Enum):
     COMPLETED = "completed"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> EnhancementRequestStatus | None:

@@ -195,8 +195,7 @@ def test_a_closed_or_archived_record_is_not_reminded_and_is_not_due(client, admi
         assert review_engine.due_reviews(db, uuid.UUID(project["id"]), due + timedelta(days=10), {TYPE}) == []
         row = db.get(Decision, uuid.UUID(decision["id"]))
         assert row is not None
-        row.status = DecisionStatus.DRAFT
-        row.is_archived = True
+        row.status = DecisionStatus.ABANDONED
         db.commit()
     assert _sweep(due) == 0
 

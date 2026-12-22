@@ -294,7 +294,7 @@ Rules and gotchas:
 - Edit a standard version's content while it is `draft`. Publishing (`compliance_publish_standard_version`) and retiring are deliberate steps: confirm with the user first.
 - `compliance_approve_requirement` and `compliance_reject_requirement` are approvals, gated by AI approval (see the main skill). Never call them unless the user asked for that specific requirement. `compliance_submit_requirement_for_approval` only queues a decision and is not gated.
 - Evidence can expire, so check `compliance_list_expiring_evidence` before reporting a project as compliant.
-- Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer the `archive_*` tools, which can be undone with `unarchive_*`.
+- Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer the `archive_*` tools (a withdrawal), which can be undone with `unarchive_*`.
 - A standard `owner`, a review `owner` and a required action `assignee` are `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can be accountable; responses return the same shape plus `label`. A standard and a standard-level review take users and organisation groups only; project reviews and assessments also take that project's groups. `null` clears an optional one; a standard always has an owner.
 - Standard member/group role assignment, bulk import and evidence file upload are not available through MCP.
 - **Reports.** `run_report` for report `compliance.compliance-assessment` (a project's assessments with the evidence register, review history and mappings; optional `standard_id`, `standard_version_id`, `requirement_id`, `include_archived`) and `run_report` for report `compliance.compliance-roll-up` (each project's assigned standards, then non-compliant requirements, pending approvals and expiring evidence) read the same figures as the downloads. They are read-only. The roll-up needs the organisation Compliance Manager role. Use `run_report` for report `compliance.compliance-roll-up` for "what is outstanding across projects" before listing each project.
@@ -345,7 +345,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `compliance_list_expiring_evidence` (read)
 
-Lists a project's non-archived supporting evidence that is approaching or has already passed its expiry date.
+Lists a project's supporting evidence that has not ended that is approaching or has already passed its expiry date.
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -387,13 +387,13 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_archive_standard` (write)
 
-Archives a compliance standard.
+Withdraws a compliance standard.
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path)
 
 #### `compliance_unarchive_standard` (write)
 
-Unarchives a previously archived compliance standard.
+Reinstates a previously withdrawn compliance standard.
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path)
 
@@ -687,7 +687,7 @@ Record, approve, and supersede formal decisions made during a project's lifecycl
 
 Read and approve architectural/product decision records (ADR-style) for a project.
 
-Model: a project holds **decisions** with a type (`list_vocabulary_entries` for vocabulary `decisions.decision_types`), a status (`draft`, `proposed`, `under_review`, `approved`, `rejected`, `superseded`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`list_vocabulary_entries` for vocabulary `decisions.decision_templates`, e.g. Nygard / MADR / Y-Statement).
+Model: a project holds **decisions** with a type (`list_vocabulary_entries` for vocabulary `decisions.decision_types`), a status (`draft`, `under_review`, `approved`, `rejected`, `withdrawn`, `abandoned`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`list_vocabulary_entries` for vocabulary `decisions.decision_templates`, e.g. Nygard / MADR / Y-Statement).
 
 Read workflow:
 1. `list_records` for record type `decision` (project) to find records; `get_record` for record type `decision` for context, options considered, chosen option, rationale and the long-form `document`.
@@ -698,11 +698,11 @@ Reports (`decisions_get_*_report`) answer cross-cutting questions, project-level
 
 Rules and gotchas:
 - Decision text (statement, context, options, rationale, consequences, assumptions, constraints and `document`) is Markdown source: tables, code and lists are plain syntax, and a fenced block that starts with ```mermaid is a diagram, so read its text as the diagram's definition. Quote or summarise it; do not rewrite the marks.
-- Authoring: `create_record` for record type `decision` makes a Draft (call `list_vocabulary_entries` for vocabulary `decisions.decision_types` for the type and, for an owner or decision maker, `find_assignees`; the owner defaults to the caller). `update_record` for record type `decision` edits content and keeps every field you leave out; it is refused once the decision is Approved or Superseded. `transition_record` (move `propose`) for record type `decision` moves Draft to Proposed and `transition_record` (move `submit_for_review`) for record type `decision` moves Proposed to Under review. Neither approves anything, and a person other than the owner needs the Decision role the route asks for.
+- Authoring: `create_record` for record type `decision` makes a Draft (call `list_vocabulary_entries` for vocabulary `decisions.decision_types` for the type and, for an owner or decision maker, `find_assignees`; the owner defaults to the caller). `update_record` for record type `decision` edits content and keeps every field you leave out; it is refused once the decision is Approved or Withdrawn. `transition_record` (move `submit_for_review`) for record type `decision` moves Draft to Under review (`transition_record` (move `propose`) for record type `decision` is the same move). It approves nothing, and a person other than the owner needs the Decision role the route asks for.
 - `transition_record` (move `approve`) for record type `decision` and `transition_record` (move `reject`) for record type `decision` are approvals, gated by AI approval (see the main skill) and by the caller holding the decision approve permission. Only call them when the user explicitly asks about that specific decision, and pass the reason the user gave.
 - Check the decision's status before acting: only a decision awaiting a verdict can be approved or rejected.
 - A superseded decision is history; follow its relationships to the decision that replaced it before quoting it as current.
-- A project may turn off Proposed and Under review; a Decision then goes from `draft` to `approved` through the same approval, with the same permission and comment. A refused move names the allowed next states.
+- A project may turn off Under review; a Decision then goes from `draft` to `approved` through the same approval, with the same permission and comment. A refused move names the allowed next states.
 - A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
 ### Tool list
@@ -721,37 +721,37 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 
 ## Context & Strategy (`context_strategy`)
 
-Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, measures of success, target date and assumptions — with a configurable Strategy type list (a Future state is a Strategy of that type) and a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
+Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, measures of success, target date and assumptions — with a configurable Strategy type list (a Future state is a Strategy of that type) and a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a decision lifecycle (Under review -> Accepted -> Completed, or Rejected), and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> Completed, or Abandoned), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
 
 ### How to use these tools
 
 Capture the "why" above requirements: strategies, pain points, guiding principles and open questions.
 
 Four artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
-- **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `withdrawn` (reason Superseded or Retired; `reinstate` brings it back).
+- **Strategy**: `draft` -> `under_review` -> `active` -> `withdrawn` (with a reason such as Superseded or Retired; `reinstate` brings it back); `abandoned` ends one that was never active.
 - A **future state** is a strategy of the type "Future state": `list_vocabulary_entries` for vocabulary `context_strategy.strategy_types` lists the types and `strategy_type_id` on `create_strategy` and `update_strategy` chooses one (the project's default type, "Strategy", when omitted). A strategy has an optional `target_date` and `assumptions`.
-- **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `withdrawn`.
-- **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor) or `withdrawn`.
-- **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `completed`, or `cancelled`.
+- **Guiding principle**: `draft` -> `under_review` -> `active` -> `withdrawn`, or `abandoned`.
+- **Pain point**: `under_review` -> `accepted` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor), `withdrawn` or `abandoned`.
+- **Open question**: `open` -> `investigating` -> `completed`, or `abandoned`.
 
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
 Read workflow: `list_<type>` then `get_<type>`; `list_<type>_relationships` shows how it connects to other artefacts. Reports (`..._report`) answer cross-cutting questions: prioritisation, strategy cascade and alignment gaps, coverage, roadmap, open question register, change history, summary, upgrade drivers.
 
 Write workflow:
-- `create_<type>` then `update_<type>`. Non-decisive transitions are one tool each (`propose_*`, `submit_*_for_review`, `send_*_back`, `supersede_*`, `triage_pain_point`, `accept_pain_point`, `investigate_open_question`, and so on). Call a transition only from a status that allows it; a conflict error means the status is wrong, so re-read the record.
+- `create_<type>` then `update_<type>`. Non-decisive transitions are one tool each (`propose_*`, `submit_*_for_review`, `send_*_back`, `supersede_*`, `accept_pain_point`, `investigate_open_question`, and so on). Call a transition only from a status that allows it; a conflict error means the status is wrong, so re-read the record.
 - Link artefacts with `create_<type>_relationship` (the `kind` decides the target type; list the existing relationships first to avoid duplicates). Supersession has its own `create_*_supersession` tools.
 - `list_vocabulary_entries` for vocabulary `context_strategy.pain_point_types` lists the types a Pain Point can have; `create_record` for record type `pain_point` needs one. An owner is a principal: take it from `find_assignees`.
 - Pain point submission is restricted to Pain Point Managers unless the project or organisation allows any member; `create_record` for record type `pain_point` returns 403 for anyone else. Raise an Enhancement Request instead where the Product Feedback module is enabled.
 - Score a pain point with `context_strategy_set_pain_point_scores`: it **replaces** all scores. Fetch the current scores and the project's scoring scheme (axes, whether each is scored per persona or for the whole Pain Point, and levels) first. Send a General entry (`target_id` null) for the whole-Pain-Point criteria and the default for the per-persona ones, plus an entry for each persona that differs; each entry's `levels` maps an axis key to a level id.
 
 Rules and gotchas:
-- Decisive tools are approvals, gated by AI approval (see the main skill): `approve_strategy`, `activate_guiding_principle`, `retire_guiding_principle`, `resolve_open_question`. Only call them when the user asked for that specific item.
+- Decisive tools are approvals, gated by AI approval (see the main skill): `approve_strategy`, `approve_guiding_principle`, `retire_guiding_principle`, `resolve_open_question`. Only call them when the user asked for that specific item.
 - Everything here is project-scoped (`project_id`). Organisation-level strategies and principles are not reachable through MCP.
 - `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can own a pain point, guiding principle or open question; responses return the same shape plus `label`. `null` clears it. On update, send the owner you want to keep, since an omitted owner is cleared.
 - Reports take `include_children` to roll up child projects.
 - Comments and file uploads are not available through MCP.
-- A project may turn off an optional state (a Pain Point's Triaged, a Strategy's Proposed and Under review, a Guiding Principle's Proposed, an Open Question's Investigating); the move then goes straight past it. A refused move names the states that are allowed, so use that list rather than guessing.
+- A project may turn off an optional state (a Strategy's or Guiding Principle's Under review, an Open Question's Investigating); the move then goes straight past it. A refused move names the states that are allowed, so use that list rather than guessing.
 
 ### Tool list
 
@@ -763,10 +763,10 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `pain_point.relationship`: 2 typed tools
 - part `strategy.relationship`: 2 typed tools
 - part `strategy.supersession`: 1 typed tool
-- record `guiding_principle`: 9 typed tools
-- record `open_question`: 8 typed tools
-- record `pain_point`: 10 typed tools
-- record `strategy`: 11 typed tools
+- record `guiding_principle`: 8 typed tools
+- record `open_question`: 6 typed tools
+- record `pain_point`: 8 typed tools
+- record `strategy`: 10 typed tools
 - report `context_strategy.future-state-roadmap`: 1 typed tool
 - report `context_strategy.guiding-principle-usage`: 1 typed tool
 - report `context_strategy.open-question-register`: 1 typed tool
@@ -990,7 +990,7 @@ Rules and gotchas:
 - A request's `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`; `null` clears it.
 - Triage: `move_inbox_request_to_project` re-homes an inbox request into a project (same id, status and history; the code becomes the project's next `ENH-nnn`, so quote the new code afterwards). It needs the organisation triager role and is refused with 409 if the request has links. A moved request cannot go back to the inbox.
 - The organisation inbox tools answer 404 when an organisation administrator has switched the inbox off.
-- There is no delete tool; archiving is a UI action.
+- There is no delete tool; withdrawing or abandoning is a UI action.
 - A project may turn off Under review; `allowed_next_statuses` already reflects that, and a refused move names the states that are allowed.
 
 ### Tool list
@@ -1089,8 +1089,8 @@ Read and write tools (names start `architecture_`; the generated reference lists
 - **Diagram text** (both kinds): `get_diagram_text` / `get_state_machine_text` return the diagram as text with its `version`, `preview_*_text` checks an edited text and writes nothing, and `apply_*_text` applies it in one transaction through each record's own rules (a refused change applies nothing). Always start from the text just read and change it; a line states the whole record, so an optional attribute left out is emptied (layout attributes `via`, `bends` and `shape` are kept). Read the grammar in the preview tool's description. A preview answers the problems with a line and column, or the changes in order with removals flagged; show the person what it removes and pass `confirm_removals` only once they agree. On a block diagram, removing an element line only takes it off the diagram and removing a connection line changes nothing; on a state machine diagram removing a state, transition or note line deletes it. A `+` line creates a record and the answer's text carries the new codes. A 409 means the diagram changed first: read the text again and redo the edit.
 - **Links are core tools.** Allocate a requirement to an element, constrain a connection, or link a risk or decision with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no link tools of its own.
 - **Versions.** An update, a status change and every state or transition change quotes the `version` you last read (a state machine's change quotes the diagram's `version`, and the answer carries the new one). A 409 means someone else changed it first: read it again and retry.
-- **Status moves are server-defined** (`draft`, `proposed`, `active`, `withdrawn`, `rejected`); there is no approval gate. An active record leaves use through `withdrawn` (with a reason), which can return to `active` or restart as `draft`. A move the server does not allow is refused with the reason.
-- **Prefer archive to delete.** `archive_*` is reversible; `delete_*` is permanent and removes the record's links, tags and places. An element with children or connections cannot be deleted.
+- **Status moves are server-defined** (`draft`, `under_review`, `active`, `withdrawn`, `rejected`, `abandoned`); there is no approval gate. An active record leaves use through `withdrawn` (with a reason), which can return to `active` or restart as a new `draft` copy; a working record is dropped through `abandoned` (with a reason) and restarts as the same `draft`. A move the server does not allow is refused with the reason.
+- **Prefer ending a record to deleting it.** `archive_*` withdraws or abandons it and is reversible; `delete_*` is permanent and removes the record's links, tags and places. An element with children or connections cannot be deleted.
 - **Shared elements** (owned by another project or the organisation) read only, through a grant. An end you may not read is a locked placeholder; do not try to infer its name.
 
 Rules and gotchas:
@@ -1146,7 +1146,7 @@ Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
 
 #### `architecture_delete_element` (write)
 
-Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. Archive it instead when it may be needed again.
+Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. Withdraw or abandon it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
 
@@ -1158,13 +1158,13 @@ Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `ve
 
 #### `architecture_delete_connection` (write)
 
-Permanently deletes a connection with its links. Archive it instead when it may be needed again.
+Permanently deletes a connection with its links. Withdraw or abandon it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
 
 #### `architecture_delete_state_machine_diagram` (write)
 
-Permanently deletes a state machine diagram with its states and transitions (the element is untouched). Archive it instead when it may be needed again.
+Permanently deletes a state machine diagram with its states and transitions (the element is untouched). Withdraw or abandon it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
 
@@ -1252,7 +1252,7 @@ Traceability:
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
 - `create_record` for record type `traceability_exception` only asks. There is no tool to approve, reject or withdraw an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
 - **Reports.** `run_report` for report `traceability.traceability-matrices` (each matrix in effect as a table; `matrix_id`, `layout`, `gaps_only`), `run_report` for report `traceability.traceability-coverage` (orphans, standing against the rules and matrix reach, for the record types the caller may read) and `run_report` for report `traceability.traceability-exceptions` (each exception with its approval, expiry and whether it is in force; `status`, `open_only`, `include_archived`) return tables a report layout can embed. They are read-only. A matrix too large for a document is left out with a note; use `traceability_get_traceability_matrix` and its paging for it.
-- **Links to records that left force.** When a record is withdrawn, rejected, cancelled or archived, each typed link that points at it is marked for review (a link managed by its own action, such as Supersedes, is not). The mark is always made; `get_setting` for setting `traceability.project_link_review_policy` and `get_setting` for setting `traceability.profile_link_review` say what it causes: `review_required` refuses the dependant's approval, baselines and forward moves until a person confirms, replaces or removes the link, `not_valid` stops the link counting towards a traceability rule (the rule status then reports `set_aside`), and `notify` (on unless every matching row says off) tells the dependant's owner and the project managers. Read a marked link from the link graph (`review`: kind, state, `ended_side`, and the successor of a Superseded record). A tool does not confirm or replace a link: that stays a person's act. Setting a row replaces the owner's whole list, so read it first and send every row you keep.
+- **Links to records that left force.** When a record is withdrawn, rejected or abandoned, each typed link that points at it is marked for review (a link managed by its own action, such as Supersedes, is not). The mark is always made; `get_setting` for setting `traceability.project_link_review_policy` and `get_setting` for setting `traceability.profile_link_review` say what it causes: `review_required` refuses the dependant's approval, baselines and forward moves until a person confirms, replaces or removes the link, `not_valid` stops the link counting towards a traceability rule (the rule status then reports `set_aside`), and `notify` (on unless every matching row says off) tells the dependant's owner and the project managers. Read a marked link from the link graph (`review`: kind, state, `ended_side`, and the successor of a Superseded record). A tool does not confirm or replace a link: that stays a person's act. Setting a row replaces the owner's whole list, so read it first and send every row you keep.
 - **Configuration requirements.** `get_setting` for setting `traceability.project_configuration_requirements` and `get_setting` for setting `traceability.profile_configuration` list what must be in place: a module (or part of one) that is on, a registered configuration check that passes (a compliance standard is assigned, every workflow has a diagram) or a registered project setting that holds a value (a workflow rule, the default scoring model, terminology; the read lists them under `settings`). Each row has a level (`informational`, `warning`, `required`; `required` refuses a stage or manual baseline while it is not met) and an enforcement: `check` reports, `apply` writes the value once (the project may change it later and the check then reports the drift) and `lock` writes it and refuses the project's own change. A profile's setting rows only; a setting marked check only (AI approvals) takes `check`. Sources never relax one another: the stricter value wins, a set takes the union and a mapping takes each entry from the first source (an Enforced profile first). A module row of an Enforced profile, or set to `lock`, keeps the module on; every other source reports `module_off` and never skips the check silently. `traceability_apply_profile_configuration_requirements` and `traceability_apply_project_configuration_requirements` write the `apply` values again. Results with the records that fail are returned only to a caller who manages the project's governance. Setting rows replaces the owner's whole list, so read it first and send every row you keep.
 
 ### Tool list
@@ -1415,7 +1415,7 @@ Capture how work is done: a workflow with its steps, lanes and flows, linked to 
 
 Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
 
-Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, under review, approved, withdrawn), and can carry an archive flag. An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or under review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
+Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, under review, approved, withdrawn, abandoned). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or under review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
 
 Reports (read-only, one tool each; the generated reference lists the parameters):
 - **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
@@ -1433,7 +1433,7 @@ Read and write tools (names start `workflow_capture_`):
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
 - **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links and comments are not copied, tags and places are); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow withdraws the replaced one (reason Superseded) unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
 - **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
-- **Prefer archive to delete.** `archive_workflow` is reversible with `unarchive_workflow`. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
+- **Prefer ending a workflow to deleting it.** `archive_workflow` withdraws an approved workflow (reason Retired) or abandons a working one (reason Other) and is reversible with `unarchive_workflow`. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
 
 Rules and gotchas:
 - Codes (`WFL-001`, `STP-001`) name records in conversation; read them from a tool, never invent one.

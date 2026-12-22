@@ -78,12 +78,10 @@ def generate_risks(ctx: PerfProjectContext) -> dict[str, int]:
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         final_status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         title = textgen.title(rng)
         batch.add(
-            {"id": record_id, "is_archived": archived, "archived_at": created + timedelta(days=60) if archived else None,
-             "archived_by": creator if archived else None, "review_due_notified_for": None, "review_overdue_notified_for": None},
+            {"id": record_id, "review_due_notified_for": None, "review_overdue_notified_for": None},
             creator=creator, at=created, title=title,
         )
         extra = extra_versions(rng, ctx.spec.ratios.versions_per_requirement)

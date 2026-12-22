@@ -40,7 +40,8 @@ from app.services.scoring import list_levels
 
 _S = EnhancementRequestStatus
 _STATUS_MIX = (
-    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.COMPLETED, 0.1), (_S.REJECTED, 0.15),
+    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.COMPLETED, 0.1), (_S.REJECTED, 0.1),
+    (_S.WITHDRAWN, 0.03), (_S.ABANDONED, 0.02),
 )
 
 
@@ -72,7 +73,6 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
         duplicate_of = None
         if canonicals and final in (_S.NEW, _S.UNDER_REVIEW, _S.ACCEPTED) and rng.random() < 0.08:
             duplicate_of, final = rng.choice(canonicals), _S.REJECTED
-        archived = rng.random() < 0.03
         record_id = batch.new_id()
         if duplicate_of is None:
             canonicals.append(record_id)
@@ -84,9 +84,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
             })
         title = textgen.title(rng)
         batch.add(
-            {"id": record_id, "scope": EnhancementRequestScope.PROJECT, "organization_id": None, "is_archived": archived,
-             "archived_at": created + timedelta(days=60) if archived else None,
-             "archived_by": creator if archived else None},
+            {"id": record_id, "scope": EnhancementRequestScope.PROJECT, "organization_id": None},
             creator=creator, at=created, title=title,
         )
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None

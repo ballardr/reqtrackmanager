@@ -18,10 +18,10 @@ const TYPES: EffectivePainPointType[] = [
 function painPoint(overrides: Partial<PainPoint> = {}): PainPoint {
   return {
     id: "pain-point-1", project_id: PROJECT_ID, unique_code: "PP-001", pain_point_type_id: "type-operator", pain_point_type_name: "Operator",
-    creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    creator_id: "user-1",
     title: "Report delays under poor connectivity", description: "Field reports queue for days.",
     source: "Operator interviews", impact: "Decisions are made on stale data.", evidence: "12 reports last month.",
-    priority: "high", status: "submitted", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
+    priority: "high", status: "under_review", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
     created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-05T09:00:00Z",
     ...overrides,
   };
@@ -72,7 +72,7 @@ export default meta;
 type Story = StoryObj<typeof ProjectPainPointsPage>;
 
 export const ListsPainPoints: Story = {
-  beforeEach: () => mockPageApis([painPoint(), painPoint({ id: "pain-point-2", title: "Competitive pricing pressure", status: "triaged" })]),
+  beforeEach: () => mockPageApis([painPoint(), painPoint({ id: "pain-point-2", title: "Competitive pricing pressure", status: "under_review" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Report delays under poor connectivity")).toBeInTheDocument());
@@ -198,16 +198,16 @@ export const HideIntentionalFilter: Story = {
 export const OpensOnOpenPainPointsByDefault: Story = {
   beforeEach: () => mockPageApis([
     painPoint({ id: "pp-open", title: "Still open problem" }),
-    painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" }),
+    painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" }),
   ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Still open problem")).toBeInTheDocument());
-    await expect(canvas.queryByText("Already addressed problem")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Already completed problem")).not.toBeInTheDocument();
     const openOnly = canvas.getByRole("checkbox", { name: "Open only" });
     await expect(openOnly).toBeChecked();
     await userEvent.click(openOnly);
-    await expect(await canvas.findByText("Already addressed problem")).toBeInTheDocument();
+    await expect(await canvas.findByText("Already completed problem")).toBeInTheDocument();
   },
 };
 
@@ -216,11 +216,11 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
   parameters: { query: "?status=addressed" },
   beforeEach: () => mockPageApis([
     painPoint({ id: "pp-open", title: "Still open problem" }),
-    painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" }),
+    painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" }),
   ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("Already addressed problem")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("Already completed problem")).toBeInTheDocument());
     await expect(canvas.queryByText("Still open problem")).not.toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Open only" })).not.toBeChecked();
   },
@@ -229,17 +229,17 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
 /** `open=0` turns the default off. */
 export const OpenZeroShowsEverything: Story = {
   parameters: { query: "?open=0" },
-  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" })]),
+  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("Already addressed problem")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("Already completed problem")).toBeInTheDocument());
     await expect(canvas.getByRole("checkbox", { name: "Open only" })).not.toBeChecked();
   },
 };
 
 /** When only the default hides everything, the empty state says why. */
 export const EmptyBecauseOfOpenOnlySaysSo: Story = {
-  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already addressed problem", status: "addressed" })]),
+  beforeEach: () => mockPageApis([painPoint({ id: "pp-done", title: "Already completed problem", status: "completed" })]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/^No open Pain Points\. Untick Open only/)).toBeInTheDocument());
@@ -336,7 +336,7 @@ export const IgnoresUnknownFilterValues: Story = {
 export const ExportCarriesThePageFilters: Story = {
   parameters: { query: "?status=triaged&intentional=hide&q=pric" },
   beforeEach: () => {
-    mockPageApis([painPoint({ title: "Competitive pricing pressure", status: "triaged" })]);
+    mockPageApis([painPoint({ title: "Competitive pricing pressure", status: "under_review" })]);
     spyOn(api, "getForBlob").mockResolvedValue(new Blob(["code\n"], { type: "text/csv" }));
   },
   play: async ({ canvasElement }) => {

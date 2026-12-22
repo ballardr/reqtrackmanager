@@ -352,7 +352,6 @@ def test_locked_pain_point_cannot_be_rescored(client, admin_token):
     levels = _levels(client, token, pid)
     pp = _pain_point(client, token, pid)
     base = f"{_cs(pid)}/pain-points/{pp['id']}"
-    assert client.post(base + "/triage", json={}, headers=auth_headers(token)).status_code == 200
     assert client.post(base + "/reject", json={"comment": "no"}, headers=auth_headers(token)).status_code == 200
     assert _put(client, token, pid, pp["id"], [_entry(levels, severity="Minor")]).status_code == 409
 

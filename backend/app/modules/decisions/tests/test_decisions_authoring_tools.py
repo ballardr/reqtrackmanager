@@ -57,7 +57,5 @@ def test_a_draft_created_edited_and_submitted_through_the_routes_the_tools_call(
     assert edited.status_code == 200, edited.text
     assert edited.json()["rationale"] == "Decouples producers."
 
-    proposed = client.post(f"{_base(project['id'])}/{decision['id']}/propose", headers=auth_headers(token))
-    assert proposed.status_code == 200 and proposed.json()["status"] == "proposed"
     reviewing = client.post(f"{_base(project['id'])}/{decision['id']}/submit-for-review", headers=auth_headers(token))
     assert reviewing.status_code == 200 and reviewing.json()["status"] == "under_review"

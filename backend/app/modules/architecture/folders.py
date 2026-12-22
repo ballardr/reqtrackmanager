@@ -41,7 +41,9 @@ from app.modules.architecture.models import (
 )
 from app.modules.architecture.records import ElementOwner, RuleError
 from app.modules.architecture.schemas import FolderCreate, FolderOut, FolderUpdate
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, DIAGRAM_ARTEFACT_TYPE, ELEMENT_ARTEFACT_TYPE
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.lookups import affected_rows
 
 FOLDER_ENTITY_TYPE = "architecture_folder"
@@ -56,6 +58,13 @@ RECORD_MODELS: dict[str, Any] = {
     FolderKind.CONNECTION.value: ArchitectureConnection,
     FolderKind.DIAGRAM.value: ArchitectureDiagram,
     FolderKind.SYMBOL.value: ArchitectureSymbol,
+}
+
+#: The registered record type of each folder kind whose records have a status (a symbol has none).
+FOLDER_RECORD_TYPES: dict[str, str] = {
+    FolderKind.ELEMENT.value: ELEMENT_ARTEFACT_TYPE,
+    FolderKind.CONNECTION.value: CONNECTION_ARTEFACT_TYPE,
+    FolderKind.DIAGRAM.value: DIAGRAM_ARTEFACT_TYPE,
 }
 
 #: The kinds an organisation may own folders of (a project owns every kind).
@@ -407,8 +416,8 @@ def record_counts(db: Session, owner: ElementOwner, kind: str) -> dict[uuid.UUID
     model = RECORD_MODELS[kind]
     owner_column = model.project_id == owner.project.id if owner.project is not None else model.organization_id == owner.organization_id
     query = select(model.folder_id, func.count()).where(owner_column, model.folder_id.is_not(None))
-    if hasattr(model, "is_archived"):
-        query = query.where(model.is_archived.is_(False))
+    if kind in FOLDER_RECORD_TYPES:
+        query = query.where(live_flat(FOLDER_RECORD_TYPES[kind], model.status))
     rows = db.execute(query.group_by(model.folder_id)).tuples()
     return {folder_id: count for folder_id, count in rows if folder_id is not None}
 

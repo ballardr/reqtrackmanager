@@ -32,6 +32,7 @@ from app.modules.risk_management.models import (
 from app.modules.risk_management.ratings import RatingContext, rate_version
 from app.modules.risk_management.scoring import LEVEL_COLUMN_AXES, RISK_SCORING_SCHEME_KEY
 from app.services.current_versions import primed_current_version
+from app.services.ended_filter import live_versioned
 from app.services.lifecycles import check_move
 from app.services.sequences import generate_unique_code
 from app.services.type_vocabulary import TypeVocabulary
@@ -177,18 +178,19 @@ _ACTIVE = (_S.ASSESSED, _S.TREATMENT_PLANNED, _S.TREATMENT_IN_PROGRESS)
 # reassessment back to an earlier working state; `COMPLETED` reopens to `ASSESSED`; an accepted risk can be withdrawn,
 # and a withdrawn one is reinstated or restarted.
 RISK_ALLOWED_TRANSITIONS: dict[RiskStatus, frozenset[RiskStatus]] = {
-    _S.IDENTIFIED: frozenset({_S.ASSESSED, _S.REJECTED}),
-    _S.ASSESSED: frozenset({_S.TREATMENT_PLANNED}) | _OUTCOMES,
-    _S.TREATMENT_PLANNED: frozenset({_S.ASSESSED, _S.TREATMENT_IN_PROGRESS}) | _OUTCOMES,
-    _S.TREATMENT_IN_PROGRESS: frozenset({_S.ASSESSED, _S.TREATMENT_PLANNED, _S.MITIGATED}) | _OUTCOMES,
-    _S.MITIGATED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED}),
+    _S.IDENTIFIED: frozenset({_S.ASSESSED, _S.REJECTED, _S.ABANDONED}),
+    _S.ASSESSED: frozenset({_S.TREATMENT_PLANNED, _S.ABANDONED}) | _OUTCOMES,
+    _S.TREATMENT_PLANNED: frozenset({_S.ASSESSED, _S.TREATMENT_IN_PROGRESS, _S.ABANDONED}) | _OUTCOMES,
+    _S.TREATMENT_IN_PROGRESS: frozenset({_S.ASSESSED, _S.TREATMENT_PLANNED, _S.MITIGATED, _S.ABANDONED}) | _OUTCOMES,
+    _S.MITIGATED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED, _S.ABANDONED}),
     _S.ACCEPTED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED, _S.WITHDRAWN}),
-    _S.TRANSFERRED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED}),
-    _S.AVOIDED: frozenset({*_ACTIVE, _S.COMPLETED}),
-    _S.REALISED: frozenset({*_ACTIVE, _S.COMPLETED}),
-    _S.REJECTED: frozenset({_S.IDENTIFIED, _S.COMPLETED}),
+    _S.TRANSFERRED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED, _S.ABANDONED}),
+    _S.AVOIDED: frozenset({*_ACTIVE, _S.COMPLETED, _S.ABANDONED}),
+    _S.REALISED: frozenset({*_ACTIVE, _S.COMPLETED, _S.ABANDONED}),
+    _S.REJECTED: frozenset({_S.IDENTIFIED}),
     _S.COMPLETED: frozenset({_S.ASSESSED}),
-    _S.WITHDRAWN: frozenset({_S.ACCEPTED, _S.IDENTIFIED}),
+    _S.WITHDRAWN: frozenset({_S.ACCEPTED}),
+    _S.ABANDONED: frozenset({_S.IDENTIFIED}),
 }
 
 # Fields frozen while a risk is ACCEPTED (see the module docstring).
@@ -268,11 +270,9 @@ def transition_risk(
         comment: Becomes the version's change note (a default note otherwise).
 
     Raises:
-        ValueError: If the risk is archived, the move is not in
+        ValueError: If the move is not in
             `RISK_ALLOWED_TRANSITIONS`, or a guard fails.
     """
-    if risk.is_archived:
-        raise ValueError("An archived risk cannot change status; unarchive it first.")
     skipped = check_move(
         db, risk.project_id, RISK_ARTEFACT_TYPE, current.status.value, target.value, record_id=risk.id,
     )
@@ -285,25 +285,11 @@ def transition_risk(
     return apply_new_version(db, risk, current, actor, changes={"status": target}, change_note=note)
 
 
-def archive_risk(risk: Risk, actor: User) -> None:
-    """Soft-archives a risk."""
-    risk.is_archived = True
-    risk.archived_at = datetime.now(UTC)
-    risk.archived_by = actor.id
-
-
-def unarchive_risk(risk: Risk) -> None:
-    """Reverses `archive_risk`."""
-    risk.is_archived = False
-    risk.archived_at = None
-    risk.archived_by = None
-
-
 def list_project_risks(db: Session, project_id: uuid.UUID, *, include_archived: bool = False) -> list[Risk]:
     """The project's risks in identifier order (oldest first)."""
     query = select(Risk).where(Risk.project_id == project_id)
     if not include_archived:
-        query = query.where(Risk.is_archived.is_(False))
+        query = query.where(live_versioned(RISK_ARTEFACT_TYPE, Risk, RiskVersion, RiskVersion.risk_id))
     return list(db.scalars(query.order_by(Risk.created_at, Risk.unique_code)).all())
 
 

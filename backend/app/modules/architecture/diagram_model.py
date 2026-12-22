@@ -59,10 +59,12 @@ from app.modules.architecture.schemas import (
     ModelStateMachine,
     ModelToggleMembers,
 )
-from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, ELEMENT_ARTEFACT_TYPE
+from app.modules.architecture.service import CONNECTION_ARTEFACT_TYPE, DIAGRAM_ARTEFACT_TYPE, ELEMENT_ARTEFACT_TYPE, STATE_MACHINE_ARTEFACT_TYPE
 from app.modules.architecture.symbols import visible_symbol_ids
 from app.modules.architecture.visibility import Viewer, ancestor_parents, granted_element_ids, visible_element_ids
+from app.modules.registry import dropped_states
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 
 
 def build_model(
@@ -88,14 +90,15 @@ def build_model(
     live_ids = {c.id for c in connections}
     ends = {c.source_element_id for c in connections} | {c.target_element_id for c in connections}
 
-    # The project's own elements and those shared with it are listed so the editor can place any of them; an archived
-    # one is listed only when it is already on the diagram or an end of a connection.
+    # The project's own elements and those shared with it are listed so the editor can place any of them; a withdrawn or
+    # abandoned one is listed only when it is already on the diagram or an end of a connection.
     candidates = {e.id for e in records.list_elements(db, project_id)} | granted_element_ids(db, viewer)
     involved = placed | ends | candidates
     elements = {
         e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(involved)))
     } if involved else {}
-    elements = {i: e for i, e in elements.items() if not e.is_archived or i in placed or i in ends}
+    dropped_elements = dropped_states(ELEMENT_ARTEFACT_TYPE)
+    elements = {i: e for i, e in elements.items() if e.status not in dropped_elements or i in placed or i in ends}
     readable = visible_element_ids(db, viewer, elements)
     parents = ancestor_parents(db, elements)
 
@@ -160,7 +163,7 @@ def _state_machines(db: Session, project_id: uuid.UUID, element_ids: set[uuid.UU
         select(ArchitectureStateMachineDiagram).where(
             ArchitectureStateMachineDiagram.project_id == project_id,
             ArchitectureStateMachineDiagram.element_id.in_(element_ids),
-            ArchitectureStateMachineDiagram.is_archived.is_(False),
+            live_flat(STATE_MACHINE_ARTEFACT_TYPE, ArchitectureStateMachineDiagram.status),
         ).order_by(ArchitectureStateMachineDiagram.unique_code)
     ):
         found.setdefault(machine.element_id, []).append(
@@ -187,7 +190,7 @@ def _inner_diagrams(db: Session, project_id: uuid.UUID, element_ids: set[uuid.UU
         select(ArchitectureDiagram).where(
             ArchitectureDiagram.project_id == project_id,
             ArchitectureDiagram.scope_element_id.in_(element_ids),
-            ArchitectureDiagram.is_archived.is_(False),
+            live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status),
         ).order_by(ArchitectureDiagram.unique_code)
     ):
         if inner.scope_element_id is not None:

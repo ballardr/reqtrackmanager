@@ -18,7 +18,7 @@ function evidence(overrides: Partial<ComplianceEvidence> = {}): ComplianceEviden
     id: "ev-1", project_id: PROJECT_ID, unique_code: "EVD-001", title: "IPX6 Test Certificate", description: "",
     issuing_organisation: "TÜV", issued_date: "2026-01-01", expiry_date: "2026-12-31",
     provided_by: "user-1", provided_at: "2026-01-01T00:00:00Z", notes: "", validity_state: "valid",
-    is_archived: false, archived_at: null, archived_by: null,
+    status: "active", is_ended: false,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     linked_requirement_ids: [], linked_required_action_assessment_ids: [], ...overrides,
   };
@@ -51,12 +51,12 @@ function mockApis(initial: ComplianceEvidence[]) {
     }
     if (path.endsWith("/archive")) {
       const id = path.split("/evidence/")[1].split("/archive")[0];
-      items = items.map((e) => (e.id === id ? { ...e, is_archived: true } : e));
+      items = items.map((e) => (e.id === id ? { ...e, status: "withdrawn", is_ended: true } : e));
       return items.find((e) => e.id === id);
     }
     if (path.endsWith("/unarchive")) {
       const id = path.split("/evidence/")[1].split("/unarchive")[0];
-      items = items.map((e) => (e.id === id ? { ...e, is_archived: false } : e));
+      items = items.map((e) => (e.id === id ? { ...e, status: "active", is_ended: false } : e));
       return items.find((e) => e.id === id);
     }
     if (path.endsWith("/revalidate")) {
@@ -194,7 +194,7 @@ export const ExportCarriesTheListsFilters: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "IPX6 Test Certificate" });
     await userEvent.type(canvas.getByLabelText("Search evidence"), "IPX");
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Show archived" }));
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Show ended" }));
     await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Import from CSV" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await chooseExport(canvas, "CSV");

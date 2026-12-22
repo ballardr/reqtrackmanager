@@ -14,6 +14,7 @@ import type {
 } from "../api/types";
 import {
   actionOutcomeOf, actionResultsText, ENTITY_ACCENT_COLOR, REQUIREMENT_ACTION_OUTCOME_LABEL, REQUIREMENT_ACTION_OUTCOME_TONE,
+  REQUIREMENT_ACTION_STATUS_LABEL,
 } from "../api/types";
 import { FilterBadge } from "../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
@@ -181,7 +182,7 @@ export function ProjectActionsPage() {
         <>
           <Link to={`/projects/${rowProjectId(a, projectId ?? "")}/actions/${a.id}`}><CellText lines={2}>{a.title}</CellText></Link>
           <ProjectScopeLabel row={a} />
-          {a.is_archived && <Badge className="badge-after">{strings.actions.archived}</Badge>}
+          {a.status === "withdrawn" && <Badge className="badge-after">{REQUIREMENT_ACTION_STATUS_LABEL.withdrawn}</Badge>}
         </>
       ),
     },

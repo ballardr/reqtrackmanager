@@ -37,7 +37,7 @@ from app.models.user import User
 from app.services.rbac import get_effective_project_roles
 
 #: The statuses `active_only` keeps: everything not yet decided or withdrawn.
-ACTIVE_STATUSES = (ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
+ACTIVE_STATUSES = (ChangeRequestStatus.DRAFT, ChangeRequestStatus.UNDER_REVIEW)
 
 #: The roles that may always submit a change request (and comment on one); a plain member may too when the project
 #: allows member submission.

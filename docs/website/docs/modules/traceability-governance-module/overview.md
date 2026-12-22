@@ -11,7 +11,7 @@ The Traceability & Governance module has two halves that share one set of settin
 
 Each half works without the other. The one dependency is that a missing link refuses a baseline or an approval only through the [baseline policy](./baseline-policies.md).
 
-For example, an organisation requires that every project passes a requirement through *Reviewed*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
+For example, an organisation requires that every project passes a requirement through *Under review*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
 
 | Project admin: Baseline policy |
 | --- |

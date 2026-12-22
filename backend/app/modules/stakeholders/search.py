@@ -16,7 +16,7 @@ Dependencies: this module's models and enums; `services.search_core`.
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, String, cast, literal, null
+from sqlalchemy import String, cast, null
 
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
 from app.modules.stakeholders.engagements import ENGAGEMENT_ARTEFACT_TYPE
@@ -41,11 +41,6 @@ def _no_status() -> object:
     return cast(null(), String)
 
 
-def _never_archived() -> object:
-    """A constant false archive flag: these records are deleted, not archived."""
-    return literal(False, type_=Boolean)
-
-
 def _project_record(model, title, fields, **extra) -> ArtefactSearchProvider:
     """Provider for a project-only record with no versions, status or archive flag."""
     open_owner_type = extra.pop("open_owner_type", None)
@@ -54,7 +49,7 @@ def _project_record(model, title, fields, **extra) -> ArtefactSearchProvider:
         from_clause=model.__table__,
         columns=SearchColumns(
             id=model.id, project_id=model.project_id, code=model.unique_code, title=title, status=_no_status(),
-            is_archived=_never_archived(), updated_at=model.updated_at, **extra,
+            updated_at=model.updated_at, **extra,
         ),
         fields=fields,
         open_owner_type=open_owner_type,
@@ -108,8 +103,8 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         from_clause=StakeholderGroup.__table__,
         columns=SearchColumns(
             id=StakeholderGroup.id, project_id=StakeholderGroup.project_id, code=StakeholderGroup.unique_code,
-            title=StakeholderGroup.name, status=_no_status(), is_archived=_never_archived(),
-            updated_at=StakeholderGroup.updated_at, organization_id=StakeholderGroup.organization_id,
+            title=StakeholderGroup.name, status=_no_status(), updated_at=StakeholderGroup.updated_at,
+            organization_id=StakeholderGroup.organization_id,
         ),
         fields=(SearchField("description", "Description", StakeholderGroup.description, markdown=True),),
         organization_owned=True,

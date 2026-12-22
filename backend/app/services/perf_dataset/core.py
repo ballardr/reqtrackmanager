@@ -53,7 +53,7 @@ from app.services.requirement_types import REQUIREMENT_TYPES
 #: Final-status mix of generated requirements.
 _STATUS_MIX = (
     (RequirementStatus.DRAFT, 0.35),
-    (RequirementStatus.REVIEWED, 0.15),
+    (RequirementStatus.UNDER_REVIEW, 0.15),
     (RequirementStatus.APPROVED, 0.45),
     (RequirementStatus.WITHDRAWN, 0.05),
 )
@@ -234,7 +234,7 @@ def generate_requirements(ctx: PerfProjectContext) -> dict[str, int]:
                     name = textgen.title(rng)
                 reasoning = textgen.paragraphs(rng, empty_chance=0.05, short_max=3)
                 audit.add("requirement", requirement_id, "updated", author, valid_from, detail={"change_note": "Reworded."})
-            status = final_status if last else (RequirementStatus.REVIEWED if number == extra and rng.random() < 0.3 else RequirementStatus.DRAFT)
+            status = final_status if last else (RequirementStatus.UNDER_REVIEW if number == extra and rng.random() < 0.3 else RequirementStatus.DRAFT)
             approver = rng.choice(ctx.user_ids) if status is RequirementStatus.APPROVED else None
             if approver and last:
                 audit.add("requirement", requirement_id, "approved", approver, valid_from + timedelta(minutes=5))

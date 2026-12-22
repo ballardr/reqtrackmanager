@@ -114,7 +114,6 @@ class RequirementOut(ProjectScopedRow):
     type_name: str | None = None
     sort_order: int
     creator_id: UUID
-    is_archived: bool
     is_locked: bool
     # C-G-11 overlay marker, independent of `status` — see
     # `models.requirement.Requirement.is_completed`'s docstring.

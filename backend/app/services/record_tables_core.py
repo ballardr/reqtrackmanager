@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import requirements_created_total, requirements_updated_total
@@ -63,13 +63,16 @@ from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.custom_fields import validate_custom_field_values
+from app.services.ended_filter import live_flat
 from app.services.labels import CHANGE_REQUEST_STATUS_TONE, REQUIREMENT_STATUS_TONE
+from app.services.lifecycles_core import ACTION_TYPE
 from app.services.placements import PlacementCells, PlacementPair
 from app.services.principals import principal_ref, validate_principal
 from app.services.project_hierarchy import resolve_effective_action_types
 from app.services.rbac import get_effective_project_roles
 from app.services.record_tables import PrincipalCells, find_many_by_code, parse_principal_cell
 from app.services.requirement_aliases import aliases_for_requirements
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import REQUIREMENT_TYPES
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.search_core import humanise_labels
@@ -272,7 +275,7 @@ def _list_requirements(db: Session, user: User, project_id: uuid.UUID, filters: 
     found = requirement_service.filter_requirements(
         db, project_id, user.id,
         requirement_service.RequirementFilters(
-            include_archived=bool(filters.flag("include_archived")), is_completed=filters.flag("is_completed"),
+            open_only=bool(filters.flag("open_only")), is_completed=filters.flag("is_completed"),
             component_ids=uuid_filters(filters, "component_id"), category_ids=uuid_filters(filters, "category_id"),
             keyword=filters.one("keyword"), search=filters.one("search"),
             status=enum_filter(filters, "status", RequirementStatus), target_stage_id=uuid_filter(filters, "target_stage_id"),
@@ -547,15 +550,16 @@ def _update_requirement(ctx: RecordImportContext, requirement: Requirement, valu
     requirements_updated_total.inc()
 
 
-def count_rows(db: Session, model: Any, project_id: uuid.UUID, *, live_only: bool) -> int:
-    """How many rows of `model` the project holds (archived ones left out when `live_only`): the overview's count.
+def count_rows(db: Session, model: Any, project_id: uuid.UUID, *, live: ColumnElement[bool] | None = None) -> int:
+    """How many rows of `model` the project holds, only those `live` keeps when given (`live_flat`, `live_versioned` or
+    `live_requirement`): the overview's count.
 
     One `COUNT(*)`; a record-table provider uses it for `count` so the overview does not build the type's whole list.
     Organisation-owned rows have no project, so they are never counted here.
     """
     query = select(func.count()).select_from(model).where(model.project_id == project_id)
-    if live_only:
-        query = query.where(model.is_archived.is_(False))
+    if live is not None:
+        query = query.where(live)
     return int(db.scalar(query) or 0)
 
 
@@ -570,12 +574,12 @@ REQUIREMENT_TABLE = RecordTableProvider(
     create=_create_requirement,
     update=_update_requirement,
     filter_params=frozenset({
-        "include_archived", "is_completed", "component_id", "category_id", "keyword", "search", "status",
+        "include_archived", "open_only", "is_completed", "component_id", "category_id", "keyword", "search", "status",
         "target_stage_id", "target_stage_from_id", "target_stage_to_id", "has_comments", "only_watched", "phase", "type",
     }),
     can_create=_may_edit,
     can_update=_may_edit,
-    count=lambda db, user, project_id: count_rows(db, Requirement, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Requirement, project_id, live=live_requirement()),
     approval_gated=True,
     read_only_reason=lambda t, r: (
         "This requirement is approved; changes must be made via a change request."
@@ -607,7 +611,7 @@ class _ActionTable:
 def _list_actions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[RequirementAction]:
     return action_service.list_actions_filtered(
         db, project_id, outcome_status=enum_filter(filters, "outcome_status", RequirementActionOutcome),
-        action_type_id=uuid_filter(filters, "action_type_id"), include_archived=bool(filters.flag("include_archived")),
+        action_type_id=uuid_filter(filters, "action_type_id"), open_only=bool(filters.flag("open_only")),
     )
 
 
@@ -669,10 +673,10 @@ ACTION_TABLE = RecordTableProvider(
     prepare=lambda db, project, records: _ActionTable(db, project, records),
     create=_create_action,
     update=_update_action,
-    filter_params=frozenset({"include_archived", "outcome_status", "action_type_id"}),
+    filter_params=frozenset({"include_archived", "open_only", "outcome_status", "action_type_id"}),
     can_create=_may_edit,
     can_update=_may_edit,
-    count=lambda db, user, project_id: count_rows(db, RequirementAction, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, RequirementAction, project_id, live=live_flat(ACTION_TYPE, RequirementAction.status)),
 )
 
 
@@ -819,7 +823,7 @@ CHANGE_REQUEST_TABLE = RecordTableProvider(
     find_many=find_many_by_code(ChangeRequest, "project_id"),
     prepare=lambda db, project, records: _ChangeRequestTable(db, project, records),
     filter_params=frozenset({"cr_status", "active_only", "target_stage_id", "search"}),
-    count=lambda db, user, project_id: count_rows(db, ChangeRequest, project_id, live_only=False),
+    count=lambda db, user, project_id: count_rows(db, ChangeRequest, project_id),
     can_create=_may_submit_change_request,
     approval_gated=True,
 )

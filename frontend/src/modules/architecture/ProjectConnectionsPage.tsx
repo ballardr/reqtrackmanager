@@ -190,7 +190,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="architecture_connection" filter={tagFilter} />
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

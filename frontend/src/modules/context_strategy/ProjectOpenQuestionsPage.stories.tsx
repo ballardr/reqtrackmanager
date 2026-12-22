@@ -16,7 +16,7 @@ const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).t
 
 function question(overrides: Partial<OpenQuestion> = {}): OpenQuestion {
   return {
-    id: "oq-1", project_id: PROJECT_ID, unique_code: "OQ-001", creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    id: "oq-1", project_id: PROJECT_ID, unique_code: "OQ-001", creator_id: "user-1",
     question: "Which regions are in scope?", context: "", evidence: "", priority: "high", status: "open",
     owner: null, due_date: null, is_locked: false, created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-05T09:00:00Z",
     ...overrides,
@@ -98,19 +98,18 @@ export const OpensOnOpenQuestionsByDefault: Story = {
   },
 };
 
-/** Open, investigating and ready for decision are open; completed and cancelled are not. */
+/** Open and investigating are open; completed and abandoned are not. */
 export const OpenStatusesAreTheUnresolvedOnes: Story = {
   beforeEach: () => mockPageApis(
-    (["open", "investigating", "ready_for_decision", "completed", "cancelled"] as const)
+    (["open", "investigating", "completed", "abandoned"] as const)
       .map((status, i) => question({ id: `q-${i}`, unique_code: `OQ-00${i + 1}`, question: `Question ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Question open")).toBeInTheDocument());
     await expect(canvas.getByText("Question investigating")).toBeInTheDocument();
-    await expect(canvas.getByText("Question ready_for_decision")).toBeInTheDocument();
     await expect(canvas.queryByText("Question completed")).not.toBeInTheDocument();
-    await expect(canvas.queryByText("Question cancelled")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Question abandoned")).not.toBeInTheDocument();
   },
 };
 

@@ -5,7 +5,7 @@ and core equivalents. An MCP-originated call (`X-Reqtrack-Client: mcp-server`)
 is rejected unless both the project's and its organisation's `allow_ai_approvals`
 are true; a plain UI/API call is unaffected by either flag; the caller's
 `decision_approver`/`PROJECT_MANAGER` role is still required (the gate only
-narrows). `propose`/`submit-for-review` decide nothing and need no opt-in.
+narrows). `submit-for-review` decides nothing and need no opt-in.
 """
 
 from __future__ import annotations
@@ -53,17 +53,12 @@ def _setup_under_review_decision(client, admin_token, org_name: str):
     return org, project, org_admin_token, decision["id"]
 
 
-def test_mcp_propose_and_submit_for_review_are_unaffected_by_the_gate(client, admin_token):
-    """`propose`/`submit-for-review` never carried an approval-type gate —
-    they only queue a decision for review, they don't decide anything — and
-    still don't need one after this change."""
+def test_mcp_submit_for_review_is_unaffected_by_the_gate(client, admin_token):
+    """`submit-for-review` carries no approval-type gate: it only queues a decision
+    for review and decides nothing."""
     org, project, org_admin_token = _setup(client, admin_token, "Decisions MCP Propose Org")
     decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
     decision = _create_decision(client, org_admin_token, project["id"], decision_type_id)
-
-    resp = client.post(f"{_base(project['id'])}/{decision['id']}/propose", headers=_mcp_headers(org_admin_token))
-    assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "proposed"
 
     resp = client.post(
         f"{_base(project['id'])}/{decision['id']}/submit-for-review", headers=_mcp_headers(org_admin_token)

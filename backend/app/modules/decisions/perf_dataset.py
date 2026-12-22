@@ -28,7 +28,7 @@ from app.services.perf_dataset.records import (
 )
 
 _STATUS_MIX = (
-    (DecisionStatus.DRAFT, 0.15), (DecisionStatus.PROPOSED, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
+    (DecisionStatus.DRAFT, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
     (DecisionStatus.APPROVED, 0.45), (DecisionStatus.REJECTED, 0.08), (DecisionStatus.WITHDRAWN, 0.07),
 )
 
@@ -55,7 +55,6 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
         decided = status in (DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.WITHDRAWN)
-        archived = rng.random() < 0.03
         title = textgen.title(rng)
         maker = rng.choice(ctx.user_ids) if decided or rng.random() < 0.3 else None
         record_id = batch.add(
@@ -73,8 +72,6 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
                 "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
                 "constraints": textgen.paragraphs(rng, empty_chance=0.5, short_max=2),
                 "document": textgen.paragraphs(rng, empty_chance=0.7, short_max=4),
-                "is_archived": archived, "archived_at": created + timedelta(days=90) if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=title,
         )

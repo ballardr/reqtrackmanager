@@ -16,7 +16,7 @@ A **Pain Point** records a problem, deficiency, or improvement opportunity motiv
 | Falcon-3's "field inspectors re-key paper reports" Pain Point — description, source, impact, evidence, and the Scoring section (relationships, including the Duplicate-of link from another Pain Point, sit below it) |
 | ![Detail view of an Addressed Pain Point for the Falcon-3 project, showing its description, source, impact, evidence, and a Scoring section with a model selector and a persona score](../../../static/img/screenshots/pain-point-detail.png) |
 
-The list opens on **open** Pain Points only (Submitted, Triaged and Accepted): **Open only** is ticked, and clearing it adds the Rejected, Addressed, Completed and Withdrawn ones. A link that names a status, such as the Accepted figure in a report, opens the list with that status and **Open only** off.
+The list opens on **open** Pain Points only (Under review and Accepted): **Open only** is ticked, and clearing it adds the Rejected, Completed, Withdrawn and Abandoned ones. A link that names a status, such as the Accepted figure in a report, opens the list with that status and **Open only** off.
 
 ## Fields
 
@@ -39,25 +39,23 @@ The list opens on **open** Pain Points only (Submitted, Triaged and Accepted): *
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Submitted
-    Submitted --> Triaged: triage
-    Triaged --> Rejected: reject (comment required)
-    Triaged --> Rejected: mark duplicate (comment required; the original is the successor)
-    Triaged --> Accepted: accept
-    Accepted --> Addressed: address
-    Addressed --> Completed: complete
+    [*] --> UnderReview
+    UnderReview --> Rejected: reject (comment required)
+    UnderReview --> Rejected: mark duplicate (comment required; the original is the successor)
+    UnderReview --> Accepted: accept
+    UnderReview --> Abandoned: abandon (a reason)
+    Accepted --> Completed: complete
     Accepted --> Withdrawn: withdraw (a reason)
-    Addressed --> Withdrawn: withdraw (a reason)
     Withdrawn --> Accepted: reinstate
-    Completed --> Addressed: reopen
-    Rejected --> Submitted: restart
+    Withdrawn --> UnderReview: restart
+    Completed --> Accepted: reopen
+    Rejected --> UnderReview: restart
+    Abandoned --> UnderReview: restart
 ```
 
-A project may turn **Triaged** off: a Pain Point then goes from Submitted straight to Accepted, and Reject and Mark duplicate are available at Submitted. See [Lifecycles](../../core-features/lifecycles.md).
+A new Pain Point starts **Under review**. Reject and Mark duplicate are available while it is Under review; **Abandon** drops it with a reason before a decision.
 
-A genuinely **branching** lifecycle, unlike Strategy/Guiding Principle's linear-chain-plus-terminal-branch shape — `Triaged` has three legal next states, not one.
-
-**Content lock:** only the three terminal states lock — **Rejected**, **Withdrawn** and **Completed**. `Accepted` and `Addressed` stay unlocked, deliberately, since a Pain Point Manager may still need to reassign its owner or adjust its priority while work is genuinely in progress.
+**Content lock:** only the four terminal states lock — **Rejected**, **Withdrawn**, **Abandoned** and **Completed**. `Accepted` stays unlocked, deliberately, since a Pain Point Manager may still need to reassign its owner or adjust its priority while work is genuinely in progress.
 
 **Version history:** none — a Pain Point is mutated in place, with every change and transition recorded via the audit log rather than a version table.
 
@@ -65,7 +63,7 @@ A genuinely **branching** lifecycle, unlike Strategy/Guiding Principle's linear-
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Pain Point Manager** | Project | Triages, classifies, and decides Pain Points (reject/accept/address/close), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair — this artefact names one "Pain Point Manager / Project Manager" tier rather than a two-tier split. |
+| **Pain Point Manager** | Project | Classifies and decides Pain Points (reject/accept/complete), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair — this artefact names one "Pain Point Manager / Project Manager" tier rather than a two-tier split. |
 | **Pain Point Type Admin** | Organisation | Manages the organisation's shared Pain Point type vocabulary and its [scoring configuration](./pain-point-scoring.md#configuring-scoring). |
 
 ## Who can submit

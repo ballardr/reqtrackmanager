@@ -65,6 +65,7 @@ from app.modules.stakeholders.scoring import INFLUENCE_AXIS_KEY, INTEREST_AXIS_K
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.current_versions import current_versions, primed_current_version
+from app.services.ended_filter import live_versioned
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
 from app.services.lifecycles import check_move
@@ -113,9 +114,10 @@ PERSONA_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 PERSONA_ALLOWED_TRANSITIONS: dict[PersonaStatus, frozenset[PersonaStatus]] = {
-    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE, PersonaStatus.ABANDONED}),
     PersonaStatus.ACTIVE: frozenset({PersonaStatus.WITHDRAWN}),
-    PersonaStatus.WITHDRAWN: frozenset({PersonaStatus.ACTIVE, PersonaStatus.DRAFT}),
+    PersonaStatus.WITHDRAWN: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.ABANDONED: frozenset({PersonaStatus.DRAFT}),
 }
 
 
@@ -234,51 +236,33 @@ def apply_persona_new_version(
     return new_version
 
 
-def set_archive_flag(record: Persona | Stakeholder | StakeholderNeed, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag (the soft delete) on a persona, stakeholder or need."""
-    record.is_archived = archived
-    record.archived_at = datetime.now(UTC) if archived else None
-    record.archived_by = actor.id if archived and actor is not None else None
-
-
-def _record_type_and_state(db: Session, record: Persona | Stakeholder | StakeholderNeed) -> tuple[str, str]:
-    """The registered type and current state of a persona, stakeholder or need."""
+def _record_type(record: Persona | Stakeholder | StakeholderNeed) -> str:
+    """The registered type of a persona, stakeholder or need."""
     if isinstance(record, Persona):
-        return PERSONA_ARTEFACT_TYPE, get_current_persona_version(db, record.id).status.value
-    if isinstance(record, Stakeholder):
-        return STAKEHOLDER_ARTEFACT_TYPE, get_current_stakeholder_version(db, record.id).status.value
-    return NEED_ARTEFACT_TYPE, get_current_need_version(db, record.id).status.value
+        return PERSONA_ARTEFACT_TYPE
+    return STAKEHOLDER_ARTEFACT_TYPE if isinstance(record, Stakeholder) else NEED_ARTEFACT_TYPE
 
 
 def archive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """Archives a persona, stakeholder or need: an Active one is withdrawn with the reason Archived (it leaves force and is
-    hidden), any other only gets the archive flag.
+    """The released archive call: an Active record is withdrawn (Retired), a Draft one abandoned, an ended one left as it is.
 
     Raises:
-        HTTPException: 403 or 409 from the withdrawal when the person may not withdraw it or the type refuses.
+        HTTPException: 403 or 409 from the move when the person may not end it or the project's lifecycle refuses.
     """
     from app.services import withdrawal
 
-    artefact_type, state = _record_type_and_state(db, record)
-    if state == "active":
-        withdrawal.withdraw(db, actor, artefact_type, record.id, withdrawal.WithdrawalRequest(), archive=True)
-    else:
-        set_archive_flag(record, actor, True)
+    withdrawal.archive_record(db, actor, _record_type(record), record.id)
 
 
 def unarchive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """Reverses `archive_record`: a withdrawn record is reinstated inside the reinstate window, any other loses the flag.
+    """The released unarchive call: a withdrawn record is reinstated inside the window, otherwise started again.
 
     Raises:
-        HTTPException: 403 or 409 from the reinstatement when the person may not or the window has closed.
+        HTTPException: 403 or 409 from the move when the person may not or the window has closed.
     """
     from app.services import withdrawal
 
-    artefact_type, state = _record_type_and_state(db, record)
-    if state == "withdrawn":
-        withdrawal.reinstate(db, actor, artefact_type, record.id, "Restored from the archive.")
-    else:
-        set_archive_flag(record, actor, False)
+    withdrawal.unarchive_record(db, actor, _record_type(record), record.id)
 
 
 archive_persona = archive_record
@@ -420,7 +404,7 @@ def list_project_visible_personas(
         )
     )
     if not include_archived:
-        query = query.where(Persona.is_archived.is_(False))
+        query = query.where(live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id))
     personas = list(db.scalars(query.order_by(Persona.created_at)).all())
     if include_hidden:
         return personas
@@ -441,19 +425,19 @@ def organization_personas(db: Session, organization_id: uuid.UUID, *, include_ar
     """The personas the organisation itself owns, oldest first: the organisation list endpoint and the record table share it."""
     query = select(Persona).where(Persona.organization_id == organization_id, Persona.scope == PersonaScope.ORGANIZATION)
     if not include_archived:
-        query = query.where(Persona.is_archived.is_(False))
+        query = query.where(live_versioned(PERSONA_ARTEFACT_TYPE, Persona, PersonaVersion, PersonaVersion.persona_id))
     return list(db.scalars(query.order_by(Persona.created_at)).all())
 
 
 def persona_scoring_targets(db: Session, project_id: uuid.UUID) -> list[ScoringTarget]:
     """`ModuleDefinition.scoring_target_providers["persona"]`: the project's
-    visible, non-archived personas with their effective weights. Returns
-    `[]` when the `persona` sub-component is off for the project; only
-    `ACTIVE` personas are flagged `is_active`."""
+    visible personas with their effective weights, a Withdrawn or Abandoned one included so scores that name it stay
+    listed. Returns `[]` when the `persona` sub-component is off for the project; only `ACTIVE` personas are flagged
+    `is_active`."""
     project = db.get(Project, project_id)
     if project is None or not is_module_subcomponent_enabled(db, project_id, STAKEHOLDERS_MODULE_KEY, "persona"):
         return []
-    personas = list_project_visible_personas(db, project)
+    personas = list_project_visible_personas(db, project, include_archived=True)
     versions = current_versions(db, PersonaVersion, "persona_id", [p.id for p in personas])
     weights = resolve_persona_weights(db, project_id, {p.id: versions[p.id].weight for p in personas})
     return [
@@ -511,9 +495,10 @@ STAKEHOLDER_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 STAKEHOLDER_ALLOWED_TRANSITIONS: dict[StakeholderStatus, frozenset[StakeholderStatus]] = {
-    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.ABANDONED}),
     StakeholderStatus.ACTIVE: frozenset({StakeholderStatus.WITHDRAWN}),
-    StakeholderStatus.WITHDRAWN: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.DRAFT}),
+    StakeholderStatus.WITHDRAWN: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.ABANDONED: frozenset({StakeholderStatus.DRAFT}),
 }
 
 GridQuadrant = Literal["manage_closely", "keep_satisfied", "keep_informed", "monitor"]
@@ -800,7 +785,7 @@ def list_project_visible_stakeholders(
         )
     )
     if not include_archived:
-        query = query.where(Stakeholder.is_archived.is_(False))
+        query = query.where(live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id))
     stakeholders = list(db.scalars(query.order_by(Stakeholder.created_at)).all())
     if include_hidden:
         return stakeholders
@@ -823,7 +808,7 @@ def organization_stakeholders(db: Session, organization_id: uuid.UUID, *, includ
         Stakeholder.organization_id == organization_id, Stakeholder.scope == StakeholderScope.ORGANIZATION
     )
     if not include_archived:
-        query = query.where(Stakeholder.is_archived.is_(False))
+        query = query.where(live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id))
     return list(db.scalars(query.order_by(Stakeholder.created_at)).all())
 
 
@@ -840,7 +825,8 @@ def find_stakeholder_for_user(
     )
     return db.scalar(
         select(Stakeholder).join(StakeholderVersion, StakeholderVersion.stakeholder_id == Stakeholder.id).where(
-            Stakeholder.scope == scope, owner, Stakeholder.is_archived.is_(False),
+            Stakeholder.scope == scope, owner,
+            live_versioned(STAKEHOLDER_ARTEFACT_TYPE, Stakeholder, StakeholderVersion, StakeholderVersion.stakeholder_id),
             StakeholderVersion.valid_to.is_(None), StakeholderVersion.user_id == user_id,
         )
     )
@@ -1046,9 +1032,10 @@ def resolve_stakeholder_file_project_id(db: Session, file_id: uuid.UUID) -> uuid
 NEED_CONTENT_FIELDS: tuple[str, ...] = ("name", "description", "rationale", "status", "owner_type", "owner_id")
 
 NEED_ALLOWED_TRANSITIONS: dict[NeedStatus, frozenset[NeedStatus]] = {
-    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE, NeedStatus.ABANDONED}),
     NeedStatus.ACTIVE: frozenset({NeedStatus.WITHDRAWN}),
-    NeedStatus.WITHDRAWN: frozenset({NeedStatus.ACTIVE, NeedStatus.DRAFT}),
+    NeedStatus.WITHDRAWN: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.ABANDONED: frozenset({NeedStatus.DRAFT}),
 }
 
 # §10.5's relationship names for the Need's two link directions.
@@ -1150,7 +1137,7 @@ def list_project_needs(db: Session, project_id: uuid.UUID, *, include_archived: 
     """The project's needs, oldest first."""
     query = select(StakeholderNeed).where(StakeholderNeed.project_id == project_id)
     if not include_archived:
-        query = query.where(StakeholderNeed.is_archived.is_(False))
+        query = query.where(live_versioned(NEED_ARTEFACT_TYPE, StakeholderNeed, StakeholderNeedVersion, StakeholderNeedVersion.need_id))
     return list(db.scalars(query.order_by(StakeholderNeed.created_at)).all())
 
 

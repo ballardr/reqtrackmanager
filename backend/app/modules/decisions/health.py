@@ -21,9 +21,10 @@ from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE
 from app.modules.seams import HealthMeasure, HealthProvider
+from app.services.ended_filter import live_flat
 from app.services.health_core import measure_from_counts, status_counts
 
-_LIVE = {DecisionStatus.DRAFT.value, DecisionStatus.PROPOSED.value, DecisionStatus.UNDER_REVIEW.value, DecisionStatus.APPROVED.value}
+_LIVE = {DecisionStatus.DRAFT.value, DecisionStatus.UNDER_REVIEW.value, DecisionStatus.APPROVED.value}
 
 
 def measure_decisions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
@@ -36,7 +37,7 @@ def measure_decisions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     Returns:
         The total of live decisions and how many are approved.
     """
-    counts = status_counts(db, Decision.status, Decision.project_id == project_id, Decision.is_archived.is_(False))
+    counts = status_counts(db, Decision.status, Decision.project_id == project_id, live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
     return measure_from_counts(counts, _LIVE, {DecisionStatus.APPROVED.value})
 
 

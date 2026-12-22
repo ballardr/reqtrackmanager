@@ -187,7 +187,7 @@ export function ProjectOpenQuestionsPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="open_question" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="question" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
@@ -203,7 +203,7 @@ export function ProjectOpenQuestionsPage() {
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open Open Questions. Untick Open only to include completed and cancelled ones."
+                ? "No open Open Questions. Untick Open only to include completed and abandoned ones."
                 : openQuestions.length > 0
                   ? "No Open Questions match these filters."
                   : "No Open Questions recorded for this project yet."}

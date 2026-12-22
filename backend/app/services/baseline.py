@@ -49,6 +49,7 @@ from app.services import approval_separation, configuration_requirements, govern
 from app.services.component_stages import tracked_component_ids
 from app.services.lifecycles import moves_checked
 from app.services.rbac import can_manage_project_settings, get_effective_permissions, permission_satisfied
+from app.services.requirement_state import live_requirement
 from app.services.requirements import apply_new_version, check_status_move, get_current_version_for_update
 
 REQUIREMENT_ITEM_TYPE = "requirement"
@@ -285,7 +286,7 @@ def _stage_scope(db: Session, project: Project, stage: ProjectStage, component_i
     label = f"{stage.name} baseline"
     query = (
         select(Requirement)
-        .where(Requirement.project_id == project.id, Requirement.is_archived.is_(False))
+        .where(Requirement.project_id == project.id, live_requirement())
         .order_by(Requirement.id)
     )
     if component_id is not None:
@@ -499,7 +500,7 @@ def _check_approved_moves(db: Session, project: Project, requirement_ids: Sequen
         select(RequirementVersion.requirement_id)
         .where(
             RequirementVersion.requirement_id.in_(requirement_ids), RequirementVersion.valid_to.is_(None),
-            RequirementVersion.status.in_((RequirementStatus.DRAFT, RequirementStatus.REVIEWED)),
+            RequirementVersion.status.in_((RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW)),
         )
         .order_by(RequirementVersion.requirement_id)
     ))
@@ -524,11 +525,11 @@ def _approve_and_capture(
         )
         if current_version is None:
             continue
-        if current_version.status in (RequirementStatus.DRAFT, RequirementStatus.REVIEWED):
+        if current_version.status in (RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW):
             # Only a requirement about to be approved is locked (in id order, so two baselines cannot
             # deadlock), and it is re-read under the lock: a concurrent edit may have moved it on.
             current_version = get_current_version_for_update(db, requirement.id)
-        if current_version.status in (RequirementStatus.DRAFT, RequirementStatus.REVIEWED):
+        if current_version.status in (RequirementStatus.DRAFT, RequirementStatus.UNDER_REVIEW):
             check_status_move(db, project.id, requirement.id, current_version.status, RequirementStatus.APPROVED)
             approval_separation.enforce_approval(
                 db, user=actor, artefact_type="requirement", record_id=requirement.id,
@@ -634,7 +635,7 @@ def _manual_requirement_rows(db: Session, project: Project) -> tuple[list[UUID],
             select(Requirement.id, RequirementVersion.id)
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(
-                Requirement.project_id == project.id, Requirement.is_archived.is_(False),
+                Requirement.project_id == project.id, live_requirement(),
                 RequirementVersion.valid_to.is_(None),
             )
             .order_by(Requirement.id)

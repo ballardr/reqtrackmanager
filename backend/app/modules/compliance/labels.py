@@ -14,8 +14,8 @@ from __future__ import annotations
 
 COMPLIANCE_STANDARD_VERSION_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
-    "published": "Published",
-    "retired": "Retired",
+    "active": "Active",
+    "withdrawn": "Withdrawn",
 }
 
 COMPLIANCE_STATUS_LABEL: dict[str, str] = {
@@ -40,12 +40,16 @@ COMPLIANCE_APPLICABILITY_SOURCE_LABEL: dict[str, str] = {
 }
 
 COMPLIANCE_APPROVAL_STATE_LABEL: dict[str, str] = {
-    "not_assessed": "Not assessed",
+    "needs_assessment": "Needs assessment",
     "assessed": "Assessed",
     "pending_approval": "Pending approval",
     "approved": "Approved",
     "rejected": "Rejected",
-    "requires_reassessment": "Requires reassessment",
+    "withdrawn": "Withdrawn",
+}
+
+COMPLIANCE_EVIDENCE_STATUS_LABEL: dict[str, str] = {
+    "active": "Active",
     "withdrawn": "Withdrawn",
 }
 

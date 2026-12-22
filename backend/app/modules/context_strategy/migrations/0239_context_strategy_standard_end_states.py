@@ -5,11 +5,12 @@ Revises: 0238
 Create Date: 2026-12-19
 
 Strategy, Future State and Guiding Principle: `superseded` and `retired` become `withdrawn` with the reason Superseded or
-Retired (the successor is the record holding the `Supersedes` link to it); an approved or active record carrying the archive
-flag becomes `withdrawn` with the reason Archived. Pain Point: `closed` becomes `completed`; `duplicate` becomes `rejected`
-and names the record it duplicates as its successor; an Accepted or Addressed archived one becomes `withdrawn`. Open
-Question: `resolved` becomes `completed` and `withdrawn` becomes `cancelled`. The downgrade restores each old value from the
-overlay.
+Retired (the successor is the record holding the `Supersedes` link to it); `proposed` becomes `under_review` and `approved`
+becomes `active`; a record carrying the archive flag becomes `withdrawn` (Retired) from an in-force state and `abandoned`
+(Other) from a working one. Pain Point: `submitted` and `triaged` become `under_review`, `addressed` and `closed` become
+`completed`; `duplicate` becomes `rejected` and names the record it duplicates as its successor; the archive flag becomes
+an end state. Open Question: `resolved` becomes `completed`, `ready_for_decision` becomes `investigating`, `withdrawn` and
+`cancelled` become `abandoned`. The archive columns are dropped; the downgrade restores each old value.
 """
 
 from collections.abc import Sequence
@@ -46,9 +47,11 @@ def upgrade() -> None:
     for artefact_type, record_table, version_table, fk in _VERSIONED:
         esm.migrate_versioned(
             artefact_type=artefact_type, record_table=record_table, version_table=version_table, fk=fk,
-            approved_states=("approved", "active"), withdrawn_from={"superseded": "superseded", "retired": "retired"},
-            never_approved_to="draft",
+            approved_states=("approved", "active"), working_states=("draft", "proposed", "under_review"),
+            withdrawn_from={"superseded": "superseded", "retired": "retired"},
+            renames={"proposed": "under_review", "approved": "active"},
         )
+        esm.rename_lifecycle_config(artefact_type, {"proposed": "under_review", "approved": "active"})
         conn.execute(text(
             "UPDATE record_outcomes o SET successor_type = :t, successor_id = "
             + _link_successor(artefact_type, "Supersedes", "target", "source")
@@ -65,37 +68,41 @@ def upgrade() -> None:
         + _link_successor("pain_point", "Duplicate of", "source", "target")
         + " WHERE o.artefact_type = 'pain_point' AND o.end_kind = 'rejected'"  # noqa: S608
     ))
-    esm.insert_outcomes(
-        artefact_type="pain_point", from_sql="FROM pain_points r",
-        where_sql="r.status IN ('accepted', 'addressed') AND r.is_archived", id_expr="r.id", project_expr="r.project_id",
-        organization_expr="NULL", reason_kind="archived", previous_state="accepted",
-        when_expr="COALESCE(r.archived_at, r.updated_at)",
+    esm.migrate_flat(
+        artefact_type="pain_point", table="pain_points", approved_states=("accepted",), working_states=("submitted", "triaged"),
+        renames={
+            "submitted": "under_review", "triaged": "under_review", "addressed": "completed", "closed": "completed",
+            "duplicate": "rejected",
+        },
     )
-    conn.execute(text(
-        "UPDATE record_outcomes o SET previous_state = r.status FROM pain_points r "
-        "WHERE o.artefact_type = 'pain_point' AND o.artefact_id = r.id AND o.reason_kind = 'archived'"
-    ))
-    esm.rename_states("pain_points", "status", {"accepted": "withdrawn", "addressed": "withdrawn"}, where="is_archived")
-    esm.rename_states("pain_points", "status", {"closed": "completed", "duplicate": "rejected"})
-    esm.rename_states("open_questions", "status", {"resolved": "completed", "withdrawn": "cancelled"})
+    esm.rename_lifecycle_config("pain_point", {"submitted": "under_review", "triaged": "under_review", "addressed": "completed"})
+    esm.migrate_flat(
+        artefact_type="open_question", table="open_questions", approved_states=(),
+        working_states=("open", "investigating", "ready_for_decision"),
+        abandoned_from={"withdrawn": "not_needed", "cancelled": "not_needed"},
+        renames={"resolved": "completed", "ready_for_decision": "investigating"},
+    )
+    esm.rename_lifecycle_config("open_question", {"ready_for_decision": "investigating"})
 
 
 def downgrade() -> None:
     conn = op.get_bind()
-    for artefact_type, _record_table, version_table, fk in _VERSIONED:
+    for artefact_type, record_table, version_table, fk in _VERSIONED:
         esm.unmigrate_versioned(
-            artefact_type=artefact_type, version_table=version_table, fk=fk,
-            by_kind={"superseded": "superseded", "retired": "retired"}, default="retired",
+            artefact_type=artefact_type, record_table=record_table, version_table=version_table, fk=fk,
+            by_kind={"superseded": "superseded", "retired": "retired"}, default="retired", abandoned_to="draft",
+            renames={"under_review": "proposed", "active": "approved"},
         )
-    esm.rename_states("open_questions", "status", {"cancelled": "withdrawn", "completed": "resolved"})
+        esm.rename_lifecycle_config(artefact_type, {"under_review": "proposed", "active": "approved"})
+    esm.unmigrate_flat(
+        artefact_type="open_question", table="open_questions", by_kind={}, default="completed", abandoned_to="withdrawn",
+        renames={"completed": "resolved"},
+    )
     conn.execute(text(
         "UPDATE pain_points r SET status = 'duplicate' FROM record_outcomes o "
         "WHERE o.artefact_type = 'pain_point' AND o.artefact_id = r.id AND o.end_kind = 'rejected' AND r.status = 'rejected'"
     ))
-    conn.execute(text(
-        "UPDATE pain_points r SET status = COALESCE(o.previous_state, 'accepted') FROM record_outcomes o "
-        "WHERE o.artefact_type = 'pain_point' AND o.artefact_id = r.id AND r.status = 'withdrawn'"
-    ))
-    conn.execute(text("UPDATE pain_points SET status = 'accepted' WHERE status = 'withdrawn'"))
-    esm.rename_states("pain_points", "status", {"completed": "closed"})
-    esm.delete_outcomes("pain_point")
+    esm.unmigrate_flat(
+        artefact_type="pain_point", table="pain_points", by_kind={"retired": "accepted"}, default="accepted",
+        abandoned_to="submitted", renames={"under_review": "submitted", "completed": "closed"},
+    )

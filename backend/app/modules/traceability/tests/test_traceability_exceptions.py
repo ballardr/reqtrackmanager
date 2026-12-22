@@ -156,7 +156,7 @@ def test_the_routes_need_the_exceptions_part_and_the_rules_part(client, admin_to
 def test_any_member_requests_an_exception_and_it_is_numbered_audited_and_announced(client, admin_token):
     s = Scenario(client, admin_token, "Tex Request Org")
     made = s.request()
-    assert made["unique_code"] == "TEX-001" and made["status"] == "requested"
+    assert made["unique_code"] == "TEX-001" and made["status"] == "under_review"
     assert made["title"] == "Exception to Requirements link"
     assert made["requester"]["id"] == s.member.id and made["covers"] is False
     assert made["no_cover_reason"] == "not_approved" and made["record"]["code"].startswith("SW-")
@@ -363,8 +363,8 @@ def test_the_state_path_needs_comments_and_locks_what_was_approved(client, admin
     s.act(made, "reject", status=422)
     assert s.act(made, "reject", comment="Not justified.")["decision_comment"] == "Not justified."
     again = s.act(made, "resubmit", token=s.member.token)
-    assert again["status"] == "requested" and again["decided_by_id"] is None
-    assert s.act(made, "cancel", token=s.member.token)["status"] == "cancelled"
+    assert again["status"] == "under_review" and again["decided_by_id"] is None
+    assert s.act(made, "cancel", token=s.member.token)["status"] == "abandoned"
     s.act(made, "resubmit", token=s.member.token)
     approved = s.act(made, "approve")
     assert approved["decided_by_id"] == s.manager.id
@@ -374,10 +374,10 @@ def test_the_state_path_needs_comments_and_locks_what_was_approved(client, admin
     s.act(made, "archive", token=s.member.token, status=409)
     s.act(made, "revoke", status=422)
     assert s.act(made, "revoke", comment="No longer needed.")["covers"] is False
-    assert s.act(made, "archive", token=s.member.token)["is_archived"] is True
+    assert s.act(made, "archive", token=s.member.token)["is_ended"] is True
     assert client.get(s.url(), headers=auth_headers(s.world.token)).json() == []
     moves = [e.detail or {} for e in _events(made["id"]) if e.action == "status_changed"]
-    assert [m["to"] for m in moves] == ["rejected", "requested", "cancelled", "requested", "approved"]
+    assert [m["to"] for m in moves] == ["rejected", "under_review", "abandoned", "under_review", "approved"]
     withdrawn = [e for e in _events(made["id"]) if e.action == "withdrawn"]
     assert len(withdrawn) == 1 and (withdrawn[0].detail or {})["to"] == "withdrawn"
 
@@ -508,7 +508,7 @@ def test_the_list_exports_and_an_import_raises_requests_without_approving(client
     result = _import_csv(s, [new], token=s.member.token)
     assert (result["created"], result["failed"]) == (1, 0), result
     rows = client.get(s.url(), headers=auth_headers(s.world.token)).json()
-    assert [(r["unique_code"], r["status"]) for r in rows] == [("TEX-001", "approved"), ("TEX-002", "requested")]
+    assert [(r["unique_code"], r["status"]) for r in rows] == [("TEX-001", "approved"), ("TEX-002", "under_review")]
     locked = _import_csv(s, [{"code": "TEX-001", "reason": "Rewritten"}], token=s.world.token)
     assert locked["failed"] == 1
     unknown = _import_csv(s, [{"code": "", "record": "SW-PERF-999", "rule": row["rule"], "reason": "x"}], token=s.world.token)
@@ -528,7 +528,7 @@ def test_an_exception_is_copied_for_another_record_as_a_new_request(client, admi
     resp = client.post(base, json={"overrides": {"record": other_code}}, headers=auth_headers(s.member.token))
     assert resp.status_code == 201, resp.text
     copied = s.get({"id": resp.json()["id"]})
-    assert (copied["status"], copied["record"]["id"], copied["reason"]) == ("requested", str(other), "Accepted by the customer.")
+    assert (copied["status"], copied["record"]["id"], copied["reason"]) == ("under_review", str(other), "Accepted by the customer.")
     assert s.get(made)["status"] == "approved"
     refused = client.post(base, json={"overrides": {"record": "SW-PERF-999"}}, headers=auth_headers(s.member.token))
     assert refused.status_code == 422
@@ -572,4 +572,4 @@ def test_exceptions_travel_in_the_project_bundle(client, admin_token):
     )
     assert settings.status_code == 200, settings.text
     stripped = import_copy("Stripped")
-    assert (stripped["status"], stripped["covers"], stripped["decided_by_id"]) == ("requested", False, None)
+    assert (stripped["status"], stripped["covers"], stripped["decided_by_id"]) == ("under_review", False, None)

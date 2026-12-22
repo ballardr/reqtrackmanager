@@ -65,13 +65,13 @@ def test_explicit_cr_status_wins_over_active_only(client, admin_token, org_id):
     # active_only is only a default-view convenience, not a hard filter
     # that overrides an explicit request for one status.
     resp = client.get(
-        f"/api/v1/projects/{project['id']}/change-requests?active_only=true&cr_status=cancelled",
+        f"/api/v1/projects/{project['id']}/change-requests?active_only=true&cr_status=abandoned",
         headers=auth_headers(admin_token),
     )
     assert resp.status_code == 200, resp.text
     ids = {c["id"] for c in resp.json()}
     assert withdrawn["id"] in ids
-    assert {c["status"] for c in resp.json()} == {"cancelled"}
+    assert {c["status"] for c in resp.json()} == {"abandoned"}
 
 
 def test_search_matches_proposed_name_reason_and_target_requirement(client, admin_token, org_id):

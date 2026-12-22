@@ -22,7 +22,9 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules.product_feedback.demand import active_merged_duplicates, compute_demand
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestRequesterChannel
+from app.modules.product_feedback.service import REQUEST_ARTEFACT_TYPE, get_current_version
 from app.modules.product_feedback.vocabularies import REQUEST_CHANNELS, resolve_channel
+from app.modules.registry import dropped_states
 
 PartyKey = tuple[str, uuid.UUID]
 
@@ -84,11 +86,11 @@ def set_channels(
         How many parties changed.
 
     Raises:
-        ValueError: If the request is archived, a party is not one of its requesters or the channel is not an
+        ValueError: If the request is withdrawn or abandoned, a party is not one of its requesters or the channel is not an
             enabled one of the project.
     """
-    if request.is_archived:
-        raise ValueError("An archived request cannot be changed; unarchive it first.")
+    if get_current_version(db, request.id).status.value in dropped_states(REQUEST_ARTEFACT_TYPE):
+        raise ValueError("A withdrawn or abandoned request cannot be changed; reinstate it first.")
     requesters = {(r.artefact_type, r.id) for r in compute_demand(db, project, [request.id])[request.id].requesters}
     wanted = list(dict.fromkeys(parties))
     for key in wanted:

@@ -2,43 +2,54 @@
  * Module: api/endState
  *
  * Types and calls for the standard end-state moves of a record (`routers/withdrawal.py`): reading where a record stands
- * (`end-state`), and Withdraw, Archive, Reinstate, Restart and Reopen, for a record a project owns and for one the
+ * (`end-state`), and Withdraw, Abandon, Reinstate, Restart and Reopen, for a record a project owns and for one the
  * organisation owns. A record type is addressed only by its registered type string; nothing here knows a particular type.
  *
  * Responsibilities:
  * - `EndStateApi`: the injectable calls (stories pass a fake), and `endStateApi`, the live implementation.
- * - `WITHDRAWAL_REASON_KIND_LABEL`: the label of each reason kind, for the Withdraw dialog and the record's outcome line.
+ * - `END_REASON_KIND_LABEL`: the label of each reason kind, for the Withdraw dialog and the record's outcome line.
  *
  * Design decisions: the server decides what the caller may do (`can_*` flags), so no screen repeats a permission or a
  * state rule; a successor is sent as a type and an id, as the server stores it.
  */
 import { api } from "./client";
 
-/** The kinds a withdrawal reason has; the organisation names its own reasons over these. */
-export type WithdrawalReasonKind = "superseded" | "retired" | "archived" | "revoked";
+/** The kinds an end reason has; the organisation names its own reasons over these. */
+export type EndReasonKind = "superseded" | "retired" | "revoked" | "not_needed" | "replaced" | "inactive" | "other";
 
-export const WITHDRAWAL_REASON_KIND_LABEL: Record<WithdrawalReasonKind, string> = {
+/** How a record ended: Withdrawn (it was in force) or Abandoned (it never was). */
+export type EndKind = "withdrawn" | "abandoned";
+
+export const END_REASON_KIND_LABEL: Record<EndReasonKind, string> = {
   superseded: "Superseded",
   retired: "Retired",
-  archived: "Archived",
   revoked: "Revoked",
+  not_needed: "Not needed",
+  replaced: "Replaced",
+  inactive: "Inactive",
+  other: "Other",
 };
 
+/** The reason kinds that offer a successor record. */
+export const SUCCESSOR_REASON_KINDS: readonly EndReasonKind[] = ["superseded", "replaced"];
+
 /** The kind a state carries in its type's lifecycle (`LifecycleDefinition.state_kinds`), or null for a working state. */
-export type StateKind = "approved" | "completed" | "withdrawn" | "cancelled" | "rejected";
+export type StateKind = "draft" | "under_review" | "approved" | "completed" | "withdrawn" | "abandoned" | "rejected";
 
 export const STATE_KIND_LABEL: Record<StateKind, string> = {
+  draft: "Draft",
+  under_review: "Under review",
   approved: "Approved",
   completed: "Completed",
   withdrawn: "Withdrawn",
-  cancelled: "Cancelled",
+  abandoned: "Abandoned",
   rejected: "Rejected",
 };
 
 /** The overlay on a record that left force: why, who, and whether it can still be reinstated. */
 export interface RecordOutcome {
   end_kind: StateKind;
-  reason_kind: WithdrawalReasonKind | null;
+  reason_kind: EndReasonKind | null;
   reason_name: string | null;
   note: string | null;
   successor_type: string | null;
@@ -52,30 +63,43 @@ export interface RecordOutcome {
   can_reinstate: boolean;
 }
 
+/** The record a Restart made, with how many of the old record's links it carries. */
+export interface RestartedAs {
+  id: string;
+  code: string;
+  links_copied: number;
+  links_skipped: number;
+}
+
 /** Where a record stands and which end-state moves the caller may make now. */
 export interface EndState {
   state: string;
   kind: StateKind | null;
   outcome: RecordOutcome | null;
   can_withdraw: boolean;
+  can_abandon: boolean;
   can_reinstate: boolean;
   can_restart: boolean;
   reopen_to: string[];
+  /** The new record a Restart of a Withdrawn record made, set on the response to that Restart. */
+  restarted_as?: RestartedAs | null;
   /** Links of this record that point to a record that left force and wait for a person (`services/link_review.py`). */
   links_to_review: number;
 }
 
 /** One reason of a project's effective list. */
-export interface WithdrawalReasonRow {
+export interface EndReasonRow {
   id: string;
   name: string;
   display_order: number;
   is_enabled: boolean;
   source: "org" | "project_override" | "project_local";
-  kind: WithdrawalReasonKind | null;
+  kind: EndReasonKind | null;
+  /** The end kind the reason serves, or null when it serves both (Other). */
+  end_kind: EndKind | null;
 }
 
-/** What Withdraw sends. */
+/** What Withdraw and Abandon send. */
 export interface WithdrawRequest {
   reason_id: string;
   note?: string;
@@ -93,12 +117,12 @@ export interface EndStateOwner {
 export interface EndStateApi {
   get(owner: EndStateOwner, type: string, id: string): Promise<EndState>;
   withdraw(owner: EndStateOwner, type: string, id: string, request: WithdrawRequest): Promise<EndState>;
-  archive(owner: EndStateOwner, type: string, id: string, note?: string): Promise<EndState>;
+  abandon(owner: EndStateOwner, type: string, id: string, request: WithdrawRequest): Promise<EndState>;
   reinstate(owner: EndStateOwner, type: string, id: string, comment: string): Promise<EndState>;
   restart(owner: EndStateOwner, type: string, id: string, comment?: string): Promise<EndState>;
   reopen(owner: EndStateOwner, type: string, id: string, to?: string, comment?: string): Promise<EndState>;
   /** The reasons a project offers: the organisation's list with the project's own changes. */
-  reasons(projectId: string): Promise<WithdrawalReasonRow[]>;
+  reasons(projectId: string): Promise<EndReasonRow[]>;
 }
 
 /** The address of a record's end-state routes. */
@@ -111,10 +135,10 @@ function base(owner: EndStateOwner, type: string, id: string): string {
 export const endStateApi: EndStateApi = {
   get: (owner, type, id) => api.get<EndState>(`${base(owner, type, id)}/end-state`),
   withdraw: (owner, type, id, request) => api.post<EndState>(`${base(owner, type, id)}/withdraw`, request),
-  archive: (owner, type, id, note) => api.post<EndState>(`${base(owner, type, id)}/archive`, { note: note || null }),
+  abandon: (owner, type, id, request) => api.post<EndState>(`${base(owner, type, id)}/abandon`, request),
   reinstate: (owner, type, id, comment) => api.post<EndState>(`${base(owner, type, id)}/reinstate`, { comment }),
   restart: (owner, type, id, comment) => api.post<EndState>(`${base(owner, type, id)}/restart`, { comment: comment || null }),
   reopen: (owner, type, id, to, comment) =>
     api.post<EndState>(`${base(owner, type, id)}/reopen`, { to: to ?? null, comment: comment || null }),
-  reasons: (projectId) => api.get<WithdrawalReasonRow[]>(`/api/v1/projects/${projectId}/withdrawal-reasons`),
+  reasons: (projectId) => api.get<EndReasonRow[]>(`/api/v1/projects/${projectId}/end-reasons`),
 };

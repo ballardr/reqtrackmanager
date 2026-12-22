@@ -112,7 +112,7 @@ def _build(client, token, org, project) -> dict[str, str]:
     assert client.delete(f"{base}/pain-point-types/{types['Operator']['id']}", headers=h).status_code == 204  # hides it
 
     strategy = _post(client, token, base + "/strategies", {"title": "Grow", "objective": "Double usage", "rationale": "Market"})
-    assert client.post(f"{base}/strategies/{strategy['id']}/propose", headers=h).status_code == 200
+    assert client.post(f"{base}/strategies/{strategy['id']}/submit-for-review", headers=h).status_code == 200
     _post(client, token, base + "/strategies", {
         "title": "Future A", "target_date": "2031-03-31", "outcomes": "More", "strategy_type_id": _type_id(client, token, base, "Future state"),
     })
@@ -197,7 +197,7 @@ def test_project_export_import_round_trips_context_and_strategy(client, admin_to
         version = versions["Grow"]
         strategy = db.get(Strategy, version.strategy_id)
         assert strategy is not None
-        assert (version.title, version.objective, version.status.value) == ("Grow", "Double usage", "proposed")
+        assert (version.title, version.objective, version.status.value) == ("Grow", "Double usage", "under_review")
         future = versions["Future A"]
         assert future.target_date == date(2031, 3, 31) and future.expected_outcomes == "More"
         assert future.project_strategy_type_id is not None and version.project_strategy_type_id != future.project_strategy_type_id

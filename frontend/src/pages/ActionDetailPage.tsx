@@ -11,7 +11,7 @@ import type {
   PrincipalRef,
   RequirementAction,
 } from "../api/types";
-import { principalRef, savedPrincipalDisplay } from "../api/types";
+import { principalRef, REQUIREMENT_ACTION_STATUS_LABEL, savedPrincipalDisplay } from "../api/types";
 import { ArtefactLinksPanel } from "../components/ArtefactLinksPanel";
 import { RecordActivity } from "../components/RecordActivity";
 import { recordActivityKey } from "../components/recordActivityKey";
@@ -24,9 +24,8 @@ import { Spinner } from "../components/Spinner";
 import { useAuth } from "../context/AuthContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
-import { Badge } from "../components/Badge";
 import { RecordHeader } from "../components/RecordHeader";
-import { useConfirmedAction } from "../components/useConfirmedAction";
+import { lifecycleSteps } from "../components/lifecycleSteps";
 import { ActionFields } from "../components/ActionFields";
 import { ActionResultsCard } from "../components/ActionResultsCard";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -130,28 +129,6 @@ export function ActionDetailPage() {
     }
   }
 
-  async function archive() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/actions/${actionId}/archive`);
-      showToast(strings.actions.archivedToast);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
-  // Restore has no `ConfirmDialog` (unlike archive), as `ProjectAdminPage.tsx`'s unarchive button: restoring is
-  // reversible (archive it again), so it is not a Tier-1-confirmed action.
-  async function restore() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/actions/${actionId}/unarchive`);
-      showToast(strings.actions.restoredToast);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
   async function uploadFile(file: File) {
     if (!(await run(() => api.postFile(`/api/v1/projects/${projectId}/actions/${actionId}/files`, file), "upload", "file"))) return;
     reload();
@@ -201,20 +178,9 @@ export function ActionDetailPage() {
     reload();
   }
 
-  const archiveAction = useConfirmedAction(
-    action && {
-      label: action.is_archived ? strings.actions.restoreAction : strings.actions.archiveAction,
-      danger: !action.is_archived,
-      immediate: action.is_archived,
-      title: strings.actions.archiveTitle,
-      message: strings.actions.archiveConfirm,
-      confirmLabel: strings.actions.archiveAction,
-      onConfirm: action.is_archived ? restore : archive,
-    },
-  );
-
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!action) return <Spinner />;
+  const isWithdrawn = action.status === "withdrawn";
 
   return (
     <DetailLayout
@@ -235,10 +201,16 @@ export function ActionDetailPage() {
         code={action.unique_code}
         copy={{ artefactType: "requirement_action", code: action.unique_code, projectId }}
         tags={projectId && actionId ? <RecordTags projectId={projectId} artefactType="requirement_action" artefactId={actionId} /> : undefined}
-        badges={action.is_archived ? <Badge>{strings.actions.archived}</Badge> : undefined}
-        actions={[archiveAction.item]}
+        endState={projectId && actionId ? {
+          artefactType: "requirement_action", recordId: actionId, projectId, onChanged: reload,
+          stateLabels: REQUIREMENT_ACTION_STATUS_LABEL, refreshKey: action.status,
+        } : undefined}
+        lifecycle={{
+          steps: lifecycleSteps(["active"], REQUIREMENT_ACTION_STATUS_LABEL, { descriptions: strings.actions.stateDescription }),
+          current: action.status,
+          offPath: { key: "withdrawn", label: REQUIREMENT_ACTION_STATUS_LABEL.withdrawn, description: strings.actions.stateDescription.withdrawn, after: "active" },
+        }}
       />
-      {archiveAction.dialog}
 
           <DetailCard>
             <ActionFields
@@ -248,12 +220,12 @@ export function ActionDetailPage() {
               orgUsers={orgUsers}
               organizationId={organizationId}
               projectId={projectId}
-              disabled={action.is_archived}
+              disabled={isWithdrawn}
               assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
               archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
             />
             {saveError && <div style={{ color: "var(--color-danger)" }}>{saveError}</div>}
-            {!action.is_archived && (
+            {!isWithdrawn && (
               <button className="btn btn-primary" onClick={save} style={{ alignSelf: "flex-start" }}>
                 {strings.common.save}
               </button>
@@ -261,7 +233,7 @@ export function ActionDetailPage() {
           </DetailCard>
 
           {projectId && (
-            <ActionResultsCard projectId={projectId} action={action} disabled={action.is_archived} onChanged={setAction} />
+            <ActionResultsCard projectId={projectId} action={action} disabled={isWithdrawn} onChanged={setAction} />
           )}
 
           <DetailCard heading={strings.requirements.attachments} rank="supporting">

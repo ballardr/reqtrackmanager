@@ -59,7 +59,7 @@ _MAX_DEPTH = 100
 #: How a call stands (`states`); a call that stands well has no entry.
 MISSING = "missing"
 OUT_OF_REACH = "out_of_reach"
-ARCHIVED = "archived"
+WITHDRAWN = "withdrawn"
 NOT_APPROVED = "not_approved"
 CYCLE = "cycle"
 CANNOT_CALL = "cannot_call"
@@ -295,7 +295,7 @@ def states(
             problems[step["id"]] = OUT_OF_REACH
             continue
         if not called.in_use:
-            problems[step["id"]] = ARCHIVED
+            problems[step["id"]] = WITHDRAWN
             continue
         if not _was_approved(called):
             problems[step["id"]] = NOT_APPROVED

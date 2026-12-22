@@ -16,11 +16,12 @@ from app.modules.architecture.enums import RecordStatus
 
 #: The moves each status offers, in menu order.
 STATUS_MOVES: dict[RecordStatus, tuple[RecordStatus, ...]] = {
-    RecordStatus.DRAFT: (RecordStatus.PROPOSED, RecordStatus.ACTIVE, RecordStatus.REJECTED),
-    RecordStatus.PROPOSED: (RecordStatus.ACTIVE, RecordStatus.DRAFT, RecordStatus.REJECTED),
+    RecordStatus.DRAFT: (RecordStatus.UNDER_REVIEW, RecordStatus.ACTIVE, RecordStatus.REJECTED, RecordStatus.ABANDONED),
+    RecordStatus.UNDER_REVIEW: (RecordStatus.ACTIVE, RecordStatus.DRAFT, RecordStatus.REJECTED, RecordStatus.ABANDONED),
     RecordStatus.ACTIVE: (RecordStatus.WITHDRAWN,),
-    RecordStatus.WITHDRAWN: (RecordStatus.ACTIVE, RecordStatus.DRAFT),
+    RecordStatus.WITHDRAWN: (RecordStatus.ACTIVE,),
     RecordStatus.REJECTED: (RecordStatus.DRAFT,),
+    RecordStatus.ABANDONED: (RecordStatus.DRAFT,),
 }
 
 
@@ -33,9 +34,9 @@ def _moves(status: str) -> list[str]:
 
 
 def allowed_moves(status: str) -> list[str]:
-    """The status values the "Change status" menu offers for a record in `status`: every legal move except Withdrawn, which
-    the Withdraw action makes with a reason."""
-    return [m for m in _moves(status) if m != RecordStatus.WITHDRAWN.value]
+    """The status values the "Change status" menu offers for a record in `status`: every legal move except Withdrawn and Abandoned, which
+    the Withdraw and Abandon actions make with a reason."""
+    return [m for m in _moves(status) if m not in (RecordStatus.WITHDRAWN.value, RecordStatus.ABANDONED.value)]
 
 
 def move_refusal(current: str, target: RecordStatus) -> str | None:

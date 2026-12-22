@@ -50,6 +50,7 @@ from app.modules.registry import (
     ScopeResolution,
     artefact_type_enabled_for_project,
     artefact_type_module,
+    dropped_states,
     get_artefact_summaries_in_project,
     get_artefact_type_label,
     get_not_placeable_types,
@@ -61,6 +62,7 @@ from app.modules.registry import (
     prefetch_project_module_state,
 )
 from app.services import reading_terms
+from app.services.ended_filter import live_flat
 from app.services.external_references import references_for_records
 from app.services.markdown_text import plain_text
 from app.services.permissions import encode_permission
@@ -134,7 +136,7 @@ class SearchParams:
         statuses: Narrow to these status values.
         fields: Field keys to match; `None` uses the user's default.
         match: `"contains"` (every word, any order) or `"phrase"`.
-        include_archived: Whether archived records are included.
+        include_archived: Whether ended (Withdrawn or Abandoned) records and archived projects are included.
         updated_from / updated_to: Bounds on the record's last change (UTC instants).
         sort: `"relevance"` or `"updated"`.
         include_organization_records: Whether a project search also covers its organisation's records; `None`
@@ -185,7 +187,7 @@ class SearchHit:
     title: str
     status: str | None
     status_label: str | None
-    is_archived: bool
+    is_ended: bool
     updated_at: datetime | None
     project_id: uuid.UUID | None
     project_name: str | None
@@ -702,11 +704,11 @@ def _scope_condition(provider: ArtefactSearchProvider, project_ids: list[uuid.UU
     return owned
 
 
-def _filters(provider: ArtefactSearchProvider, params: SearchParams) -> list[Any]:
+def _filters(artefact_type: str, provider: ArtefactSearchProvider, params: SearchParams) -> list[Any]:
     columns = provider.columns
     conditions: list[Any] = list(provider.where)
     if not params.include_archived:
-        conditions.append(columns.is_archived.is_(False))
+        conditions.append(live_flat(artefact_type, columns.status))
     if params.statuses:
         conditions.append(cast(columns.status, String).in_(params.statuses))
     if params.updated_from is not None:
@@ -729,7 +731,7 @@ def _type_conditions(
         organization_ids = sorted(context.org_allowed.get(artefact_type, []))
     else:
         organization_ids = sorted({context.projects[pid].organization_id for pid in project_ids})
-    conditions = [_scope_condition(provider, project_ids, organization_ids), match, *_filters(provider, params)]
+    conditions = [_scope_condition(provider, project_ids, organization_ids), match, *_filters(artefact_type, provider, params)]
     if context.restrictions is not None:
         conditions.append(context.restrictions[artefact_type])
     return conditions
@@ -765,7 +767,7 @@ class _Row:
     code: str
     title: str
     status: str | None
-    is_archived: bool
+    is_ended: bool
     updated_at: datetime | None
     organization_id: uuid.UUID | None
     owner_id: uuid.UUID | None
@@ -791,7 +793,7 @@ def _fetch_type(
     tier = _tier(provider, full, context)
     wanted = [
         columns.id, columns.project_id, cast(columns.code, String), cast(columns.title, String), columns.status,
-        columns.is_archived, columns.updated_at,
+        columns.updated_at,
         columns.organization_id if columns.organization_id is not None else literal(None),
         columns.owner_id if columns.owner_id is not None else literal(None),
         tier,
@@ -801,13 +803,14 @@ def _fetch_type(
     if params.sort == "relevance":
         order.insert(0, tier)
     statement = select(*wanted).select_from(provider.from_clause).where(*conditions).order_by(*order).limit(row_limit)
+    dropped = dropped_states(artefact_type)
     rows: list[_Row] = []
     for r in _run(db, statement):
         rows.append(
             _Row(
                 type=artefact_type, id=r[0], project_id=r[1], code=r[2] or "", title=r[3] or "", status=_status_value(r[4]),
-                is_archived=bool(r[5]), updated_at=r[6], organization_id=r[7], owner_id=r[8], tier=int(r[9]),
-                field_values={f.key: (r[10 + i] or "") for i, f in enumerate(selected_fields)},
+                is_ended=_status_value(r[4]) in dropped, updated_at=r[5], organization_id=r[6], owner_id=r[7], tier=int(r[8]),
+                field_values={f.key: (r[9 + i] or "") for i, f in enumerate(selected_fields)},
             )
         )
     return rows
@@ -872,7 +875,7 @@ def _project_rows(
     count = int(_run(db, select(func.count()).select_from(select(Project.id).where(*conditions).limit(MAX_DEPTH + 1).subquery()))[0][0])
     rows = [
         _Row(
-            type=PROJECT_TYPE, id=r[0], project_id=r[0], code=r[1], title=r[2], status=None, is_archived=bool(r[3]), updated_at=r[4],
+            type=PROJECT_TYPE, id=r[0], project_id=r[0], code=r[1], title=r[2], status=None, is_ended=bool(r[3]), updated_at=r[4],
             organization_id=r[5], owner_id=None, tier=int(r[6]), field_values={"description": r[7] or ""},
         )
         for r in _run(
@@ -1033,7 +1036,7 @@ def _shape(row: _Row, providers: dict[str, ArtefactSearchProvider], context: _Co
         return SearchHit(
             type=PROJECT_TYPE, type_label=reading_terms.type_name(PROJECT_TYPE, "Project"), id=row.id, code=row.code, title=row.title,
             status=None, status_label=None,
-            is_archived=row.is_archived, updated_at=row.updated_at, project_id=row.id, project_name=row.title, project_code=row.code,
+            is_ended=row.is_ended, updated_at=row.updated_at, project_id=row.id, project_name=row.title, project_code=row.code,
             organization_id=row.organization_id, organization_code=organization.code if organization else None,
             open_type=PROJECT_TYPE, open_id=row.id, open_project_id=row.id, snippet=snippet, tier=row.tier,
         )
@@ -1047,7 +1050,7 @@ def _shape(row: _Row, providers: dict[str, ArtefactSearchProvider], context: _Co
     open_type, open_id = (provider.open_owner_type, row.owner_id) if provider.open_owner_type and row.owner_id else (row.type, row.id)
     return SearchHit(
         type=row.type, type_label=get_artefact_type_label(row.type), id=row.id, code=row.code, title=row.title, status=row.status,
-        status_label=label, is_archived=row.is_archived, updated_at=row.updated_at,
+        status_label=label, is_ended=row.is_ended, updated_at=row.updated_at,
         project_id=row.project_id, project_name=owning.name if owning else None, project_code=owning.code if owning else None,
         organization_id=org_id, organization_code=organization.code if organization else None,
         open_type=open_type, open_id=open_id, open_project_id=open_owner.id if open_owner else None, snippet=snippet,

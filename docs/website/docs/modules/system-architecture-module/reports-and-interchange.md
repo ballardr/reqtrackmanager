@@ -39,7 +39,7 @@ The file holds the project's element and connection types, folders, elements (po
 
 | Left out of the file | Reason |
 | --- | --- |
-| Comments, an element's owner, and who created or archived a record | Personal data and discussion do not belong in a file any member can download; the record exports apply the organisation's personal-data policy to an owner column |
+| Comments, an element's owner, and who created or ended a record | Personal data and discussion do not belong in a file any member can download; the record exports apply the organisation's personal-data policy to an owner column |
 | Links to requirements, sharing collections and grants, allocation dismissals | They refer to records or access the file does not hold |
 | Uploaded symbol files | A symbol travels by name; the import reports one it cannot find |
 
@@ -56,5 +56,5 @@ The file holds the project's element and connection types, folders, elements (po
 
 - An element with no parent is a software system, its children are containers and anything deeper is a component. Codes, status and ports are properties.
 - A connection is one relationship, with the protocol as its technology. A connection between an element and one inside it is not written, because Structurizr does not allow it.
-- Each diagram that is not archived or withdrawn is one view, drawn with the toggle states saved on the diagram. Where its boxes are all systems, all containers of one system, or all components of one container, the view has that type; a mixed diagram is a landscape of the systems that contain its elements. Positions are not carried.
-- Only elements the project owns that are not archived, withdrawn or rejected are written.
+- Each diagram that is not withdrawn or abandoned is one view, drawn with the toggle states saved on the diagram. Where its boxes are all systems, all containers of one system, or all components of one container, the view has that type; a mixed diagram is a landscape of the systems that contain its elements. Positions are not carried.
+- Only elements the project owns that are not withdrawn, abandoned or rejected are written.

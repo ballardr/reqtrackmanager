@@ -332,7 +332,7 @@ export function ProjectPainPointsPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="pain_point" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >
@@ -361,7 +361,7 @@ export function ProjectPainPointsPage() {
             emptyState={
               <p className="text-muted">
                 {emptyBecauseOfOpenOnly
-                  ? "No open Pain Points. Untick Open only to include rejected, duplicate, addressed and closed ones."
+                  ? "No open Pain Points. Untick Open only to include rejected, duplicate, completed, withdrawn and abandoned ones."
                   : painPoints.length > 0
                     ? "No Pain Points match these filters."
                     : "No Pain Points recorded for this project yet."}

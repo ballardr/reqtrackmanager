@@ -167,9 +167,7 @@ def test_review_validation(client, admin_token):
 def test_archived_and_closed_risks_are_not_reviewed(client, admin_token):
     _org, project, token = setup(client, admin_token, "Risk Rev Terminal Co")
     closed = create_risk(client, token, project["id"])
-    assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "rejected"},
-                       headers=auth_headers(token)).status_code == 200
-    assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "completed"},
+    assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "abandoned"},
                        headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"])
     assert client.post(_url(project["id"], archived["id"]) + "/archive", headers=auth_headers(token)).status_code == 200
@@ -293,7 +291,7 @@ def test_the_sweep_skips_closed_archived_and_module_disabled_risks(client, admin
     org, project, token = setup(client, admin_token, "Risk Rev Skip Co")
     owner_id, owner_token = _owner(client, token, org, project)
     closed = create_risk(client, token, project["id"], owner=user_ref(owner_id), review_date=_tomorrow_plus(-1))
-    for status in ("rejected", "completed"):
+    for status in ("abandoned",):
         assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": status},
                            headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"], owner=user_ref(owner_id), review_date=_tomorrow_plus(-1))
@@ -395,7 +393,7 @@ def test_archiving_the_mitigating_requirement_sends_the_verdict_back(client, adm
     assert client.delete(f"/api/v1/projects/{project['id']}/requirements/{requirement_id}", headers=auth_headers(token)).status_code == 204
 
     treatment = _treatment_status(client, token, project["id"], risk["id"], link_id)
-    assert treatment["status"] == "needs_reassessment" and "archived" in treatment["reassessment_reason"]
+    assert treatment["status"] == "needs_reassessment" and "abandoned" in treatment["reassessment_reason"]
 
 
 def test_change_detection_leaves_closed_risks_alone_and_audits_the_flag(client, admin_token):
@@ -412,7 +410,7 @@ def test_change_detection_leaves_closed_risks_alone_and_audits_the_flag(client, 
     assert resp.status_code == 201, resp.text
     closed_link = resp.json()["id"]
     assert assess(client, token, project["id"], closed["id"], closed_link).status_code == 200
-    for status in ("rejected", "completed"):
+    for status in ("abandoned",):
         assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": status},
                            headers=auth_headers(token)).status_code == 200
 

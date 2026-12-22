@@ -10,7 +10,6 @@ for the full router-split account.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -27,7 +26,6 @@ from app.modules.decisions.project_router._shared import _get_decision_in_projec
 from app.modules.decisions.schemas import DecisionCreate, DecisionOut, DecisionUpdate
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
 from app.services import withdrawal
-from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.principals import label_of, principal_labels, principal_ref
 from app.services.project_scope import ProjectScope
@@ -52,7 +50,6 @@ def _decisions_to_out(db: Session, decisions: Sequence[Decision]) -> list[Decisi
             owner=labels[(d.owner_type, d.owner_id)], context=d.context, options_considered=d.options_considered,
             chosen_option=d.chosen_option, rationale=d.rationale, consequences=d.consequences,
             assumptions=d.assumptions, constraints=d.constraints, document=d.document, creator_id=d.creator_id,
-            is_archived=d.is_archived, archived_at=d.archived_at, archived_by=d.archived_by,
             is_locked=_is_locked(d), created_at=d.created_at, updated_at=d.updated_at,
         )
         for d in decisions
@@ -160,25 +157,12 @@ def archive_decision(
     project_id: UUID, decision_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Soft-deletes a Decision (never hard-deleted — §13/10.6's "remains available for historical purposes" applies to every
-    non-current Decision, not just a rejected one). An Approved Decision is withdrawn with the reason Archived
-    (`services.withdrawal.archive_record`). Not blocked by the
-    content lock: archiving isn't a content edit, the same distinction
-    `routers.requirements.delete_requirement` draws (no `is_locked` check
-    there either)."""
+    """The released archive call: an Approved Decision is withdrawn (reason Retired), a Decision in a working state is
+    abandoned, an ended one is left as it is (`services.withdrawal.archive_record`). Not blocked by the content lock."""
     project = project_or_404(db, project_id)
     decision = _get_decision_in_project(db, project_id, decision_id)
     _require_edit_role(db, current_user, project)
-    if decision.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Decision is already archived.")
-    if decision.status == DecisionStatus.APPROVED:
-        withdrawal.archive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
-    else:
-        decision.is_archived = True
-        decision.archived_at = datetime.now(UTC)
-        decision.archived_by = current_user.id
-        log_event(db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action="archived",
-                  actor_id=current_user.id, project_id=project_id)
+    withdrawal.archive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
     db.commit()
     db.refresh(decision)
     return _decision_to_out(db, decision)
@@ -189,23 +173,11 @@ def unarchive_decision(
     project_id: UUID, decision_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Reverses `archive_decision` — mirrors `routers.requirements.
-    restore_requirement`'s existing "every archive has an unarchive"
-    convention. **Decided by: Agent** (small, symmetric addition; not
-    separately called out in the task brief, but a codebase-wide pattern)."""
+    """The released unarchive call: a Withdrawn Decision is reinstated inside the window, otherwise started again."""
     project = project_or_404(db, project_id)
     decision = _get_decision_in_project(db, project_id, decision_id)
     _require_edit_role(db, current_user, project)
-    if not decision.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Decision is not archived.")
-    if decision.status == DecisionStatus.WITHDRAWN:
-        withdrawal.unarchive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
-    else:
-        decision.is_archived = False
-        decision.archived_at = None
-        decision.archived_by = None
-    log_event(db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
+    withdrawal.unarchive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
     db.commit()
     db.refresh(decision)
     return _decision_to_out(db, decision)

@@ -56,7 +56,7 @@ const STANDARD_SORT_KEYS = ["reference", "name", "organisation", "issuing_organi
 
 /** The status the Status column shows for a standard. */
 function statusLabel(standard: StandardListRow): string {
-  return standard.is_archived ? "Archived" : "Active";
+  return standard.is_withdrawn ? "Withdrawn" : "Active";
 }
 
 /** The sortable value of each column, as the cell shows it (an absent issuing organisation sorts last). */
@@ -195,7 +195,7 @@ export function StandardListPage() {
               />
             )}
             <SortField list={listSort} columns={columns} codeKey="reference" titleKey="name" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

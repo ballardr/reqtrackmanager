@@ -138,7 +138,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
           || (justSaved !== null && layoutSignature(latest.current) === layoutSignature(justSaved));
         if (replace) {
           const stored = startHistory(layoutFromModel(data));
-          const draft = discard !== true && !loaded.current && !data.diagram.is_archived
+          const draft = discard !== true && !loaded.current && !data.diagram.is_ended
             ? readEditorDraft(userId, stateMachineDraftKey(diagramId), isLayout) : null;
           if (draft && layoutSignature(draft.value) !== layoutSignature(stored.present)) {
             setHistory(commit(stored, mergeModel(draft.value, data)));
@@ -220,7 +220,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     model, layout: history.present, loadError, saveError, conflict: conflict || stale, saving,
     signature, baseVersion: model?.diagram.version ?? 0,
     // Only while the diagram held is the one asked for: after a change of address the old drawing is never kept or saved under the new one.
-    draftKey: model && model.diagram.id === diagramId && !model.diagram.is_archived ? stateMachineDraftKey(diagramId) : null,
+    draftKey: model && model.diagram.id === diagramId && !model.diagram.is_ended ? stateMachineDraftKey(diagramId) : null,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
     editAndSave: (change) => {

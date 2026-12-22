@@ -77,11 +77,11 @@ from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
 from app.models.record_comment import RecordComment, RecordCommentFile, RecordCommentPin, RecordCommentReaction
 from app.models.record_outcome import (
+    EndReasonDefinition,
     OrganizationReinstateWindow,
+    ProjectEndReason,
     ProjectReinstateWindow,
-    ProjectWithdrawalReason,
     RecordOutcome,
-    WithdrawalReasonDefinition,
 )
 from app.models.record_policy import OrganizationRecordSensitivityOverride, ServerRecordSensitivityDefault
 from app.models.record_review import RecordReview
@@ -149,8 +149,8 @@ __all__ = [
     "RecordOutcome",
     "OrganizationReinstateWindow",
     "ProjectReinstateWindow",
-    "ProjectWithdrawalReason",
-    "WithdrawalReasonDefinition",
+    "ProjectEndReason",
+    "EndReasonDefinition",
     "RequirementActionResult",
     "ArtefactTag",
     "Tag",

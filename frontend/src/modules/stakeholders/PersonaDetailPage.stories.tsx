@@ -8,7 +8,7 @@ import { buildProject, buildUser, withAuth, withRouter, withToast } from "../../
 import { buildPersona } from "./fixtures";
 import { PersonaDetailPage } from "./PersonaDetailPage";
 import type { Persona } from "./types";
-import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
 
@@ -122,19 +122,13 @@ export const PromoteActivatesFromTheNextStep: Story = {
   },
 };
 
-export const ArchiveAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildPersona());
-    spyOn(api, "post").mockResolvedValue(buildPersona({ is_archived: true }));
-  },
+/** An abandoned record shows Abandoned as the branch end state of its lifecycle track. */
+export const AbandonedShowsItsEndState: Story = {
+  beforeEach: () => mockDetailApis(buildPersona({ status: "abandoned" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Persona actions" }));
-    await chooseRecordAction(canvas, "Persona", "Archive");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Archive this Persona?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}/archive`));
-    await waitFor(async () => expect(await recordActionNames(canvas, "Persona")).toContain("Unarchive"));
+    await waitFor(() => expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0));
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Abandoned");
   },
 };
 

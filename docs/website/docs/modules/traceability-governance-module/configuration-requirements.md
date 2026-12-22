@@ -51,7 +51,7 @@ A person without the right to change a setting in a project applies nothing ther
 | Check | Passes when |
 | --- | --- |
 | A compliance standard is assigned | At least one active compliance standard is assigned to the project. |
-| Every workflow has a diagram | Each workflow has at least one step and shows a BPMN diagram or a service blueprint. Archived and withdrawn workflows are not judged, and the failure names each workflow that has none. |
+| Every workflow has a diagram | Each workflow has at least one step and shows a BPMN diagram or a service blueprint. Withdrawn and abandoned workflows are not judged, and the failure names each workflow that has none. |
 
 A module adds a check by registering it; no change to Traceability & Governance is needed.
 

@@ -165,11 +165,11 @@ def test_a_decision_requires_an_owner_on_update(client, admin_token):
 # --- The owner gate -----------------------------------------------------------------------------
 
 
-def _propose(client, token, project_id, decision_id):
-    return client.post(f"{_base(project_id)}/{decision_id}/propose", headers=auth_headers(token))
+def _submit(client, token, project_id, decision_id):
+    return client.post(f"{_base(project_id)}/{decision_id}/submit-for-review", headers=auth_headers(token))
 
 
-def test_owner_group_members_pass_the_propose_gate_and_non_members_do_not(client, admin_token):
+def test_owner_group_members_pass_the_submit_gate_and_non_members_do_not(client, admin_token):
     org, project, admin = _setup(client, admin_token, "Decision Principal Gate Co")
     type_id = _first_decision_type_id(client, admin, project["id"])
     direct_id, direct = _add_plain_member(client, admin, org["id"], project["id"], "gate_direct@example.com")
@@ -190,7 +190,7 @@ def test_owner_group_members_pass_the_propose_gate_and_non_members_do_not(client
     ]
     for token, owner, allowed in cases:
         decision = _decision(client, admin, project["id"], type_id, owner=owner)
-        resp = _propose(client, token, project["id"], decision["id"])
+        resp = _submit(client, token, project["id"], decision["id"])
         assert resp.status_code == (200 if allowed else 403), (owner, resp.text)
 
 
@@ -203,7 +203,7 @@ def test_removed_group_member_loses_the_owner_gate(client, admin_token):
 
     removed = client.delete(f"/api/v1/orgs/{org['id']}/groups/{team}/members/{member_id}", headers=auth_headers(admin))
     assert removed.status_code == 204, removed.text
-    assert _propose(client, member, project["id"], decision["id"]).status_code == 403
+    assert _submit(client, member, project["id"], decision["id"]).status_code == 403
 
 
 def test_a_group_owner_confers_no_approval_or_edit_right(client, admin_token):

@@ -34,7 +34,7 @@ const STATUS_ROWS: ProjectComplianceStatus[] = [
     target_compliance_date: null, assigned_at: "2026-01-01T00:00:00Z",
     total_requirements: 5, applicable_count: 5, not_applicable_count: 0,
     counts_by_status: { in_progress: 5 }, compliance_percentage: 40,
-    has_non_compliant: false, not_yet_assessed: false, overall_compliance_state: "in_progress", overall_approval_state: "not_assessed",
+    has_non_compliant: false, not_yet_assessed: false, overall_compliance_state: "in_progress", overall_approval_state: "needs_assessment",
   },
 ];
 

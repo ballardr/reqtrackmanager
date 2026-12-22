@@ -101,6 +101,7 @@ from app.modules.registry import (
     RecordTableProvider,
 )
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code
@@ -432,7 +433,7 @@ def _create_element(ctx: RecordImportContext, values: Mapping[str, Any]) -> Arch
         "ports": _ports_from_cell(values.get("ports", [])),
     })
     element = _rule(lambda: records.create_element(ctx.db, _owner_of(ctx), ctx.user, payload))
-    if status is RecordStatus.PROPOSED:
+    if status is RecordStatus.UNDER_REVIEW:
         _rule(lambda: records.change_element_status(ctx.db, _owner_of(ctx), ctx.user, element.id, element.version, status))
     return element
 
@@ -487,7 +488,8 @@ ELEMENT_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, ELEMENT_SUBCOMPONENT_KEY),
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, ELEMENT_MANAGE_PERMISSION),
     can_update=lambda db, user, project_id: _allowed(db, user, project_id, ELEMENT_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureElement, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureElement, project_id,
+        live=live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status)),
     organization=OrganizationRecordTable(
         subcomponent=ELEMENT_SUBCOMPONENT_KEY,
         columns=_element_columns,
@@ -585,7 +587,7 @@ def _create_connection(ctx: RecordImportContext, values: Mapping[str, Any]) -> A
         "folder_id": values.get("folder"), "activate": status is RecordStatus.ACTIVE,
     })
     connection = _rule(lambda: records.create_connection(ctx.db, ctx.project, ctx.user, payload))
-    if status is RecordStatus.PROPOSED:
+    if status is RecordStatus.UNDER_REVIEW:
         _rule(lambda: records.change_connection_status(ctx.db, ctx.project, ctx.user, connection.id, connection.version, status))
     return connection
 
@@ -635,7 +637,8 @@ CONNECTION_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, CONNECTION_SUBCOMPONENT_KEY),
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, CONNECTION_MANAGE_PERMISSION),
     can_update=lambda db, user, project_id: _allowed(db, user, project_id, CONNECTION_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureConnection, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureConnection, project_id,
+        live=live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status)),
 )
 
 # --- Diagram ---------------------------------------------------------------
@@ -722,7 +725,8 @@ DIAGRAM_TABLE = RecordTableProvider(
     gate=(ARCHITECTURE_MODULE_KEY, DIAGRAM_SUBCOMPONENT_KEY),
     # The table cannot import, but the Links panel's "Create new" asks it who may create a diagram.
     can_create=lambda db, user, project_id: _allowed(db, user, project_id, DIAGRAM_MANAGE_PERMISSION),
-    count=lambda db, user, project_id: count_rows(db, ArchitectureDiagram, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, ArchitectureDiagram, project_id,
+        live=live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status)),
 )
 
 # --- State machine diagram and state ---------------------------------------
@@ -736,7 +740,7 @@ def _count_visible(db: Session, user: User, project_id: uuid.UUID, *, states: bo
     if states:
         query = query.join(ArchitectureState, ArchitectureState.state_machine_diagram_id == diagram.id)
     per_element = dict(db.execute(
-        query.where(diagram.project_id == project_id, diagram.is_archived.is_(False)).group_by(diagram.element_id)
+        query.where(diagram.project_id == project_id, live_flat(STATE_MACHINE_ARTEFACT_TYPE, diagram.status)).group_by(diagram.element_id)
     ).tuples().all())
     readable = visible_element_ids(db, Viewer.of_user(user, project_or_404(db, project_id)), per_element)
     return sum(count for element_id, count in per_element.items() if element_id in readable)

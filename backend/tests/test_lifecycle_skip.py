@@ -39,29 +39,29 @@ _OPEN_QUESTION_FIELDS = {
 def test_a_skip_reaches_later_steps_and_never_passes_a_gated_step():
     _, strategy = get_lifecycles()["strategy"]
     moves = skip_moves(strategy, (), (), "draft")
-    assert moves == {"under_review": ("proposed",), "approved": ("proposed", "under_review")}
-    assert "active" not in moves, "Approved is gated, so nothing beyond it may be reached by a skip"
+    assert moves == {"active": ("under_review",)}
+    assert "withdrawn" not in moves, "Active is gated and ends the path, so nothing beyond it may be reached by a skip"
 
 
 def test_a_skip_never_passes_a_required_step():
-    _, pain_point = get_lifecycles()["pain_point"]
-    assert skip_moves(pain_point, (), (), "submitted") == {"accepted": ("triaged",)}, "Accepted is gated: nothing beyond it"
-    required = skip_moves(pain_point, (), ("triaged",), "submitted")
-    assert required == {}, "Triaged is required: it may be the next step but nothing beyond it is reachable"
-    assert skip_moves(pain_point, (), (), "triaged") == {}, "Accepted is a move the path already allows from Triaged"
+    _, open_question = get_lifecycles()["open_question"]
+    assert skip_moves(open_question, (), (), "open") == {"completed": ("investigating",)}
+    required = skip_moves(open_question, (), ("investigating",), "open")
+    assert required == {}, "Investigating is required: it may be the next step but nothing beyond it is reachable"
+    assert skip_moves(open_question, (), (), "investigating") == {}, "Completed is a move the path already allows"
 
 
 def test_a_move_the_path_already_allows_is_not_a_skip():
-    _, pain_point = get_lifecycles()["pain_point"]
-    assert "triaged" not in skip_moves(pain_point, (), (), "submitted")
-    off = skip_moves(pain_point, ("triaged",), (), "submitted")
-    assert "accepted" not in off, "stepping over a turned-off state is an ordinary move"
-    assert off == {}, "Accepted is gated, so a skip reaches nothing beyond it"
+    _, open_question = get_lifecycles()["open_question"]
+    assert "investigating" not in skip_moves(open_question, (), (), "open")
+    off = skip_moves(open_question, ("investigating",), (), "open")
+    assert "completed" not in off, "stepping over a turned-off state is an ordinary move"
+    assert off == {}, "A turned-off step leaves nothing to skip"
 
 
 def test_an_off_path_state_has_no_skips():
     _, strategy = get_lifecycles()["strategy"]
-    assert skip_moves(strategy, (), (), "retired") == {}
+    assert skip_moves(strategy, (), (), "withdrawn") == {}
 
 
 @pytest.mark.parametrize("artefact_type", sorted(get_lifecycles()))
@@ -112,22 +112,11 @@ def _get_lifecycles(client, token, project_id) -> dict:
     return resp.json()
 
 
-def _pain_point(client, token, project_id) -> str:
-    types = client.get(f"{_base(project_id)}/pain-point-types", headers=auth_headers(token))
-    assert types.status_code == 200, types.text
-    resp = client.post(
-        f"{_base(project_id)}/pain-points",
-        json={**_PAIN_POINT_FIELDS, "pain_point_type_id": types.json()[0]["id"]}, headers=auth_headers(token),
-    )
-    assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
-
-
-def _move(client, token, project_id, pain_point_id, action, reason=None, **body):
+def _move(client, token, project_id, open_question_id, action, reason=None, **body):
     headers = auth_headers(token)
     if reason is not None:
         headers[SKIP_HEADER] = quote(reason)
-    return client.post(f"{_base(project_id)}/pain-points/{pain_point_id}/{action}", json=body, headers=headers)
+    return client.post(f"{_base(project_id)}/open-questions/{open_question_id}/{action}", json=body, headers=headers)
 
 
 def _events(record_id: str, action: str) -> list[AuditEvent]:
@@ -156,9 +145,9 @@ def test_skipping_is_off_by_default_and_a_project_administrator_turns_it_on(clie
     assert resp.status_code == 200, resp.text
     skip = resp.json()["skip"]
     assert skip["allowed"] is True and skip["own"] is True and skip["source"] == "project"
-    pain_point = next(x for x in resp.json()["lifecycles"] if x["artefact_type"] == "pain_point")
-    assert pain_point["skip_transitions"]["submitted"]["accepted"] == ["triaged"]
-    assert "triaged" not in pain_point["skip_transitions"]["submitted"]
+    open_question = next(x for x in resp.json()["lifecycles"] if x["artefact_type"] == "open_question")
+    assert open_question["skip_transitions"]["open"]["completed"] == ["investigating"]
+    assert "investigating" not in open_question["skip_transitions"]["open"]
 
     assert _put_skip(client, token, project["id"], None).json()["skip"]["chosen"] is False
 
@@ -240,80 +229,91 @@ def test_settings_changes_are_audited_with_the_values_before_and_after(client, a
 
 def test_a_skip_needs_the_project_to_allow_it(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Refused Co")
-    pain_point = _pain_point(client, token, project["id"])
-    resp = _move(client, token, project["id"], pain_point, "accept", reason="Urgent")
+    open_question = _open_question(client, token, project["id"])
+    resp = _move(client, token, project["id"], open_question, "resolve", reason="Urgent")
     assert resp.status_code == 409 and "Skipping steps is not allowed" in resp.json()["detail"]
 
 
 def test_without_a_skip_request_the_path_is_unchanged(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Plain Co")
     _put_skip(client, token, project["id"], True)
-    pain_point = _pain_point(client, token, project["id"])
-    resp = _move(client, token, project["id"], pain_point, "accept")
-    assert resp.status_code == 409 and "Allowed next states: 'Triaged'" in resp.json()["detail"]
+    open_question = _open_question(client, token, project["id"])
+    resp = _move(client, token, project["id"], open_question, "resolve")
+    assert resp.status_code == 409 and "Allowed next states: 'Investigating'" in resp.json()["detail"]
 
 
 def test_a_skip_moves_the_record_and_records_the_steps_passed_over(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Works Co")
     _put_skip(client, token, project["id"], True)
-    pain_point = _pain_point(client, token, project["id"])
-    resp = _move(client, token, project["id"], pain_point, "accept", reason="Triaged in the meeting ü")
+    open_question = _open_question(client, token, project["id"])
+    resp = _move(client, token, project["id"], open_question, "resolve", reason="Triaged in the meeting ü")
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "accepted"
-    (event,) = _events(pain_point, "steps_skipped")
+    assert resp.json()["status"] == "completed"
+    (event,) = _events(open_question, "steps_skipped")
     assert event.detail == {
-        "from": "submitted", "to": "accepted", "skipped": ["triaged"],
-        "skipped_labels": ["Triaged"], "reason": "Triaged in the meeting ü",
+        "from": "open", "to": "completed", "skipped": ["investigating"],
+        "skipped_labels": ["Investigating"], "reason": "Triaged in the meeting ü",
     }
-    assert len(_events(pain_point, "status_changed")) + len(_events(pain_point, "accepted")) >= 1
+    assert len(_events(open_question, "status_changed")) + len(_events(open_question, "completed")) >= 1
 
 
 def test_a_skip_needs_a_reason_within_the_limit(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Reason Co")
     _put_skip(client, token, project["id"], True)
-    pain_point = _pain_point(client, token, project["id"])
-    assert _move(client, token, project["id"], pain_point, "accept", reason="   ").status_code == 400
-    assert _move(client, token, project["id"], pain_point, "accept", reason="x" * 501).status_code == 400
-    assert _move(client, token, project["id"], pain_point, "accept", reason="x" * 500).status_code == 200
+    open_question = _open_question(client, token, project["id"])
+    assert _move(client, token, project["id"], open_question, "resolve", reason="   ").status_code == 400
+    assert _move(client, token, project["id"], open_question, "resolve", reason="x" * 501).status_code == 400
+    assert _move(client, token, project["id"], open_question, "resolve", reason="x" * 500).status_code == 200
 
 
 def test_a_skip_never_passes_a_step_the_organisation_requires(client, admin_token):
     org, project, token = _setup(client, admin_token, "Skip Required Co")
     _put_skip(client, token, project["id"], True)
     required = client.put(
-        f"/api/v1/orgs/{org['id']}/lifecycles/pain_point", json={"required_states": ["triaged"]},
+        f"/api/v1/orgs/{org['id']}/lifecycles/open_question", json={"required_states": ["investigating"]},
         headers=auth_headers(token),
     )
     assert required.status_code == 200, required.text
-    pain_point = _pain_point(client, token, project["id"])
-    resp = _move(client, token, project["id"], pain_point, "accept", reason="Urgent")
-    assert resp.status_code == 409 and "Allowed next states: 'Triaged'" in resp.json()["detail"]
-    assert _events(pain_point, "steps_skipped") == []
+    open_question = _open_question(client, token, project["id"])
+    resp = _move(client, token, project["id"], open_question, "resolve", reason="Urgent")
+    assert resp.status_code == 409 and "Allowed next states: 'Investigating'" in resp.json()["detail"]
+    assert _events(open_question, "steps_skipped") == []
 
 
 def test_an_organisation_ban_stops_a_skip_and_an_exemption_restores_it(client, admin_token):
     org, project, token = _setup(client, admin_token, "Skip Ban Move Co")
     _put_skip(client, token, project["id"], True)
     _put_org_skip(client, token, org["id"], True)
-    first = _pain_point(client, token, project["id"])
-    assert _move(client, token, project["id"], first, "accept", reason="Urgent").status_code == 409
+    first = _open_question(client, token, project["id"])
+    assert _move(client, token, project["id"], first, "resolve", reason="Urgent").status_code == 409
     _add_org_exemption(client, token, org["id"], project["id"])
-    assert _move(client, token, project["id"], first, "accept", reason="Urgent").status_code == 200
+    assert _move(client, token, project["id"], first, "resolve", reason="Urgent").status_code == 200
 
 
 def test_a_failed_skip_stores_no_audit_event(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Rollback Co")
     _put_skip(client, token, project["id"], True)
-    pain_point = _pain_point(client, token, project["id"])
-    assert _move(client, token, project["id"], pain_point, "reject", reason="Urgent", comment=" ").status_code == 400
+    types = client.get(f"{_base(project['id'])}/pain-point-types", headers=auth_headers(token))
+    assert types.status_code == 200, types.text
+    created = client.post(
+        f"{_base(project['id'])}/pain-points",
+        json={**_PAIN_POINT_FIELDS, "pain_point_type_id": types.json()[0]["id"]}, headers=auth_headers(token),
+    )
+    assert created.status_code == 201, created.text
+    pain_point = created.json()["id"]
+    rejected = client.post(
+        f"{_base(project['id'])}/pain-points/{pain_point}/reject", json={"comment": " "},
+        headers={**auth_headers(token), SKIP_HEADER: quote("Urgent")},
+    )
+    assert rejected.status_code == 400
     assert _events(pain_point, "steps_skipped") == []
 
 
 def test_the_header_never_authenticates_by_itself(client, admin_token):
     _, project, token = _setup(client, admin_token, "Skip Auth Co")
-    pain_point = _pain_point(client, token, project["id"])
+    open_question = _open_question(client, token, project["id"])
     resp = client.post(
-        f"{_base(project['id'])}/pain-points/{pain_point}/accept", json={}, headers={SKIP_HEADER: quote("Urgent")}
+        f"{_base(project['id'])}/open-questions/{open_question}/resolve", json={}, headers={SKIP_HEADER: quote("Urgent")}
     )
     assert resp.status_code == 401
 
@@ -353,7 +353,7 @@ def _resolve(client, token, project_id, open_question_id, reason):
 
 
 def test_a_person_must_be_able_to_enter_every_step_they_pass_over(client, admin_token):
-    """Resolving needs the resolver role; the steps passed over (Investigating, Ready for decision) need the owner
+    """Resolving needs the resolver role; the step passed over (Investigating) needs the owner
     role. A resolver without it is refused, and the same person with both roles may skip."""
     org, project, token = _setup(client, admin_token, "Skip Entry Co")
     _put_skip(client, token, project["id"], True)
@@ -370,7 +370,7 @@ def test_a_person_must_be_able_to_enter_every_step_they_pass_over(client, admin_
     assert allowed.status_code == 200, allowed.text
     assert allowed.json()["status"] == "completed"
     (event,) = _events(open_question, "steps_skipped")
-    assert event.detail["skipped"] == ["investigating", "ready_for_decision"]
+    assert event.detail["skipped"] == ["investigating"]
     assert event.actor_id == uuid.UUID(user_id)
 
 

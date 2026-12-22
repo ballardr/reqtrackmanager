@@ -248,11 +248,11 @@ def publish_standard_version(
 ):
     """Publishes a `DRAFT` version (§4) — after this, its requirements and
     required actions become immutable (`_require_draft_version`). 409 if
-    the version isn't currently `DRAFT` (already published or retired)."""
+    the version isn't currently `DRAFT` (already published or withdrawn)."""
     standard, version = _get_version_or_404(db, organization_id, standard_id, version_id)
     if version.status != ComplianceStandardVersionStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a draft version can be published.")
-    version.status = ComplianceStandardVersionStatus.PUBLISHED
+    version.status = ComplianceStandardVersionStatus.ACTIVE
     version.published_at = datetime.now(UTC)
     version.published_by = current_user.id
     log_event(db, entity_type="compliance_standard_version", entity_id=version.id, action="published",
@@ -270,13 +270,13 @@ def retire_standard_version(
     organization_id: UUID, standard_id: UUID, version_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Retires a version — from either `DRAFT` or `PUBLISHED` (§4). 409 if
-    already retired. A retired version is never deleted and stays
+    """Withdraws a version — from either `DRAFT` or `ACTIVE` (§4). 409 if
+    already withdrawn. A withdrawn version is never deleted and stays
     addressable indefinitely."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)
-    if version.status == ComplianceStandardVersionStatus.RETIRED:
-        raise HTTPException(status.HTTP_409_CONFLICT, "This version is already retired.")
-    version.status = ComplianceStandardVersionStatus.RETIRED
+    if version.status == ComplianceStandardVersionStatus.WITHDRAWN:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This version is already withdrawn.")
+    version.status = ComplianceStandardVersionStatus.WITHDRAWN
     version.retired_at = datetime.now(UTC)
     version.retired_by = current_user.id
     log_event(db, entity_type="compliance_standard_version", entity_id=version.id, action="retired",

@@ -45,7 +45,7 @@ test("a Pain Point list exports, an edited title re-imports as an update of the 
   const csv = await exportCsv(page);
   expect(csv).toContain(title);
   expect(csv).toContain(created.unique_code);
-  expect(csv).toContain("Submitted");
+  expect(csv).toContain("Under review");
 
   const edited = `${title} (edited)`;
   const modal = page.getByRole("dialog", { name: "Import Pain points" });

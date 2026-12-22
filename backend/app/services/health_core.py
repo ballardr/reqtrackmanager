@@ -112,9 +112,9 @@ def _requirements(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     """Live requirements, of which the approved ones are done."""
     counts = versioned_status_counts(
         db, Requirement, RequirementVersion, "requirement_id", RequirementVersion.status,
-        Requirement.project_id == project_id, Requirement.is_archived.is_(False),
+        Requirement.project_id == project_id,
     )
-    live = {RequirementStatus.DRAFT.value, RequirementStatus.REVIEWED.value, RequirementStatus.APPROVED.value}
+    live = {RequirementStatus.DRAFT.value, RequirementStatus.UNDER_REVIEW.value, RequirementStatus.APPROVED.value}
     return measure_from_counts(counts, live, {RequirementStatus.APPROVED.value})
 
 
@@ -122,7 +122,7 @@ def _change_requests(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     """Change requests put to a decision, of which the decided ones are done; drafts and withdrawn requests are not counted."""
     counts = status_counts(db, ChangeRequest.status, ChangeRequest.project_id == project_id)
     decided = {ChangeRequestStatus.APPROVED.value, ChangeRequestStatus.REJECTED.value}
-    asked = decided | {ChangeRequestStatus.SUBMITTED.value, ChangeRequestStatus.UNDER_REVIEW.value}
+    asked = decided | {ChangeRequestStatus.UNDER_REVIEW.value}
     return measure_from_counts(counts, asked, decided)
 
 

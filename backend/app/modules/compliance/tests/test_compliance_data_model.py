@@ -176,7 +176,7 @@ def test_standard_version_requirement_hierarchy_and_required_action_roundtrip(cl
     db = SessionLocal()
     try:
         reloaded_standard = must_get(db, ComplianceStandard, standard_id)
-        assert reloaded_standard.is_archived is False
+        assert reloaded_standard.is_withdrawn is False
         assert [v.id for v in reloaded_standard.versions] == [version_id]
 
         reloaded_version = must_get(db, ComplianceStandardVersion, version_id)

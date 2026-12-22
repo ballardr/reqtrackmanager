@@ -33,6 +33,7 @@ from app.modules.registry import (
     RecordTableProvider,
 )
 from app.services import tags as tag_service
+from app.services.ended_filter import live_flat
 from app.services.lookups import project_or_404
 from app.services.principals import principal_ref
 from app.services.record_tables import PrincipalCells, find_many_by_code
@@ -50,7 +51,7 @@ DECISIONS_MODULE_KEY = "decisions"
 
 #: Statuses the Decisions list's "Open only" view keeps (mirrors `DECISION_OPEN_STATUSES` in
 #: `frontend/src/modules/decisions/types.ts`).
-DECISION_OPEN = frozenset({DecisionStatus.DRAFT, DecisionStatus.PROPOSED, DecisionStatus.UNDER_REVIEW})
+DECISION_OPEN = frozenset({DecisionStatus.DRAFT, DecisionStatus.UNDER_REVIEW})
 
 #: The list's filters by the names its export takes: `type` is a decision type id, `mine` the caller's own and their
 #: groups' Decisions.
@@ -187,7 +188,7 @@ DECISION_TABLE = RecordTableProvider(
     can_create=_may_create,
     can_update=_may_update,
     approval_gated=True,
-    count=lambda db, user, project_id: count_rows(db, Decision, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Decision, project_id, live=live_flat(DECISION_ARTEFACT_TYPE, Decision.status)),
 )
 
 RECORD_TABLES: dict[str, RecordTableProvider] = {DECISION_ARTEFACT_TYPE: DECISION_TABLE}

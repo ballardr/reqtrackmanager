@@ -57,6 +57,7 @@ _DRAFT = WorkflowStatus.DRAFT.value
 _IN_REVIEW = WorkflowStatus.UNDER_REVIEW.value
 _APPROVED = WorkflowStatus.APPROVED.value
 _WITHDRAWN = WorkflowStatus.WITHDRAWN.value
+_ABANDONED = WorkflowStatus.ABANDONED.value
 
 
 def _audit(db: Session, owner: RecordOwner, workflow: Workflow, action: str, actor: User, **detail: Any) -> None:
@@ -174,11 +175,13 @@ def _lifecycle(db: Session, owner: RecordOwner):
 def _moves_from(resolved: Any, workflow: Workflow) -> list[str]:
     """The states the workflow can move to under `resolved` (Under review stepped over where it is off); an organisation's own
     workflow keeps the full path."""
-    if workflow.status == _WITHDRAWN:
+    if workflow.status in (_WITHDRAWN, _ABANDONED):
         return []
     if resolved is None:
-        return list(effective_moves(lifecycles.LIFECYCLES[WORKFLOW_ARTEFACT_TYPE], (), workflow.status))
-    return list(effective_moves(resolved.definition, resolved.disabled, workflow.status))
+        moves = effective_moves(lifecycles.LIFECYCLES[WORKFLOW_ARTEFACT_TYPE], (), workflow.status)
+    else:
+        moves = effective_moves(resolved.definition, resolved.disabled, workflow.status)
+    return [move for move in moves if move != _ABANDONED]
 
 
 def next_moves(db: Session, owner: RecordOwner, workflow: Workflow) -> list[str]:
@@ -234,15 +237,17 @@ def transition(
     """
     if target == "archived":
         return archive(db, owner, actor, workflow_id, row_version=row_version, comment=comment, via=via)
-    if target == _WITHDRAWN and not via_withdrawal:
-        raise RuleError("A workflow is withdrawn with Withdraw, which records the reason.", 409)
+    if target in (_WITHDRAWN, _ABANDONED) and not via_withdrawal:
+        raise RuleError("A workflow is withdrawn with Withdraw and abandoned with Abandon, which record the reason.", 409)
     workflow = _locked(db, owner, workflow_id, row_version)
     comment = comment.strip()
     if len(comment) > COMMENT_MAX:
         raise RuleError(f"A comment is at most {COMMENT_MAX} characters.", 400)
     current = workflow.status
-    if current == _WITHDRAWN and not via_withdrawal:
-        raise RuleError("A withdrawn workflow is reinstated or restarted with Reinstate or Restart.", 409)
+    if current in (_WITHDRAWN, _ABANDONED) and not via_withdrawal:
+        raise RuleError("A withdrawn or abandoned workflow is reinstated, reopened or restarted with its own action.", 409)
+    if target == _ABANDONED and workflow.approved_version_id is not None:
+        raise RuleError("A workflow with a pending revision keeps its approved version; discard the revision first.", 409)
     try:
         check_move(db, owner.project_id, WORKFLOW_ARTEFACT_TYPE, current, target, record_id=workflow.id)
     except ValueError as exc:
@@ -271,11 +276,12 @@ def transition(
     if target in (_IN_REVIEW, _APPROVED) and current != _WITHDRAWN:
         content = versions.content_of(db, workflow)
         validation.require_valid(db, owner, workflow.id, content)
-    if target == _WITHDRAWN:
+    if target in (_WITHDRAWN, _ABANDONED):
         calls.require_not_called(
             db, actor, owner,
             [workflow.id],
-            remedy="withdrawing the workflow", within_workflow=workflow.id,
+            remedy="withdrawing the workflow" if target == _WITHDRAWN else "abandoning the workflow",
+            within_workflow=workflow.id,
         )
 
     event: VersionEvent | None
@@ -290,11 +296,13 @@ def transition(
     elif target == _WITHDRAWN:
         workflow.approved_version_id = None
         action, event = "left_use", VersionEvent.LEFT_USE
+    elif target == _ABANDONED:
+        action, event = "abandoned", VersionEvent.ABANDONED
     elif current == _IN_REVIEW:
         withdrawn = actor.id == submitter
         action = "withdrawn" if withdrawn else "returned_to_draft"
         event = VersionEvent.WITHDRAWN if withdrawn else VersionEvent.RETURNED
-    elif current == _WITHDRAWN:
+    elif current in (_WITHDRAWN, _ABANDONED):
         action, event = "restarted", VersionEvent.REINSTATED
     else:
         revise(db, owner, actor, workflow, via=via)
@@ -313,31 +321,23 @@ def transition(
     return workflow
 
 
-def set_archive_flag(workflow: Workflow, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag and advances the row version (no state change)."""
-    workflow.is_archived = archived
-    workflow.archived_at = datetime.now(UTC) if archived else None
-    workflow.archived_by = actor.id if archived and actor is not None else None
-    workflow.row_version += 1
-    workflow.updated_at = datetime.now(UTC)
-
-
 def archive(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int, comment: str = "",
     via: str | None = None,
 ) -> Workflow:
-    """Archives a workflow: an approved one is withdrawn with the reason Archived (`services.withdrawal.archive_record`),
-    any other only gets the flag. A workflow something calls is not archived (`calls`). The caller commits.
+    """Archives a workflow through the standard end (`services.withdrawal.archive_record`): an approved one is withdrawn with
+    the reason Retired and any other is abandoned. A pending revision is discarded first, and a workflow something calls is
+    not ended (`calls`). The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 409 for a stale `row_version`, an archived workflow or a called one.
+        RuleError: 404 if absent; 409 for a stale `row_version`, a workflow already ended or a called one.
         HTTPException: 403 when the person may not manage workflows.
     """
     from app.services import withdrawal
 
     workflow = _locked(db, owner, workflow_id, row_version)
-    if workflow.is_archived:
-        raise RuleError("This workflow is already archived.", 409)
+    if workflow.status in (_WITHDRAWN, _ABANDONED):
+        raise RuleError("This workflow is already withdrawn or abandoned.", 409)
     require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
     calls.require_not_called(db, actor, owner, [workflow.id], remedy="archiving the workflow", within_workflow=workflow.id)
     if workflow.approved_version_id is not None:
@@ -346,32 +346,26 @@ def archive(
         workflow = restore.discard_revision(
             db, owner, actor, workflow.id, row_version=workflow.row_version, delete_links=True,
         )
-    if workflow.status == _APPROVED:
-        withdrawal.archive_record(db, actor, WORKFLOW_ARTEFACT_TYPE, workflow.id)
-        return workflow
-    set_archive_flag(workflow, actor, True)
-    _audit(db, owner, workflow, "archived", actor, **({"via": via} if via else {}))
-    versions.keep(db, workflow, actor.id, VersionEvent.ARCHIVED, comment.strip())
+    withdrawal.archive_record(db, actor, WORKFLOW_ARTEFACT_TYPE, workflow.id, comment.strip() or None)
     db.flush()
     return workflow
 
 
 def unarchive(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int) -> Workflow:
-    """Restores an archived workflow: one withdrawn by archiving is reinstated inside the reinstate window
-    (`services.withdrawal.unarchive_record`), any other only loses the flag. The caller commits.
+    """Restores a withdrawn or abandoned workflow through `services.withdrawal.unarchive_record`: a withdrawn one is reinstated
+    inside the reinstate window and an abandoned one returns to Draft. The caller commits.
 
     Raises:
-        RuleError: 404 if absent; 409 for a stale `row_version` or a workflow that is not archived.
+        RuleError: 404 if absent; 409 for a stale `row_version` or a workflow that is not withdrawn or abandoned.
         HTTPException: 403 when the person may not manage workflows.
     """
     from app.services import withdrawal
 
     workflow = _locked(db, owner, workflow_id, row_version)
-    if not workflow.is_archived:
-        raise RuleError("This workflow is not archived.", 409)
+    if workflow.status not in (_WITHDRAWN, _ABANDONED):
+        raise RuleError("This workflow is not withdrawn or abandoned.", 409)
     require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
     withdrawal.unarchive_record(db, actor, WORKFLOW_ARTEFACT_TYPE, workflow.id)
-    _audit(db, owner, workflow, "unarchived", actor)
     db.flush()
     return workflow
 

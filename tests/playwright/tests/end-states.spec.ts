@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { expectCurrentStep, installCleanupHook, recordActionNames, withdrawRecord } from "./e2e-workflows/helpers";
+import { abandonRecord, chooseRecordAction, expectCurrentStep, installCleanupHook, recordActionNames, withdrawRecord } from "./e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg, statusBadge } from "./modules/stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -9,8 +9,8 @@ installCleanupHook();
 /**
  * Job to be done: e2e coverage of the standard end states. An approved record of four types from different areas (a
  * Requirement, a Stakeholder, a Persona and a Pain Point) is withdrawn through the shared Withdraw dialog with a reason;
- * the record says how it left force; a withdrawn record is reinstated within the window and restarted as a draft
- * outside it; Revoked needs a note; an Action records a result for the requirement it serves.
+ * the record says how it left force; a withdrawn record is reinstated within the window and restarted as a copy
+ * outside it; a draft is abandoned with a reason and restarted as the same record, and an approved record offers no Abandon; Revoked needs a note; an Action records a result for the requirement it serves.
  *
  * Uses a disposable org, admin and project created through the API, with Stakeholders & Personas and Context & Strategy
  * enabled for the organisation.
@@ -49,10 +49,11 @@ test.describe("Standard end states", () => {
       headers: adminHeaders,
       data: { title: `Slow export ${suffix}`, description: "It takes minutes.", priority: "medium", business_impact: "Delays.", pain_point_type_id: painTypes[0].id },
     })).json();
-    for (const step of ["triage", "accept"]) {
-      const moved = await page.request.post(`${base}/modules/context_strategy/pain-points/${painPoint.id}/${step}`, { headers: adminHeaders, data: { comment: "ok" } });
-      expect(moved.ok(), await moved.text()).toBeTruthy();
-    }
+    const accepted = await page.request.post(`${base}/modules/context_strategy/pain-points/${painPoint.id}/accept`, { headers: adminHeaders, data: { comment: "ok" } });
+    expect(accepted.ok(), await accepted.text()).toBeTruthy();
+    const draftRequirement = await (await page.request.post(`${base}/requirements`, {
+      headers: adminHeaders, data: { name: `Never needed ${suffix}`, component_id: component.id, category_id: category.id },
+    })).json();
 
     await test.step("a requirement is withdrawn with the reason Retired and says how it left force", async () => {
       await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);
@@ -74,14 +75,60 @@ test.describe("Standard end states", () => {
       await expect(page.getByTestId("record-outcome")).toHaveCount(0);
     });
 
-    await test.step("a stakeholder is withdrawn with the reason Archived", async () => {
+    await test.step("a stakeholder is withdrawn with the reason Retired", async () => {
       await page.goto(`/projects/${project.id}/modules/stakeholders/stakeholders/${stakeholder.id}`);
-      await withdrawRecord(page, "Stakeholder", "Archived");
+      await withdrawRecord(page, "Stakeholder", "Retired");
       await expect(statusBadge(page, "Withdrawn")).toBeVisible();
-      await expect(page.getByTestId("record-outcome")).toContainText("Withdrawn (Archived)");
+      await expect(page.getByTestId("record-outcome")).toContainText("Withdrawn (Retired)");
     });
 
-    await test.step("a persona is withdrawn and then restarted as a draft", async () => {
+    await test.step("a draft requirement is abandoned with a reason and restarted as the same record", async () => {
+      await page.goto(`/projects/${project.id}/requirements/${draftRequirement.id}`);
+      expect(await recordActionNames(page, "Requirement")).not.toContain("Withdraw");
+      await abandonRecord(page, "Requirement", "Not needed");
+      await expectCurrentStep(page, "Abandoned");
+      await expect(page.getByTestId("record-outcome")).toContainText("Abandoned (Not needed)");
+      await chooseRecordAction(page, "Requirement", "Restart");
+      const dialog = page.getByRole("dialog", { name: "Restart this requirement?" });
+      await dialog.getByLabel("Comment").fill("Needed after all.");
+      await dialog.getByRole("button", { name: "Restart", exact: true }).click();
+      await expectCurrentStep(page, "Draft");
+      await expect(page.getByTestId("record-outcome")).toHaveCount(0);
+    });
+
+    await test.step("an approved record cannot be abandoned", async () => {
+      await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);
+      expect(await recordActionNames(page, "Requirement")).not.toContain("Abandon");
+    });
+
+    await test.step("a persona, a pain point and an open question are each abandoned from their working state", async () => {
+      const draftPersona = await (await page.request.post(`${base}/modules/stakeholders/personas`, {
+        headers: adminHeaders, data: { name: `Draft Persona ${suffix}` },
+      })).json();
+      await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${draftPersona.id}`);
+      await abandonRecord(page, "Persona", "Not needed");
+      await expect(statusBadge(page, "Abandoned")).toBeVisible();
+      await expect(page.getByTestId("record-outcome")).toContainText("Abandoned (Not needed)");
+
+      const reviewPainPoint = await (await page.request.post(`${base}/modules/context_strategy/pain-points`, {
+        headers: adminHeaders,
+        data: { title: `Abandoned pain ${suffix}`, description: "Raised twice.", priority: "low", business_impact: "None.", pain_point_type_id: painTypes[0].id },
+      })).json();
+      await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${reviewPainPoint.id}`);
+      await abandonRecord(page, "Pain Point", "Not needed");
+      await expect(statusBadge(page, "Abandoned")).toBeVisible();
+
+      const question = await (await page.request.post(`${base}/modules/context_strategy/open-questions`, {
+        headers: adminHeaders,
+        data: { question: `Abandoned question ${suffix}?`, context: "Two vendors.", evidence: "None.", priority: "low", due_date: "2030-01-01" },
+      })).json();
+      await page.goto(`/projects/${project.id}/modules/context_strategy/open-questions/${question.id}`);
+      await abandonRecord(page, "Open Question", "Other", { note: "Answered elsewhere." });
+      await expect(statusBadge(page, "Abandoned")).toBeVisible();
+      expect(await recordActionNames(page, "Open Question")).toContain("Restart");
+    });
+
+    await test.step("a persona is withdrawn and then restarted as a copy that keeps the original", async () => {
       await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${persona.id}`);
       await withdrawRecord(page, "Persona", "Retired");
       await expect(statusBadge(page, "Withdrawn")).toBeVisible();
@@ -90,7 +137,8 @@ test.describe("Standard end states", () => {
       const dialog = page.getByRole("dialog", { name: "Restart this persona?" });
       await dialog.getByLabel("Comment").fill("Rewrite it.");
       await dialog.getByRole("button", { name: "Restart", exact: true }).click();
-      await expect(statusBadge(page, "Draft")).toBeVisible();
+      await expect(page.getByText(/^Restarted as /)).toBeVisible();
+      await expect(statusBadge(page, "Withdrawn")).toBeVisible();
     });
 
     await test.step("Revoked needs a note before a pain point can be withdrawn", async () => {
@@ -108,8 +156,8 @@ test.describe("Standard end states", () => {
   test("a project shortens the reinstate window and an organisation reason is hidden for the project", async ({ page }) => {
     const { project, adminHeaders } = await setUpOrg(page, "EndWindow");
     const base = `${API_BASE_URL}/api/v1/projects/${project.id}`;
-    const reasons = await (await page.request.get(`${base}/withdrawal-reasons`, { headers: adminHeaders })).json();
-    expect(reasons.map((r: { kind: string }) => r.kind).sort()).toEqual(["archived", "retired", "revoked", "superseded"]);
+    const reasons = await (await page.request.get(`${base}/end-reasons`, { headers: adminHeaders })).json();
+    expect(reasons.map((r: { kind: string }) => r.kind).sort()).toEqual(["inactive", "not_needed", "other", "replaced", "retired", "revoked", "superseded"]);
 
     const window = await page.request.put(`${base}/reinstate-window`, { headers: adminHeaders, data: { days: 0 } });
     expect(window.ok(), await window.text()).toBeTruthy();

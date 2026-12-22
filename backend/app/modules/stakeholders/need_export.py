@@ -42,6 +42,7 @@ from app.modules.stakeholders.service import (
     list_need_requirement_links,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -79,8 +80,8 @@ def _need_json(db: Session, need: StakeholderNeed, project: Project, emails: dic
     return {
         "unique_code": need.unique_code,  # informational: an import numbers the need afresh
         **{f: getattr(v, f) for f in _TEXT_FIELDS}, "status": v.status.value,
-        **principals_to_bundle(db, v, NEED_PRINCIPAL_FIELDS), "created_by_email": emails.get(need.creator_id), "is_archived": need.is_archived,
-        "archived_at": _j(need.archived_at), "created_at": _j(need.created_at), "holders": holders,
+        **principals_to_bundle(db, v,
+            NEED_PRINCIPAL_FIELDS), "created_by_email": emails.get(need.creator_id), "created_at": _j(need.created_at), "holders": holders,
         "link_key": link_key(NEED_ARTEFACT_TYPE, need.id),
         "requirement_unique_codes": codes, "tags": record_tag_names(db, NEED_ARTEFACT_TYPE, need.id),
         "placements": record_placements(db, NEED_ARTEFACT_TYPE, need.id),
@@ -153,11 +154,8 @@ def import_project_data(
             **{f: n.get(f, "") for f in _TEXT_FIELDS},
         )
         version = get_current_need_version(db, need.id)
-        version.status = NeedStatus(n.get("status", "draft"))
+        version.status = NeedStatus(legacy_end_status(NEED_ARTEFACT_TYPE, n.get("status", "draft"), bool(n.get("is_archived"))))
         version.change_note = "Imported from bundle."
-        need.is_archived = bool(n.get("is_archived"))
-        need.archived_at = _dt(n.get("archived_at"))
-        need.archived_by = creator_id if need.is_archived else None
         db.flush()
         restore_record_tags(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,

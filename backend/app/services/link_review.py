@@ -5,14 +5,14 @@ Marks the links of a record that has left force, so the records that depend on i
 on it, and clears the mark when it is handled or the record returns.
 
 Responsibilities:
-- `end_kind_of`: the reason a record is out of force from its state and archive flag (`withdrawn`, `rejected`,
-  `cancelled` or `archived`), `None` while it is in force or completed.
+- `end_kind_of`: the reason a record is out of force from its state (`withdrawn`, `rejected` or `abandoned`), `None` while
+  it is in force, still being worked on or completed.
 - `mark_links_of` and `clear_marks_of`: set and clear the review mark (`ArtefactLink.review_*`) on every link a person can
   act on when a record enters or leaves an end state, in a fixed number of statements however many links it has.
 - `mark_new_link`: mark a link made to a record that is already out of force, so a link to such a record is always marked
   or confirmed.
-- `after_move` and `after_archive_change`: the two hooks the core paths call (`services.lifecycles.check_move`,
-  `services.withdrawal.archive_record` and `unarchive_record`).
+- `after_move`: the hook the core path calls on every state move (`services.lifecycles.check_move`), which every end and
+  return of force goes through.
 - `policy_for`: the project's `LinkReviewPolicy`, answered by the module that registers the `GovernanceSeam.LINK_REVIEW`
   resolver.
 - `send_link_review_notices`: the deferred job that tells the owner and the project managers of each dependant.
@@ -53,7 +53,7 @@ from app.models.requirement import Requirement
 from app.models.requirement_action import RequirementAction
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.registry import (
-    STATE_KIND_CANCELLED,
+    STATE_KIND_ABANDONED,
     STATE_KIND_REJECTED,
     STATE_KIND_WITHDRAWN,
     ArtefactSummary,
@@ -70,9 +70,8 @@ from app.services.rbac import get_effective_project_managers
 
 logger = logging.getLogger(__name__)
 
-KIND_ARCHIVED = "archived"
-#: The end kinds that mark the links of a record, beside the archive flag.
-MARKING_STATE_KINDS: tuple[str, ...] = (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_CANCELLED)
+#: The end kinds that mark the links of a record.
+MARKING_STATE_KINDS: tuple[str, ...] = (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_ABANDONED)
 _NO_POLICY = LinkReviewPolicy()
 
 
@@ -90,22 +89,18 @@ class MarkedLink:
     dependant_id: uuid.UUID
 
 
-def end_kind_of(definition: LifecycleDefinition | None, state: str | None, is_archived: bool) -> str | None:
-    """Why a record is out of force, from its state and archive flag.
+def end_kind_of(definition: LifecycleDefinition | None, state: str | None) -> str | None:
+    """Why a record is out of force, from its state.
 
     Args:
         definition: The type's lifecycle, `None` for a type with none.
         state: The record's state key, `None` for a type with none.
-        is_archived: Whether the record carries the archive flag.
 
     Returns:
-        `withdrawn`, `rejected` or `cancelled` for a state of that kind, else `archived` for an archived record, else `None`
-        (in force, still a draft, or completed).
+        `withdrawn`, `rejected` or `abandoned` for a state of that kind, else `None` (in force, still a draft, or completed).
     """
     kind = None if definition is None or state is None else definition.state_kinds.get(state)
-    if kind in MARKING_STATE_KINDS:
-        return kind
-    return KIND_ARCHIVED if is_archived else None
+    return kind if kind in MARKING_STATE_KINDS else None
 
 
 _CORE_RECORD_MODELS: dict[str, type[Requirement] | type[RequirementAction] | type[ChangeRequest]] = {
@@ -124,7 +119,7 @@ def summary_of(db: Session, artefact_type: str, record_id: uuid.UUID) -> Artefac
         record_id: The record.
 
     Returns:
-        Its summary (code, label, status, archive flag, project), or `None` when it does not exist or its module is off.
+        Its summary (code, label, status, project), or `None` when it does not exist or its module is off.
     """
     model = _CORE_RECORD_MODELS.get(artefact_type)
     if model is None:
@@ -136,9 +131,9 @@ def summary_of(db: Session, artefact_type: str, record_id: uuid.UUID) -> Artefac
 
 
 def end_kind_of_summary(artefact_type: str, summary: ArtefactSummary) -> str | None:
-    """`end_kind_of` for a record's summary (its status and archive flag), for a record read through the link graph."""
+    """`end_kind_of` for a record's summary (its status), for a record read through the link graph."""
     entry = get_lifecycles().get(artefact_type)
-    return end_kind_of(None if entry is None else entry[1], summary.status, summary.is_archived)
+    return end_kind_of(None if entry is None else entry[1], summary.status)
 
 
 def _markable_link_types() -> Select[tuple[uuid.UUID]]:
@@ -156,7 +151,7 @@ def mark_links_of(
         db: Active session (not committed).
         artefact_type: The record that left force.
         record_id: Its id.
-        kind: `withdrawn`, `rejected`, `cancelled` or `archived`.
+        kind: `withdrawn`, `rejected` or `abandoned`.
         state: The state it entered (its own key), kept to show.
         actor_id: Who caused it, never told.
         except_record: A record whose link is not marked (the successor a withdrawal names).
@@ -189,18 +184,18 @@ def mark_links_of(
     return marked
 
 
-def mark_new_link(db: Session, link: ArtefactLink, ends: Iterable[tuple[str, str | None, bool]]) -> None:
+def mark_new_link(db: Session, link: ArtefactLink, ends: Iterable[tuple[str, str | None]]) -> None:
     """Marks a link just made when one of its ends is already out of force.
 
     Args:
         db: Active session (not committed).
         link: The new link (typed, not dedicated: the caller has checked).
-        ends: `(end, state, is_archived)` for each end the caller has read, `end` being `source` or `target`.
+        ends: `(end, state)` for each end the caller has read, `end` being `source` or `target`.
     """
-    for end, state, archived in ends:
+    for end, state in ends:
         artefact_type = link.source_type if end == "source" else link.target_type
         entry = get_lifecycles().get(artefact_type)
-        kind = end_kind_of(None if entry is None else entry[1], state, archived)
+        kind = end_kind_of(None if entry is None else entry[1], state)
         if kind is not None:
             link.review_end, link.review_kind, link.review_state = end, kind, state or kind
             link.review_marked_at = datetime.now(UTC)
@@ -274,7 +269,7 @@ def restore_mark(db: Session, link: ArtefactLink, data: object) -> None:
     if not isinstance(data, dict) or data.get("end") not in ("source", "target"):
         return
     kind, when = data.get("kind"), data.get("marked_at")
-    if kind not in (*MARKING_STATE_KINDS, KIND_ARCHIVED) or not isinstance(when, str):
+    if kind not in MARKING_STATE_KINDS or not isinstance(when, str):
         return
     try:
         marked_at = datetime.fromisoformat(when)
@@ -316,7 +311,7 @@ def clear_mark_between(db: Session, artefact_type: str, record_id: uuid.UUID, ot
 def after_move(
     db: Session, artefact_type: str, record_id: uuid.UUID, definition: LifecycleDefinition, current: str, target: str,
 ) -> None:
-    """Applies the link marks a state move earns: marks the links of a record entering a withdrawn, rejected or cancelled
+    """Applies the link marks a state move earns: marks the links of a record entering a withdrawn, rejected or abandoned
     state and clears the marks of one leaving such a state for another that is not.
 
     Called by `services.lifecycles.check_move`; does nothing for a move between states that are both in force or both ended.
@@ -335,25 +330,6 @@ def after_move(
         if left not in MARKING_STATE_KINDS:
             mark_links_of(db, artefact_type, record_id, kind=entered, state=target, actor_id=_acting_user(db))
     elif left in MARKING_STATE_KINDS:
-        clear_marks_of(db, artefact_type, record_id)
-
-
-def after_archive_change(db: Session, artefact_type: str, record_id: uuid.UUID, *, archived: bool, state: str, actor_id: uuid.UUID) -> None:
-    """Marks the links of a record that is archived while it is not withdrawn, or clears them when it is restored.
-
-    Args:
-        db: Active session (not committed).
-        artefact_type: The registered record type.
-        record_id: The record.
-        archived: Whether the archive flag was just set (`True`) or cleared.
-        state: The record's state.
-        actor_id: The person who archived or restored it.
-    """
-    entry = get_lifecycles().get(artefact_type)
-    kind = None if entry is None else entry[1].state_kinds.get(state)
-    if archived and kind not in MARKING_STATE_KINDS:
-        mark_links_of(db, artefact_type, record_id, kind=KIND_ARCHIVED, state=state, actor_id=actor_id)
-    elif not archived and kind not in MARKING_STATE_KINDS:
         clear_marks_of(db, artefact_type, record_id)
 
 

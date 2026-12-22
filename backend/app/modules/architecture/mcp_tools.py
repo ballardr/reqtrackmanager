@@ -34,8 +34,9 @@ from typing import Literal
 from app.modules.registry import McpToolDefinition
 
 _STATUSES = (
-    "One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn "
-    "records the reason Retired; use withdraw_record to choose another."
+    "One of draft, under_review, active, withdrawn, rejected, abandoned; the server refuses a move it does not allow. A move "
+    "to withdrawn records the reason Retired and a move to abandoned the reason Other; use withdraw_record or abandon_record "
+    "to choose another."
 )
 
 
@@ -76,7 +77,7 @@ _MACHINE_VERSION = _body(
     "The state machine diagram's `version` as last read; every change to its states and " "transitions raises it (409 when stale).",
     required=True,
 )
-_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived records.")
+_INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list withdrawn, abandoned and rejected records.")
 _OPEN_ONLY = _query("open_only", "boolean", "Leave out withdrawn and rejected records.")
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _STATUS_FILTER = _query("status", "string", "Only records with this status.")
@@ -291,23 +292,27 @@ def _element_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "change_element_status",
-            "Moves an element to another status. Withdrawing needs every child withdrawn or archived. " + _STATUSES,
+            "Moves an element to another status. Withdrawing needs every child withdrawn, abandoned or rejected. " + _STATUSES,
             "POST",
             "/elements/{element_id}/status",
             [_ELEMENT, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
         _tool(
             "archive_element",
-            "Archives an element (every child must be withdrawn or archived); it can be restored.",
+            "Ends an element: an active one is withdrawn (reason Retired) and a working one abandoned (reason Other); "
+            "every child must already be ended.",
             "POST",
             "/elements/{element_id}/archive",
             [_ELEMENT],
         ),
-        _tool("unarchive_element", "Restores an archived element.", "POST", "/elements/{element_id}/unarchive", [_ELEMENT]),
+        _tool(
+            "unarchive_element", "Reinstates a withdrawn element or restarts an abandoned one.", "POST",
+            "/elements/{element_id}/unarchive", [_ELEMENT],
+        ),
         _tool(
             "delete_element",
             "Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. "
-            "Archive it instead when it may be needed again.",
+            "Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/elements/{element_id}",
             [_ELEMENT],
@@ -365,11 +370,18 @@ def _connection_writes() -> list[McpToolDefinition]:
             "/connections/{connection_id}/status",
             [_CONNECTION, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
-        _tool("archive_connection", "Archives a connection; it can be restored.", "POST", "/connections/{connection_id}/archive", [_CONNECTION]),
-        _tool("unarchive_connection", "Restores an archived connection.", "POST", "/connections/{connection_id}/unarchive", [_CONNECTION]),
+        _tool(
+            "archive_connection",
+            "Ends a connection: an active one is withdrawn (reason Retired) and a working one abandoned (reason Other).",
+            "POST", "/connections/{connection_id}/archive", [_CONNECTION],
+        ),
+        _tool(
+            "unarchive_connection", "Reinstates a withdrawn connection or restarts an abandoned one.", "POST",
+            "/connections/{connection_id}/unarchive", [_CONNECTION],
+        ),
         _tool(
             "delete_connection",
-            "Permanently deletes a connection with its links. Archive it instead when it may be needed again.",
+            "Permanently deletes a connection with its links. Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/connections/{connection_id}",
             [_CONNECTION],
@@ -419,14 +431,14 @@ def _state_machine_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "archive_state_machine_diagram",
-            "Archives a state machine diagram; it can be restored.",
+            "Ends a state machine diagram: an approved one is withdrawn (reason Retired) and a working one abandoned (reason Other).",
             "POST",
             "/state-machine-diagrams/{diagram_id}/archive",
             [_MACHINE],
         ),
         _tool(
             "unarchive_state_machine_diagram",
-            "Restores an archived state machine diagram.",
+            "Reinstates a withdrawn state machine diagram or restarts an abandoned one.",
             "POST",
             "/state-machine-diagrams/{diagram_id}/unarchive",
             [_MACHINE],
@@ -434,7 +446,7 @@ def _state_machine_writes() -> list[McpToolDefinition]:
         _tool(
             "delete_state_machine_diagram",
             "Permanently deletes a state machine diagram with its states and transitions (the element is untouched). "
-            "Archive it instead when it may be needed again.",
+            "Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
             "/state-machine-diagrams/{diagram_id}",
             [_MACHINE],

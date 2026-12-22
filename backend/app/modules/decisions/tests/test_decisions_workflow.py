@@ -96,9 +96,6 @@ def test_full_legal_transition_sequence_is_recorded_in_audit_log(client, admin_t
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
-        db.commit()
-        decision = must_get(db, Decision, decision_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
         decision = must_get(db, Decision, decision_id)
@@ -108,7 +105,7 @@ def test_full_legal_transition_sequence_is_recorded_in_audit_log(client, admin_t
         db.close()
 
     assert _status(decision_id) == DecisionStatus.APPROVED
-    assert _audit_actions(decision_id) == ["proposed", "submitted_for_review", "approved"]
+    assert _audit_actions(decision_id) == ["submitted_for_review", "approved"]
 
 
 def test_rejecting_from_under_review_records_the_comment(client, admin_token):
@@ -120,7 +117,6 @@ def test_rejecting_from_under_review_records_the_comment(client, admin_token):
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         reject_decision(db, decision, user_id, comment="Not aligned with strategy.")
         db.commit()
@@ -142,9 +138,9 @@ def test_rejecting_from_under_review_records_the_comment(client, admin_token):
     "from_status,to_status",
     [
         (DecisionStatus.DRAFT, DecisionStatus.APPROVED),
-        (DecisionStatus.DRAFT, DecisionStatus.UNDER_REVIEW),
+        (DecisionStatus.APPROVED, DecisionStatus.UNDER_REVIEW),
         (DecisionStatus.APPROVED, DecisionStatus.REJECTED),
-        (DecisionStatus.REJECTED, DecisionStatus.PROPOSED),
+        (DecisionStatus.REJECTED, DecisionStatus.UNDER_REVIEW),
     ],
 )
 def test_illegal_transitions_are_rejected(client, admin_token, from_status, to_status):
@@ -161,7 +157,6 @@ def test_illegal_transitions_are_rejected(client, admin_token, from_status, to_s
 
         decision = must_get(db, Decision, decision_id)
         transition_fn = {
-            DecisionStatus.PROPOSED: propose_decision,
             DecisionStatus.UNDER_REVIEW: submit_decision_for_review,
             DecisionStatus.APPROVED: approve_decision,
             DecisionStatus.REJECTED: reject_decision,
@@ -184,7 +179,6 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
     db = SessionLocal()
     try:
         old_decision = must_get(db, Decision, old_id)
-        propose_decision(db, old_decision, user_id)
         submit_decision_for_review(db, old_decision, user_id)
         approve_decision(db, old_decision, user_id)
         db.commit()
@@ -204,7 +198,6 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
     db = SessionLocal()
     try:
         new_decision = must_get(db, Decision, new_id)
-        propose_decision(db, new_decision, user_id)
         submit_decision_for_review(db, new_decision, user_id)
         approve_decision(db, new_decision, user_id)
         db.commit()
@@ -226,7 +219,6 @@ def test_supersession_created_after_new_decision_already_approved_flips_immediat
     try:
         for decision_id in (old_id, new_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -319,7 +311,6 @@ def test_cannot_supersede_an_already_superseded_decision(client, admin_token):
     try:
         for decision_id in (a_id, b_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -368,7 +359,6 @@ def test_create_supersession_rejects_a_new_decision_that_can_never_be_approved(c
 
         for decision_id in (superseded_new_id, predecessor_id):
             decision = must_get(db, Decision, decision_id)
-            propose_decision(db, decision, user_id)
             submit_decision_for_review(db, decision, user_id)
             approve_decision(db, decision, user_id)
         db.commit()
@@ -416,7 +406,6 @@ def test_concurrent_approve_and_reject_on_the_same_decision_are_serialized(clien
     db = SessionLocal()
     try:
         decision = must_get(db, Decision, decision_id)
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
     finally:

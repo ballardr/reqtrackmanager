@@ -56,7 +56,7 @@ If a type has none of the fields you selected, the page says so ("Not searched: 
 - **Projects** are results too, found by name or code. People and groups are not searched; use the directory in Organisation admin.
 - An organisation-level record (a Strategy, including one of type Future state, or a Guiding Principle your organisation owns) is found by every member of the organisation and opens at its organisation page. A search of one project includes them too, because they are relevant to every project, unless that project has the feature switched off; untick **Include organisation records** on the search page for one search, or change your default in **Preferences → Search**.
 - Contact details and files and attachments are not searched; comments only when you choose them.
-- Archived and retired records need **Include archived and retired**.
+- Ended records (withdrawn, abandoned, rejected or completed) need **Include ended records**.
 
 ## Privacy
 

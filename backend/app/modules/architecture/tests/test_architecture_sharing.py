@@ -254,7 +254,7 @@ def test_the_owner_cannot_delete_an_element_another_project_connects_to_but_may_
     architect = make_architect(client, admin, org["id"], consumer["id"], "arch.inuse@example.com")
     assert status_of(client, architect, consumer["id"], shared["id"]) == 200
     assert shared_names(client, architect, consumer["id"], open_only="true") == set()
-    assert shared_names(client, architect, consumer["id"]) == {"Platform"}
+    assert shared_names(client, architect, consumer["id"], include_archived="true") == {"Platform"}
     another = make_element(client, admin, consumer["id"], "Second app")
     make_connection(client, architect, consumer["id"], another["id"], shared["id"], expect=400)
 

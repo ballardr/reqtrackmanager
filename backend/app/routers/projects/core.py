@@ -113,6 +113,7 @@ from app.services.rbac import (
 from app.services.record_counts import count_records_by_type
 from app.services.report_document import resolve_branding
 from app.services.report_framework import DOCUMENT_FORMATS, ReportFormat, render_result
+from app.services.requirement_state import live_requirement
 from app.services.stage_workflows import new_stage, phase_index
 from app.services.template_guard import ensure_may_publish_template
 from app.services.templates import clone_project
@@ -664,7 +665,7 @@ def list_projects(
         requirement_counts = dict(
             db.execute(
                 select(Requirement.project_id, func.count(Requirement.id))
-                .where(Requirement.project_id.in_({p.id for p in projects}), Requirement.is_archived.is_(False))
+                .where(Requirement.project_id.in_({p.id for p in projects}), live_requirement())
                 .group_by(Requirement.project_id)
             ).tuples().all()
         )

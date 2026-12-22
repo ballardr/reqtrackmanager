@@ -101,7 +101,7 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
 
   async function handleArchiveToggle(mapping: ComplianceRequirementMapping) {
     try {
-      if (mapping.is_archived) await complianceApi.unarchiveRequirementMapping(orgId, mapping.id);
+      if (mapping.is_withdrawn) await complianceApi.unarchiveRequirementMapping(orgId, mapping.id);
       else await complianceApi.archiveRequirementMapping(orgId, mapping.id);
       await reload();
     } catch (err) {
@@ -136,13 +136,13 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
             </thead>
             <tbody>
               {mappings.map((m) => (
-                <tr key={m.id} style={m.is_archived ? { opacity: 0.55 } : undefined}>
+                <tr key={m.id} style={m.is_withdrawn ? { opacity: 0.55 } : undefined}>
                   <td>{relationshipTypeName(m.relationship_type_id)}</td>
                   <td className="text-muted" style={{ fontSize: "0.8rem" }}>{otherSideId(m)}</td>
                   <td><MarkdownView text={m.notes} /></td>
                   <td>
                     <button className="btn" onClick={() => handleArchiveToggle(m)}>
-                      {m.is_archived ? "Unarchive" : "Archive"}
+                      {m.is_withdrawn ? "Reinstate" : "Withdraw"}
                     </button>
                   </td>
                 </tr>

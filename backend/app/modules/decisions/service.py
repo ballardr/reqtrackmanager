@@ -34,7 +34,7 @@ from app.modules.decisions.models import (
     DecisionTypeDefinition,
     ProjectDecisionType,
 )
-from app.modules.registry import LinkTypeSeed
+from app.modules.registry import STATE_KIND_WITHDRAWN, LinkTypeSeed
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
@@ -313,16 +313,16 @@ def seed_decision_templates(db: Session, organization_id: uuid.UUID, selected_ke
 # --- approval, rejection, and supersession workflow --------------
 
 # Legal `DecisionStatus` transitions: forward through the in-flight states;
-# `REJECTED` from `PROPOSED` or `UNDER_REVIEW`; `WITHDRAWN` only from `APPROVED`
+# `REJECTED` from `UNDER_REVIEW`; `ABANDONED` from a working state; `WITHDRAWN` only from `APPROVED`
 # (Withdraw, or the supersession of `_maybe_supersede`/`_supersede_predecessors`), and a Withdrawn or Rejected
-# Decision returns to `DRAFT` (Restart) or, Withdrawn, to `APPROVED` (Reinstate).
+# Decision returns to `DRAFT` (Restart), an Abandoned one too, or, Withdrawn, to `APPROVED` (Reinstate).
 _ALLOWED_TRANSITIONS: dict[DecisionStatus, frozenset[DecisionStatus]] = {
-    DecisionStatus.DRAFT: frozenset({DecisionStatus.PROPOSED}),
-    DecisionStatus.PROPOSED: frozenset({DecisionStatus.UNDER_REVIEW, DecisionStatus.REJECTED}),
-    DecisionStatus.UNDER_REVIEW: frozenset({DecisionStatus.APPROVED, DecisionStatus.REJECTED}),
+    DecisionStatus.DRAFT: frozenset({DecisionStatus.UNDER_REVIEW, DecisionStatus.ABANDONED}),
+    DecisionStatus.UNDER_REVIEW: frozenset({DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.ABANDONED}),
     DecisionStatus.APPROVED: frozenset({DecisionStatus.WITHDRAWN}),
     DecisionStatus.REJECTED: frozenset({DecisionStatus.DRAFT}),
-    DecisionStatus.WITHDRAWN: frozenset({DecisionStatus.APPROVED, DecisionStatus.DRAFT}),
+    DecisionStatus.WITHDRAWN: frozenset({DecisionStatus.APPROVED}),
+    DecisionStatus.ABANDONED: frozenset({DecisionStatus.DRAFT}),
 }
 
 # The `RequirementLinkTypeDefinition` name of the typed supersession link
@@ -383,20 +383,19 @@ def apply_status(db: Session, decision: Decision, new_status: DecisionStatus) ->
     db.flush()
 
 
-def propose_decision(db: Session, decision: Decision, actor_id: uuid.UUID) -> Decision:
-    """`DRAFT` -> `PROPOSED`: the decision is ready for others to review."""
-    return _transition_status(db, decision, DecisionStatus.PROPOSED, actor_id, action="proposed")
-
-
 def submit_decision_for_review(db: Session, decision: Decision, actor_id: uuid.UUID) -> Decision:
-    """`PROPOSED` -> `UNDER_REVIEW`: formal review/approval has started."""
+    """`DRAFT` -> `UNDER_REVIEW`: the decision is ready for others to review and formal approval has started."""
     return _transition_status(db, decision, DecisionStatus.UNDER_REVIEW, actor_id, action="submitted_for_review")
+
+
+# The released `propose` call is the same move as submitting for review.
+propose_decision = submit_decision_for_review
 
 
 def reject_decision(
     db: Session, decision: Decision, actor_id: uuid.UUID, *, comment: str | None = None, via_mcp: bool = False,
 ) -> Decision:
-    """`PROPOSED`/`UNDER_REVIEW` -> `REJECTED`. Rejected Decisions remain
+    """`UNDER_REVIEW` -> `REJECTED`. Rejected Decisions remain
     queryable (§13/10.6) — never hard-deleted, same as
     every other soft-delete convention in this codebase; this is a status
     value, not an archive. `via_mcp` — see `_transition_status`'s own
@@ -457,7 +456,7 @@ def _withdraw_superseded(db: Session, old_decision: Decision, new_decision: Deci
     """Moves `old_decision` to Withdrawn with the reason Superseded, naming `new_decision` as its successor (the overlay and
     the audit event are `services.withdrawal.record_withdrawal`)."""
     from app.services import withdrawal
-    from app.services.withdrawal_reasons import REASON_SUPERSEDED, resolve_reason
+    from app.services.end_reasons import REASON_SUPERSEDED, resolve_reason
 
     actor = db.get(User, actor_id)
     if actor is None:
@@ -472,7 +471,7 @@ def _withdraw_superseded(db: Session, old_decision: Decision, new_decision: Deci
         db, actor, DECISION_ARTEFACT_TYPE, old_decision.id,
         withdrawal.RecordOwner(organization_id=project.organization_id, project_id=project.id),
         previous_state=previous, target_state=DecisionStatus.WITHDRAWN.value, previous_version_id=None,
-        reason=resolve_reason(db, None, REASON_SUPERSEDED), note=None,
+        reason=resolve_reason(db, None, REASON_SUPERSEDED, STATE_KIND_WITHDRAWN), note=None,
         successor=(DECISION_ARTEFACT_TYPE, new_decision.id),
     )
 

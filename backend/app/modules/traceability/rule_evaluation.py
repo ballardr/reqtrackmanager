@@ -47,6 +47,7 @@ from dataclasses import dataclass, field, replace
 from sqlalchemy.orm import Session
 
 from app.modules import registry
+from app.modules.registry import summary_is_dropped
 from app.modules.traceability import rule_tree
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
@@ -359,7 +360,7 @@ def evaluate_rule(
         record_summaries.list_summaries(db, project_id, source_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project_id, source_type, sorted(record_ids)).values())
     )
-    ids = sorted(s.id for s in summaries if not s.is_archived)
+    ids = sorted(s.id for s in summaries if not summary_is_dropped(source_type, s))
     if source_subtype is not None and ids:
         names = registry.resolve_record_subtypes(db, project_id, source_type, ids)
         ids = [i for i in ids if (names.get(i) or "").casefold() == source_subtype.casefold()]

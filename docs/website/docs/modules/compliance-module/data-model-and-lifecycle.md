@@ -12,7 +12,7 @@ A compliance **standard** is an organisation-level, reusable definition — neve
 
 ```mermaid
 flowchart TD
-    Standard["Compliance Standard<br/>(organisation-level)"] --> Version["Standard Version<br/>draft / published / retired"]
+    Standard["Compliance Standard<br/>(organisation-level)"] --> Version["Standard Version<br/>draft / active / withdrawn"]
     Version --> Requirement["Compliance Requirement<br/>(hierarchical: sections/subsections)"]
     Requirement --> Action["Required Action<br/>(test, review, inspection, ...)"]
 
@@ -34,7 +34,7 @@ Every Project Compliance Requirement/Required Action Assessment row is created a
 | Row | Lives at | Holds |
 | --- | --- | --- |
 | Standard | Organisation | Just identity — name, issuing organisation, reference — plus its list of versions. Never itself holds a compliance state. |
-| Standard Version | Standard | One immutable-once-published requirement tree. Draft, Published, or Retired — see [Standards lifecycle](#standards-lifecycle) below. |
+| Standard Version | Standard | One immutable-once-published requirement tree. Draft, Active, or Withdrawn — see [Standards lifecycle](#standards-lifecycle) below. |
 | Compliance Requirement | Version | One node in the tree (a section, subsection, or leaf requirement), plus its own required actions. Defines what an assignment will be assessed against, but carries no assessment state itself. |
 | Required Action | Requirement | A concrete task tied to a requirement — a test, review, or inspection that has to happen, distinct from the requirement's own overall compliance status. |
 | Project Compliance (assignment) | Project | The link between one project and one published standard version. This, not the standard or version, is where "is this project compliant" actually gets answered. |
@@ -44,13 +44,13 @@ Every Project Compliance Requirement/Required Action Assessment row is created a
 
 ## Standards lifecycle
 
-A Compliance Manager authors a standard's requirement tree while its current version is in **draft** — creating, editing, reordering, and deleting requirements and required actions freely. **Publishing** a version locks its content permanently (no further edits, ever) and makes it assignable to projects; a version can later be **retired**, which only stops it being offered to *new* assignments — projects already on it keep working from it unchanged. A new version can be cloned from an existing one (carrying its requirement tree forward as a fresh draft) so an update to a standard doesn't mean starting from a blank sheet.
+A Compliance Manager authors a standard's requirement tree while its current version is in **draft** — creating, editing, reordering, and deleting requirements and required actions freely. **Publishing** a version locks its content permanently (no further edits, ever) and makes it assignable to projects; a version can later be **withdrawn**, which only stops it being offered to *new* assignments — projects already on it keep working from it unchanged. A new version can be cloned from an existing one (carrying its requirement tree forward as a fresh draft) so an update to a standard doesn't mean starting from a blank sheet.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> Published: publish
-    Published --> Retired: retire
+    Draft --> Active: publish
+    Active --> Withdrawn: withdraw
     Draft --> Draft: edit requirements/actions
 ```
 

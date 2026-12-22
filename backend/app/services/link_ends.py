@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.modules.registry import prefetch_project_module_state
+from app.modules.registry import prefetch_project_module_state, summary_is_dropped
 from app.services import record_summaries
 from app.services.link_nesting import is_link_live
 from app.services.relationships import LinkRow, link_rows_by_record
@@ -98,5 +98,5 @@ def existing_ends(db: Session, project_id: uuid.UUID, ends: Collection[LinkEnd])
         if not record_summaries.has_summaries(other_type):
             continue
         summaries = record_summaries.read_summaries(db, other_project, other_type, sorted(ids))
-        existing.update((other_type, i) for i, summary in summaries.items() if not summary.is_archived)
+        existing.update((other_type, i) for i, summary in summaries.items() if not summary_is_dropped(other_type, summary))
     return existing

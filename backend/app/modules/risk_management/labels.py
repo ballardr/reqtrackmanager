@@ -23,6 +23,7 @@ RISK_STATUS_LABEL: dict[str, str] = {
     "rejected": "Rejected",
     "completed": "Completed",
     "withdrawn": "Withdrawn",
+    "abandoned": "Abandoned",
 }
 
 # Badge tones, mirroring the `*_TONE` maps in `frontend/src/modules/risk_management/types.ts` by hand (a test pins them).
@@ -39,6 +40,7 @@ RISK_STATUS_TONE: dict[str, str] = {
     "rejected": "muted",
     "completed": "muted",
     "withdrawn": "muted",
+    "abandoned": "muted",
 }
 
 TREATMENT_STRATEGY_LABEL: dict[str, str] = {

@@ -42,7 +42,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
-from app.modules.registry import ArtefactSummary
+from app.modules.registry import ArtefactSummary, summary_is_dropped
 from app.modules.traceability import cross_project, rule_tree
 from app.modules.traceability.matrix_definition import Level, Matrix, Rows
 from app.modules.traceability.record_lists import link_types, record_text
@@ -159,7 +159,7 @@ class NamingScope:
             summary = self.resolver.visible((artefact_type, record_id))
             if summary is None:
                 hidden.add(record_id)
-            elif not summary.is_archived:
+            elif not summary_is_dropped(artefact_type, summary):
                 shown[record_id] = summary
         return shown, hidden
 
@@ -182,13 +182,13 @@ class CountingScope:
         if project_id != self._project.id and (self._view is None or not self._view.counts(project_id, artefact_type)):
             return {}, set()
         found = record_summaries.read_summaries(db, project_id, artefact_type, sorted(ids))
-        return {i: s for i, s in found.items() if not s.is_archived}, set()
+        return {i: s for i, s in found.items() if not summary_is_dropped(artefact_type, s)}, set()
 
 
 def row_records(db: Session, project: Project, rows: Rows) -> list[ArtefactSummary]:
     """The records of the first column: the project's live records of the type, narrowed by sub-type and scope tree."""
     summaries = [
-        s for s in record_summaries.list_summaries(db, project.id, rows.artefact_type) if not s.is_archived
+        s for s in record_summaries.list_summaries(db, project.id, rows.artefact_type) if not summary_is_dropped(rows.artefact_type, s)
     ]
     ids = [s.id for s in summaries]
     if rows.subtype is not None and ids:
@@ -525,7 +525,7 @@ def grid(
         if level.projects and rule_tree.THIS_PROJECT not in level.projects:
             continue
         for project in projects:
-            summaries = [s for s in record_summaries.list_summaries(db, project.id, artefact_type) if not s.is_archived]
+            summaries = [s for s in record_summaries.list_summaries(db, project.id, artefact_type) if not summary_is_dropped(artefact_type, s)]
             names = (
                 registry.resolve_record_subtypes(db, project.id, artefact_type, [s.id for s in summaries])
                 if summaries and any(t.subtype for t in level.targets if t.artefact_type == artefact_type) else {}

@@ -409,7 +409,6 @@ export function buildRequirement(overrides: Partial<Requirement> = {}): Requirem
     level: "requirement",
     sort_order: 0,
     creator_id: "user-1",
-    is_archived: false,
     is_locked: status === "approved",
     is_completed: false,
     completed_at: null,
@@ -421,7 +420,7 @@ export function buildRequirement(overrides: Partial<Requirement> = {}): Requirem
     is_subscribed: false,
     comment_count: 0,
     has_open_change_request: false,
-    requires_approval: status === "draft" || status === "reviewed",
+    requires_approval: status === "draft" || status === "under_review",
     review_date: null,
     review_lead_days: null,
     reviewer: null,
@@ -445,8 +444,7 @@ export function buildRequirementAction(overrides: Partial<RequirementAction> = {
     title: "Review password reset flow", description: "Confirm the reset link expiry window matches policy.",
     results: [], result_summary: { uses: 1, recorded: 0, passed: 0, failed: 0 },
     assignee: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, due_date: "2026-04-01",
-    creator_id: "user-1", is_archived: false,
-    archived_at: null, archived_by: null, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
+    creator_id: "user-1", status: "active", created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     comment_count: 0,
     ...overrides,
   };
@@ -739,7 +737,7 @@ export async function openAddDialog(canvas: ReturnType<typeof within>, name: str
  */
 export function buildEndState(overrides: Partial<EndState> = {}): EndState {
   return {
-    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_reinstate: false, can_restart: false,
+    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_abandon: false, can_reinstate: false, can_restart: false,
     reopen_to: [], links_to_review: 0, ...overrides,
   };
 }

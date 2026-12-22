@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, chooseRecordAction, recordActionNames } from "../../e2e-workflows/helpers";
+import { abandonRecord, installCleanupHook, chooseRecordAction, recordActionNames } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, openNeeds, setUpOrg, statusBadge } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -111,21 +111,20 @@ test.describe("Stakeholders & Personas: Stakeholder Need", () => {
     await expect(page.getByText("No Stakeholder has this need yet.")).toBeVisible();
   });
 
-  test("archives and unarchives a need, hiding it from the default list", async ({ page }) => {
-    const { suffix, project, adminHeaders } = await setUpOrg(page, "NeedArchive");
+  test("abandons and restarts a need, hiding it from the default list", async ({ page }) => {
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "NeedAbandon");
     const base = `${API_BASE_URL}/api/v1/projects/${project.id}/modules/stakeholders`;
-    const name = `Archivable need ${suffix}`;
+    const name = `Abandonable need ${suffix}`;
     const need = await (await page.request.post(`${base}/needs`, { headers: adminHeaders, data: { name } })).json();
 
     await page.goto(`/projects/${project.id}/modules/stakeholders/needs/${need.id}`);
-    await chooseRecordAction(page, "Stakeholder Need", "Archive");
-    await page.getByRole("dialog", { name: "Archive this Stakeholder Need?" }).getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText("Stakeholder Need archived.")).toBeVisible();
-    await expect.poll(() => recordActionNames(page, "Stakeholder Need")).toContain("Unarchive");
+    await abandonRecord(page, "Stakeholder Need", "Not needed");
+    await expect(page.getByText("Abandoned.")).toBeVisible();
+    await expect.poll(() => recordActionNames(page, "Stakeholder Need")).toContain("Restart");
 
     await page.goto(`/projects/${project.id}/modules/stakeholders/needs`);
     await expect(page.getByText("No Stakeholder Needs recorded for this project yet.")).toBeVisible();
-    await page.getByLabel("Show archived").check();
+    await page.getByLabel("Show ended").check();
     await expect(page.getByRole("button", { name })).toBeVisible();
   });
 });

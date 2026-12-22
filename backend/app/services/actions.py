@@ -19,7 +19,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.models.enums import ActionResultValue, ArtefactType, RequirementActionOutcome
+from app.models.enums import ActionResultValue, ActionStatus, ArtefactType, RequirementActionOutcome
 from app.models.project import Project
 from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.user import User
@@ -127,7 +127,7 @@ def action_to_out(
             uses=summary.uses, recorded=summary.recorded, passed=summary.passed, failed=summary.failed
         ),
         creator_id=action.creator_id,
-        is_archived=action.is_archived, archived_at=action.archived_at, archived_by=action.archived_by,
+        status=action.status,
         created_at=action.created_at, updated_at=action.updated_at,
         comment_count=(
             comment_count if comment_count is not None
@@ -215,7 +215,7 @@ def edit_action(
 
 def list_actions_filtered(
     db: Session, project_id: UUID, *, outcome_status: RequirementActionOutcome | None = None,
-    action_type_id: UUID | None = None, include_archived: bool = False,
+    action_type_id: UUID | None = None, open_only: bool = False,
 ) -> list[RequirementAction]:
     """One project's actions by code, narrowed by the list endpoint's filters: the single implementation
     behind that endpoint and the record table export, so a filter added here reaches both.
@@ -226,11 +226,11 @@ def list_actions_filtered(
         outcome_status: Legacy filter: `failed` keeps actions with a Failed result, `completed` those whose every use has
             a Passed result, `pending` those with a use that has no result.
         action_type_id: Only actions of this type.
-        include_archived: Include archived actions.
+        open_only: Leave out withdrawn actions.
     """
     query = select(RequirementAction).where(RequirementAction.project_id == project_id)
-    if not include_archived:
-        query = query.where(RequirementAction.is_archived.is_(False))
+    if open_only:
+        query = query.where(RequirementAction.status == ActionStatus.ACTIVE.value)
     if action_type_id is not None:
         query = query.where(RequirementAction.action_type_id == action_type_id)
     actions = list(db.scalars(query.order_by(RequirementAction.unique_code)).all())

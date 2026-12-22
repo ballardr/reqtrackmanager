@@ -54,7 +54,7 @@ Each link requirement says:
 | **Approval of linked record** | Any (the default), approved, or not approved. Judges whether the record at the other end has passed its approval. |
 | **Label** | A name for this requirement on a record's status, in place of the generated description. |
 
-An archived record, or one that no longer exists, is not counted.
+An ended record, or one that no longer exists, is not counted.
 
 The two conditions on the linked record narrow what is counted. Several record types at the other end share one pair of conditions; a type with its own pair is counted separately.
 

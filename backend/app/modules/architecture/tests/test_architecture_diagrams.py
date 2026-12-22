@@ -130,10 +130,10 @@ def test_status_archive_and_delete(client, admin_token):
     active = client.post(f"{base}/diagrams/{diagram['id']}/status", json={"version": 1, "status": "active"}, headers=h)
     assert active.status_code == 200 and active.json()["status"] == "active"
     assert client.post(f"{base}/diagrams/{diagram['id']}/status", json={"version": 2, "status": "active"}, headers=h).status_code == 409
-    assert client.post(f"{base}/diagrams/{diagram['id']}/archive", headers=h).json()["is_archived"] is True
+    assert client.post(f"{base}/diagrams/{diagram['id']}/archive", headers=h).json()["is_ended"] is True
     assert client.get(f"{base}/diagrams", headers=h).json() == []
     assert len(client.get(f"{base}/diagrams", params={"include_archived": "true"}, headers=h).json()) == 1
-    assert client.post(f"{base}/diagrams/{diagram['id']}/unarchive", headers=h).json()["is_archived"] is False
+    assert client.post(f"{base}/diagrams/{diagram['id']}/unarchive", headers=h).json()["is_ended"] is False
     assert client.delete(f"{base}/diagrams/{diagram['id']}", headers=h).status_code == 204
     assert client.get(f"{base}/diagrams/{diagram['id']}", headers=h).status_code == 404
 

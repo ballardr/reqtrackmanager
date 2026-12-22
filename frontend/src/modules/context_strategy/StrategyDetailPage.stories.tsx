@@ -28,7 +28,7 @@ function mockDetailApis(current: Strategy) {
     if (path.endsWith("/end-state")) {
       return buildEndState({
         state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
-        can_withdraw: current.status === "approved" || current.status === "active",
+        can_withdraw: current.status === "active", can_abandon: current.status === "draft" || current.status === "under_review",
         can_reinstate: current.status === "withdrawn", can_restart: current.status === "withdrawn",
       });
     }
@@ -126,15 +126,15 @@ export const ApproveStrategy: Story = {
   beforeEach: () => {
     mockDetailApis(strategy());
     spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/approve")) return strategy({ status: "approved" });
+      if (path.endsWith("/approve")) return strategy({ status: "active" });
       throw new Error(`Unmocked POST: ${path}`);
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Approved" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Approved" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Approved" }));
+    await waitFor(() => canvas.getByRole("button", { name: "Next step: Active" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next step: Active" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Active" }));
     const dialog = within(within(document.body).getByRole("dialog", { name: "Approve this Strategy?" }));
     await userEvent.click(dialog.getByRole("button", { name: "Approve" }));
 
@@ -142,23 +142,23 @@ export const ApproveStrategy: Story = {
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies/${STRATEGY_ID}/approve`,
       { comment: null }
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Approved"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Active"));
   },
 };
 
-export const PromoteFromTheActionsMenuProposesADraft: Story = {
+export const PromoteFromTheActionsMenuSubmitsADraft: Story = {
   beforeEach: () => {
     mockDetailApis(strategy({ status: "draft" }));
-    spyOn(api, "post").mockResolvedValue(strategy({ status: "proposed" }));
+    spyOn(api, "post").mockResolvedValue(strategy({ status: "under_review" }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => canvas.getByRole("button", { name: "Strategy actions" }));
-    await chooseRecordAction(canvas, "Strategy", "Promote to Proposed");
+    await chooseRecordAction(canvas, "Strategy", "Promote to Under review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies/${STRATEGY_ID}/propose`,
+      `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies/${STRATEGY_ID}/submit-for-review`,
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Proposed"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Under review"));
   },
 };
 

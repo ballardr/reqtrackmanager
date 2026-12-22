@@ -8,7 +8,7 @@ import { buildProject, buildUser, withAuth, withRouter, withToast } from "../../
 import { buildNeed, buildPersona, buildStakeholder } from "./fixtures";
 import { NeedDetailPage } from "./NeedDetailPage";
 import type { Need, NeedHolder, NeedRequirement } from "./types";
-import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { clickThatCloses } from "../../testing/clickThatCloses";
 
@@ -113,18 +113,13 @@ export const DraftOffersActivateAndWithdraw: Story = {
   },
 };
 
-export const ArchiveAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildNeed());
-    spyOn(api, "post").mockResolvedValue(buildNeed({ is_archived: true }));
-  },
+/** An abandoned record shows Abandoned as the branch end state of its lifecycle track. */
+export const AbandonedShowsItsEndState: Story = {
+  beforeEach: () => mockDetailApis(buildNeed({ status: "abandoned" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Stakeholder Need actions" }));
-    await chooseRecordAction(canvas, "Stakeholder Need", "Archive");
-    await userEvent.click(within(within(document.body).getByRole("dialog", { name: "Archive this Stakeholder Need?" })).getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/needs/${NEED_ID}/archive`));
-    await waitFor(async () => expect(await recordActionNames(canvas, "Stakeholder Need")).toContain("Unarchive"));
+    await waitFor(() => expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0));
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Abandoned");
   },
 };
 

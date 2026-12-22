@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
+import type { EndState } from "../api/endState";
 import type { ActionTypeDefinition, OrgUser, Requirement, RequirementAction } from "../api/types";
 import {
   buildActionType,
+  buildEndState,
   buildComment,
   buildRequirement,
   buildRequirementAction,
@@ -15,7 +17,7 @@ import {
 } from "../testing/storybook-helpers";
 import { buildGraph, buildGraphNode } from "../testing/artefactLinksFixtures";
 import { ActionDetailPage } from "./ActionDetailPage";
-import { chooseRecordAction, recordActionNames } from "../testing/recordActions";
+import { recordActionNames } from "../testing/recordActions";
 
 const PROJECT_ID = "project-1";
 const ACTION_ID = "action-1";
@@ -30,8 +32,9 @@ const orgUser: OrgUser = {
   is_archived: false, roles: ["member"], display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [],
 };
 
-function mockActionDetailApis(action: RequirementAction) {
+function mockActionDetailApis(action: RequirementAction, endState: EndState = buildEndState({ state: "active", can_withdraw: true })) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return endState;
     if (path.endsWith(`/actions/${ACTION_ID}`)) return action;
     if (path.includes("/action-types")) return actionTypes;
     if (path.endsWith(`/actions/${ACTION_ID}/comments`)) return [buildComment({ author_display_name: "Jamie Lee" })];
@@ -135,60 +138,31 @@ export const RecordFailedResult: Story = {
   },
 };
 
-/** Archiving opens the shared `ConfirmDialog`, then shows a success toast
- * (Principle 7 — "every mutation ends with feedback") and reloads in
- * place, matching `RequirementDetailPage`'s archive behaviour. */
-export const ArchivingConfirmsAndShowsToast: Story = {
+/** An active action offers the shared Withdraw row (the server says it may be withdrawn), never Archive. */
+export const ActiveActionOffersWithdraw: Story = {
   beforeEach: () => {
     mockActionDetailApis(buildRequirementAction({ id: ACTION_ID, title: "Review password reset flow", action_type_id: "at1" }));
-    spyOn(api, "post").mockResolvedValue(undefined);
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Action actions" })).toBeInTheDocument());
-    await chooseRecordAction(canvas, "Action", "Archive");
-
-    const dialog = within(document.body).getByRole("dialog", { name: "Archive this action?" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Archive" }));
-
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/actions/${ACTION_ID}/archive`)
-    );
-    await expect(within(document.body).getByText("Action archived")).toBeInTheDocument();
+    await expect(await recordActionNames(canvas, "Action")).toContain("Withdraw");
+    await expect(await recordActionNames(canvas, "Action")).not.toContain("Archive");
   },
 };
 
-export const ArchivedActionIsReadOnly: Story = {
+/** A withdrawn action is read-only and offers Reinstate in place of Withdraw. */
+export const WithdrawnActionIsReadOnly: Story = {
   beforeEach: () => {
     mockActionDetailApis(
-      buildRequirementAction({ id: ACTION_ID, title: "Archived action", action_type_id: "at1", is_archived: true, archived_at: "2026-02-01T00:00:00Z" })
+      buildRequirementAction({ id: ACTION_ID, title: "Withdrawn action", action_type_id: "at1", status: "withdrawn" }),
+      buildEndState({ state: "withdrawn", kind: "withdrawn", can_withdraw: false, can_reinstate: true }),
     );
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByLabelText("Title")).toBeDisabled());
-    // Restore replaces Archive in the menu once archived.
-    await expect(await recordActionNames(canvas, "Action")).toEqual(["Restore"]);
-  },
-};
-
-/** Clicking Restore calls the `/unarchive` endpoint directly, with no `ConfirmDialog` (unlike Archive above, as `ProjectAdminPage.tsx`'s unarchive button), and shows a success toast. */
-export const RestoreActionShowsToast: Story = {
-  beforeEach: () => {
-    mockActionDetailApis(
-      buildRequirementAction({ id: ACTION_ID, title: "Archived action", action_type_id: "at1", is_archived: true, archived_at: "2026-02-01T00:00:00Z" })
-    );
-    spyOn(api, "post").mockResolvedValue(undefined);
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Action actions" })).toBeInTheDocument());
-    await chooseRecordAction(canvas, "Action", "Restore");
-
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/actions/${ACTION_ID}/unarchive`)
-    );
-    await expect(within(document.body).getByText("Action restored")).toBeInTheDocument();
+    await waitFor(async () => expect(await recordActionNames(canvas, "Action")).toContain("Reinstate"));
   },
 };
 

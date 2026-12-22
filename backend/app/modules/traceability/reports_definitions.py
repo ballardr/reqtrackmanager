@@ -52,6 +52,7 @@ from app.modules.traceability.labels import (
 )
 from app.modules.traceability.models import TraceabilityException
 from app.modules.traceability.rule_tree import RuleTreeError
+from app.services.ended_filter import live_flat
 from app.services.markdown_text import plain_text
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_permissions
@@ -327,7 +328,7 @@ def collect_exceptions(db: Session, ctx: ReportContext) -> ReportResult:
     for project in projects:
         query = select(TraceabilityException).where(TraceabilityException.project_id == project.id)
         if not ctx.params.get("include_archived"):
-            query = query.where(TraceabilityException.is_archived.is_(False))
+            query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
         if wanted:
             query = query.where(TraceabilityException.status == ExceptionStatus(wanted))
         held = get_effective_permissions(db, ctx.viewer_id, project_id=project.id)

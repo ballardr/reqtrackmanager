@@ -104,7 +104,7 @@ def test_elements_connections_tags_places_and_links_round_trip_and_are_numbered_
     assert [(p["name"], p["direction"], p["connection_type_name"]) for p in elements["Main board"]["ports"]] == [
         ("Main", "in", "SPI"), ("Debug", "both", None),
     ]
-    assert elements["Old unit"]["is_archived"] is True
+    assert elements["Old unit"]["is_ended"] is True
     assert len({e["unique_code"] for e in elements.values()}) == 4 and elements["Platform"]["unique_code"].startswith("ELM-")
     bus = connections["Bus"]
     assert (bus["source_element_id"], bus["target_element_id"]) == (elements["Main board"]["id"], elements["Local"]["id"])

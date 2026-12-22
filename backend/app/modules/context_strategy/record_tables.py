@@ -50,6 +50,7 @@ from app.modules.context_strategy.labels import (
     PAIN_POINT_STATUS_LABEL,
     PAIN_POINT_STATUS_TONE,
 )
+from app.modules.context_strategy.live import live
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleVersion,
@@ -141,13 +142,13 @@ COMMON_FILTERS = frozenset({"include_archived", "status", "priority", "search"})
 
 #: Statuses the pages' "Open only" / "Roadmap only" toggles keep (mirrors `PAIN_POINT_OPEN_STATUSES` and
 #: `STRATEGY_ROADMAP_STATUSES` in `frontend/src/modules/context_strategy/types.ts`).
-PAIN_POINT_OPEN = frozenset({PainPointStatus.SUBMITTED, PainPointStatus.TRIAGED, PainPointStatus.ACCEPTED})
+PAIN_POINT_OPEN = frozenset({PainPointStatus.UNDER_REVIEW, PainPointStatus.ACCEPTED})
 STRATEGY_ROADMAP = frozenset({
-    StrategyStatus.DRAFT, StrategyStatus.PROPOSED, StrategyStatus.UNDER_REVIEW, StrategyStatus.APPROVED, StrategyStatus.ACTIVE,
+    StrategyStatus.DRAFT, StrategyStatus.UNDER_REVIEW, StrategyStatus.ACTIVE,
 })
 #: The filters of the Strategy list beyond the common ones: its type (names, any of), and the three review toggles.
 STRATEGY_FILTERS = COMMON_FILTERS | {"type", "roadmap_only", "target_passed_only", "no_measures_only"}
-OPEN_QUESTION_OPEN = frozenset({OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.READY_FOR_DECISION})
+OPEN_QUESTION_OPEN = frozenset({OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING})
 
 
 def _search_hit(filters: RecordFilters, code: str, text: str) -> bool:
@@ -433,7 +434,7 @@ STRATEGY_TABLE = RecordTableProvider(
         can_create=_all_org_members_may_create,
         can_update=_org_owner_check(user_satisfies_owner_role, StrategyScope.ORGANIZATION),
     ),
-    count=lambda db, user, project_id: count_rows(db, Strategy, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, Strategy, project_id, live=live(Strategy)),
 )
 
 
@@ -559,7 +560,7 @@ GUIDING_PRINCIPLE_TABLE = RecordTableProvider(
         can_create=_all_org_members_may_create,
         can_update=_org_owner_check(user_satisfies_guiding_principle_owner_role, GuidingPrincipleScope.ORGANIZATION),
     ),
-    count=lambda db, user, project_id: count_rows(db, GuidingPrinciple, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, GuidingPrinciple, project_id, live=live(GuidingPrinciple)),
 )
 
 
@@ -785,7 +786,7 @@ PAIN_POINT_TABLE = RecordTableProvider(
     can_update=_may_manage_pain_points,
     approval_gated=True,
     read_only_reason=lambda prepared, pain_point: edits.PAIN_POINT_LOCKED if is_pain_point_locked(pain_point) else None,
-    count=lambda db, user, project_id: count_rows(db, PainPoint, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, PainPoint, project_id, live=live(PainPoint)),
 )
 
 
@@ -873,7 +874,7 @@ OPEN_QUESTION_TABLE = RecordTableProvider(
     can_create=_all_may_create,
     can_update=_may_manage_open_questions,
     approval_gated=True,
-    count=lambda db, user, project_id: count_rows(db, OpenQuestion, project_id, live_only=True),
+    count=lambda db, user, project_id: count_rows(db, OpenQuestion, project_id, live=live(OpenQuestion)),
 )
 
 

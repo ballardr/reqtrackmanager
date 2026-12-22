@@ -9,7 +9,7 @@
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
-export type RequestStatus = "new" | "under_review" | "accepted" | "completed" | "rejected" | "withdrawn";
+export type RequestStatus = "new" | "under_review" | "accepted" | "completed" | "rejected" | "withdrawn" | "abandoned";
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   new: "New",
@@ -18,6 +18,7 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   completed: "Completed",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -28,6 +29,7 @@ export const REQUEST_STATUS_DESCRIPTION: Record<RequestStatus, string> = {
   completed: "Delivered; the requesters can be informed.",
   rejected: "Not taken forward, or merged into another request whose demand now includes this one. The reason is recorded with the request.",
   withdrawn: "Taken out of force with a reason after it was accepted.",
+  abandoned: "Dropped before it was accepted, with a reason. It can be restarted.",
 };
 
 /** The statuses of a request's main path, in order. */
@@ -41,6 +43,7 @@ export const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
   completed: "accent",
   rejected: "muted",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** Statuses the list's "Open only" view keeps (mirrors `REQUEST_OPEN_STATUSES` in the backend `service.py`). */
@@ -101,9 +104,8 @@ export interface EnhancementRequest extends ProjectScopedRow {
   project_id: string | null;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
+  /** Withdrawn, abandoned or rejected: read-only. */
+  is_ended: boolean;
   title: string;
   description: string;
   status: RequestStatus;

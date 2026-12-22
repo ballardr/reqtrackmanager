@@ -157,7 +157,7 @@ export function ProjectGuidingPrinciplesPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="guiding_principle" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="name" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

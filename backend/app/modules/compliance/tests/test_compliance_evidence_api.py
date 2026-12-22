@@ -83,7 +83,7 @@ def test_create_evidence_linked_to_requirement_and_action(client, admin_token, o
     assert evidence["provided_by"]
     assert evidence["provided_at"]
     assert evidence["validity_state"] == "valid"
-    assert evidence["is_archived"] is False
+    assert evidence["is_ended"] is False
     assert evidence["linked_requirement_ids"] == [pcr_id]
     assert evidence["linked_required_action_assessment_ids"] == [assessment_id]
 
@@ -188,7 +188,7 @@ def test_archive_and_unarchive_evidence(client, admin_token, org_id):
         f"{_project_base(project['id'])}/evidence/{evidence['id']}/archive", headers=auth_headers(admin_token)
     )
     assert archived.status_code == 200, archived.text
-    assert archived.json()["is_archived"] is True
+    assert archived.json()["is_ended"] is True
 
     double_archive = client.post(
         f"{_project_base(project['id'])}/evidence/{evidence['id']}/archive", headers=auth_headers(admin_token)
@@ -199,7 +199,7 @@ def test_archive_and_unarchive_evidence(client, admin_token, org_id):
         f"{_project_base(project['id'])}/evidence/{evidence['id']}/unarchive", headers=auth_headers(admin_token)
     )
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_archived"] is False
+    assert unarchived.json()["is_ended"] is False
 
     double_unarchive = client.post(
         f"{_project_base(project['id'])}/evidence/{evidence['id']}/unarchive", headers=auth_headers(admin_token)
@@ -410,7 +410,7 @@ def test_inline_upload_from_assessment_panel_creates_uploads_and_links_like_the_
     assert linked_evidence["linked_requirement_ids"] == [pcr_id]
     assert linked_evidence["provided_by"]
     assert linked_evidence["provided_at"]
-    assert linked_evidence["is_archived"] is False
+    assert linked_evidence["is_ended"] is False
 
     files = client.get(
         f"{_project_base(project['id'])}/evidence/{evidence['id']}/files", headers=auth_headers(admin_token)

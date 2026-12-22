@@ -71,7 +71,7 @@ export function LinkedRecordSummary({
           {code && <span className="artefact-links__code" title={node.label}>{recordCode.code(code, ownerCode)}</span>}
         </span>
         {statusLabel && <span className="artefact-links__meta">{statusLabel}</span>}
-        {node.is_archived && <span className="artefact-links__meta">{strings.artefactLinks.archivedBadge}</span>}
+        {node.is_ended && <span className="artefact-links__meta">{strings.artefactLinks.archivedBadge}</span>}
         {review}
         {edge.note && <span className="artefact-links__meta">{edge.note}</span>}
         {edge.detail && <span className="artefact-links__meta artefact-links__detail">{edge.detail}</span>}
@@ -93,7 +93,7 @@ export function LinkedRecordSummary({
       <Badge>{phrase}</Badge>
       <span className="artefact-links__target">{path ? <Link to={path}>{recordCode.label(node.label, ownerCode)}</Link> : recordCode.label(node.label, ownerCode)}</span>
       {statusLabel && <Badge tone="muted">{statusLabel}</Badge>}
-      {node.is_archived && <Badge tone="muted">{strings.artefactLinks.archivedBadge}</Badge>}
+      {node.is_ended && <Badge tone="muted">{strings.artefactLinks.archivedBadge}</Badge>}
       {review}
       {elsewhere && (
         <Link className={badgeClassName("info")} to={`/projects/${node.project_id}`}>

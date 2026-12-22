@@ -64,3 +64,44 @@ def test_registry_helpers_agree_with_the_declarations():
         )
         for state, kind in definition.state_kinds.items():
             assert registry.state_kind(artefact_type, state) == kind
+
+
+def test_every_working_state_can_be_abandoned_or_its_type_says_why_not():
+    """Abandon is a move from every working state to a state of kind Abandoned, unless the type states a reason."""
+    exempt = registry.get_not_abandonable_types()
+    for artefact_type, (_module, definition) in registry.get_lifecycles().items():
+        if artefact_type in _STAGE_PATHS:
+            continue
+        working = registry.working_states(definition)
+        abandoned = registry.states_of_kind(artefact_type, registry.STATE_KIND_ABANDONED)
+        if not working or artefact_type in exempt:
+            if artefact_type in exempt:
+                assert exempt[artefact_type].strip(), f"{artefact_type}: a type that cannot be abandoned gives its reason"
+            continue
+        assert abandoned, f"{artefact_type}: has working states but no Abandoned state"
+        for state in sorted(working):
+            assert definition.transitions.get(state, frozenset()) & abandoned, f"{artefact_type}: {state!r} offers no Abandon"
+
+
+def test_an_abandoned_or_rejected_state_returns_to_a_working_state_and_open_states_match_the_kinds():
+    for artefact_type, (_module, definition) in registry.get_lifecycles().items():
+        if artefact_type in _STAGE_PATHS:
+            continue
+        open_states = registry.open_states(artefact_type)
+        assert open_states is not None
+        assert not (open_states & registry.end_states(artefact_type)), artefact_type
+        assert open_states | registry.end_states(artefact_type) == _states(definition), artefact_type
+        for state in registry.states_of_kind(artefact_type, registry.STATE_KIND_ABANDONED):
+            targets = definition.transitions.get(state, frozenset())
+            assert targets <= registry.working_states(definition) | {definition.path[0]}, f"{artefact_type}: {state!r}"
+
+
+def test_the_reason_kinds_serve_the_end_kinds_they_are_declared_for():
+    from app.services import end_reasons
+
+    assert set(end_reasons.REASON_KINDS) == {"superseded", "retired", "revoked", "not_needed", "replaced", "inactive", "other"}
+    for kind in end_reasons.REASON_KINDS:
+        withdrawn = end_reasons.offered_for(kind, end_reasons.END_WITHDRAWN)
+        abandoned = end_reasons.offered_for(kind, end_reasons.END_ABANDONED)
+        expected = (True, True) if kind == "other" else (kind in {"superseded", "retired", "revoked"}, kind in {"not_needed", "replaced", "inactive"})
+        assert (withdrawn, abandoned) == expected

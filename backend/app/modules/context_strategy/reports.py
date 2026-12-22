@@ -47,6 +47,7 @@ from app.modules.context_strategy.labels import (
     SCORE_TARGET_STATUS_LABEL,
     label,
 )
+from app.modules.context_strategy.live import live
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleVersion,
@@ -66,7 +67,7 @@ from app.modules.context_strategy.pain_point_scores import (
     resolve_model,
 )
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME_KEY
-from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition, get_artefact_summary
+from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition, get_artefact_summary, summary_is_dropped
 from app.services import relationships
 from app.services.labels import REQUIREMENT_STATUS_LABEL, REQUIREMENT_STATUS_TONE
 from app.services.principals import principal_text
@@ -80,6 +81,7 @@ from app.services.report_framework import (
     normalise_metrics,
     tones_by_label,
 )
+from app.services.requirement_state import live_requirement
 from app.services.scoring import get_registered_scheme, resolve_effective_bands, resolve_effective_cell_ratings
 from app.services.scoring_custom import effective_scheme
 
@@ -90,15 +92,12 @@ GUIDING_PRINCIPLE_TYPE = "guiding_principle"
 REQUIREMENT_TYPE = "requirement"
 DECISION_TYPE = "decision"
 
-OPEN_PAIN_POINT_STATUSES = frozenset({PainPointStatus.SUBMITTED, PainPointStatus.TRIAGED, PainPointStatus.ACCEPTED})
-OPEN_QUESTION_OPEN_STATUSES = frozenset(
-    {OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.READY_FOR_DECISION}
-)
+OPEN_PAIN_POINT_STATUSES = frozenset({PainPointStatus.UNDER_REVIEW, PainPointStatus.ACCEPTED})
+OPEN_QUESTION_OPEN_STATUSES = frozenset({OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING})
 # A Future State that is still expected to arrive; Withdrawn ones
 # are not part of a forward-looking roadmap.
 ROADMAP_FUTURE_STATE_STATUSES = frozenset(
-    {StrategyStatus.DRAFT, StrategyStatus.PROPOSED, StrategyStatus.UNDER_REVIEW,
-     StrategyStatus.APPROVED, StrategyStatus.ACTIVE}
+    {StrategyStatus.DRAFT, StrategyStatus.UNDER_REVIEW, StrategyStatus.ACTIVE}
 )
 # An intentional item whose worst persona is at or above this share of the
 # top Severity level is a churn risk rather than an upsell lever (R9).
@@ -209,7 +208,7 @@ def _requirements(
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
             Requirement.id.in_(ids), Requirement.project_id.in_(project_ids),
-            Requirement.is_archived.is_(False), RequirementVersion.valid_to.is_(None),
+            live_requirement(), RequirementVersion.valid_to.is_(None),
         )
     ).all()
     from app.services.labels import requirement_status_label
@@ -439,7 +438,7 @@ def _score_pain_points(
     type_names: dict[uuid.UUID, str] = {}
     for project in req.eligible(db, "pain_point"):
         query = select(PainPoint).where(
-            PainPoint.project_id == project.id, PainPoint.is_archived.is_(False), PainPoint.status.in_(statuses),
+            PainPoint.project_id == project.id, live(PainPoint), PainPoint.status.in_(statuses),
         )
         if intentional is not None:
             query = query.where(PainPoint.is_intentional.is_(intentional))
@@ -724,7 +723,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     ])
     project_all = list(db.scalars(select(Strategy).where(
         Strategy.scope == StrategyScope.PROJECT, Strategy.project_id.in_([p.id for p in projects]),
-        Strategy.is_archived.is_(False),
+        live(Strategy),
     ).order_by(Strategy.unique_code, Strategy.id)).all())  # not-a-list: stable input to the report's own ordering
     org_links_out = _outgoing(db, STRATEGY_TYPE, [s.id for s in project_all], STRATEGY_TYPE)
     org_links_in = _incoming(db, STRATEGY_TYPE, [s.id for s in project_all], STRATEGY_TYPE)
@@ -735,7 +734,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
         pool.update({
             s.id: s for s in db.scalars(select(Strategy).where(
                 Strategy.id.in_(related_ids), Strategy.scope == StrategyScope.ORGANIZATION,
-                Strategy.organization_id == req.organization.id, Strategy.is_archived.is_(False),
+                Strategy.organization_id == req.organization.id, live(Strategy),
             )).all()
         })
     versions = _current_versions(db, StrategyVersion, "strategy_id", list(pool))
@@ -745,7 +744,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     if unknown:
         extra = list(db.scalars(select(Strategy).where(
             Strategy.id.in_(unknown), Strategy.scope == StrategyScope.ORGANIZATION,
-            Strategy.organization_id == req.organization.id, Strategy.is_archived.is_(False),
+            Strategy.organization_id == req.organization.id, live(Strategy),
         ).order_by(Strategy.unique_code, Strategy.id)).all())
         versions.update(_current_versions(db, StrategyVersion, "strategy_id", [s.id for s in extra]))
         future_state_ids |= _future_state_ids(db, extra, versions)
@@ -907,7 +906,7 @@ def _future_state_strategies(
     versions."""
     found = list(db.scalars(select(Strategy).where(
         Strategy.scope == StrategyScope.PROJECT, Strategy.project_id.in_([p.id for p in projects]),
-        Strategy.is_archived.is_(False),
+        live(Strategy),
     ).order_by(Strategy.unique_code, Strategy.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
     versions = _current_versions(db, StrategyVersion, "strategy_id", [s.id for s in found])
     keep = _future_state_ids(db, found, versions)
@@ -918,7 +917,7 @@ def _all_visible_strategy_ids(db: Session, req: ReportContext) -> set[uuid.UUID]
     """Ids of every non-archived Strategy the report scope can see: those of
     its projects, plus the organisation's own."""
     ids = db.scalars(select(Strategy.id).where(
-        Strategy.is_archived.is_(False),
+        live(Strategy),
         (Strategy.project_id.in_([p.id for p in req.projects]))
         | ((Strategy.scope == StrategyScope.ORGANIZATION) & (Strategy.organization_id == req.organization.id)),
     )).all()
@@ -946,7 +945,7 @@ def collect_pain_point_coverage(db: Session, req: ReportContext) -> ReportResult
         "Links to Requirements outside the projects you can read in this report are not counted.",
     ])
     pain_points = list(db.scalars(select(PainPoint).where(
-        PainPoint.project_id.in_([p.id for p in projects]), PainPoint.is_archived.is_(False),
+        PainPoint.project_id.in_([p.id for p in projects]), live(PainPoint),
     ).order_by(PainPoint.date_identified)).all()) if projects else []
     type_names: dict[uuid.UUID, str] = {}
     for pp in pain_points:
@@ -1039,7 +1038,7 @@ def collect_open_question_register(db: Session, req: ReportContext) -> ReportRes
     names = _project_names(projects)
     result = _result(req, "r4", "Open Question register", eligible=len(projects))
     questions = list(db.scalars(select(OpenQuestion).where(
-        OpenQuestion.project_id.in_([p.id for p in projects]), OpenQuestion.is_archived.is_(False),
+        OpenQuestion.project_id.in_([p.id for p in projects]), live(OpenQuestion),
         OpenQuestion.status.in_(OPEN_QUESTION_OPEN_STATUSES),
     ).order_by(OpenQuestion.unique_code, OpenQuestion.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
     owners = _owner_text(db, questions)
@@ -1174,7 +1173,7 @@ def collect_guiding_principle_usage(db: Session, req: ReportContext) -> ReportRe
         "links Decisions to principles.",
     ])
     principles = list(db.scalars(select(GuidingPrinciple).where(
-        GuidingPrinciple.is_archived.is_(False),
+        live(GuidingPrinciple),
         (GuidingPrinciple.project_id.in_([p.id for p in projects]))
         | ((GuidingPrinciple.scope == GuidingPrincipleScope.ORGANIZATION)
            & (GuidingPrinciple.organization_id == req.organization.id)),
@@ -1199,7 +1198,7 @@ def collect_guiding_principle_usage(db: Session, req: ReportContext) -> ReportRe
         decisions = 0
         for d in decision_ids.get(p.id, set()):
             summary = get_artefact_summary(db, DECISION_TYPE, d)
-            decisions += summary is not None and summary.project_id in project_ids and not summary.is_archived
+            decisions += summary is not None and summary.project_id in project_ids and not summary_is_dropped(DECISION_TYPE, summary)
         reqs = sum(1 for r in req_links.get(p.id, []) if r in requirements)
         items.append({
             "id": p.id, "code": _code(req, p), "tags": principle_tags.get(p.id, ""), "name": v.name, "scope": p.scope.value,
@@ -1274,7 +1273,7 @@ def collect_change_history(db: Session, req: ReportContext) -> ReportResult:
         if not enabled:
             continue
         artefacts = list(db.scalars(select(root).where(
-            root.is_archived.is_(False),
+            live(root),
             (root.project_id.in_(enabled)) | ((root.scope == org_scope) & (root.organization_id == req.organization.id)),
         ).order_by(root.unique_code, root.id)).all())  # not-a-list: stable input to the report's own ordering
         by_artefact: dict[uuid.UUID, list[Any]] = defaultdict(list)

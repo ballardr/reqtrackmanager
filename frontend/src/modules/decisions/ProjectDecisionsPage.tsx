@@ -10,7 +10,7 @@
  * It also fetches the project's decision types (`decisionTypes`) for the Type column and filter and the create and
  * detail forms; their CRUD is in Project Admin's `projectAdminSections` entry.
  *
- * The list opens on Decisions still to be made (draft, proposed, under review): the "Open only" filter is ticked and
+ * The list opens on Decisions still to be made (draft and under review): the "Open only" filter is ticked and
  * visible, and a link with a valid `status`, or `open=0`, starts with it off (`hooks/useOpenOnly.ts`).
  *
  * Links to and from a Decision are shown and edited in the shared Links panel on `DecisionDetailPage.tsx`, and appear
@@ -207,7 +207,7 @@ export function ProjectDecisionsPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="decision" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="unique_code" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

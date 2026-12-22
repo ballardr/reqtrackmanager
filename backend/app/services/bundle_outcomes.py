@@ -32,15 +32,15 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.record_outcome import OUTCOME_NOTE_LIMIT, RecordOutcome
 from app.models.user import User
-from app.modules.registry import STATE_KIND_REJECTED, STATE_KIND_WITHDRAWN, get_lifecycles
+from app.modules.registry import STATE_KIND_ABANDONED, STATE_KIND_REJECTED, STATE_KIND_WITHDRAWN, get_lifecycles
 from app.services.bundle_common import BundleImportWarnings
 from app.services.bundle_record_links import Collected, Restored
-from app.services.withdrawal_reasons import REASON_KINDS
+from app.services.end_reasons import REASON_KINDS
 
 #: The section of `project.json` and of `org.json`.
 PROJECT_SECTION = "record_outcomes"
 ORG_SECTION = "org_record_outcomes"
-_END_KINDS = (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED)
+_END_KINDS = (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_ABANDONED)
 
 
 def export_record_outcomes(db: Session, collected: Collected) -> list[dict[str, Any]]:

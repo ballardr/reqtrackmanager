@@ -69,15 +69,14 @@ def _decision(client, token, project_id, title, type_name="Architecture", **extr
 
 
 def _post(client, token, project_id, decision_id, action, expect=200, **body) -> dict:
-    # Transitions with no payload (propose, submit-for-review) take no body; every other action requires one.
-    payload = None if action in ("propose", "submit-for-review") else body
+    # Transitions with no payload (submit-for-review) take no body; every other action requires one.
+    payload = None if action == "submit-for-review" else body
     resp = client.post(f"{_base(project_id)}/{decision_id}/{action}", json=payload, headers=auth_headers(token))
     assert resp.status_code == expect, resp.text
     return resp.json()
 
 
 def _to_review(client, token, project_id, decision_id) -> None:
-    _post(client, token, project_id, decision_id, "propose")
     _post(client, token, project_id, decision_id, "submit-for-review")
 
 
@@ -113,7 +112,7 @@ def _backdate_status_entry(decision_id: str, days: int) -> None:
         stamp = datetime.now(UTC) - timedelta(days=days)
         db.execute(update(AuditEvent).where(
             AuditEvent.entity_type == "decision", AuditEvent.entity_id == decision_id,
-            AuditEvent.action.in_(["proposed", "submitted_for_review"]),
+            AuditEvent.action == "submitted_for_review",
         ).values(created_at=stamp))
         db.commit()
     finally:
@@ -128,7 +127,7 @@ def test_d1_register_lists_decisions_with_labels_people_and_supersession(client,
     _to_review(client, token, project["id"], new["id"])
     _post(client, token, project["id"], new["id"], "approve")
 
-    report = _report(client, token, project["id"], "decision-register")
+    report = _report(client, token, project["id"], "decision-register", include_archived=True)
     rows = {r[0]: r for r in _section(report, "register")["rows"]}
     columns = _section(report, "register")["columns"]
     old_row, new_row = rows[old["unique_code"]], rows[new["unique_code"]]
@@ -172,19 +171,17 @@ def test_d2_ageing_orders_by_wait_and_flags_overdue_and_missing_decision_maker(c
     me = _me(client, token)
     stale = _decision(client, token, project["id"], "Stale call", decision_maker={"type": "user", "id": me})
     fresh = _decision(client, token, project["id"], "Fresh call")
-    proposed = _decision(client, token, project["id"], "Just proposed", decision_maker={"type": "user", "id": me})
     _decision(client, token, project["id"], "Still a draft")
     _to_review(client, token, project["id"], stale["id"])
     _to_review(client, token, project["id"], fresh["id"])
-    _post(client, token, project["id"], proposed["id"], "propose")
     _backdate_status_entry(stale["id"], 30)
     _backdate_status_entry(fresh["id"], 3)
 
     report = _report(client, token, project["id"], "approval-ageing")
     awaiting = _section(report, "awaiting")
-    assert _col(awaiting, "Title") == ["Stale call", "Fresh call", "Just proposed"]  # longest wait first; draft excluded
-    assert _col(awaiting, "Days waiting") == ["30", "3", "0"]
-    assert _col(awaiting, "Status") == ["Under review", "Under review", "Proposed"]
+    assert _col(awaiting, "Title") == ["Stale call", "Fresh call"]  # longest wait first; draft excluded
+    assert _col(awaiting, "Days waiting") == ["30", "3"]
+    assert _col(awaiting, "Status") == ["Under review", "Under review"]
     assert _col(_section(report, "overdue"), "Title") == ["Stale call"]
     assert _col(_section(report, "unassigned"), "Title") == ["Fresh call"]
     assert _metric(report, "Longest wait (days)") == 30
@@ -200,7 +197,7 @@ def test_d2_leaves_out_decisions_that_have_a_verdict(client, admin_token):
     _, project, token = _setup(client, admin_token, "D2 Done Co")
     _approved(client, token, project["id"], "Settled")
     rejected = _decision(client, token, project["id"], "Declined")
-    _post(client, token, project["id"], rejected["id"], "propose")
+    _post(client, token, project["id"], rejected["id"], "submit-for-review")
     _post(client, token, project["id"], rejected["id"], "reject", comment="No")
 
     report = _report(client, token, project["id"], "approval-ageing")
@@ -218,7 +215,7 @@ def test_d3_log_covers_the_period_and_only_decisions_that_were_made(client, admi
     _approved(client, token, project["id"], "Old call", decision_date=(_today() - timedelta(days=400)).isoformat())
     _decision(client, token, project["id"], "Not yet made", decision_date=recent)
     declined = _decision(client, token, project["id"], "Declined call", decision_date=recent)
-    _post(client, token, project["id"], declined["id"], "propose")
+    _post(client, token, project["id"], declined["id"], "submit-for-review")
     _post(client, token, project["id"], declined["id"], "reject", comment="No")
 
     default = _report(client, token, project["id"], "decision-log")

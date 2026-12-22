@@ -165,7 +165,7 @@ def test_assignment_happy_path_materialises_assessment_rows(client, admin_token,
         assert row["explicit_applicability"] is None
         assert row["effective_applicability"] == "applicable"
         assert row["applicability_source"] == "explicit"
-        assert row["approval_state"] == "not_assessed"
+        assert row["approval_state"] == "needs_assessment"
 
     child_pcr_id = by_requirement_id[child["id"]]["id"]
     actions = client.get(

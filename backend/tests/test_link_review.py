@@ -33,7 +33,7 @@ def _move(world: World, project: dict, record: uuid.UUID, move: str, body: dict 
 
 
 def _withdraw(world: World, project: dict, record: uuid.UUID, kind: str = "retired") -> None:
-    reasons = world.client.get(f"/api/v1/projects/{project['id']}/withdrawal-reasons", headers=auth_headers(world.token)).json()
+    reasons = world.client.get(f"/api/v1/projects/{project['id']}/end-reasons", headers=auth_headers(world.token)).json()
     reason = next(r for r in reasons if r["kind"] == kind)
     done = _move(world, project, record, "withdraw", {"reason_id": reason["id"], "note": "No longer needed"})
     assert done.status_code == 200, done.text

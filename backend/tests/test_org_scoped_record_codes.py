@@ -314,8 +314,8 @@ def test_the_database_refuses_a_duplicate_code_within_one_owner(client, admin_to
     mine = _persona(client, token, f"/api/v1/projects/{project['id']}")
     with SessionLocal() as db, pytest.raises(IntegrityError):
         db.execute(sql_text(
-            "INSERT INTO personas (id, created_at, updated_at, scope, organization_id, unique_code, creator_id, is_archived) "
-            "SELECT gen_random_uuid(), now(), now(), 'organization', organization_id, unique_code, creator_id, false "
+            "INSERT INTO personas (id, created_at, updated_at, scope, organization_id, unique_code, creator_id) "
+            "SELECT gen_random_uuid(), now(), now(), 'organization', organization_id, unique_code, creator_id "
             "FROM personas WHERE id = :i"
         ), {"i": owned["id"]})
         db.flush()

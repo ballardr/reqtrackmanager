@@ -7,7 +7,7 @@ the record's offered moves all read one source.
 
 Responsibilities:
 - Build each definition from `transitions.STATUS_MOVES` (the one map of legal moves) with the formal labels.
-- Declare Proposed optional; Active is the end of the path (Withdrawn and Rejected are off it); nothing is gated, because
+- Declare Under review optional; Active is the end of the path (Withdrawn and Rejected are off it); nothing is gated, because
   no move needs a second person's decision.
 - `ProjectMoves`: the moves a record in a status may make in a project, once the project's turned-off states are
   stepped over (what a record's "Change status" menu offers and the move endpoints accept), resolved once per project.
@@ -47,15 +47,18 @@ from app.modules.architecture.service import (
 )
 from app.modules.architecture.transitions import STATUS_MOVES, allowed_moves
 from app.modules.registry import (
+    STATE_KIND_ABANDONED,
     STATE_KIND_APPROVED,
+    STATE_KIND_DRAFT,
     STATE_KIND_REJECTED,
+    STATE_KIND_UNDER_REVIEW,
     STATE_KIND_WITHDRAWN,
     LifecycleDefinition,
     StateAccess,
 )
 from app.services.lifecycles import ResolvedLifecycle, lifecycle_for, next_states, table_from_enum
 
-_PATH = ("draft", "proposed", "active", "withdrawn")
+_PATH = ("draft", "under_review", "active")
 
 
 def _entry_guard(permission: str) -> Callable[[Session, User, Project, uuid.UUID, str], None]:
@@ -107,18 +110,9 @@ def _access(model: type, artefact_type: str) -> StateAccess:
         except RuleError as exc:
             raise ValueError(str(exc)) from exc
 
-    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
-        record = db.get(model, record_id)
-        return record is not None and record.is_archived
 
-    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
-        from app.modules.architecture.records import set_archive_flag
 
-        record = db.get(model, record_id)
-        if record is not None:
-            set_archive_flag(record, user, archived)
-
-    return StateAccess(current=current, move=move, is_archived=is_archived, set_archived=set_archived)
+    return StateAccess(current=current, move=move)
 
 
 def _organization_guard(db: Session, user: User, organization_id: uuid.UUID, record_id: uuid.UUID, state: str) -> None:
@@ -129,11 +123,12 @@ def _organization_guard(db: Session, user: User, organization_id: uuid.UUID, rec
 def _definition(label: str, permission: str, model: type, artefact_type: str) -> LifecycleDefinition:
     return LifecycleDefinition(
         label=label, path=_PATH, transitions=table_from_enum(STATUS_MOVES), labels=RECORD_STATUS_LABEL,
-        optional=("proposed",), entry_guard=_entry_guard(permission), record_model=model,
+        optional=("under_review",), entry_guard=_entry_guard(permission), record_model=model,
         organization_entry_guard=_organization_guard if artefact_type == ELEMENT_ARTEFACT_TYPE else None,
         access=_access(model, artefact_type),
         state_kinds={
-            "active": STATE_KIND_APPROVED, "rejected": STATE_KIND_REJECTED, "withdrawn": STATE_KIND_WITHDRAWN,
+            "draft": STATE_KIND_DRAFT, "under_review": STATE_KIND_UNDER_REVIEW, "active": STATE_KIND_APPROVED,
+            "rejected": STATE_KIND_REJECTED, "withdrawn": STATE_KIND_WITHDRAWN, "abandoned": STATE_KIND_ABANDONED,
         },
     )
 
@@ -173,7 +168,7 @@ class ProjectMoves:
 
         Returns:
             The legal next statuses in the order of `transitions.STATUS_MOVES` (the menu order), with a turned-off status
-            replaced by the statuses beyond it, and without Withdrawn (made with the Withdraw action).
+            replaced by the statuses beyond it, and without Withdrawn and Abandoned (made with the Withdraw and Abandon actions).
         """
         if project_id is None:
             return allowed_moves(status)
@@ -182,4 +177,4 @@ class ProjectMoves:
         effective = next_states(self._resolved[project_id], status)
         listed = allowed_moves(status)
         moves = [m for m in listed if m in effective] + [m for m in effective if m not in listed]
-        return [m for m in moves if m != RecordStatus.WITHDRAWN.value]
+        return [m for m in moves if m not in (RecordStatus.WITHDRAWN.value, RecordStatus.ABANDONED.value)]

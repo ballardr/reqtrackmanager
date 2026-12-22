@@ -43,7 +43,7 @@ import { RecordDiscussion } from "../../components/RecordDiscussion";
 import { RecordHeader } from "../../components/RecordHeader";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { useLifecycleTransition, type LifecycleAction } from "../../components/useLifecycleTransition";
-import { useArchiveAction, useConfirmedAction } from "../../components/useConfirmedAction";
+import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { RecordVisibilityControl } from "./RecordVisibilityControl";
 import { RepresentationPanel } from "./RepresentationPanel";
 import { StakeholderFormModal } from "./StakeholderFormModal";
@@ -209,19 +209,6 @@ export function StakeholderDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Stakeholder",
-    isArchived: stakeholder?.is_archived ?? false,
-    hidden: !stakeholder || readOnlyInProject,
-    archiveBody: "This Stakeholder will no longer appear in the active list. Nothing is deleted.",
-    onToggle: async () => {
-      if (!scopeId || !stakeholder) return;
-      await run(
-        () => (stakeholder.is_archived ? scopedApi.unarchive(scopeId, stakeholder.id) : scopedApi.archive(scopeId, stakeholder.id)),
-        stakeholder.is_archived ? "Stakeholder unarchived." : "Stakeholder archived.",
-      );
-    },
-  });
   const eraseAction = useConfirmedAction({
     label: "Delete permanently",
     danger: true,
@@ -280,7 +267,6 @@ export function StakeholderDetailPage() {
           <>
             <Badge>{STAKEHOLDER_SCOPE_LABEL[stakeholder.scope]}</Badge>
             <Badge tone={STAKEHOLDER_STATUS_TONE[stakeholder.status]}>{STAKEHOLDER_STATUS_LABEL[stakeholder.status]}</Badge>
-            {stakeholder.is_archived && <Badge tone="muted">Archived</Badge>}
           </>
         }
         version={stakeholder.version_number}
@@ -291,10 +277,9 @@ export function StakeholderDetailPage() {
           onChanged: () => void scopedApi.get(scopeId, stakeholder.id).then(setStakeholder),
           stateLabels: STAKEHOLDER_STATUS_LABEL, refreshKey: stakeholder.status,
         }}
-        actions={[archive.item, eraseAction.item]}
+        actions={[eraseAction.item]}
         lifecycle={lifecycle}
       />
-      {archive.dialog}
       {lifecycleDialog}
       {eraseAction.dialog}
 

@@ -30,7 +30,6 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { ResourcePickerModal } from "../../components/ResourcePickerModal";
 import { Spinner } from "../../components/Spinner";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import * as complianceApi from "./api";
@@ -39,7 +38,7 @@ import { projectCompliancePath } from "./paths";
 import { MarkdownView } from "../../components/MarkdownView";
 import { markdownPlainText } from "../../utils/markdownPlain";
 import {
-  COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL, COMPLIANCE_EVIDENCE_VALIDITY_STATE_TONE,
+  COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL, COMPLIANCE_EVIDENCE_VALIDITY_STATE_TONE, EVIDENCE_STATUS_LABEL,
   type ComplianceEvidence, type ComplianceEvidenceRevalidation,
 } from "./types";
 
@@ -74,24 +73,6 @@ export function EvidenceDetailPage() {
     }
   }, [projectId, evidenceId]);
 
-  const archive = useArchiveAction({
-    noun: "evidence",
-    isArchived: evidence?.is_archived ?? false,
-    hidden: !evidence,
-    archiveBody: "This evidence will be marked no longer applicable. Any approvals it supports may require reassessment. Nothing is deleted.",
-    onToggle: async () => {
-      if (!projectId || !evidence) return;
-      try {
-        setEvidence(await (evidence.is_archived
-          ? complianceApi.unarchiveEvidence(projectId, evidence.id)
-          : complianceApi.archiveEvidence(projectId, evidence.id)));
-        showToast(evidence.is_archived ? "Evidence unarchived." : "Evidence archived.");
-      } catch (err) {
-        showToast(toErrorMessage(err, "Could not update evidence."), "error");
-      }
-    },
-  });
-
   if (!projectId || !evidenceId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (evidence === null || project === null) return <Spinner />;
@@ -119,17 +100,19 @@ export function EvidenceDetailPage() {
         back={{ to: projectCompliancePath(projectId, "evidence"), label: "Evidence" }}
         badges={
           <>
-            {evidence.is_archived && <Badge tone="muted">Archived</Badge>}
             <Badge tone={COMPLIANCE_EVIDENCE_VALIDITY_STATE_TONE[evidence.validity_state]}>
               {COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL[evidence.validity_state]}
             </Badge>
           </>
         }
         subtitle={evidence.expiry_date ? `Expires ${evidence.expiry_date}` : undefined}
-        onEdit={evidence.is_archived ? undefined : () => setEditing(true)}
-        actions={[{ label: "Revalidate", onSelect: () => setRevalidating(true) }, archive.item]}
+        onEdit={evidence.is_ended ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "compliance_evidence", recordId: evidence.id, projectId,
+          onChanged: () => void complianceApi.getEvidence(projectId, evidence.id).then(setEvidence), stateLabels: EVIDENCE_STATUS_LABEL, refreshKey: evidence.status,
+        }}
+        actions={[{ label: "Revalidate", onSelect: () => setRevalidating(true) }]}
       />
-      {archive.dialog}
         <DetailCard>
           {evidence.description ? <MarkdownView text={evidence.description} /> : <p style={{ margin: 0 }}><span className="text-muted">No description.</span></p>}
           {evidence.issuing_organisation && <RecordField label="Issuing organisation" value={evidence.issuing_organisation} />}

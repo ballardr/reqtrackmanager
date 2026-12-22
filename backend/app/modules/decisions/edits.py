@@ -27,6 +27,7 @@ from app.modules.decisions.models import Decision, ProjectDecisionType
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, resolve_decision_type
 from app.schemas.principal import PrincipalRef
 from app.services.audit import log_event
+from app.services.ended_filter import live_flat
 from app.services.markdown_text import MarkdownLimitError, validate_markdown
 from app.services.principals import principal_filter_clause, validate_principal
 from app.services.rbac import user_satisfies_module_role
@@ -93,7 +94,7 @@ def filter_decisions(
     caller's own and their groups'), oldest first. The tag filter and the search box are applied by the caller."""
     query = select(Decision).where(Decision.project_id == project_id)
     if not include_archived:
-        query = query.where(Decision.is_archived.is_(False))
+        query = query.where(live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
     if decision_type_id:
         # An id of the project's effective list: a project row, or an organisation type no Decision has used yet.
         query = query.where(Decision.decision_type_id.in_(

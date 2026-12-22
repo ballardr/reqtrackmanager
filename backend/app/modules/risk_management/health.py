@@ -45,7 +45,7 @@ def measure_risks(db: Session, project_id: uuid.UUID) -> HealthMeasure:
         The total of counted risks and how many are handled.
     """
     counts = versioned_status_counts(
-        db, Risk, RiskVersion, "risk_id", RiskVersion.status, Risk.project_id == project_id, Risk.is_archived.is_(False),
+        db, Risk, RiskVersion, "risk_id", RiskVersion.status, Risk.project_id == project_id,
     )
     return measure_from_counts(counts, _COUNTED, _HANDLED)
 

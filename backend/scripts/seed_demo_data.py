@@ -359,10 +359,9 @@ def complete_requirement(headers: dict, project_id: str, requirement_id: str) ->
 
 
 def archive_requirement(headers: dict, project_id: str, requirement_id: str) -> None:
-    """Archives a requirement (soft-delete, C-A-06). Left archived rather
-    than restored in the demo dataset so a reviewer has a concrete example
-    to click "Restore" on — see `POST .../unarchive`, added because archive was one-way for requirements, unlike
-    projects."""
+    """Ends a requirement (soft-delete, C-A-06). Left ended rather than
+    reinstated in the demo dataset so a reviewer has a concrete example
+    to click "Reinstate" on."""
     r = web.delete(f"{BASE}/projects/{project_id}/requirements/{requirement_id}", headers=headers, timeout=30)
     r.raise_for_status()
 
@@ -1054,9 +1053,9 @@ def add_action_comment(headers: dict, project_id: str, action_id: str, body: str
 
 
 def archive_action(headers: dict, project_id: str, action_id: str) -> None:
-    """Archives a requirement action. Left archived rather than restored in
+    """Ends a requirement action. Left ended rather than reinstated in
     the demo dataset so a reviewer has a concrete example to click
-    "Restore" on — see `POST .../unarchive`, added because archive was one-way for actions, unlike projects."""
+    "Reinstate" on."""
     r = web.post(f"{BASE}/projects/{project_id}/actions/{action_id}/archive", headers=headers, timeout=30)
     r.raise_for_status()
 
@@ -1121,17 +1120,17 @@ DRONE_REQUIREMENTS = [
     ("Withstand sustained wind gusts of up to 45 km/h without loss of stability",
      "Coastal and offshore inspection sites regularly see gusts in this range; grounding the fleet "
      "below this threshold would make several existing customer sites unviable. The gust load scales with the "
-     "dynamic pressure \\(q = \\tfrac{1}{2}\\rho v^{2}\\), and 45 km/h is \\(v = 12.5\\) m/s.", "AF", "FN", "reviewed", {}),
+     "dynamic pressure \\(q = \\tfrac{1}{2}\\rho v^{2}\\), and 45 km/h is \\(v = 12.5\\) m/s.", "AF", "FN", "under_review", {}),
     ("Stream live video telemetry to the ground station at a minimum of 24fps",
      "Below 24fps, operators reported difficulty judging distance to structures during close-approach "
-     "inspection manoeuvres in the beta program.", "AV", "FN", "reviewed", {}),
+     "inspection manoeuvres in the beta program.", "AV", "FN", "under_review", {}),
     ("Log all flight-critical state transitions to onboard non-volatile storage",
      "Required for post-incident analysis and is also a precondition for the Part 107 remote ID "
      "compliance work below — investigators expect a retrievable flight log independent of the "
      "telemetry uplink.", "FW", "REG", "approved", {}),
     ("Support geofencing with a configurable no-fly boundary",
      "Several customer sites are adjacent to controlled airspace; a configurable boundary lets us "
-     "onboard those sites without a bespoke firmware build per customer.", "FW", "SAF", "reviewed", {}),
+     "onboard those sites without a bespoke firmware build per customer.", "FW", "SAF", "under_review", {}),
     ("Trigger an audible and visual alert prior to autonomous landing",
      "Ground crew and bystanders need advance warning before an unattended landing, particularly on "
      "sites with pedestrian traffic near the landing pad.", "AV", "SAF", "draft", {}),
@@ -1164,10 +1163,10 @@ CLOUD_REQUIREMENTS = [
      "12-month fleet growth forecast.", "DP", "PERF", "approved", {}),
     ("Display live drone telemetry with end-to-end latency under 2 seconds",
      "Operators use the dashboard as a secondary situational-awareness view during flight; latency "
-     "beyond a couple of seconds undermines trust in it as a safety backstop.", "WD", "FN", "reviewed", {}),
+     "beyond a couple of seconds undermines trust in it as a safety backstop.", "WD", "FN", "under_review", {}),
     ("Retain raw flight telemetry for a minimum of 12 months",
      "Matches the retention period referenced in customer inspection-report contracts and gives a "
-     "full seasonal cycle of history for trend analysis.", "DP", "FN", "reviewed", {"review_in_days": -2}),
+     "full seasonal cycle of history for trend analysis.", "DP", "FN", "under_review", {"review_in_days": -2}),
     ("Provide role-based access control scoped to individual fleets",
      "Several customers operate as resellers with their own sub-customers and need to restrict each "
      "sub-customer's users to only their own aircraft.", "API", "SEC", "approved", {}),
@@ -1177,7 +1176,7 @@ CLOUD_REQUIREMENTS = [
      "WD", "FN", "draft", {}),
     ("Maintain 99.9% API availability measured monthly",
      "99.9% is the availability figure already committed to in the current enterprise SLA template; "
-     "this requirement exists so engineering is held to the same number sales is quoting.", "API", "REL", "reviewed", {}),
+     "this requirement exists so engineering is held to the same number sales is quoting.", "API", "REL", "under_review", {}),
     ("Automatically flag telemetry anomalies indicative of sensor failure",
      "Early detection of a degrading sensor lets maintenance schedule a repair before it causes an "
      "in-flight incident, rather than discovering it during post-flight review.", "DP", "FN", "draft", {}),
@@ -1202,7 +1201,7 @@ AVIONICS_REQUIREMENTS = [
     ("Detect and flag GPS spoofing via cross-check against IMU dead-reckoning",
      "A diverging GPS/IMU solution beyond the expected drift envelope is the leading indicator of "
      "spoofing seen in the fleet's incident reports to date; flagging it lets the flight controller "
-     "fall back to dead-reckoning rather than trusting a compromised fix.", "SN", "SAF", "reviewed", {}),
+     "fall back to dead-reckoning rather than trusting a compromised fix.", "SN", "SAF", "under_review", {}),
     ("Report sensor self-test results to the ground station on every power-on",
      "Field crews currently only discover a degraded sensor mid-flight; surfacing self-test results "
      "at power-on lets them stand down before launch instead.", "SN", "FN", "draft", {}),
@@ -1582,7 +1581,7 @@ def main(*, for_testing: bool = False) -> None:
     schedule_phase(h_pm, drone["id"], drone_validation["id"], "tendering", today + timedelta(days=15), today + timedelta(days=45))
     print("Seeding Falcon-3 requirements...")
     drone_reqs = seed_project(h_pm, drone, drone_components, drone_categories, DRONE_REQUIREMENTS, demo_admin["user_id"])
-    print("Archiving a descoped Falcon-3 requirement (demonstrates the 'Include archived' filter and Restore button)...")
+    print("Archiving a descoped Falcon-3 requirement (demonstrates the 'Include ended' filter and Restart)...")
     archive_requirement(h_pm, drone["id"], drone_reqs["Support geofencing with a configurable no-fly boundary"]["id"])
     print("Placing the Falcon-3 return-to-launch requirement in the avionics component too (a requirement alias with a code of its own)...")
     place_requirement_in_component(
@@ -1632,8 +1631,8 @@ def main(*, for_testing: bool = False) -> None:
         "Reviewed against the current rule text — one broadcast field was using the wrong units, fixed in "
         "firmware rev 2.3.1. No other gaps found.",
     )
-    # Completed and signed off — archived to demonstrate the 'Include
-    # archived' filter and Restore button on ActionDetailPage.
+    # Completed and signed off — withdrawn to demonstrate the 'Include
+    # ended' filter and Reinstate on ActionDetailPage.
     archive_action(h_pm, drone["id"], firmware_review["id"])
     print("Attaching files across Falcon-3 (direct requirement attachment + action attachment)...")
     # `preflight_req` is still `draft` here, so it accepts a direct attachment; `remote_id_req` is locked from

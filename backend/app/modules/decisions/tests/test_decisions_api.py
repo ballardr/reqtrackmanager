@@ -104,8 +104,6 @@ def _create_decision(client, token, project_id, decision_type_id, **extra) -> di
 
 
 def _advance_to_under_review(client, token, project_id, decision_id) -> dict:
-    resp = client.post(f"{_base(project_id)}/{decision_id}/propose", headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(f"{_base(project_id)}/{decision_id}/submit-for-review", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
     return resp.json()
@@ -166,7 +164,7 @@ def test_create_get_list_update_and_lock_after_approval(client, admin_token):
 
     archived = client.post(f"{_base(project['id'])}/{created['id']}/archive", headers=auth_headers(token))
     assert archived.status_code == 200
-    assert archived.json()["is_archived"] is True
+    assert archived.json()["status"] == "withdrawn"
 
     default_listing = client.get(_base(project["id"]), headers=auth_headers(token))
     assert all(d["id"] != created["id"] for d in default_listing.json())
@@ -175,7 +173,7 @@ def test_create_get_list_update_and_lock_after_approval(client, admin_token):
 
     unarchived = client.post(f"{_base(project['id'])}/{created['id']}/unarchive", headers=auth_headers(token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_archived"] is False
+    assert unarchived.json()["status"] == "approved"
 
 
 def test_creating_a_decision_404s_when_the_module_is_disabled(client, admin_token):
@@ -235,10 +233,10 @@ def test_cross_project_access_is_404(client, admin_token):
     assert resp.status_code == 404
 
 
-# --- RBAC: ordinary member propose-own vs. decision_owner/decision_approver --
+# --- RBAC: ordinary member submit-own vs. decision_owner/decision_approver --
 
 
-def test_ordinary_member_can_propose_own_decision_but_not_edit_it(client, admin_token):
+def test_ordinary_member_can_submit_own_decision_but_not_edit_it(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "Decision API Member RBAC Co")
     decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
     _member_id, member_token = _add_plain_member(
@@ -248,18 +246,18 @@ def test_ordinary_member_can_propose_own_decision_but_not_edit_it(client, admin_
     own_decision = _create_decision(client, member_token, project["id"], decision_type_id)
     assert own_decision["status"] == "draft"
 
-    proposed = client.post(f"{_base(project['id'])}/{own_decision['id']}/propose", headers=auth_headers(member_token))
-    assert proposed.status_code == 200, proposed.text
-    assert proposed.json()["status"] == "proposed"
+    submitted = client.post(f"{_base(project['id'])}/{own_decision['id']}/submit-for-review", headers=auth_headers(member_token))
+    assert submitted.status_code == 200, submitted.text
+    assert submitted.json()["status"] == "under_review"
 
     edit_attempt = client.put(
-        f"{_base(project['id'])}/{own_decision['id']}", json={**proposed.json(), "title": "New title"},
+        f"{_base(project['id'])}/{own_decision['id']}", json={**submitted.json(), "title": "New title"},
         headers=auth_headers(member_token),
     )
     assert edit_attempt.status_code == 403
 
 
-def test_ordinary_member_cannot_propose_someone_elses_decision(client, admin_token):
+def test_ordinary_member_cannot_submit_someone_elses_decision(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "Decision API Member Propose Others Co")
     decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
     _member_id, member_token = _add_plain_member(
@@ -268,7 +266,7 @@ def test_ordinary_member_cannot_propose_someone_elses_decision(client, admin_tok
     pm_owned_decision = _create_decision(client, org_admin_token, project["id"], decision_type_id)
 
     resp = client.post(
-        f"{_base(project['id'])}/{pm_owned_decision['id']}/propose", headers=auth_headers(member_token)
+        f"{_base(project['id'])}/{pm_owned_decision['id']}/submit-for-review", headers=auth_headers(member_token)
     )
     assert resp.status_code == 403
 

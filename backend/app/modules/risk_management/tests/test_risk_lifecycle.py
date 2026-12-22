@@ -116,7 +116,7 @@ def test_table_covers_every_status_and_never_loops_to_itself():
 def test_main_line_to_mitigated_and_closed_records_each_version(client, admin_token):
     org, project, token = setup(client, admin_token, "Risk Life Main Co")
     risk = create_risk(client, token, project["id"])
-    assert risk["allowed_next_statuses"] == ["assessed", "rejected"]
+    assert risk["allowed_next_statuses"] == ["assessed", "abandoned", "rejected"]
     _ready(client, token, org, project, risk)
 
     for target in ("assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed"):
@@ -153,10 +153,10 @@ def test_outcomes_from_assessed_lead_to_closed(client, admin_token, outcome):
     _walk(client, token, project["id"], risk["id"], "assessed", outcome, "completed")
 
 
-def test_rejected_from_identified_then_closed_or_back_to_identified(client, admin_token):
+def test_rejected_from_identified_goes_back_to_identified(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Life Reject Co")
     risk = create_risk(client, token, project["id"])
-    _walk(client, token, project["id"], risk["id"], "rejected", "identified", "rejected", "completed")
+    _walk(client, token, project["id"], risk["id"], "rejected", "identified", "rejected", "identified")
 
 
 @pytest.mark.parametrize(
@@ -389,12 +389,12 @@ def risk_value(client, token, project, risk, field):
 # --- Archive, tenancy, audit -------------------------------------------------
 
 
-def test_an_archived_risk_cannot_change_status(client, admin_token):
+def test_an_ended_risk_cannot_change_status(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Life Archived Co")
     risk = _score_and_create(client, token, project)
     client.post(_url(project["id"], risk["id"]) + "/archive", headers=auth_headers(token))
     resp = _move(client, token, project["id"], risk["id"], "assessed")
-    assert resp.status_code == 409 and "unarchive" in resp.text
+    assert resp.status_code == 409 and "Abandoned" in resp.text
     client.post(_url(project["id"], risk["id"]) + "/unarchive", headers=auth_headers(token))
     assert _move(client, token, project["id"], risk["id"], "assessed").status_code == 200
 

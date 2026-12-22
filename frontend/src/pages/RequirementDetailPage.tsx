@@ -56,7 +56,6 @@ import { Spinner } from "../components/Spinner";
 import { RecordHeader } from "../components/RecordHeader";
 import type { LifecyclePromote } from "../components/LifecycleTrack";
 import { lifecycleSteps } from "../components/lifecycleSteps";
-import { useConfirmedAction } from "../components/useConfirmedAction";
 import { useAuth } from "../context/AuthContext";
 import { useOrgLabelCapitalized } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
@@ -449,28 +448,6 @@ export function RequirementDetailPage() {
     }
   }
 
-  async function archive() {
-    try {
-      await api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}`);
-      showToast(strings.requirements.archived);
-      navigate(`/projects/${projectId}/requirements`);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
-  // Restore fires at once without a `ConfirmDialog` (as ProjectAdminPage's
-  // unarchive does) because it is reversible.
-  async function restore() {
-    try {
-      await api.post(`/api/v1/projects/${projectId}/requirements/${requirementId}/unarchive`);
-      showToast(strings.requirements.restored);
-      reload();
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
   async function approveRequirement(comment: string) {
     setApproving(false);
     try {
@@ -554,23 +531,10 @@ export function RequirementDetailPage() {
     reload();
   }
 
-  const archiveAction = useConfirmedAction(
-    requirement && {
-      label: requirement.is_archived ? strings.requirements.restore : strings.requirements.archive,
-      danger: !requirement.is_archived,
-      hidden: !canArchive,
-      immediate: requirement.is_archived,
-      title: strings.requirements.archiveTitle,
-      message: strings.requirements.archiveConfirm,
-      confirmLabel: strings.requirements.archive,
-      onConfirm: requirement.is_archived ? restore : archive,
-    },
-  );
-
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!requirement) return <Spinner />;
 
-  // The next forward move: approval from draft or reviewed (a project manager, through the approval dialog), then
+  // The next forward move: approval from draft or under review (a project manager, through the approval dialog), then
   // completion of an approved requirement. Reverting completion is a row of the actions menu.
   let nextPromotion: LifecyclePromote | undefined;
   if (requirement.requires_approval) {
@@ -621,7 +585,6 @@ export function RequirementDetailPage() {
         } : undefined}
         approval={approval.status}
         tags={projectId && requirementId ? <RecordTags projectId={projectId} artefactType="requirement" artefactId={requirementId} /> : undefined}
-        badges={requirement.is_archived ? <Badge>{strings.requirements.archivedBadge}</Badge> : undefined}
         actions={[
           {
             label: requirement.is_subscribed ? strings.requirements.unsubscribe : strings.requirements.subscribe,
@@ -629,26 +592,26 @@ export function RequirementDetailPage() {
             onSelect: toggleSubscription,
           },
           // Only offered once the {requirement} is actually locked — a change request against a
-          // still-draft/reviewed one is rejected server-side; an unlocked {requirement} is edited directly.
+          // still-draft or under-review one is rejected server-side; an unlocked {requirement} is edited directly.
           requirement.is_locked && {
             label: strings.requirements.makeChangeRequest,
             icon: <GitPullRequest />,
             onSelect: () => navigate(`/projects/${projectId}/change-requests?requirement=${requirementId}`),
           },
           canArchive && requirement.is_completed && { label: strings.requirements.unmarkCompleted, onSelect: unmarkCompleted },
-          archiveAction.item,
         ]}
         lifecycle={{
-          steps: lifecycleSteps(requirement.status === "reviewed" ? ["draft", "reviewed", "approved", "completed"] : ["draft", "approved", "completed"], { ...REQUIREMENT_STATUS_LABEL, completed: strings.requirements.completedBadge }, {
+          steps: lifecycleSteps(requirement.status === "under_review" ? ["draft", "under_review", "approved", "completed"] : ["draft", "approved", "completed"], { ...REQUIREMENT_STATUS_LABEL, completed: strings.requirements.completedBadge }, {
             descriptions: strings.requirements.stateDescription,
             locked: { approved: strings.requirements.lockedReason, completed: strings.requirements.lockedReason },
           }),
           current: requirement.is_completed ? "completed" : requirement.status,
-          offPath: { key: "withdrawn", label: REQUIREMENT_STATUS_LABEL.withdrawn, description: strings.requirements.stateDescription.withdrawn },
+          offPath: requirement.status === "abandoned"
+            ? { key: "abandoned", label: REQUIREMENT_STATUS_LABEL.abandoned, description: strings.requirements.stateDescription.abandoned }
+            : { key: "withdrawn", label: REQUIREMENT_STATUS_LABEL.withdrawn, description: strings.requirements.stateDescription.withdrawn },
           promote: nextPromotion,
         }}
       />
-      {archiveAction.dialog}
       {approving && (
         <CommentConfirmDialog
           title={strings.requirements.approveDialogTitle}

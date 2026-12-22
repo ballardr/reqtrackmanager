@@ -17,7 +17,7 @@ export const LINKS_ARTEFACT_ID = "artefact-1";
 export function buildGraphNode(overrides: Partial<LinkGraphNode> = {}): LinkGraphNode {
   return {
     type: "decision", id: "dec-1", type_label: "Decision", label: "DEC-001 Use Postgres", status: "draft",
-    is_archived: false, depth: 1, project_id: LINKS_PROJECT_ID, project_name: "Alpha", ...overrides,
+    is_ended: false, depth: 1, project_id: LINKS_PROJECT_ID, project_name: "Alpha", ...overrides,
   };
 }
 
@@ -122,7 +122,7 @@ export function buildTraceApi(records: TraceRecord[], links: TraceLink[]): Artef
     const r = byId.get(id)!;
     return {
       type: r.type ?? "requirement", id, type_label: r.typeLabel ?? "Requirement", label: r.label,
-      status: r.status ?? null, is_archived: r.isArchived ?? false, depth,
+      status: r.status ?? null, is_ended: r.isArchived ?? false, depth,
       project_id: r.projectId === undefined ? LINKS_PROJECT_ID : r.projectId,
       project_name: r.projectName === undefined ? "Alpha" : r.projectName,
     };

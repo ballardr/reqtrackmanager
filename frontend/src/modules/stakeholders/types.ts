@@ -14,12 +14,13 @@ import type { BadgeTone, Principal } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
 export type PersonaScope = "organization" | "project";
-export type PersonaStatus = "draft" | "active" | "withdrawn";
+export type PersonaStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const PERSONA_STATUS_LABEL: Record<PersonaStatus, string> = {
   draft: "Draft",
   active: "Active",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
@@ -27,12 +28,14 @@ export const PERSONA_STATUS_DESCRIPTION: Record<PersonaStatus, string> = {
   draft: "Being written. It is not yet offered as a target when scoring.",
   active: "Offered as a target when scoring.",
   withdrawn: "No longer offered when scoring. Its history is kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const PERSONA_STATUS_TONE: Record<PersonaStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 export const PERSONA_SCOPE_LABEL: Record<PersonaScope, string> = {
@@ -65,9 +68,6 @@ export interface Persona extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   persona_type_id: string | null;
@@ -168,12 +168,13 @@ export interface EffectivePersonaType {
 // --- Stakeholder --------------------------------------------------
 
 export type StakeholderScope = "organization" | "project";
-export type StakeholderStatus = "draft" | "active" | "withdrawn";
+export type StakeholderStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const STAKEHOLDER_STATUS_LABEL: Record<StakeholderStatus, string> = {
   draft: "Draft",
   active: "Active",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
@@ -181,12 +182,14 @@ export const STAKEHOLDER_STATUS_DESCRIPTION: Record<StakeholderStatus, string> =
   draft: "Being written. It is not yet part of the current stakeholder register.",
   active: "Part of the current stakeholder register.",
   withdrawn: "No longer part of the current register. Its history is kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const STAKEHOLDER_STATUS_TONE: Record<StakeholderStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 export const STAKEHOLDER_SCOPE_LABEL: Record<StakeholderScope, string> = {
@@ -268,9 +271,6 @@ export interface Stakeholder extends ProjectScopedRow {
   /** Human-readable code (`PER-003`), numbered per owner; qualified by the owning project's or organisation's code where shown (`RecordCode`). */
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   stakeholder_type_id: string | null;
@@ -376,12 +376,13 @@ export interface RepresentedLink {
 
 // --- Stakeholder Need -----------------------------------------------
 
-export type NeedStatus = "draft" | "active" | "withdrawn";
+export type NeedStatus = "draft" | "active" | "withdrawn" | "abandoned";
 
 export const NEED_STATUS_LABEL: Record<NeedStatus, string> = {
   draft: "Draft",
   active: "Active",
   withdrawn: "Withdrawn",
+  abandoned: "Abandoned",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
@@ -389,12 +390,14 @@ export const NEED_STATUS_DESCRIPTION: Record<NeedStatus, string> = {
   draft: "Being written. It is not yet part of the current set of stakeholder needs.",
   active: "Part of the current set of stakeholder needs.",
   withdrawn: "No longer current. Its history and links are kept and it can be reinstated.",
+  abandoned: "Dropped before it was used, with a reason. It can be restarted.",
 };
 
 export const NEED_STATUS_TONE: Record<NeedStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
   withdrawn: "muted",
+  abandoned: "muted",
 };
 
 /** A Stakeholder Need merged with its current version. Always project-scoped. */
@@ -403,9 +406,6 @@ export interface Need extends ProjectScopedRow {
   project_id: string;
   unique_code: string;
   creator_id: string;
-  is_archived: boolean;
-  archived_at: string | null;
-  archived_by: string | null;
   name: string;
   description: string;
   rationale: string;

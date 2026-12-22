@@ -32,7 +32,7 @@ function pcr(overrides: Partial<ProjectComplianceRequirement> = {}): ProjectComp
     id: "pcr-1", project_compliance_id: PC_ID, requirement_id: "req-1",
     explicit_applicability: null, effective_applicability: "applicable", applicability_source: "explicit",
     justification: "", notes: "", compliance_status: "in_progress", assessed_at: null, assessed_by: null,
-    applicability_set_at: null, applicability_set_by: null, approval_state: "not_assessed",
+    applicability_set_at: null, applicability_set_by: null, approval_state: "needs_assessment",
     approval_decided_at: null, approval_decided_by: null, decision_note: "",
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides,
   };
@@ -90,7 +90,7 @@ function evidence(overrides: Partial<ComplianceEvidence> = {}): ComplianceEviden
     id: "ev-1", project_id: PROJECT_ID, unique_code: "EVD-001", title: "Existing Access Review", description: "",
     issuing_organisation: null, issued_date: null, expiry_date: null,
     provided_by: "user-1", provided_at: "2026-01-01T00:00:00Z", notes: "", validity_state: "valid",
-    is_archived: false, archived_at: null, archived_by: null,
+    status: "active", is_ended: false,
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
     linked_requirement_ids: [], linked_required_action_assessment_ids: [], ...overrides,
   };

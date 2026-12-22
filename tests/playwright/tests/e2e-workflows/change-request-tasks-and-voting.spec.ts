@@ -46,8 +46,8 @@ test.describe("change-request tasks and stakeholder voting", () => {
       projectId = page.url().match(/projects\/([0-9a-f-]+)/)![1];
       crId = page.url().match(/change-requests\/([0-9a-f-]+)/)![1];
 
-      await promoteTo(page, "Submitted");
-      await expect(page.getByText("Submitted", { exact: true })).toBeVisible();
+      await promoteTo(page, "Under review");
+      await expect(page.getByText("Under review", { exact: true })).toBeVisible();
     });
 
     await test.step("PM adds a task; a plain member cannot (hidden in the UI and rejected server-side)", async () => {
@@ -119,7 +119,7 @@ test.describe("change-request tasks and stakeholder voting", () => {
       await expect(page.getByText("Looks fine to me.")).toBeVisible();
       await expect(page.getByText("I'd like more testing first.")).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.getByText("Submitted", { exact: true })).toBeVisible();
+      await expect(page.getByText("Under review", { exact: true })).toBeVisible();
       await expectNoPromote(page, "Approved");
     });
 
@@ -129,7 +129,7 @@ test.describe("change-request tasks and stakeholder voting", () => {
         headers: { Authorization: `Bearer ${token}` },
       });
       const body = await resp.json();
-      expect(body.status).toBe("submitted");
+      expect(body.status).toBe("under_review");
     });
   });
 });

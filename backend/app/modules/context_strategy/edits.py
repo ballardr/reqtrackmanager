@@ -51,6 +51,7 @@ from app.modules.context_strategy.enums import (
     StrategyScope,
     StrategyTimeHorizon,
 )
+from app.modules.context_strategy.live import live
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     OpenQuestion,
@@ -142,7 +143,7 @@ def _project_rows(db: Session, model: Any, project_id: uuid.UUID, include_archiv
     if scoped is not None:
         query = query.where(scoped)
     if not include_archived:
-        query = query.where(model.is_archived.is_(False))
+        query = query.where(live(model))
     return list(db.scalars(query.order_by(model.created_at)).all())
 
 
@@ -150,7 +151,7 @@ def _organization_rows(db: Session, model: Any, organization_id: uuid.UUID, incl
     """`model`'s rows the organisation itself owns (`scoped`: the scope criterion), oldest first, archived ones only when asked."""
     query = select(model).where(model.organization_id == organization_id, scoped)
     if not include_archived:
-        query = query.where(model.is_archived.is_(False))
+        query = query.where(live(model))
     return list(db.scalars(query.order_by(model.created_at)).all())
 
 
@@ -366,7 +367,7 @@ def create_project_pain_point_record(
     priority: PainPointPriority = PainPointPriority.MEDIUM, date_identified: date | None = None,
     is_intentional: bool = False,
 ) -> PainPoint:
-    """Creates a Pain Point in `SUBMITTED` status (`pain_point_type` from `resolve_usable_pain_point_type`)
+    """Creates a Pain Point in `UNDER_REVIEW` status (`pain_point_type` from `resolve_usable_pain_point_type`)
     and records the `created` event."""
     pain_point = create_pain_point(
         db, project=project, pain_point_type=pain_point_type, creator=creator, title=title, description=description,

@@ -116,9 +116,6 @@ class StrategyOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     objective: str
@@ -417,9 +414,6 @@ class PainPointOut(ProjectScopedRow):
     pain_point_type_id: UUID
     pain_point_type_name: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     title: str
     description: str
@@ -600,9 +594,6 @@ class GuidingPrincipleOut(ProjectScopedRow):
     project_id: UUID | None
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     name: str
     principle_statement: str
@@ -702,9 +693,6 @@ class OpenQuestionOut(ProjectScopedRow):
     project_id: UUID
     unique_code: str
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
-    archived_by: UUID | None
 
     question: str
     context: str

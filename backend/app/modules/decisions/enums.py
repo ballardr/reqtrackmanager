@@ -22,20 +22,20 @@ class DecisionStatus(str, enum.Enum):
     own status. A Decision replaced by a newer one is Withdrawn with the
     reason Superseded and names its successor (`RecordOutcome`).
 
-    Transition enforcement (Draft -> Proposed -> Under Review -> Approved,
-    with Rejected reachable from Proposed/Under Review and Withdrawn only
+    Transition enforcement (Draft -> Under Review -> Approved,
+    with Rejected reachable from Under Review, Abandoned from a working state and Withdrawn only
     reachable from Approved) is the service layer's responsibility, not this
     enum's. The legacy value `superseded` is read as `withdrawn`.
     """
 
     DRAFT = "draft"
-    PROPOSED = "proposed"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> DecisionStatus | None:
-        """Reads the legacy value `superseded` as Withdrawn."""
-        return cls.WITHDRAWN if value == "superseded" else None
+        """Reads the earlier values `superseded` as Withdrawn and `proposed` as Under review."""
+        return {"superseded": cls.WITHDRAWN, "proposed": cls.UNDER_REVIEW}.get(str(value))

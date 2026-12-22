@@ -224,7 +224,7 @@ def test_plain_member_cannot_edit_a_guiding_principle(client, admin_token):
 # --- Lifecycle ----------------------------------------------------------------
 
 
-def test_full_lifecycle_project_guiding_principle_propose_through_active(client, admin_token):
+def test_full_lifecycle_project_guiding_principle_review_through_active(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "CtxGuidingPrinciple Lifecycle Co")
     user_id, approver_token = _add_plain_member(
         client, org_admin_token, org["id"], project["id"], "gp_approver@example.com"
@@ -239,15 +239,8 @@ def test_full_lifecycle_project_guiding_principle_propose_through_active(client,
         json={"comment": "Agreed."}, headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
-    assert resp.json()["is_locked"] is True
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/guiding-principles/{guiding_principle['id']}/activate", json={},
-        headers=auth_headers(approver_token),
-    )
-    assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "active"
+    assert resp.json()["is_locked"] is True
 
     resp = client.post(
         f"{_project_base(project['id'])}/guiding-principles/{guiding_principle['id']}/retire",
@@ -271,12 +264,6 @@ def test_active_guiding_principle_can_be_superseded(client, admin_token):
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    resp = client.post(
-        f"{_project_base(project['id'])}/guiding-principles/{guiding_principle['id']}/activate", json={},
-        headers=auth_headers(approver_token),
-    )
-    assert resp.status_code == 200, resp.text
-
     resp = client.post(
         f"{_project_base(project['id'])}/guiding-principles/{guiding_principle['id']}/supersede",
         json={"comment": "Replaced by a newer principle."}, headers=auth_headers(approver_token),
@@ -380,7 +367,7 @@ def test_approve_reachable_via_custom_role_grant_of_approve_baseline_permission(
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_org_scoped_lifecycle_requires_org_guiding_principle_approver_role(client, admin_token):
@@ -401,7 +388,7 @@ def test_org_scoped_lifecycle_requires_org_guiding_principle_approver_role(clien
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 # --- Disabled module / cross-tenant isolation -------------------------------

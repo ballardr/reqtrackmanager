@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import get_artefact_type_label, memoize_module_state
+from app.modules.registry import get_artefact_type_label, memoize_module_state, summary_is_dropped
 from app.schemas.artefact_links import (
     ArtefactLinkBrowseOption,
     ArtefactLinkBrowseStepOut,
@@ -368,7 +368,7 @@ def _link_out(created: CreatedLink) -> ArtefactLinkOut:
         direction=LinkOrientation.OUTGOING if created.outgoing else LinkOrientation.INCOMING,
         other=ArtefactLinkOtherEnd(
             type=created.other_type, id=created.other.id, type_label=get_artefact_type_label(created.other_type),
-            label=created.other.label, status=created.other.status, is_archived=created.other.is_archived,
+            label=created.other.label, status=created.other.status, is_ended=summary_is_dropped(created.other_type, created.other),
             project_id=created.other.project_id,
         ),
     )

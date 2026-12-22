@@ -189,7 +189,7 @@ def test_applicability_change_on_approved_requirement_requires_reassessment(clie
         headers=auth_headers(admin_token),
     )
     assert changed.status_code == 200, changed.text
-    assert changed.json()["approval_state"] == "requires_reassessment"
+    assert changed.json()["approval_state"] == "needs_assessment"
 
     history_actions = [
         e["action"]
@@ -216,7 +216,7 @@ def test_archiving_linked_evidence_invalidates_an_approved_requirement(client, a
     assert archived.status_code == 200, archived.text
 
     pcr = client.get(_pcr_path(project["id"], assignment["id"], pcr_id), headers=auth_headers(admin_token)).json()
-    assert pcr["approval_state"] == "requires_reassessment"
+    assert pcr["approval_state"] == "needs_assessment"
 
     history_actions = [
         e["action"]
@@ -242,7 +242,7 @@ def test_revalidating_linked_evidence_invalidates_a_pending_approval(client, adm
     assert revalidated.status_code == 200, revalidated.text
 
     pcr = client.get(_pcr_path(project["id"], assignment["id"], pcr_id), headers=auth_headers(admin_token)).json()
-    assert pcr["approval_state"] == "requires_reassessment"
+    assert pcr["approval_state"] == "needs_assessment"
 
 
 # --- pending-approvals listing (compliance_list_pending_approvals MCP tool) --------

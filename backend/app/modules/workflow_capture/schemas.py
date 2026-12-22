@@ -322,8 +322,8 @@ class WorkflowOut(ProjectScopedRow):
     workflow_type_definition: str | None = None
     status: str
     has_pending_revision: bool = False
-    #: Whether the workflow carries the archive flag; a withdrawn workflow archived with the reason Archived carries it too.
-    is_archived: bool = False
+    #: Whether the workflow is withdrawn or abandoned.
+    is_ended: bool = False
     owner: PrincipalOut | None = None
     step_count: int = 0
     version_count: int = 0

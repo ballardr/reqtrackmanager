@@ -96,7 +96,7 @@ export const LifecycleFollowsTheAllowedMoves: Story = {
     await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("New");
     await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Request")).toEqual([
-      "Promote to Under review", "Arrange sections…", "Reject", "Merge into another request…", "Archive",
+      "Promote to Under review", "Arrange sections…", "Reject", "Merge into another request…",
     ]);
   },
 };

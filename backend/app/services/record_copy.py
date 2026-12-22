@@ -217,10 +217,10 @@ def carry_shared_parts(
 
 def _finish(
     db: Session, user: User, owner: Project | Organization, provider: RecordTableProvider, artefact_type: str,
-    source: Any, created: Any, omitted: list[str], overrides: Mapping[str, str],
+    source: Any, created: Any, omitted: list[str], overrides: Mapping[str, str], *, commit: bool = True,
 ) -> CopiedRecord:
-    """Carries the shared parts, writes the audit event (the override keys, never their values) and commits; returns the
-    result."""
+    """Carries the shared parts, writes the audit event (the override keys, never their values) and commits unless the
+    caller owns the transaction; returns the result."""
     db.flush()
     copy_id, source_id = provider.id_of(created), provider.id_of(source)
     tags, places = carry_shared_parts(db, user, owner, artefact_type, source_id, copy_id)
@@ -233,9 +233,10 @@ def _finish(
             "overrides": sorted(overrides),
         },
     )
-    db.commit()
-    if isinstance(owner, Project):
-        pubsub.notify(owner.id, {"type": artefact_type, "action": "created"})
+    if commit:
+        db.commit()
+        if isinstance(owner, Project):
+            pubsub.notify(owner.id, {"type": artefact_type, "action": "created"})
     return CopiedRecord(
         id=copy_id, code=provider.code_of(created), artefact_type=artefact_type, omitted_sensitivity=omitted, tags=tags, places=places,
     )
@@ -299,12 +300,12 @@ def _make(
 
 def copy_record(
     db: Session, user: User, project: Project, artefact_type: str, provider: RecordTableProvider, code: str, *,
-    title: str | None = None, overrides: Mapping[str, str] | None = None,
+    title: str | None = None, overrides: Mapping[str, str] | None = None, commit: bool = True,
 ) -> CopiedRecord:
     """Copies one of the project's own records into a new draft in the same project.
 
     Args:
-        db: Active session; committed on success and rolled back on any failure.
+        db: Active session; committed on success and rolled back on any failure, unless `commit` is false.
         user: The caller (authorised to view the type by the route); creating the type is checked here.
         project: The request project (a record of any other project is never matched).
         artefact_type: The record type.
@@ -312,6 +313,8 @@ def copy_record(
         code: The source record's code, bare or qualified with the project's code.
         title: The copy's title, or `None` for the source's with `COPY_SUFFIX`.
         overrides: Column values for the copy by column key (`{"requirement": "REQ-004"}`), which replace the source's.
+        commit: False when the caller owns the transaction (a Restart that goes on to copy the links): the copy is flushed
+            inside a savepoint and neither committed nor announced here.
 
     Returns:
         The copy's id and code and what it carries.
@@ -334,12 +337,14 @@ def copy_record(
     try:
         with db.begin_nested():
             created, omitted = _make(ctx, project, artefact_type, provider, provider, source, title, chosen)
-        return _finish(db, user, project, provider, artefact_type, source, created, omitted, chosen)
+        return _finish(db, user, project, provider, artefact_type, source, created, omitted, chosen, commit=commit)
     except HTTPException:
-        db.rollback()
+        if commit:
+            db.rollback()
         raise
     except (DataError, IntegrityError) as exc:
-        db.rollback()
+        if commit:
+            db.rollback()
         raise _refusal(exc) from None
 
 

@@ -93,8 +93,8 @@ from app.services.perf_dataset.records import (
 #: Deepest generated tree level (a root is 1); the application allows more.
 _GENERATED_DEPTH = 4
 _STATUS_MIX = (
-    (RecordStatus.ACTIVE, 0.5), (RecordStatus.DRAFT, 0.15), (RecordStatus.PROPOSED, 0.15), (RecordStatus.WITHDRAWN, 0.1),
-    (RecordStatus.REJECTED, 0.1),
+    (RecordStatus.ACTIVE, 0.45), (RecordStatus.DRAFT, 0.15), (RecordStatus.UNDER_REVIEW, 0.15), (RecordStatus.WITHDRAWN, 0.1),
+    (RecordStatus.REJECTED, 0.08), (RecordStatus.ABANDONED, 0.07),
 )
 _PORT_NAMES = ("Main", "Control", "Data", "Power", "Debug", "Status")
 #: Most elements the first (large) diagram of a project places, and the range for the others.
@@ -237,7 +237,6 @@ def generate_elements(ctx: PerfProjectContext) -> dict[str, int]:
         record_id = batch.new_id()
         depths[record_id] = depths[parent] + 1 if parent else 1
         status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.5 else None
         name = textgen.title(rng)
         batch.add(
@@ -246,8 +245,6 @@ def generate_elements(ctx: PerfProjectContext) -> dict[str, int]:
                 "display_note": textgen.paragraphs(rng, empty_chance=0.6, short_max=1, long_chance=0)[:DISPLAY_NOTE_MAX],
                 "element_type_id": rng.choice(types), "parent_id": parent, "folder_id": _pick_folder(rng, folder_ids),
                 "owner_type": "user" if owner else None, "owner_id": owner, "status": status.value, "version": 1,
-                "is_archived": archived, "archived_at": created if archived else None,
-                "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=name, detail={"status": status.value},
         )
@@ -293,7 +290,6 @@ def generate_connections(ctx: PerfProjectContext) -> dict[str, int]:
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         source, target = rng.sample(elements, 2)
         status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         batch.add(
             {
                 "name": textgen.title(rng) if rng.random() < 0.7 else "", "connection_type_id": rng.choice(types),
@@ -301,8 +297,7 @@ def generate_connections(ctx: PerfProjectContext) -> dict[str, int]:
                 "target_element_id": target, "target_port_id": rng.choice(ports[target]) if ports.get(target) else None,
                 "protocol": rng.choice(("v1", "v2", "9600 baud", "TLS 1.3", "")), "folder_id": _pick_folder(rng, folder_ids),
                 "description": textgen.paragraphs(rng, empty_chance=0.3, short_max=2), "status": status.value,
-                "version": 1, "is_archived": archived, "archived_at": created if archived else None,
-                "archived_by": creator if archived else None,
+                "version": 1,
             },
             creator=creator, at=created, title="connection", detail={"status": status.value},
         )
@@ -433,7 +428,6 @@ def generate_diagrams(ctx: PerfProjectContext) -> dict[str, int]:
     for index in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         name = textgen.title(rng)
         scoped = _scoped_boundaries(ctx, elements, used_scopes) if scoped_left and (index == 0 or rng.random() < 0.3) else None
         if scoped is not None:
@@ -445,8 +439,7 @@ def generate_diagrams(ctx: PerfProjectContext) -> dict[str, int]:
                 "scope_element_id": scoped[0] if scoped else (rng.choice(elements) if rng.random() < 0.3 else None),
                 "connection_detail": rng.random() < 0.5, "line_hops": rng.random() < 0.5, "line_shape": rng.choice(_SHAPES),
                 "show_connection_names": rng.random() < 0.5, "folder_id": _pick_folder(rng, folder_ids), "status": status.value,
-                "version": 1, "is_archived": archived,
-                "archived_at": created if archived else None, "archived_by": creator if archived else None,
+                "version": 1,
             },
             creator=creator, at=created, title=name, detail={"status": status.value},
         )
@@ -531,15 +524,12 @@ def generate_state_machines(ctx: PerfProjectContext) -> dict[str, int]:
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
-        archived = rng.random() < 0.03
         name = textgen.title(rng)
         batch.add(
             {
                 "name": name, "description": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
                 "element_id": rng.choice(elements), "line_hops": rng.random() < 0.5, "line_shape": rng.choice(_SHAPES),
                 "status": status.value, "version": 1,
-                "is_archived": archived,
-                "archived_at": created if archived else None, "archived_by": creator if archived else None,
             },
             creator=creator, at=created, title=name, detail={"status": status.value},
         )

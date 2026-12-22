@@ -34,9 +34,9 @@ const SQUAD: Principal = { type: "project_group", id: "pgroup-1", label: "Releas
 function guidingPrinciple(overrides: Partial<GuidingPrinciple> = {}): GuidingPrinciple {
   return {
     id: GUIDING_PRINCIPLE_ID, scope: "project", organization_id: null, project_id: PROJECT_ID, unique_code: "GP-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, name: "Field data is captured once",
+    name: "Field data is captured once",
     principle_statement: "Every field observation is recorded exactly once, at the point of inspection.",
-    rationale: "Re-keying paper forms introduces errors and delay.", priority: "high", status: "proposed",
+    rationale: "Re-keying paper forms introduces errors and delay.", priority: "high", status: "under_review",
     owner: null, version_number: 2, is_locked: false,
     created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     ...overrides,
@@ -50,7 +50,7 @@ function mockDetailApis(current: GuidingPrinciple, versions: unknown[] = []) {
     if (path.endsWith("/end-state")) {
       return buildEndState({
         state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
-        can_withdraw: current.status === "approved" || current.status === "active",
+        can_withdraw: current.status === "active", can_abandon: current.status === "draft" || current.status === "under_review",
         can_reinstate: current.status === "withdrawn", can_restart: current.status === "withdrawn",
       });
     }
@@ -97,7 +97,7 @@ export const DraftOffersPropose: Story = {
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Field data is captured once" })).toBeInTheDocument());
     await expect(canvas.getByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
     const names = await recordActionNames(canvas, "Guiding Principle");
-    await expect(names[0]).toBe("Promote to Proposed");
+    await expect(names[0]).toBe("Promote to Under review");
   },
 };
 
@@ -105,25 +105,11 @@ export const ProposedOffersApproveAndSendBack: Story = {
   beforeEach: () => mockDetailApis(guidingPrinciple()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Approved" })).toBeInTheDocument());
-    const names = await recordActionNames(canvas, "Guiding Principle");
-    await expect(names[0]).toBe("Promote to Approved");
-    await expect(names).toContain("Send back");
-    // The shorter lifecycle has no `under_review` step.
-    await expect(canvas.queryByText("Under review")).not.toBeInTheDocument();
-    await expect(currentLifecycleStep(canvasElement)).toBe("Proposed");
-  },
-};
-
-export const ApprovedOffersActivateAndIsLocked: Story = {
-  beforeEach: () => mockDetailApis(guidingPrinciple({ status: "approved", is_locked: true })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Active" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Guiding Principle");
     await expect(names[0]).toBe("Promote to Active");
-    await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.getAllByRole("img", { name: /^Locked/ }).length).toBeGreaterThan(0);
+    await expect(names).toContain("Send back");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Under review");
   },
 };
 
@@ -170,15 +156,15 @@ export const ApproveGuidingPrinciple: Story = {
   beforeEach: () => {
     mockDetailApis(guidingPrinciple());
     spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/approve")) return guidingPrinciple({ status: "approved" });
+      if (path.endsWith("/approve")) return guidingPrinciple({ status: "active" });
       throw new Error(`Unmocked POST: ${path}`);
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Approved" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Approved" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Approved" }));
+    await waitFor(() => canvas.getByRole("button", { name: "Next step: Active" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next step: Active" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Active" }));
     const dialog = within(within(document.body).getByRole("dialog", { name: "Approve this Guiding Principle?" }));
     await userEvent.click(dialog.getByRole("button", { name: "Approve" }));
 
@@ -186,23 +172,23 @@ export const ApproveGuidingPrinciple: Story = {
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/guiding-principles/${GUIDING_PRINCIPLE_ID}/approve`,
       { comment: null }
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Approved"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Active"));
   },
 };
 
-export const PromoteFromTheActionsMenuProposesADraft: Story = {
+export const PromoteFromTheActionsMenuSubmitsADraft: Story = {
   beforeEach: () => {
     mockDetailApis(guidingPrinciple({ status: "draft" }));
-    spyOn(api, "post").mockResolvedValue(guidingPrinciple({ status: "proposed" }));
+    spyOn(api, "post").mockResolvedValue(guidingPrinciple({ status: "under_review" }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => canvas.getByRole("button", { name: "Guiding Principle actions" }));
-    await chooseRecordAction(canvas, "Guiding Principle", "Promote to Proposed");
+    await chooseRecordAction(canvas, "Guiding Principle", "Promote to Under review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/guiding-principles/${GUIDING_PRINCIPLE_ID}/propose`,
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Proposed"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Under review"));
   },
 };
 
@@ -293,7 +279,7 @@ export const VersionHistoryShowsOwners: Story = {
   beforeEach: () =>
     mockDetailApis(guidingPrinciple({ owner: TEAM }), [
       { id: "v1", guiding_principle_id: GUIDING_PRINCIPLE_ID, version_number: 1, valid_from: "2026-01-10T09:00:00Z", valid_to: "2026-01-11T09:00:00Z", name: "Field data is captured once", principle_statement: "s", rationale: "", priority: "high", status: "draft", owner: null, change_note: "Initial creation.", created_by: "user-1", created_at: "2026-01-10T09:00:00Z" },
-      { id: "v2", guiding_principle_id: GUIDING_PRINCIPLE_ID, version_number: 2, valid_from: "2026-01-11T09:00:00Z", valid_to: null, name: "Field data is captured once", principle_statement: "s", rationale: "", priority: "high", status: "proposed", owner: TEAM, change_note: "Owner assigned", created_by: "user-1", created_at: "2026-01-11T09:00:00Z" },
+      { id: "v2", guiding_principle_id: GUIDING_PRINCIPLE_ID, version_number: 2, valid_from: "2026-01-11T09:00:00Z", valid_to: null, name: "Field data is captured once", principle_statement: "s", rationale: "", priority: "high", status: "under_review", owner: TEAM, change_note: "Owner assigned", created_by: "user-1", created_at: "2026-01-11T09:00:00Z" },
     ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

@@ -91,7 +91,7 @@ def test_a_forward_move_is_refused_naming_each_blank_field_and_nothing_changes(c
     ])
     assert {f["check_name"] for f in body["failures"]} == {"Required fields"}
     assert _status(client, token, project["id"], bare["id"]) == "draft"
-    assert _set_status(client, token, project["id"], bare["id"], "reviewed").status_code == 409
+    assert _set_status(client, token, project["id"], bare["id"], "under_review").status_code == 409
 
     _edit_requirement(client, token, project["id"], bare["id"], description="Described", reasoning="Reasoned")
     assert _approve(client, token, project["id"], bare["id"]).status_code == 200
@@ -110,8 +110,8 @@ def test_a_backward_move_is_never_refused(client, admin_token):
     org, project, token = _world(client, admin_token, "Moves Backward Org")
     filled = _requirement(client, token, project["id"], "Filled", description="Described")
     _set_project(client, token, project["id"], _moves(fields=[DESCRIPTION]))
-    assert _set_status(client, token, project["id"], filled["id"], "reviewed").status_code == 200
-    _edit_requirement(client, token, project["id"], filled["id"], description="", status="reviewed")
+    assert _set_status(client, token, project["id"], filled["id"], "under_review").status_code == 200
+    _edit_requirement(client, token, project["id"], filled["id"], description="", status="under_review")
     back = _set_status(client, token, project["id"], filled["id"], "draft")
     assert back.status_code == 200, back.text
     assert _status(client, token, project["id"], filled["id"]) == "draft"

@@ -97,7 +97,7 @@ test.describe("Traceability screens", () => {
       await dialog.getByRole("textbox", { name: "Reason" }).fill("Tested during the flight programme.");
       await dialog.getByRole("button", { name: "Request", exact: true }).click();
       await page.getByRole("region", { name: "Exceptions" }).getByRole("link", { name: /Exception to Requirements are tested/ }).click();
-      await expectCurrentStep(page, "Requested");
+      await expectCurrentStep(page, "Under review");
       await promoteTo(page, "Approved");
       const approve = page.getByRole("dialog", { name: "Approve this exception?" });
       await approve.getByRole("textbox", { name: "Comment" }).fill("Accepted for this release.");

@@ -25,7 +25,7 @@ export interface LinkGraphNode {
   type_label: string;
   label: string;
   status: string | null;
-  is_archived: boolean;
+  is_ended: boolean;
   depth: number;
   project_id: string | null;
   project_name: string | null;
@@ -36,7 +36,7 @@ export interface LinkGraphNode {
 }
 
 /** Why a link is marked for review: the record at its other end left force (`services/link_review.py`). */
-export type LinkReviewKind = "withdrawn" | "rejected" | "cancelled" | "archived";
+export type LinkReviewKind = "withdrawn" | "rejected" | "abandoned";
 
 /** The mark on a link whose other record left force; it stays until a person confirms, replaces or removes the link. */
 export interface LinkReviewMark {

@@ -57,19 +57,20 @@ class LineShape(str, enum.Enum):
 class RecordStatus(str, enum.Enum):
     """The lifecycle of an element, a connection or a diagram. There is no approval gate: a person who may manage the
     record may make any move `transitions.STATUS_MOVES` lists (a withdrawn record can be reactivated, a rejected one
-    reopened as a draft). `WITHDRAWN` is an active record that left use, with a reason (`services.withdrawal`); the value
-    `retired` is accepted on input as `WITHDRAWN`."""
+    reopened as a draft). `WITHDRAWN` is an active record that left use, with a reason (`services.withdrawal`); the values
+    `retired` and `proposed` are accepted on input as `WITHDRAWN` and `UNDER_REVIEW`."""
 
     DRAFT = "draft"
-    PROPOSED = "proposed"
+    UNDER_REVIEW = "under_review"
     ACTIVE = "active"
     WITHDRAWN = "withdrawn"
     REJECTED = "rejected"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> RecordStatus | None:
         """Accepts the value an earlier release stored or exported."""
-        return cls.WITHDRAWN if value == "retired" else None
+        return {"retired": cls.WITHDRAWN, "proposed": cls.UNDER_REVIEW}.get(str(value))
 
 
 class PortDirection(str, enum.Enum):

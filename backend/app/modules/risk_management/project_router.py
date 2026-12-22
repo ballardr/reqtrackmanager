@@ -20,8 +20,9 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import summary_is_dropped
 from app.modules.risk_management import _shared as sh
-from app.modules.risk_management.enums import RiskStatus
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskStatus
 from app.modules.risk_management.models import Risk, RiskReview, RiskVersion
 from app.modules.risk_management.ratings import load_rating_context
 from app.modules.risk_management.reports import REPORT_ROUTERS
@@ -47,10 +48,8 @@ from app.modules.risk_management.service import (
     RISK_MODULE_KEY,
     RISK_SUBCOMPONENT_KEY,
     RISK_TYPES,
-    archive_risk,
     get_current_risk_version,
     list_project_risks,
-    unarchive_risk,
 )
 from app.modules.risk_management.treatment import (
     TreatmentLink,
@@ -315,32 +314,22 @@ def transition(
 
 @router.post("/risks/{risk_id}/archive", response_model=RiskOut)
 def archive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Soft-archives a risk. Needs the Risk Manager role."""
+    """The released archive call: an Accepted risk is withdrawn, one in a working state is abandoned. Needs the Risk Manager role."""
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     sh.require_risk_manage(db, current_user, project)
-    if sh.get_current_risk_version(db, risk.id).status == RiskStatus.ACCEPTED:
-        withdrawal.archive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
-    else:
-        archive_risk(risk, current_user)
-        log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="archived", actor_id=current_user.id,
-                  project_id=project_id)
+    withdrawal.archive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
     db.commit()
     return sh.current_risk_out(db, risk, project)
 
 
 @router.post("/risks/{risk_id}/unarchive", response_model=RiskOut)
 def unarchive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """Restores an archived risk. Needs the Risk Manager role."""
+    """The released unarchive call: a withdrawn risk is reinstated inside the window, otherwise started again."""
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     sh.require_risk_manage(db, current_user, project)
-    if sh.get_current_risk_version(db, risk.id).status == RiskStatus.WITHDRAWN:
-        withdrawal.unarchive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
-    else:
-        unarchive_risk(risk)
-    log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="unarchived", actor_id=current_user.id,
-              project_id=project_id)
+    withdrawal.unarchive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
     db.commit()
     return sh.current_risk_out(db, risk, project)
 
@@ -355,7 +344,7 @@ def _treatment_out(treatment: TreatmentLink) -> TreatmentOut:
         link_id=treatment.link.id, relationship=treatment.phrase, other_type=treatment.other_type,
         other_type_label=far_type_label(treatment), other_id=treatment.other.id,
         other_project_id=treatment.other.project_id, label=treatment.other.label,
-        other_status=treatment.other.status, other_is_archived=treatment.other.is_archived,
+        other_status=treatment.other.status, other_is_ended=summary_is_dropped(treatment.other_type, treatment.other),
         status=treatment.status, rationale=verdict.rationale if verdict else "",
         reassessment_reason=verdict.reassessment_reason if verdict else "",
         assessed_by=verdict.assessed_by if verdict else None, assessed_at=verdict.assessed_at if verdict else None,
@@ -387,15 +376,15 @@ def assess_risk_treatment(
     """Records whether one treatment link effectively reduces the risk. The risk's
     owner (or a member of its owner group) or a Risk Manager may assess. `effective` and `ineffective` need a
     rationale (409 otherwise); 404 for a link that is not a visible treatment link
-    of this risk; 409 on an archived risk."""
+    of this risk; 409 on an ended risk."""
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     if not sh.is_risk_owner(db, get_current_risk_version(db, risk.id), current_user.id):
         sh.require_risk_manage(db, current_user, project)
     lock_row_for_update(db, Risk, risk.id)
     db.refresh(risk)
-    if risk.is_archived:
-        raise HTTPException(status.HTTP_409_CONFLICT, "An archived risk's treatments cannot be assessed; unarchive it first.")
+    if get_current_risk_version(db, risk.id).status in ENDED_STATUSES:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The treatments of an ended risk cannot be assessed; restart it first.")
     items, _hidden = list_treatment_links(db, project, risk.id, current_user.id)
     target = next((t for t in items if t.link.id == link_id), None)
     if target is None:

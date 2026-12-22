@@ -190,7 +190,7 @@ export function ProjectStrategiesPage() {
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="strategy" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="title" />
-            <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
           </FilterPanel>
         }
       >

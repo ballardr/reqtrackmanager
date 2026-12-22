@@ -48,6 +48,7 @@ from app.services.list_sort import apply_direction, code_order_columns, instant,
 from app.services.lookups import present, project_or_404
 from app.services.principals import principal_columns, principal_labels, principal_ref, validate_principal
 from app.services.rbac import lock_project_for_update, lock_row_for_update
+from app.services.requirement_state import END_REQUIREMENT_STATUSES
 from app.services.requirement_types import matching_type_row_ids, resolve_requirement_type
 from app.services.requirement_types import type_names as requirement_type_names
 
@@ -57,9 +58,9 @@ if TYPE_CHECKING:
 # The project roles that may edit a requirement (a status change to Approved additionally needs the manager role).
 CAN_EDIT_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR, ProjectRole.STAKEHOLDER)
 
-# C-G-11: completion is an overlay marker on APPROVED (`Requirement.is_completed`), not a separate status,
-# so a completed requirement is still APPROVED and this set has one member.
-LOCKED_STATUSES = {RequirementStatus.APPROVED, RequirementStatus.WITHDRAWN}
+# C-G-11: completion is an overlay marker on APPROVED (`Requirement.is_completed`), not a separate status.
+# An ended requirement (Withdrawn or Abandoned) is frozen as well; Reinstate or Restart is its way back.
+LOCKED_STATUSES = {RequirementStatus.APPROVED, RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED}
 
 
 def get_current_version(db: Session, requirement_id: UUID) -> RequirementVersion:
@@ -408,27 +409,6 @@ def _announce_change(
     ))
 
 
-def archive_requirement(db: Session, requirement: Requirement, actor: User) -> None:
-    """Soft-archives a requirement, preserving its full version history (C-A-06),
-    and tells the modules (a dependent may now rest on an archived requirement)."""
-    requirement.is_archived = True
-    requirement.archived_at = datetime.now(UTC)
-    requirement.archived_by = actor.id
-    _announce_change(db, requirement, actor, "archived", "archived")
-
-
-def unarchive_requirement(db: Session, requirement: Requirement, actor: User) -> None:
-    """Restores an archived requirement to the active list, undoing
-    `archive_requirement`. Mirrors `routers.projects::unarchive_project`'s
-    shape: unconditional (no already-active guard), so calling this on a
-    requirement that isn't archived is a harmless no-op rather than an
-    error — same idempotency contract the project endpoint already has.
-    """
-    requirement.is_archived = False
-    requirement.archived_at = None
-    requirement.archived_by = None
-
-
 def set_keywords(db: Session, requirement: Requirement, keywords: list[str], actor_id: UUID | None = None) -> None:
     """Replaces a requirement's keyword set (C-M-01): its tags, under the project's tag mode.
 
@@ -445,7 +425,7 @@ def get_keywords(db: Session, requirement_id: UUID) -> list[str]:
 
 # --- list filtering (shared by the list endpoint and the record table export) ----------------------
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.UNDER_REVIEW,)
 """Change request statuses that count as "open" for a requirement's list badge."""
 
 
@@ -523,7 +503,7 @@ class RequirementFilters:
     when component phases are on, else the stage's) has this name.
     """
 
-    include_archived: bool = False
+    open_only: bool = False
     is_completed: bool | None = None
     component_ids: tuple[UUID, ...] = ()
     category_ids: tuple[UUID, ...] = ()
@@ -756,8 +736,6 @@ def filter_requirement_rows(
         HTTPException: 500 if a requirement has no current version (broken data).
     """
     conditions = [Requirement.project_id == project_id]
-    if not filters.include_archived:
-        conditions.append(Requirement.is_archived.is_(False))
     unfiltered = db.scalar(select(func.count()).select_from(Requirement).where(*conditions)) or 0
 
     if filters.is_completed is not None:
@@ -805,6 +783,8 @@ def filter_requirement_rows(
         ))
     if filters.status:
         conditions.append(RequirementVersion.status == filters.status)
+    if filters.open_only:
+        conditions.append(RequirementVersion.status.notin_(END_REQUIREMENT_STATUSES))
     if filters.search:
         needle = filters.search.lower()
         conditions.append(or_(

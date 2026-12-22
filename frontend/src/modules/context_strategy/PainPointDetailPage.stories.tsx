@@ -11,7 +11,7 @@ import type { EffectivePainPointType, PainPoint } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import type { ProjectLifecycle } from "../../api/lifecycles";
-import { buildPainPointLifecycle, buildProjectLifecycles, PAIN_POINT_SKIPS } from "../../testing/lifecycleFixtures";
+import { buildProjectLifecycles } from "../../testing/lifecycleFixtures";
 import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
@@ -41,10 +41,10 @@ const SQUAD: Principal = { type: "project_group", id: "pgroup-1", label: "Releas
 function painPoint(overrides: Partial<PainPoint> = {}): PainPoint {
   return {
     id: PAIN_POINT_ID, project_id: PROJECT_ID, unique_code: "PP-001", pain_point_type_id: "type-operator", pain_point_type_name: "Operator",
-    creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    creator_id: "user-1",
     title: "Report delays under poor connectivity", description: "Field reports queue for days before reaching HQ.",
     source: "Operator interviews", impact: "Decisions are made on stale data.", evidence: "12 reports last month.",
-    priority: "high", status: "triaged", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
+    priority: "high", status: "under_review", owner: null, date_identified: "2026-01-05", is_intentional: false, is_locked: false,
     created_at: "2026-01-05T09:00:00Z", updated_at: "2026-01-05T09:00:00Z",
     ...overrides,
   };
@@ -91,91 +91,27 @@ export default meta;
 
 type Story = StoryObj<typeof PainPointDetailPage>;
 
-export const SubmittedOffersTriage: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "submitted" })),
+export const UnderReviewOffersAccept: Story = {
+  beforeEach: () => mockDetailApis(painPoint({ status: "under_review" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Report delays under poor connectivity" })).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Next step: Triaged" })).toBeInTheDocument();
-    const names = await recordActionNames(canvas, "Pain Point");
-    await expect(names[0]).toBe("Promote to Triaged");
-  },
-};
-
-export const TriagedTurnedOffPromotesSubmittedToAccepted: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "submitted" }), buildPainPointLifecycle({ disabled: ["triaged"] })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Accepted" }));
+    await expect(canvas.getByRole("button", { name: "Next step: Accepted" })).toBeInTheDocument();
     const names = await recordActionNames(canvas, "Pain Point");
     await expect(names[0]).toBe("Promote to Accepted");
-    // Reject and Mark duplicate are offered at Submitted, and the track omits Triaged.
-    await expect(names).toEqual(expect.arrayContaining(["Reject", "Mark duplicate"]));
-    await expect(canvas.queryByText("Triaged")).not.toBeInTheDocument();
   },
 };
 
 export const SkippingStepsIsOfferedOnlyWhenTheProjectAllowsIt: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "submitted" })),
+  beforeEach: () => mockDetailApis(painPoint({ status: "under_review" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Triaged" }));
+    await waitFor(() => canvas.getByRole("button", { name: "Next step: Accepted" }));
     await expect(await recordActionNames(canvas, "Pain Point")).not.toContain("Skip steps…");
   },
 };
 
-export const SkipStepsMovesPastTheStepsInBetween: Story = {
-  beforeEach: () => {
-    mockDetailApis(painPoint({ status: "submitted" }), buildPainPointLifecycle({ skip_transitions: PAIN_POINT_SKIPS }));
-    spyOn(api, "post").mockImplementation(async (path: string) => {
-      if (path.endsWith("/address")) return painPoint({ status: "addressed" });
-      throw new Error(`Unmocked POST: ${path}`);
-    });
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Pain Point actions" }));
-    await chooseRecordAction(canvas, "Pain Point", "Skip steps…");
-    const dialog = within(await within(document.body).findByRole("dialog", { name: "Skip steps of this Pain Point" }));
-    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /Move to/ }), "addressed");
-    await userEvent.type(dialog.getByLabelText(/Reason/), "Fixed in the hot patch");
-    await userEvent.click(dialog.getByRole("button", { name: "Skip steps" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/pain-points/${PAIN_POINT_ID}/address`, { comment: null },
-    ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Addressed"));
-  },
-};
-
-/** A step a skip reaches is a bold button in the track and opens the dialog with that step chosen. */
-export const ASkipStepOfTheTrackOpensTheDialogForIt: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "submitted" }), buildPainPointLifecycle({ skip_transitions: PAIN_POINT_SKIPS })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Skip to Addressed" }));
-    const dialog = within(await within(document.body).findByRole("dialog", { name: "Skip steps of this Pain Point" }));
-    await expect(dialog.getByRole("combobox", { name: /Move to/ })).toHaveValue("addressed");
-  },
-};
-
-export const ARefusedSkipShowsTheServersMessage: Story = {
-  beforeEach: () => {
-    mockDetailApis(painPoint({ status: "submitted" }), buildPainPointLifecycle({ skip_transitions: PAIN_POINT_SKIPS }));
-    spyOn(api, "post").mockRejectedValue(new Error("Insufficient permissions."));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Pain Point actions" }));
-    await chooseRecordAction(canvas, "Pain Point", "Skip steps…");
-    const dialog = within(await within(document.body).findByRole("dialog", { name: "Skip steps of this Pain Point" }));
-    await userEvent.type(dialog.getByLabelText(/Reason/), "Urgent");
-    await userEvent.click(dialog.getByRole("button", { name: "Skip steps" }));
-    await expect(await within(document.body).findByText("Insufficient permissions.")).toBeInTheDocument();
-    await expect(currentLifecycleStep(canvasElement)).toBe("Submitted");
-  },
-};
-
-export const TriagedOffersAcceptAndTwoBranches: Story = {
+export const UnderReviewOffersAcceptAndTwoBranches: Story = {
   beforeEach: () => mockDetailApis(painPoint()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -183,28 +119,18 @@ export const TriagedOffersAcceptAndTwoBranches: Story = {
     const names = await recordActionNames(canvas, "Pain Point");
     await expect(names[0]).toBe("Promote to Accepted");
     await expect(names).toEqual(expect.arrayContaining(["Reject", "Mark duplicate"]));
-    await expect(currentLifecycleStep(canvasElement)).toBe("Triaged");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Under review");
   },
 };
 
-export const AcceptedOffersAddress: Story = {
+export const AcceptedOffersComplete: Story = {
   beforeEach: () => mockDetailApis(painPoint({ status: "accepted" })),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Addressed" })).toBeInTheDocument());
-    const names = await recordActionNames(canvas, "Pain Point");
-    await expect(names[0]).toBe("Promote to Addressed");
-    await expect(names).not.toContain("Reject");
-  },
-};
-
-export const AddressedOffersComplete: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "addressed" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Pain Point");
     await expect(names[0]).toBe("Promote to Completed");
+    await expect(names).not.toContain("Reject");
   },
 };
 
@@ -278,20 +204,6 @@ export const AcceptPainPoint: Story = {
       { comment: null }
     ));
     await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Accepted"));
-  },
-};
-
-export const PromoteFromTheActionsMenuTriages: Story = {
-  beforeEach: () => {
-    mockDetailApis(painPoint({ status: "submitted" }));
-    spyOn(api, "post").mockResolvedValue(painPoint({ status: "triaged" }));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Pain Point actions" }));
-    await chooseRecordAction(canvas, "Pain Point", "Promote to Triaged");
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/pain-points/${PAIN_POINT_ID}/triage`, { comment: null }));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Triaged"));
   },
 };
 
@@ -377,8 +289,8 @@ export const GroupOwnerIsNamedAndCanBeUnassigned: Story = {
   },
 };
 
-export const LightTheme: Story = { ...TriagedOffersAcceptAndTwoBranches };
-export const DarkTheme: Story = { ...TriagedOffersAcceptAndTwoBranches, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...UnderReviewOffersAcceptAndTwoBranches };
+export const DarkTheme: Story = { ...UnderReviewOffersAcceptAndTwoBranches, globals: { theme: "dark" } };
 
 /** Links live in the shared Links panel beside the page; the page adds only what is specific to it. */
 export const LinksPanelShowsLinks: Story = {

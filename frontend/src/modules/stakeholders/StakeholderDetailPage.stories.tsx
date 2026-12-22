@@ -145,18 +145,13 @@ export const DeleteIsTierTwoAndNeedsTheExactName: Story = {
   },
 };
 
-export const ArchiveAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildStakeholder());
-    spyOn(api, "post").mockResolvedValue(buildStakeholder({ is_archived: true }));
-  },
+/** An abandoned record shows Abandoned as the branch end state of its lifecycle track. */
+export const AbandonedShowsItsEndState: Story = {
+  beforeEach: () => mockDetailApis(buildStakeholder({ status: "abandoned" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Stakeholder actions" }));
-    await chooseRecordAction(canvas, "Stakeholder", "Archive");
-    await userEvent.click(within(within(document.body).getByRole("dialog", { name: "Archive this Stakeholder?" })).getByRole("button", { name: "Archive" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}/archive`));
-    await waitFor(async () => expect(await recordActionNames(canvas, "Stakeholder")).toContain("Unarchive"));
+    await waitFor(() => expect(canvas.getAllByText("Abandoned").length).toBeGreaterThan(0));
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Abandoned");
   },
 };
 

@@ -47,6 +47,7 @@ from app.schemas.file import FileAssetOut
 from app.services import module_attachments as att
 from app.services import withdrawal
 from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.ended_filter import live_flat
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import (
@@ -92,7 +93,7 @@ def list_exceptions(
         project = project_or_404(db, pid)
         query = select(TraceabilityException).where(TraceabilityException.project_id == pid)
         if not include_archived:
-            query = query.where(TraceabilityException.is_archived.is_(False))
+            query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
         if status_filter is not None:
             query = query.where(TraceabilityException.status == status_filter)
         if artefact_type is not None:
@@ -191,20 +192,19 @@ def revoke_exception(
         require_ai_approvals_enabled(db, project)
     withdrawal.withdraw(
         db, current_user, EXCEPTION_ARTEFACT_TYPE, exception.id,
-        withdrawal.WithdrawalRequest(reason_kind="revoked", note=payload.comment),
+        withdrawal.EndRequest(reason_kind="revoked", note=payload.comment),
     )
     db.commit()
     return _detail(db, project, exception, current_user)
 
 
-@project_routes.post(f"{_ONE}/withdraw", response_model=ExceptionDetailOut, include_in_schema=False)
 @project_routes.post(f"{_ONE}/cancel", response_model=ExceptionDetailOut)
 def cancel_exception(
     project_id: UUID, exception_id: UUID, payload: ExceptionDecision, current_user: User = Depends(_view),
     db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ) -> ExceptionDetailOut:
-    """Cancels a request before a decision. The earlier `/withdraw` path is the same move."""
-    return _move(db, project_id, exception_id, current_user, ExceptionStatus.CANCELLED, payload.comment, channel)
+    """Abandons a request before a decision."""
+    return _move(db, project_id, exception_id, current_user, ExceptionStatus.ABANDONED, payload.comment, channel)
 
 
 @project_routes.post(f"{_ONE}/resubmit", response_model=ExceptionDetailOut)
@@ -212,8 +212,8 @@ def resubmit_exception(
     project_id: UUID, exception_id: UUID, payload: ExceptionDecision, current_user: User = Depends(_view),
     db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ) -> ExceptionDetailOut:
-    """Requests a rejected, cancelled or withdrawn exception again."""
-    return _move(db, project_id, exception_id, current_user, ExceptionStatus.REQUESTED, payload.comment, channel)
+    """Requests a rejected, abandoned or withdrawn exception again."""
+    return _move(db, project_id, exception_id, current_user, ExceptionStatus.UNDER_REVIEW, payload.comment, channel)
 
 
 @project_routes.post(f"{_ONE}/reviews", response_model=ExceptionDetailOut)
@@ -242,7 +242,7 @@ def _set_archived(db: Session, project_id: UUID, exception_id: UUID, user: User,
 def archive_exception(
     project_id: UUID, exception_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
 ) -> ExceptionDetailOut:
-    """Archives an exception that is not in force."""
+    """Ends an exception that is not in force (abandoned, or withdrawn when it was approved)."""
     return _set_archived(db, project_id, exception_id, current_user, True)
 
 
@@ -250,7 +250,7 @@ def archive_exception(
 def unarchive_exception(
     project_id: UUID, exception_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
 ) -> ExceptionDetailOut:
-    """Restores an archived exception."""
+    """Reinstates or restarts an ended exception."""
     return _set_archived(db, project_id, exception_id, current_user, False)
 
 

@@ -13,9 +13,9 @@ Comments on an action are `RecordComment` rows of artefact type `requirement_act
 tables requirements, change requests and every module record use.
 
 An action has no outcome of its own: its results are recorded per requirement it serves
-(`RequirementActionResult`). An action is never hard-deleted, only archived (`is_archived`, mirroring
-`Requirement.is_archived`, C-A-06) — the same "preserve history, hide from
-default views" rule this codebase already applies to requirements.
+(`RequirementActionResult`). An action is never hard-deleted, only withdrawn (`status`, with a reason overlay in
+`RecordOutcome`) — the same "preserve history, leave the default views" rule this codebase already applies to
+requirements.
 
 Prior to Platform Foundations, action-to-requirement
 membership was its own dedicated `RequirementActionLink` join table; it was
@@ -29,12 +29,13 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
+from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.enums import ActionStatus
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 
 #: The longest note a result may carry.
@@ -60,8 +61,8 @@ class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
             `services.principals.validate_principal` checks it on write and
             `CORE_PRINCIPAL_REFERENCES` guards group deletion.
         due_date: When the action is due.
-        is_archived / archived_at / archived_by: Soft-delete, mirroring
-            `Requirement.is_archived` (C-A-06).
+        status: `active` or `withdrawn` (`models.enums.ActionStatus`); a withdrawn action keeps its history and leaves the
+            default list.
     """
 
     __tablename__ = "requirement_actions"
@@ -76,9 +77,7 @@ class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
     assignee_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default=ActionStatus.ACTIVE.value, server_default=ActionStatus.ACTIVE.value)
 
 
 class RequirementActionResult(UUIDPKMixin, TimestampMixin, Base):

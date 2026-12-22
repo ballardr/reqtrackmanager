@@ -43,7 +43,7 @@ The records of the modules (decisions, risks, strategies, stakeholders, architec
 1. `list_record_types` names the types the project's modules offer, with what each is, its operations (`list`, `get`, `create`, `update`) and its moves (state changes such as `propose`, `activate`, `retire`). A type that is not listed (a requirement, a change request, an action, a part of another record such as a compliance assessment) has its own tools.
 2. `describe_record_type` gives the fields of each operation and move as JSON Schema: the names, types, required fields and allowed values. Read it before a write, so a value is one the type accepts.
 3. `list_records` (with `filters`), `get_record`, `create_record` (`fields`), `update_record` (`fields`; a field you leave out keeps its value, `null` clears one that accepts it) and `transition_record` (`move`, with `fields` for what the move takes, such as a comment). `record_id` is the `id` from `list_records` or `get_record_by_code`.
-4. `list_record_comments` and `add_record_comment` read and write the discussion of any record; `get_record_by_code`, `copy_record`, `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` work for any record type too.
+4. `list_record_comments` and `add_record_comment` read and write the discussion of any record; `get_record_by_code`, `copy_record`, `withdraw_record`, `abandon_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` work for any record type too.
 
 Each generic call runs the same route the module's typed tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark are unchanged. A `fields` name the operation does not take is refused with the names it does; a move the type does not offer is refused with the moves it offers. Some modules also keep typed tools for a record type (named `<module_key>_<tool>`); either way works, and a typed tool for something that is not a plain list, read, create, edit or move (a report, a matrix, a rule evaluation, an import, a score) stays the way to do that.
 
@@ -71,10 +71,10 @@ A part, setting, vocabulary or report that needs two or more record identifiers 
 | Find any kind of record by text, across projects | `search_records` (see "Searching") |
 | Every record of one type as a table (Requirements, Actions and any other record list) | `get_record_list_report` (`record_type`, `project_scope`, `tags`; see "Record lists") |
 | A copy of a record to start from | `copy_record` (see "Copying a record") |
-| Take a record out of force, bring it back, or start it again | `get_record_end_state`, then `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` or `reopen_record` (see "End states") |
+| Take a record out of force, bring it back, or start it again | `get_record_end_state`, then `withdraw_record`, `abandon_record`, `archive_record`, `reinstate_record`, `restart_record` or `reopen_record` (see "End states") |
 | A report someone designed (a document or tables over requirements, linked Pain Points and so on) | `list_report_layouts` then `run_custom_report` (see "Custom reports") |
 | Several reports handed over together (a report pack, one zip) | `list_report_packs`, `get_report_pack_form`, `preview_report_pack`, then `run_report_pack` (see "Report packs") |
-| Find a requirement | `list_requirements` (`search` matches name or code; filters: `status`, `keyword`, `tags` with `tag_mode`, `component_id`, `category_id`; archived excluded by default). It returns a page of summaries (`total`, `has_more`; `limit` up to 200, `offset`); `detail: true` returns the full records, so use it for few results only |
+| Find a requirement | `list_requirements` (`search` matches name or code; filters: `status`, `keyword`, `tags` with `tag_mode`, `component_id`, `category_id`; withdrawn and abandoned excluded by default). It returns a page of summaries (`total`, `has_more`; `limit` up to 200, `offset`); `detail: true` returns the full records, so use it for few results only |
 | Full current record | `get_requirement` |
 | Who changed what and why | `get_requirement_history` |
 | Discussion | `list_requirement_comments` |
@@ -88,7 +88,7 @@ A part, setting, vocabulary or report that needs two or more record identifiers 
 
 Lists are not paginated. Narrow with filters before fetching full records, and call `get_requirement` only for the few you need.
 
-Statuses: `draft`, `reviewed`, `approved`, `completed`, `archived`. Show users the status name as the product shows it, not a guessed variant.
+Statuses: `draft`, `under_review`, `approved`, `withdrawn`, `abandoned` (completion is a separate mark on an approved requirement). Show users the status name as the product shows it, not a guessed variant.
 
 ## Record lists
 
@@ -100,7 +100,7 @@ Statuses: `draft`, `reviewed`, `approved`, `completed`, `archived`. Show users t
 
 ### End states
 
-Every record type that has an approved state leaves force the same way: Withdrawn, with a reason. Other types end as Completed, Cancelled or Rejected. `get_record_end_state` (`record_type`, `record_id`) says which kind the record is in, why it left force (reason, note, successor) and which moves the caller may make now. `withdraw_record` takes `reason_kind` (`superseded`, `retired`, `archived` or `revoked`), a `note` (required for `revoked`) and, for `superseded`, the replacing record (`successor_type`, `successor_id`). `archive_record` withdraws an approved record with the reason Archived, and only hides any other record. `reinstate_record` (a `comment` is required) returns a withdrawn record to the state it was in, only inside the reinstate window; after it, `restart_record` returns a withdrawn, rejected or cancelled record to a draft. `reopen_record` returns a completed record to a state its type allows (`reopen_to`). A withdrawn record is frozen: edits are refused until it is reinstated or restarted. Withdraw, archive of an approved record and reinstate follow the AI-approval gate below; restart and reopen do not. Never withdraw something on your own initiative.
+Every record type that has an approved state leaves force the same way: Withdrawn, with a reason. A record that is not yet in force ends as Abandoned, with a reason, and other types end as Completed or Rejected. `get_record_end_state` (`record_type`, `record_id`) says which kind the record is in, why it ended (reason, note, successor) and which moves the caller may make now. `withdraw_record` takes `reason_kind` (`superseded`, `retired` or `revoked`), a `note` (required for `revoked`) and, for `superseded`, the replacing record (`successor_type`, `successor_id`). `abandon_record` takes `reason_kind` (`not_needed`, `replaced`, `inactive` or `other`) and, for `replaced`, the replacing record; a Compliance assessment cannot be abandoned. `archive_record` withdraws an approved record with the reason Retired and abandons any other with the reason Other. `reinstate_record` (a `comment` is required) returns a withdrawn record to the state it was in, only inside the reinstate window; after it, `restart_record` returns a withdrawn, rejected or abandoned record to a draft. `reopen_record` returns a completed record to a state its type allows (`reopen_to`). A withdrawn or abandoned record is frozen: edits are refused until it is reinstated or restarted. Withdraw, archive of an approved record and reinstate follow the AI-approval gate below; abandon, restart and reopen do not. Never end a record on your own initiative.
 
 ## Custom reports
 

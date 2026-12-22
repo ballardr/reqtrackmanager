@@ -12,7 +12,7 @@ Responsibilities:
 Design decisions:
 - A column that is excluded keeps its stored value when a line for the record is applied; only the columns the grammar names
   are ever written by a text.
-- System columns (identifiers, timestamps, the version and archive flags) are one shared list, not repeated per table.
+- System columns (identifiers, timestamps, the version) are one shared list, not repeated per table.
 - A table whose rows the text never reads or writes is listed whole (`UNREAD_TABLES`) with its reason.
 
 Dependencies: none (data only); the test reads it against the models.
@@ -21,7 +21,7 @@ Dependencies: none (data only); the test reads it against the models.
 from __future__ import annotations
 
 #: Columns every record has and the text never carries (the version is the lock of the apply, not a field of a line).
-SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at", "creator_id", "version", "is_archived", "archived_at", "archived_by"})
+SYSTEM_COLUMNS = frozenset({"id", "created_at", "updated_at", "creator_id", "version"})
 
 #: `{table: ({column: where it is written}, {column: why it is left out})}` for the tables the text reads or writes.
 FIELDS: dict[str, tuple[dict[str, str], dict[str, str]]] = {

@@ -35,12 +35,13 @@ from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.routers.change_requests.core import _latest_version, _to_out
 from app.schemas.change_request import ChangeRequestDecision, ChangeRequestOut, ProposedLinkPreviewOut
-from app.services import approval_policy, approval_separation, notifications, pubsub
+from app.services import approval_policy, approval_separation, notifications, pubsub, withdrawal
 from app.services.actions import generate_unique_code as generate_action_unique_code
 from app.services.audit import log_event
 from app.services.baseline import check_record_approval
 from app.services.change_request_links import build_preview, decline_all, resolve_links
 from app.services.codes import qualify
+from app.services.end_reasons import REASON_NOT_NEEDED
 from app.services.lifecycles import check_move
 from app.services.lookups import get_or_404, project_or_404
 from app.services.principals import revalidated_principal, revalidated_principal_columns
@@ -135,8 +136,8 @@ def submit_change_request(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may submit this change request.")
     if cr.status != ChangeRequestStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only draft change requests can be submitted.")
-    _check_move(db, cr, ChangeRequestStatus.SUBMITTED)
-    cr.status = ChangeRequestStatus.SUBMITTED
+    _check_move(db, cr, ChangeRequestStatus.UNDER_REVIEW)
+    cr.status = ChangeRequestStatus.UNDER_REVIEW
     cr.submitted_at = datetime.now(UTC)
     log_event(db, entity_type="change_request", entity_id=cr.id, action="submitted",
               actor_id=current_user.id, project_id=project_id)
@@ -169,27 +170,22 @@ def submit_change_request(
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
 
 
-@router.post("/{cr_id}/cancel", response_model=ChangeRequestOut)
 @router.post("/{cr_id}/withdraw", response_model=ChangeRequestOut, deprecated=True)
-def cancel_change_request(
+def withdraw_change_request(
     project_id: UUID, cr_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Cancels a change request its creator no longer wants decided. The earlier path `withdraw` stays accepted for
-    clients written before Withdrawn named an approved record taken out of force (a request is still never withdrawn by
-    the creator here)."""
+    """Drops a change request its creator no longer wants decided, as Abandon does (the generic `.../abandon` move names a
+    reason). The path stays accepted for clients written before Withdrawn named an approved request taken out of force, so
+    the call is an abandonment with the reason Not needed; the request must not yet be decided."""
     cr = db.get(ChangeRequest, cr_id)
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
     if cr.creator_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may cancel this change request.")
-    if cr.status not in (ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may withdraw this change request.")
+    if cr.status not in (ChangeRequestStatus.DRAFT, ChangeRequestStatus.UNDER_REVIEW):
         raise HTTPException(status.HTTP_409_CONFLICT, "This change request has already been decided.")
-    _check_move(db, cr, ChangeRequestStatus.CANCELLED)
-    cr.status = ChangeRequestStatus.CANCELLED
-    decline_all(_latest_version(db, cr))
-    log_event(db, entity_type="change_request", entity_id=cr.id, action="cancelled",
-              actor_id=current_user.id, project_id=project_id)
+    withdrawal.abandon(db, current_user, "change_request", cr.id, withdrawal.EndRequest(reason_kind=REASON_NOT_NEEDED))
     db.commit()
     db.refresh(cr)
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
@@ -261,13 +257,13 @@ def decide_change_request(
         require_ai_approvals_enabled(db, project_or_404(db, project_id))
 
     # Row-locked: two concurrent /decide calls (one approve, one reject) would otherwise both read
-    # status == SUBMITTED, both pass the check and both apply side effects, leaving cr.status out of step
+    # status == UNDER_REVIEW, both pass the check and both apply side effects, leaving cr.status out of step
     # with the requirement changes. The lock makes the second call see the first's committed result.
     cr = db.scalar(select(ChangeRequest).where(ChangeRequest.id == cr_id).with_for_update())
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
-    if cr.status not in (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Only submitted change requests can be decided.")
+    if cr.status != ChangeRequestStatus.UNDER_REVIEW:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only a change request under review can be decided.")
     _check_move(db, cr, ChangeRequestStatus.APPROVED if payload.approve else ChangeRequestStatus.REJECTED)
     if payload.approve:
         target_subtype = (

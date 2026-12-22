@@ -37,7 +37,7 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
-from app.models.enums import ArtefactType
+from app.models.enums import ActionStatus, ArtefactType
 from app.models.organization import Organization
 from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.models.requirement import Requirement, RequirementVersion
@@ -49,6 +49,7 @@ from app.modules.registry import (
     get_artefact_type_label,
     get_linkable_artefact_types,
     list_artefact_summaries,
+    summary_is_dropped,
 )
 from app.services.change_request_summary import (
     CHANGE_REQUEST_STATUS_LABEL,
@@ -61,6 +62,7 @@ from app.services.link_authoring import (
     usable_options,
 )
 from app.services.link_graph import ArtefactResolver
+from app.services.requirement_state import END_REQUIREMENT_STATUSES
 
 CANDIDATE_LIMIT = 50
 GLOBAL_MIN_QUERY = 2
@@ -130,7 +132,7 @@ def _action_type_options(
 ) -> list[tuple[str, str]]:
     stmt = (
         select(ActionTypeDefinition).join(RequirementAction, RequirementAction.action_type_id == ActionTypeDefinition.id)
-        .where(RequirementAction.project_id == project_id, RequirementAction.is_archived.is_(False)).distinct()
+        .where(RequirementAction.project_id == project_id, RequirementAction.status != ActionStatus.WITHDRAWN.value).distinct()
     )
     if query:
         stmt = stmt.where(ActionTypeDefinition.name.ilike(f"%{query}%"))
@@ -165,12 +167,12 @@ def _alias_exists(**where: uuid.UUID):
 def _requirement_candidates(
     db: Session, project_id: uuid.UUID, selected: Mapping[str, str], needle: str, limit: int
 ) -> list[ArtefactSummary]:
-    """Unarchived requirements of the project, narrowed by component/category and by code or name."""
+    """Requirements still in use of the project, narrowed by component/category and by code or name."""
     stmt = (
         select(Requirement, RequirementVersion)
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
-            Requirement.project_id == project_id, Requirement.is_archived.is_(False),
+            Requirement.project_id == project_id, RequirementVersion.status.notin_(END_REQUIREMENT_STATUSES),
             RequirementVersion.valid_to.is_(None),
         )
     )
@@ -188,7 +190,6 @@ def _requirement_candidates(
     return [
         ArtefactSummary(
             id=r.id, project_id=r.project_id, label=f"{r.unique_code} {v.name}", status=v.status.value,
-            is_archived=r.is_archived,
         )
         for r, v in db.execute(stmt.order_by(Requirement.unique_code).limit(limit + _SPARE)).all()
     ]
@@ -197,9 +198,9 @@ def _requirement_candidates(
 def _action_candidates(
     db: Session, project_id: uuid.UUID, selected: Mapping[str, str], needle: str, limit: int
 ) -> list[ArtefactSummary]:
-    """Unarchived actions of the project, narrowed by action type and by code or title."""
+    """Actions still in use of the project, narrowed by action type and by code or title."""
     stmt = select(RequirementAction).where(
-        RequirementAction.project_id == project_id, RequirementAction.is_archived.is_(False)
+        RequirementAction.project_id == project_id, RequirementAction.status != ActionStatus.WITHDRAWN.value
     )
     if (type_id := _uuid_or_none(selected.get("action_type"))) is not None:
         stmt = stmt.where(RequirementAction.action_type_id == type_id)
@@ -208,8 +209,7 @@ def _action_candidates(
         stmt = stmt.where(or_(RequirementAction.unique_code.ilike(like), RequirementAction.title.ilike(like)))
     return [
         ArtefactSummary(
-            id=a.id, project_id=a.project_id, label=f"{a.unique_code} {a.title}", status="active",
-            is_archived=a.is_archived,
+            id=a.id, project_id=a.project_id, label=f"{a.unique_code} {a.title}", status=a.status,
         )
         for a in db.scalars(stmt.order_by(RequirementAction.unique_code).limit(limit + _SPARE)).all()
     ]
@@ -263,7 +263,7 @@ def _facet_summaries(
     """The provider's unarchived records for the project whose facets match every choice in `selected`."""
     return [
         s for s in list_artefact_summaries(db, project_id, other_type)
-        if not s.is_archived and all(s.facets.get(key, ("", ""))[0] == option for key, option in selected.items())
+        if not summary_is_dropped(other_type, s) and all(s.facets.get(key, ("", ""))[0] == option for key, option in selected.items())
     ]
 
 

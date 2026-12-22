@@ -111,10 +111,10 @@ def project_compliance_document(project_name: str, data: ProjectComplianceReport
         ))
     if data.evidence_rows:
         blocks += _section("Evidence Register", _table(
-            ["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Provided by", "Linked to", "Archived", "Tags"],
+            ["Code", "Title", "Issuing organisation", "Issued", "Expiry", "Validity", "Provided by", "Linked to", "Withdrawn", "Tags"],
             [[
                 e.code, e.title, e.issuing_organisation, e.issued_date, e.expiry_date, e.validity_state.replace("_", " ").title(),
-                e.provided_by_email, str(e.linked_requirement_count), "Yes" if e.is_archived else "No", e.tags,
+                e.provided_by_email, str(e.linked_requirement_count), "Yes" if e.is_withdrawn else "No", e.tags,
             ] for e in data.evidence_rows],
             [2.2, 4.4, 3.2, 2.2, 2.2, 2.2, 3.6, 1.6, 1.8, 2.6],
             tones=[_validity_tones(10, 5, e.validity_state) for e in data.evidence_rows],

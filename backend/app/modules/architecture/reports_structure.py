@@ -55,6 +55,7 @@ from app.modules.architecture.service import (
     ELEMENT_SUBCOMPONENT_KEY,
 )
 from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition
+from app.services.ended_filter import live_flat
 from app.services.principals import principal_labels, principal_text
 from app.services.report_framework import ReportContext, ReportMetric, ReportResult, ReportSection
 
@@ -261,7 +262,7 @@ def collect_unconnected_elements(db: Session, req: ReportContext) -> ReportResul
             select(ArchitectureDiagramPlacement.element_id).join(
                 ArchitectureDiagram, ArchitectureDiagram.id == ArchitectureDiagramPlacement.diagram_id
             ).where(
-                ArchitectureDiagram.project_id == project.id, ArchitectureDiagram.is_archived.is_(False),
+                ArchitectureDiagram.project_id == project.id, live_flat(DIAGRAM_ARTEFACT_TYPE, ArchitectureDiagram.status),
                 ArchitectureDiagram.status.not_in(INACTIVE_STATUSES),
             )
         ))

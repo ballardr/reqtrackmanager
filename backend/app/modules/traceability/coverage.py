@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.modules.registry import summary_is_dropped
 from app.modules.traceability import cross_project, matrix_view, record_lists
 from app.modules.traceability import status as traceability_status
 from app.modules.traceability.enums import RecordTraceabilityStatus, RuleLevel, TraceabilityState
@@ -102,7 +103,7 @@ def type_coverage(
         viewer_id: Whose access limits counting across projects.
         with_rules: Whether traceability rules are in effect for the project.
     """
-    ids = [s.id for s in record_summaries.list_summaries(db, project.id, artefact_type) if not s.is_archived]
+    ids = [s.id for s in record_summaries.list_summaries(db, project.id, artefact_type) if not summary_is_dropped(artefact_type, s)]
     orphans = len(record_lists.orphans(db, project.id, artefact_type, ids)) if ids else 0
     return TypeCoverage(
         artefact_type, len(ids), orphans,

@@ -71,7 +71,7 @@ What *verified* means is for the project to say: a matrix from requirements to t
 
 These need only the **Traceability matrices** part, on every record list, export and record list report.
 
-- An **orphan** is a record with no link to any record that exists and is not archived. Filter a list or export with **Orphans only**; an orphan's page shows an **Orphan** badge.
+- An **orphan** is a record with no link to any record that exists and is not ended. Filter a list or export with **Orphans only**; an orphan's page shows an **Orphan** badge.
 - **Link columns**: one for each link direction the listed records use, such as *Derives from* and *Is the source of*, naming the linked records by code. On screen they are in the column chooser, hidden until chosen. In an export, report and the [requirements report](../../core-features/reports-and-export.md) they are added automatically. A linked record you may not open is counted as *not shown*. Importing the file again writes nothing from them.
 
 A title that your organisation's [personal data policy](../../core-features/reports-and-export.md) leaves out of record exports is left out of a matrix file too, and the record is named by its code.
@@ -84,7 +84,7 @@ The **Reports** page offers the same figures as three reports, so they can be sa
 | --- | --- | --- |
 | **Traceability matrices** | Each matrix in effect as a table, laid out as in a PDF or Word file | Matrix, Layout (Chain or Grid), Gaps only |
 | **Traceability coverage** | Record types with their orphans and rule standing, the rules in effect and the reach of each matrix | none |
-| **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include archived |
+| **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include ended |
 
 A matrix larger than a document allows (see Limits) is left out of the matrices report with a note; generate it on screen or download its CSV.
 

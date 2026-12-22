@@ -166,7 +166,7 @@ def test_create_mapping_visible_from_both_requirements_and_navigable(client, adm
     )
     assert mapping["from_requirement_id"] == parent["id"]
     assert mapping["to_requirement_id"] == child["id"]
-    assert mapping["is_archived"] is False
+    assert mapping["is_withdrawn"] is False
 
     # Visible/navigable from the "from" side.
     from_side = client.get(
@@ -255,7 +255,7 @@ def test_archive_unarchive_mapping_and_audit_logged(client, admin_token, org_id)
 
     archived = client.post(f"{_base(org_id)}/requirement-mappings/{mapping['id']}/archive", headers=auth_headers(admin_token))
     assert archived.status_code == 200, archived.text
-    assert archived.json()["is_archived"] is True
+    assert archived.json()["is_withdrawn"] is True
 
     # Archived mappings are excluded from the default listing...
     default_listing = client.get(f"{_base(org_id)}/requirement-mappings?requirement_id={parent['id']}", headers=auth_headers(admin_token))
@@ -268,7 +268,7 @@ def test_archive_unarchive_mapping_and_audit_logged(client, admin_token, org_id)
 
     unarchived = client.post(f"{_base(org_id)}/requirement-mappings/{mapping['id']}/unarchive", headers=auth_headers(admin_token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_archived"] is False
+    assert unarchived.json()["is_withdrawn"] is False
 
     db = SessionLocal()
     try:
@@ -279,8 +279,8 @@ def test_archive_unarchive_mapping_and_audit_logged(client, admin_token, org_id)
     finally:
         db.close()
     assert ("compliance_requirement_mapping", "created") in events
-    assert ("compliance_requirement_mapping", "archived") in events
-    assert ("compliance_requirement_mapping", "unarchived") in events
+    assert ("compliance_requirement_mapping", "withdrawn") in events
+    assert ("compliance_requirement_mapping", "reinstated") in events
 
 
 def test_mapping_manager_only_plain_member_forbidden_but_can_view(client, admin_token, org_id):
@@ -612,7 +612,7 @@ def test_migrate_carries_forward_unmodified_and_downgrades_approved(client, admi
     # re-approved.
     assert new_parent_pcr["compliance_status"] == "compliant"
     assert new_parent_pcr["notes"] == "Parent looks good."
-    assert new_parent_pcr["approval_state"] == "requires_reassessment"
+    assert new_parent_pcr["approval_state"] == "needs_assessment"
     assert new_parent_pcr["assessed_by"] is not None
     # A fresh sign-off decision is required — the old decision isn't
     # silently carried over onto the new row.
@@ -621,7 +621,7 @@ def test_migrate_carries_forward_unmodified_and_downgrades_approved(client, admi
 
     # Modified requirement left at defaults, not carried forward.
     assert new_child_pcr["compliance_status"] == "not_started"
-    assert new_child_pcr["approval_state"] == "not_assessed"
+    assert new_child_pcr["approval_state"] == "needs_assessment"
     assert new_child_pcr["notes"] == ""
 
 
@@ -838,7 +838,7 @@ def test_migrate_replaced_defaults_when_not_confirmed(client, admin_token, org_i
     ).json()
     new_pcr = next(p for p in new_pcrs if p["requirement_id"] == ctx["successor"]["id"])
     assert new_pcr["compliance_status"] == "not_started"
-    assert new_pcr["approval_state"] == "not_assessed"
+    assert new_pcr["approval_state"] == "needs_assessment"
     assert new_pcr["notes"] == ""
 
 
@@ -868,7 +868,7 @@ def test_migrate_confirmed_replacement_carries_forward_when_type_allows(client, 
     assert new_pcr["notes"] == "IPX6 certificate on file."
     assert new_pcr["assessed_by"] is not None
     # ...but the approval itself is never silently carried over as Approved.
-    assert new_pcr["approval_state"] == "requires_reassessment"
+    assert new_pcr["approval_state"] == "needs_assessment"
     assert new_pcr["approval_decided_at"] is None
     assert new_pcr["decision_note"] == ""
 

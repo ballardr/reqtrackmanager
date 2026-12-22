@@ -53,7 +53,7 @@ def _approve(scenario: Scenario, record: uuid.UUID, status: int = 200):
 def _withdraw(scenario: Scenario, record: uuid.UUID) -> None:
     headers = auth_headers(scenario.world.token)
     pid = scenario.project["id"]
-    reasons = scenario.client.get(f"/api/v1/projects/{pid}/withdrawal-reasons", headers=headers).json()
+    reasons = scenario.client.get(f"/api/v1/projects/{pid}/end-reasons", headers=headers).json()
     reason = next(r for r in reasons if r["kind"] == "retired")
     done = scenario.client.post(
         f"/api/v1/projects/{pid}/artefacts/{REQ}/{record}/withdraw", json={"reason_id": reason["id"], "note": "Retired"},

@@ -38,7 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
-from app.models.enums import ActionResultValue, ArtefactType, RequirementActionOutcome
+from app.models.enums import ActionResultValue, ActionStatus, ArtefactType, RequirementActionOutcome
 from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
 from app.models.record_comment import RecordComment, RecordCommentFile
@@ -111,7 +111,7 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
     requirement_codes = {
         r.id: r.unique_code for r in db.scalars(select(Requirement).where(Requirement.project_id == project.id))
     }
-    people = {a.creator_id for a in actions} | {a.archived_by for a in actions if a.archived_by} | {
+    people = {a.creator_id for a in actions} | {
         r.recorded_by for rows in results.values() for r in rows if r.recorded_by
     }
     if ids:
@@ -163,7 +163,7 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
                 if r.requirement_id is None or r.requirement_id in requirement_codes
             ],
             "creator_email": email(a.creator_id), "created_at": _iso(a.created_at),
-            "is_archived": a.is_archived, "archived_at": _iso(a.archived_at), "archived_by_email": email(a.archived_by),
+            "status": a.status,
             "attachments": export_file_links(db, RequirementActionFile, "action_id", a.id, assets),
             "comments": [
                 {
@@ -261,8 +261,11 @@ def import_project_actions(
             ),
             due_date=date.fromisoformat(entry["due_date"]) if entry.get("due_date") else None,
             creator_id=users.resolve(entry.get("creator_email"), required=True, context=f"{context} creator"),
-            is_archived=entry.get("is_archived", False), archived_at=_instant(entry.get("archived_at")),
-            archived_by=users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver"),
+            status=(
+                ActionStatus.WITHDRAWN.value
+                if entry.get("is_archived") or entry.get("status") == ActionStatus.WITHDRAWN.value
+                else ActionStatus.ACTIVE.value
+            ),
         )
         created_at = _instant(entry.get("created_at"))
         if created_at is not None:

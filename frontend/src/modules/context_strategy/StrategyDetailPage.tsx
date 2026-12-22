@@ -46,7 +46,6 @@ import { useSkipSteps } from "../../components/useSkipSteps";
 import { withLifecycleSkip } from "../../api/client";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { Badge } from "../../components/Badge";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
@@ -58,22 +57,17 @@ import { useStrategyTypeChoices } from "./strategyTypes";
 /** Every lifecycle action this page can offer, keyed by the action itself —
  * used to build the confirm-dialog copy generically instead of repeating it
  * per call site. */
-type TransitionAction = "approve" | "activate";
+type TransitionAction = "approve";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
     title: "Approve this Strategy?",
-    body: "This records a formal approval in the audit trail. A comment is optional.",
+    body: "This records a formal approval in the audit trail and puts the Strategy in force. A comment is optional.",
     confirmLabel: "Approve",
-  },
-  activate: {
-    title: "Activate this Strategy?",
-    body: "This marks the Strategy as currently in force. A comment is optional.",
-    confirmLabel: "Activate",
   },
 };
 
-const MAIN_PATH = ["draft", "proposed", "under_review", "approved", "active"] as const;
+const MAIN_PATH = ["draft", "under_review", "active"] as const;
 
 export function StrategyDetailPage() {
   const { projectId, organizationId, strategyId } = useParams<{
@@ -164,27 +158,13 @@ export function StrategyDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Strategy",
-    isArchived: strategy?.is_archived ?? false,
-    hidden: !strategy,
-    archiveBody: "This Strategy will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!scopeId || !strategy) return;
-      await runTransition(
-        () => (strategy.is_archived ? scopedApi.unarchive(scopeId, strategy.id) : scopedApi.archive(scopeId, strategy.id)),
-        strategy.is_archived ? "Strategy unarchived." : "Strategy archived.",
-      );
-    },
-  });
-
   const codeOwner = useRecordOwnerCode(strategy ?? {});
   const skipSteps = useSkipSteps<Strategy>({
     lifecycle, current: strategy?.status ?? "", labels: STRATEGY_STATUS_LABEL, noun: "Strategy",
     move: (target, reason) => {
       if (!scopeId || !strategy) return Promise.reject(new Error("This move is not available."));
       if (target === "under_review") return withLifecycleSkip(reason, () => scopedApi.submitForReview(scopeId, strategy.id));
-      if (target === "approved") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, strategy.id));
+      if (target === "active") return withLifecycleSkip(reason, () => scopedApi.approve(scopeId, strategy.id));
       return Promise.reject(new Error("This move is not available."));
     },
     onMoved: setStrategy,
@@ -202,28 +182,24 @@ export function StrategyDetailPage() {
   };
 
   // The next forward move: a plain call, or the comment dialog of the approval and activation steps.
-  // It goes to the next step the project uses (a project may turn Proposed and Under review off).
+  // It goes to the next step the project uses (a project may turn Under review off).
   const next = lifecycle.nextOnPath(MAIN_PATH, strategy.status);
   let promote: LifecyclePromote | undefined;
-  if (next === "proposed") {
-    promote = { to: "proposed", onPromote: () => runTransition(() => scopedApi.propose(scopeId, strategy.id), "Strategy proposed.") };
-  } else if (next === "under_review") {
+  if (next === "under_review") {
     promote = { to: "under_review", onPromote: () => runTransition(() => scopedApi.submitForReview(scopeId, strategy.id), "Strategy submitted for review.") };
-  } else if (next === "approved") {
-    promote = approval.approve("approved", () => setTransitionAction("approve"));
   } else if (next === "active") {
-    promote = { to: "active", onPromote: () => setTransitionAction("activate") };
+    promote = approval.approve("active", () => setTransitionAction("approve"));
   }
 
-  // An ended Strategy sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = strategy.status === "withdrawn"
+  // A withdrawn Strategy was in force, so it sits after Active; an abandoned one was dropped before approval, after Draft.
+  const offPath = strategy.status === "withdrawn" || strategy.status === "abandoned"
     ? {
         key: strategy.status,
         label: STRATEGY_STATUS_LABEL[strategy.status],
         description: STRATEGY_STATUS_DESCRIPTION[strategy.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: strategy.status === "withdrawn" ? "active" : "draft",
       }
     : undefined;
 
@@ -285,12 +261,11 @@ export function StrategyDetailPage() {
         }}
         actions={[
           skipSteps.menuRow,
-          lifecycle.canMove(strategy.status, "draft", strategy.status === "proposed" || strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          archive.item,
+          lifecycle.canMove(strategy.status, "draft", strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
-            lifecycleSteps(MAIN_PATH, STRATEGY_STATUS_LABEL, { descriptions: STRATEGY_STATUS_DESCRIPTION, locked: { approved: REVIEWED_LOCKED_REASON, active: REVIEWED_LOCKED_REASON } }),
+            lifecycleSteps(MAIN_PATH, STRATEGY_STATUS_LABEL, { descriptions: STRATEGY_STATUS_DESCRIPTION, locked: { active: REVIEWED_LOCKED_REASON } }),
             strategy.status,
           ),
           current: strategy.status,
@@ -299,7 +274,6 @@ export function StrategyDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
 
 
         <DetailCard>

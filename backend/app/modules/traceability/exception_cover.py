@@ -93,8 +93,6 @@ def no_cover_reason(
     Returns:
         The first reason that applies, or `None` when the exception covers.
     """
-    if exception.is_archived:
-        return ExceptionNoCoverReason.ARCHIVED
     if exception.status != ExceptionStatus.APPROVED:
         return ExceptionNoCoverReason.NOT_APPROVED
     if is_expired(exception, today):
@@ -139,7 +137,6 @@ def covers_for(
             TraceabilityException.artefact_id.in_(list(record_ids)),
             TraceabilityException.rule_id.in_(list(entries)),
             TraceabilityException.status == ExceptionStatus.APPROVED,
-            TraceabilityException.is_archived.is_(False),
             or_(TraceabilityException.expires_on.is_(None), TraceabilityException.expires_on >= day),
         ).order_by(TraceabilityException.decided_at, TraceabilityException.unique_code)
     )

@@ -68,6 +68,7 @@ from app.services.bundle_common import (
     import_file_links,
     prime_file_links,
 )
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
@@ -124,8 +125,7 @@ def _stakeholder_json(db: Session, stakeholder: Stakeholder, organization_id: UU
         "target_cadence": v.target_cadence.value if v.target_cadence else None,
         "influence_level": _level_name(db, v.influence_level_id), "interest_level": _level_name(db, v.interest_level_id),
         **principals_to_bundle(db, v, STAKEHOLDER_PRINCIPAL_FIELDS), "user_email": (emails.get(v.user_id) if v.user_id else None),
-        "created_by_email": emails.get(stakeholder.creator_id), "is_archived": stakeholder.is_archived,
-        "archived_at": _j(stakeholder.archived_at), "created_at": _j(stakeholder.created_at),
+        "created_by_email": emails.get(stakeholder.creator_id), "created_at": _j(stakeholder.created_at),
         "link_key": link_key(STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "tags": record_tag_names(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
         "placements": record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id),
@@ -315,11 +315,8 @@ def _create_stakeholder_from_json(
         **{f: data.get(f, "") for f in _TEXT_FIELDS},
     )
     version = get_current_stakeholder_version(db, stakeholder.id)
-    version.status = StakeholderStatus(data.get("status", "draft"))
+    version.status = StakeholderStatus(legacy_end_status(STAKEHOLDER_ARTEFACT_TYPE, data.get("status", "draft"), bool(data.get("is_archived"))))
     version.change_note = "Imported from bundle."
-    stakeholder.is_archived = bool(data.get("is_archived"))
-    stakeholder.archived_at = _dt(data.get("archived_at"))
-    stakeholder.archived_by = creator_id if stakeholder.is_archived else None
     db.flush()
     restore_record_tags(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,

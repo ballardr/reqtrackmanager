@@ -251,11 +251,6 @@ export function ChangeRequestDetailPage() {
     return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/submit`), strings.changeRequests.submittedToast);
   }
 
-  /** Withdraws a draft or submitted request. */
-  function cancel() {
-    return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/cancel`), strings.changeRequests.cancelledToast);
-  }
-
   /**
    * Approves the request with the decision note. A request that proposes links opens the dialog where the approver
    * chooses which links to merge.
@@ -323,10 +318,10 @@ export function ChangeRequestDetailPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (!cr) return <Spinner />;
 
-  // A draft is promoted by submitting it; a submitted or in-review request by approving it (project managers).
-  const isDecidable = cr.status === "submitted" || cr.status === "under_review";
+  // A draft is promoted by submitting it; a request under review by approving it (project managers).
+  const isDecidable = cr.status === "under_review";
   let nextPromotion: LifecyclePromote | undefined;
-  if (cr.status === "draft") nextPromotion = { to: "submitted", onPromote: submit };
+  if (cr.status === "draft") nextPromotion = { to: "under_review", onPromote: submit };
   else if (isDecidable) {
     nextPromotion = approval.offered(canDecide)
       ? approval.approve("approved", () => approve(false))
@@ -351,6 +346,10 @@ export function ChangeRequestDetailPage() {
         code={cr.unique_code}
         copy={{ artefactType: "change_request", code: cr.unique_code, projectId }}
         approval={approval.status}
+        endState={projectId ? {
+          artefactType: "change_request", recordId: cr.id, projectId, onChanged: reload,
+          stateLabels: CHANGE_REQUEST_STATUS_LABEL, refreshKey: cr.status,
+        } : undefined}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="change_request" artefactId={cr.id} /> : undefined}
         actions={[
           {
@@ -362,14 +361,13 @@ export function ChangeRequestDetailPage() {
             label: strings.changeRequests.approveAndClearCompletion, onSelect: () => approve(true),
           },
           isDecidable && mayDecide && { label: strings.changeRequests.reject, danger: true, onSelect: reject },
-          (cr.status === "draft" || cr.status === "submitted") && { label: strings.changeRequests.cancel, onSelect: cancel },
         ]}
         lifecycle={{
-          steps: lifecycleSteps(["draft", "submitted", "under_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
+          steps: lifecycleSteps(["draft", "under_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
             descriptions: strings.changeRequests.stateDescription,
           }),
           current: cr.status,
-          offPath: cr.status === "rejected" || cr.status === "cancelled" || cr.status === "withdrawn"
+          offPath: cr.status === "rejected" || cr.status === "abandoned" || cr.status === "withdrawn"
             ? { key: cr.status, label: CHANGE_REQUEST_STATUS_LABEL[cr.status], description: strings.changeRequests.stateDescription[cr.status] }
             : undefined,
           promote: nextPromotion,
@@ -535,7 +533,7 @@ export function ChangeRequestDetailPage() {
             )}
           </div>
         )}
-        {canVote && (cr.status === "submitted" || cr.status === "under_review") && (
+        {canVote && cr.status === "under_review" && (
           <div className="row" style={{ alignItems: "flex-end" }}>
             <TextField helpNotNeeded
               label={strings.changeRequests.voteComment} placeholder={strings.changeRequests.voteComment}

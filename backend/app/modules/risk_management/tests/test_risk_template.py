@@ -30,7 +30,7 @@ def test_a_template_clone_copies_risk_types_and_risks_as_fresh_drafts(client, ad
     main = next(r for r in copied.values() if r["title"] == "Flight controller fails")
     assert main["status"] == "identified" and main["review_date"] is None and main["risk_type_name"] == "Project-only"
     assert main["treatment_strategy"] == "mitigate" and main["acceptance_criteria"] == "Redundant architecture certified."
-    assert not main["is_archived"] and main["effective_treatment_count"] == 1
+    assert main["effective_treatment_count"] == 1
 
     base = project_base(new_id)
     assert client.get(f"{base}/risks/{main['id']}/reviews", headers=h).json() == []

@@ -59,6 +59,7 @@ from app.services.audit import log_event
 from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
 from app.services.rbac import lock_row_for_update
+from app.services.record_notices import queue_creation_notice
 from app.services.relationships import create_link, get_link_between, get_links_from
 from app.services.sequences import code_owner, generate_unique_code
 
@@ -240,27 +241,17 @@ def apply_new_version(
     return new_version
 
 
-def set_strategy_archive_flag(strategy: Strategy, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag on a Strategy (no state change)."""
-    strategy.is_archived = archived
-    strategy.archived_at = datetime.now(UTC) if archived else None
-    strategy.archived_by = actor.id if archived and actor is not None else None
-
-
 def archive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
-    """Soft-archives a Strategy, preserving its full version history: an approved or active one is withdrawn with the reason
-    Archived (`services.withdrawal.archive_record`), any other only gets the flag."""
+    """Archives a Strategy through the standard end (`services.withdrawal.archive_record`): an active one is withdrawn with
+    the reason Retired and any other is abandoned."""
     from app.services import withdrawal
 
-    if get_current_version(db, strategy.id).status in (StrategyStatus.APPROVED, StrategyStatus.ACTIVE):
-        withdrawal.archive_record(db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id)
-    else:
-        set_strategy_archive_flag(strategy, actor, True)
+    withdrawal.archive_record(db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id)
 
 
 def unarchive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
-    """Reverses `archive_strategy`: a Strategy withdrawn by archiving is reinstated inside the window, any other only loses
-    the flag."""
+    """Reverses `archive_strategy`: a Strategy withdrawn by archiving is reinstated inside the window and an abandoned one
+    returns to Draft."""
     from app.services import withdrawal
 
     withdrawal.unarchive_record(db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id)
@@ -268,23 +259,20 @@ def unarchive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
 
 # --- Lifecycle transitions --------------------------------------------------
 
-# Legal `StrategyStatus` transitions: forward through the in-flight and active
-# states; `PROPOSED`/`UNDER_REVIEW` can return to `DRAFT`, and
-# `APPROVED`/`ACTIVE` can be `WITHDRAWN` (Withdraw, with a reason), which is reinstated or restarted as a draft.
+# Legal `StrategyStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` can return to `DRAFT`, `ACTIVE` can
+# be `WITHDRAWN` (Withdraw, with a reason), which is reinstated or restarted as a draft, and a record not yet in force can be
+# `ABANDONED` (Abandon, with a reason), which returns to `DRAFT`.
 _ALLOWED_TRANSITIONS: dict[StrategyStatus, frozenset[StrategyStatus]] = {
-    StrategyStatus.DRAFT: frozenset({StrategyStatus.PROPOSED}),
-    StrategyStatus.PROPOSED: frozenset({StrategyStatus.UNDER_REVIEW, StrategyStatus.DRAFT}),
-    StrategyStatus.UNDER_REVIEW: frozenset({StrategyStatus.APPROVED, StrategyStatus.DRAFT}),
-    StrategyStatus.APPROVED: frozenset({StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN}),
+    StrategyStatus.DRAFT: frozenset({StrategyStatus.UNDER_REVIEW, StrategyStatus.ABANDONED}),
+    StrategyStatus.UNDER_REVIEW: frozenset({StrategyStatus.ACTIVE, StrategyStatus.DRAFT, StrategyStatus.ABANDONED}),
     StrategyStatus.ACTIVE: frozenset({StrategyStatus.WITHDRAWN}),
-    StrategyStatus.WITHDRAWN: frozenset({StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.DRAFT}),
+    StrategyStatus.WITHDRAWN: frozenset({StrategyStatus.ACTIVE, StrategyStatus.DRAFT}),
+    StrategyStatus.ABANDONED: frozenset({StrategyStatus.DRAFT}),
 }
 
 # Content is locked once past `UNDER_REVIEW`: only a lifecycle transition may
 # create a new version afterwards.
-LOCKED_STATUSES = frozenset(
-    {StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN}
-)
+LOCKED_STATUSES = frozenset({StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN, StrategyStatus.ABANDONED})
 
 
 def is_locked(version: StrategyVersion) -> bool:
@@ -323,44 +311,35 @@ def _transition(
     return new_version
 
 
-def propose_strategy(db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User) -> StrategyVersion:
-    """`DRAFT` -> `PROPOSED`: ready for others to review."""
-    return _transition(db, strategy, current_version, StrategyStatus.PROPOSED, actor, action="proposed")
-
-
 def submit_strategy_for_review(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User
 ) -> StrategyVersion:
-    """`PROPOSED` -> `UNDER_REVIEW`: formal review has started."""
+    """`DRAFT` -> `UNDER_REVIEW`: ready for others to review."""
     return _transition(db, strategy, current_version, StrategyStatus.UNDER_REVIEW, actor, action="submitted_for_review")
+
+
+# The released `propose` call is the same move as submitting for review.
+propose_strategy = submit_strategy_for_review
 
 
 def send_strategy_back_to_draft(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str
 ) -> StrategyVersion:
-    """`PROPOSED`/`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-
-    equivalent (see `enums.StrategyStatus`'s own docstring for why there is
-    no separate rejected state). A comment is required — the router
-    enforces this before calling in, mirroring every other mandatory-
-    comment-on-rejection rule in this codebase."""
+    """`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-equivalent (see `enums.StrategyStatus`'s own docstring for why there
+    is no separate rejected state). A comment is required — the router enforces this before calling in, mirroring every other
+    mandatory-comment-on-rejection rule in this codebase."""
     return _transition(db, strategy, current_version, StrategyStatus.DRAFT, actor, action="sent_back", comment=comment)
 
 
 def approve_strategy(
     db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
 ) -> StrategyVersion:
-    """`UNDER_REVIEW` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
+    """`UNDER_REVIEW` -> `ACTIVE`: approval puts the Strategy in effect. Applies the approval separation rule first
+    (`services.approval_separation`)."""
     approval_separation.enforce_record_approval(
         db, user=actor, artefact_type=STRATEGY_ARTEFACT_TYPE, record=strategy, comment=comment,
     )
-    return _transition(db, strategy, current_version, StrategyStatus.APPROVED, actor, action="approved", comment=comment)
-
-
-def activate_strategy(
-    db: Session, strategy: Strategy, current_version: StrategyVersion, actor: User, *, comment: str | None = None
-) -> StrategyVersion:
-    """`APPROVED` -> `ACTIVE`: the Strategy is now formally in effect."""
-    return _transition(db, strategy, current_version, StrategyStatus.ACTIVE, actor, action="activated", comment=comment)
+    return _transition(db, strategy, current_version, StrategyStatus.ACTIVE, actor, action="approved", comment=comment)
 
 
 def supersede_strategy(
@@ -373,7 +352,7 @@ def supersede_strategy(
 
     withdrawal.withdraw(
         db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id,
-        withdrawal.WithdrawalRequest(
+        withdrawal.EndRequest(
             reason_kind="superseded", note=comment,
             successor_type=STRATEGY_ARTEFACT_TYPE if successor_id else None, successor_id=successor_id,
         ),
@@ -388,7 +367,7 @@ def retire_strategy(
     from app.services import withdrawal
 
     withdrawal.withdraw(
-        db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+        db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
     )
     return get_current_version_for_update(db, strategy.id)
 
@@ -830,7 +809,7 @@ def create_pain_point(
     date_identified: date | None = None,
     is_intentional: bool = False,
 ) -> PainPoint:
-    """Creates a Pain Point in `SUBMITTED` status (any project member may
+    """Creates a Pain Point in `UNDER_REVIEW` status (any project member may
     create) with the project's next `PP-nnn` code.
 
     Args:
@@ -843,11 +822,12 @@ def create_pain_point(
         project_id=project.id, pain_point_type_id=pain_point_type.id, creator_id=creator.id,
         unique_code=generate_unique_code(db, project, PAIN_POINT_ARTEFACT_TYPE, PAIN_POINT_CODE_PREFIX),
         title=title, description=description, source=source, impact=impact, evidence=evidence,
-        priority=priority, status=PainPointStatus.SUBMITTED, is_intentional=is_intentional,
+        priority=priority, status=PainPointStatus.UNDER_REVIEW, is_intentional=is_intentional,
         date_identified=date_identified if date_identified is not None else date.today(),
     )
     db.add(pain_point)
     db.flush()
+    queue_creation_notice(db, project_id=project.id, artefact_type=PAIN_POINT_ARTEFACT_TYPE, record_id=pain_point.id)
     return pain_point
 
 
@@ -905,27 +885,17 @@ def update_pain_point(
     return pain_point
 
 
-def set_pain_point_archive_flag(pain_point: PainPoint, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag on a Pain Point (no state change)."""
-    pain_point.is_archived = archived
-    pain_point.archived_at = datetime.now(UTC) if archived else None
-    pain_point.archived_by = actor.id if archived and actor is not None else None
-
-
 def archive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> None:
-    """Soft-archives a Pain Point: an Accepted or Addressed one is withdrawn with the reason Archived
-    (`services.withdrawal.archive_record`), any other only gets the flag."""
+    """Archives a Pain Point through the standard end (`services.withdrawal.archive_record`): an accepted one is withdrawn
+    with the reason Retired and any other is abandoned."""
     from app.services import withdrawal
 
-    if pain_point.status in (PainPointStatus.ACCEPTED, PainPointStatus.ADDRESSED):
-        withdrawal.archive_record(db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
-    else:
-        set_pain_point_archive_flag(pain_point, actor, True)
+    withdrawal.archive_record(db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
 
 
 def unarchive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> None:
-    """Reverses `archive_pain_point`: a Pain Point withdrawn by archiving is reinstated inside the window, any other only
-    loses the flag."""
+    """Reverses `archive_pain_point`: a Pain Point withdrawn by archiving is reinstated inside the window and an abandoned
+    one returns to Under review."""
     from app.services import withdrawal
 
     withdrawal.unarchive_record(db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
@@ -933,23 +903,23 @@ def unarchive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> Non
 
 # --- Pain Point lifecycle (branching) ----------------------------------------
 
-# Legal `PainPointStatus` transitions: `Submitted -> Triaged -> {Rejected |
-# Accepted -> Addressed -> Completed}`; only `TRIAGED` branches. An Accepted or Addressed Pain Point can be Withdrawn;
-# a Rejected or Withdrawn one is restarted at Submitted, a Completed one reopens as Addressed.
+# Legal `PainPointStatus` transitions: `Under review -> {Rejected | Accepted -> Completed}`; only `UNDER_REVIEW` branches. An
+# Accepted Pain Point can be Withdrawn and one under review can be Abandoned; a Rejected, Withdrawn or Abandoned one is
+# restarted at Under review, a Completed one reopens as Accepted.
 _PP_ALLOWED_TRANSITIONS: dict[PainPointStatus, frozenset[PainPointStatus]] = {
-    PainPointStatus.SUBMITTED: frozenset({PainPointStatus.TRIAGED}),
-    PainPointStatus.TRIAGED: frozenset({PainPointStatus.REJECTED, PainPointStatus.ACCEPTED}),
-    PainPointStatus.REJECTED: frozenset({PainPointStatus.SUBMITTED}),
-    PainPointStatus.ACCEPTED: frozenset({PainPointStatus.ADDRESSED, PainPointStatus.WITHDRAWN}),
-    PainPointStatus.ADDRESSED: frozenset({PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN}),
-    PainPointStatus.COMPLETED: frozenset({PainPointStatus.ADDRESSED}),
-    PainPointStatus.WITHDRAWN: frozenset({PainPointStatus.ACCEPTED, PainPointStatus.ADDRESSED, PainPointStatus.SUBMITTED}),
+    PainPointStatus.UNDER_REVIEW: frozenset({PainPointStatus.REJECTED, PainPointStatus.ACCEPTED, PainPointStatus.ABANDONED}),
+    PainPointStatus.REJECTED: frozenset({PainPointStatus.UNDER_REVIEW}),
+    PainPointStatus.ACCEPTED: frozenset({PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN}),
+    PainPointStatus.COMPLETED: frozenset({PainPointStatus.ACCEPTED}),
+    PainPointStatus.WITHDRAWN: frozenset({PainPointStatus.ACCEPTED, PainPointStatus.UNDER_REVIEW}),
+    PainPointStatus.ABANDONED: frozenset({PainPointStatus.UNDER_REVIEW}),
 }
 
-# Content is locked at a terminal outcome (`REJECTED`/`COMPLETED`/`WITHDRAWN`);
-# `ACCEPTED`/`ADDRESSED` stay editable so a manager can reassign the owner or
-# adjust priority while work is in progress.
-PAIN_POINT_LOCKED_STATUSES = frozenset({PainPointStatus.REJECTED, PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN})
+# Content is locked at an end (`REJECTED`/`COMPLETED`/`WITHDRAWN`/`ABANDONED`); `ACCEPTED` stays editable so a manager can
+# reassign the owner or adjust priority while work is in progress.
+PAIN_POINT_LOCKED_STATUSES = frozenset({
+    PainPointStatus.REJECTED, PainPointStatus.COMPLETED, PainPointStatus.WITHDRAWN, PainPointStatus.ABANDONED,
+})
 
 
 def is_pain_point_locked(pain_point: PainPoint) -> bool:
@@ -982,13 +952,8 @@ def _pp_transition(
     return pain_point
 
 
-def triage_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`SUBMITTED` -> `TRIAGED`."""
-    return _pp_transition(db, pain_point, PainPointStatus.TRIAGED, actor, action="triaged", comment=comment)
-
-
 def reject_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str) -> PainPoint:
-    """`TRIAGED` -> `REJECTED`. A comment is required, mirroring every
+    """`UNDER_REVIEW` -> `REJECTED`. A comment is required, mirroring every
     other mandatory-comment-on-rejection rule in this codebase."""
     return _pp_transition(db, pain_point, PainPointStatus.REJECTED, actor, action="rejected", comment=comment)
 
@@ -1002,7 +967,7 @@ def _is_duplicate_of_link(db: Session, link: ArtefactLink) -> bool:
 
 
 def mark_pain_point_duplicate(db: Session, pain_point: PainPoint, actor: User, *, comment: str) -> PainPoint:
-    """`TRIAGED` -> `REJECTED`, as a duplicate. A comment is required — the status move (§6.5's "Merge duplicates"); the
+    """`UNDER_REVIEW` -> `REJECTED`, as a duplicate. A comment is required — the status move (§6.5's "Merge duplicates"); the
     canonical Pain Point is the successor the overlay names when the Pain Point has a `duplicate_of` link to one."""
     from app.services import withdrawal
 
@@ -1017,24 +982,19 @@ def mark_pain_point_duplicate(db: Session, pain_point: PainPoint, actor: User, *
     )
     if original is not None:
         withdrawal.record_rejection_successor(
-            db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id, previous_state=PainPointStatus.TRIAGED.value,
+            db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id, previous_state=PainPointStatus.UNDER_REVIEW.value,
             successor_type=PAIN_POINT_ARTEFACT_TYPE, successor_id=original,
         )
     return moved
 
 
 def accept_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`TRIAGED` -> `ACCEPTED`."""
+    """`UNDER_REVIEW` -> `ACCEPTED`."""
     return _pp_transition(db, pain_point, PainPointStatus.ACCEPTED, actor, action="accepted", comment=comment)
 
 
-def address_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`ACCEPTED` -> `ADDRESSED`."""
-    return _pp_transition(db, pain_point, PainPointStatus.ADDRESSED, actor, action="addressed", comment=comment)
-
-
 def close_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment: str | None = None) -> PainPoint:
-    """`ADDRESSED` -> `COMPLETED`."""
+    """`ACCEPTED` -> `COMPLETED`."""
     return _pp_transition(db, pain_point, PainPointStatus.COMPLETED, actor, action="completed", comment=comment)
 
 
@@ -1203,50 +1163,35 @@ def apply_guiding_principle_new_version(
     return new_version
 
 
-def set_guiding_principle_archive_flag(guiding_principle: GuidingPrinciple, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag on a Guiding Principle (no state change)."""
-    guiding_principle.is_archived = archived
-    guiding_principle.archived_at = datetime.now(UTC) if archived else None
-    guiding_principle.archived_by = actor.id if archived and actor is not None else None
-
-
 def archive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple, actor: User) -> None:
-    """Soft-archives a Guiding Principle — exact mirror of `archive_strategy`."""
+    """Archives a Guiding Principle through the standard end — as `archive_strategy`."""
     from app.services import withdrawal
 
-    status_now = get_current_guiding_principle_version(db, guiding_principle.id).status
-    if status_now in (GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.ACTIVE):
-        withdrawal.archive_record(db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id)
-    else:
-        set_guiding_principle_archive_flag(guiding_principle, actor, True)
+    withdrawal.archive_record(db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id)
 
 
 def unarchive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple, actor: User) -> None:
-    """Reverses `archive_guiding_principle` — exact mirror of `unarchive_strategy`."""
+    """Reverses `archive_guiding_principle` — as `unarchive_strategy`."""
     from app.services import withdrawal
 
     withdrawal.unarchive_record(db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id)
 
 
-# Legal `GuidingPrincipleStatus` transitions: a linear chain with no
-# `UNDER_REVIEW` step; `PROPOSED` goes to `APPROVED` or back to `DRAFT`,
-# `APPROVED`/`ACTIVE` can be `WITHDRAWN`.
+# Legal `GuidingPrincipleStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` returns to `DRAFT`, `ACTIVE`
+# can be `WITHDRAWN` and a Principle not yet in force can be `ABANDONED`.
 _GP_ALLOWED_TRANSITIONS: dict[GuidingPrincipleStatus, frozenset[GuidingPrincipleStatus]] = {
-    GuidingPrincipleStatus.DRAFT: frozenset({GuidingPrincipleStatus.PROPOSED}),
-    GuidingPrincipleStatus.PROPOSED: frozenset({GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.DRAFT}),
-    GuidingPrincipleStatus.APPROVED: frozenset({GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.WITHDRAWN}),
-    GuidingPrincipleStatus.ACTIVE: frozenset({GuidingPrincipleStatus.WITHDRAWN}),
-    GuidingPrincipleStatus.WITHDRAWN: frozenset(
-        {GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.DRAFT}
+    GuidingPrincipleStatus.DRAFT: frozenset({GuidingPrincipleStatus.UNDER_REVIEW, GuidingPrincipleStatus.ABANDONED}),
+    GuidingPrincipleStatus.UNDER_REVIEW: frozenset(
+        {GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.DRAFT, GuidingPrincipleStatus.ABANDONED}
     ),
+    GuidingPrincipleStatus.ACTIVE: frozenset({GuidingPrincipleStatus.WITHDRAWN}),
+    GuidingPrincipleStatus.WITHDRAWN: frozenset({GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.DRAFT}),
+    GuidingPrincipleStatus.ABANDONED: frozenset({GuidingPrincipleStatus.DRAFT}),
 }
 
-# Content is locked once past `PROPOSED` (`APPROVED` and beyond); the lifecycle
-# has no `UNDER_REVIEW` state.
+# Content is locked once past `UNDER_REVIEW`.
 GUIDING_PRINCIPLE_LOCKED_STATUSES = frozenset(
-    {
-        GuidingPrincipleStatus.APPROVED, GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.WITHDRAWN,
-    }
+    {GuidingPrincipleStatus.ACTIVE, GuidingPrincipleStatus.WITHDRAWN, GuidingPrincipleStatus.ABANDONED}
 )
 
 
@@ -1282,12 +1227,12 @@ def _guiding_principle_transition(
     return new_version
 
 
-def propose_guiding_principle(
+def submit_guiding_principle_for_review(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User
 ) -> GuidingPrincipleVersion:
-    """`DRAFT` -> `PROPOSED`: ready for others to review."""
+    """`DRAFT` -> `UNDER_REVIEW`: ready for others to review."""
     return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.PROPOSED, actor, action="proposed",
+        db, guiding_principle, current_version, GuidingPrincipleStatus.UNDER_REVIEW, actor, action="submitted_for_review",
     )
 
 
@@ -1295,10 +1240,9 @@ def send_guiding_principle_back_to_draft(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
     *, comment: str,
 ) -> GuidingPrincipleVersion:
-    """`PROPOSED` -> `DRAFT`: this module's "reject"-equivalent (see
-    `enums.GuidingPrincipleStatus`'s own docstring). A comment is required
-    — the router enforces this before calling in, mirroring every other
-    mandatory-comment-on-rejection rule in this codebase."""
+    """`UNDER_REVIEW` -> `DRAFT`: this module's "reject"-equivalent (see `enums.GuidingPrincipleStatus`'s own docstring). A
+    comment is required — the router enforces this before calling in, mirroring every other mandatory-comment-on-rejection
+    rule in this codebase."""
     return _guiding_principle_transition(
         db, guiding_principle, current_version, GuidingPrincipleStatus.DRAFT, actor, action="sent_back",
         comment=comment,
@@ -1309,23 +1253,13 @@ def approve_guiding_principle(
     db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
     *, comment: str | None = None,
 ) -> GuidingPrincipleVersion:
-    """`PROPOSED` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
+    """`UNDER_REVIEW` -> `ACTIVE`: approval puts the Principle in effect. Applies the approval separation rule first
+    (`services.approval_separation`)."""
     approval_separation.enforce_record_approval(
         db, user=actor, artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, record=guiding_principle, comment=comment,
     )
     return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.APPROVED, actor, action="approved",
-        comment=comment,
-    )
-
-
-def activate_guiding_principle(
-    db: Session, guiding_principle: GuidingPrinciple, current_version: GuidingPrincipleVersion, actor: User,
-    *, comment: str | None = None,
-) -> GuidingPrincipleVersion:
-    """`APPROVED` -> `ACTIVE`: the Guiding Principle is now formally in effect."""
-    return _guiding_principle_transition(
-        db, guiding_principle, current_version, GuidingPrincipleStatus.ACTIVE, actor, action="activated",
+        db, guiding_principle, current_version, GuidingPrincipleStatus.ACTIVE, actor, action="approved",
         comment=comment,
     )
 
@@ -1340,7 +1274,7 @@ def supersede_guiding_principle(
 
     withdrawal.withdraw(
         db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id,
-        withdrawal.WithdrawalRequest(
+        withdrawal.EndRequest(
             reason_kind="superseded", note=comment,
             successor_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE if successor_id else None, successor_id=successor_id,
         ),
@@ -1355,7 +1289,7 @@ def retire_guiding_principle(
     from app.services import withdrawal
 
     withdrawal.withdraw(
-        db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+        db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id, withdrawal.EndRequest(reason_kind="retired", note=comment),
     )
     return get_current_guiding_principle_version_for_update(db, guiding_principle.id)
 
@@ -1454,48 +1388,35 @@ def update_open_question(
     return open_question
 
 
-def set_open_question_archive_flag(open_question: OpenQuestion, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag on an Open Question (no state change)."""
-    open_question.is_archived = archived
-    open_question.archived_at = datetime.now(UTC) if archived else None
-    open_question.archived_by = actor.id if archived and actor is not None else None
-
-
 def archive_open_question(db: Session, open_question: OpenQuestion, actor: User) -> None:
-    """Soft-archives an Open Question — mirrors `archive_pain_point`."""
-    open_question.is_archived = True
-    open_question.archived_at = datetime.now(UTC)
-    open_question.archived_by = actor.id
+    """Archives an Open Question through the standard end (`services.withdrawal.archive_record`): a question still open or
+    being investigated is abandoned."""
+    from app.services import withdrawal
+
+    withdrawal.archive_record(db, actor, OPEN_QUESTION_ARTEFACT_TYPE, open_question.id)
 
 
-def unarchive_open_question(db: Session, open_question: OpenQuestion) -> None:
-    """Reverses `archive_open_question` — mirrors `unarchive_pain_point`."""
-    open_question.is_archived = False
-    open_question.archived_at = None
-    open_question.archived_by = None
+def unarchive_open_question(db: Session, open_question: OpenQuestion, actor: User) -> None:
+    """Reverses `archive_open_question`: an abandoned question returns to Open."""
+    from app.services import withdrawal
+
+    withdrawal.unarchive_record(db, actor, OPEN_QUESTION_ARTEFACT_TYPE, open_question.id)
 
 
 # --- Open Question lifecycle (branching) --------------------------------------
 
-# Legal `OpenQuestionStatus` transitions: `Open -> Investigating ->
-# {Cancelled | Ready for decision -> {Completed | Cancelled}}`; a Cancelled question is restarted at Open and a
-# Completed one reopens as Ready for decision.
+# Legal `OpenQuestionStatus` transitions: `Open -> Investigating -> Completed`, with `Abandoned` from either working state;
+# an Abandoned question is restarted at Open and a Completed one reopens as Investigating.
 _OQ_ALLOWED_TRANSITIONS: dict[OpenQuestionStatus, frozenset[OpenQuestionStatus]] = {
-    OpenQuestionStatus.OPEN: frozenset({OpenQuestionStatus.INVESTIGATING}),
-    OpenQuestionStatus.INVESTIGATING: frozenset(
-        {OpenQuestionStatus.READY_FOR_DECISION, OpenQuestionStatus.CANCELLED}
-    ),
-    OpenQuestionStatus.READY_FOR_DECISION: frozenset(
-        {OpenQuestionStatus.COMPLETED, OpenQuestionStatus.CANCELLED}
-    ),
-    OpenQuestionStatus.COMPLETED: frozenset({OpenQuestionStatus.READY_FOR_DECISION}),
-    OpenQuestionStatus.CANCELLED: frozenset({OpenQuestionStatus.OPEN}),
+    OpenQuestionStatus.OPEN: frozenset({OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.ABANDONED}),
+    OpenQuestionStatus.INVESTIGATING: frozenset({OpenQuestionStatus.COMPLETED, OpenQuestionStatus.ABANDONED}),
+    OpenQuestionStatus.COMPLETED: frozenset({OpenQuestionStatus.INVESTIGATING}),
+    OpenQuestionStatus.ABANDONED: frozenset({OpenQuestionStatus.OPEN}),
 }
 
-# Content is locked at a terminal outcome (`COMPLETED`/`CANCELLED`);
-# `INVESTIGATING`/`READY_FOR_DECISION` stay editable so an owner can reassign
-# or adjust priority and due date while work continues.
-OPEN_QUESTION_LOCKED_STATUSES = frozenset({OpenQuestionStatus.COMPLETED, OpenQuestionStatus.CANCELLED})
+# Content is locked at an end (`COMPLETED`/`ABANDONED`); `INVESTIGATING` stays editable so an owner can reassign or adjust
+# priority and due date while work continues.
+OPEN_QUESTION_LOCKED_STATUSES = frozenset({OpenQuestionStatus.COMPLETED, OpenQuestionStatus.ABANDONED})
 
 
 def is_open_question_locked(open_question: OpenQuestion) -> bool:
@@ -1534,27 +1455,8 @@ def investigate_open_question(db: Session, open_question: OpenQuestion, actor: U
     return _oq_transition(db, open_question, OpenQuestionStatus.INVESTIGATING, actor, action="investigating", comment=comment)
 
 
-def mark_open_question_ready_for_decision(
-    db: Session, open_question: OpenQuestion, actor: User, *, comment: str | None = None
-) -> OpenQuestion:
-    """`INVESTIGATING` -> `READY_FOR_DECISION`."""
-    return _oq_transition(
-        db, open_question, OpenQuestionStatus.READY_FOR_DECISION, actor, action="ready_for_decision", comment=comment,
-    )
-
-
-def cancel_open_question(db: Session, open_question: OpenQuestion, actor: User, *, comment: str) -> OpenQuestion:
-    """`INVESTIGATING`/`READY_FOR_DECISION` -> `CANCELLED`. A comment is
-    required, mirroring every other mandatory-comment-on-a-negative-outcome
-    rule in this codebase (`reject_pain_point`/`mark_pain_point_duplicate`).
-    §9.4's "Close" capability — closing an Open Question without a Decision,
-    as distinct from `resolve_open_question`'s "Resolve through a
-    Decision"."""
-    return _oq_transition(db, open_question, OpenQuestionStatus.CANCELLED, actor, action="cancelled", comment=comment)
-
-
 def resolve_open_question(db: Session, open_question: OpenQuestion, actor: User, *, comment: str | None = None) -> OpenQuestion:
-    """`READY_FOR_DECISION` -> `COMPLETED`. Deliberately a plain status
+    """`INVESTIGATING` -> `COMPLETED`. Deliberately a plain status
     transition here, not the actual "Create Decision from Open Question"
     workflow (§9.5) or its `ArtefactLink` — see module docstring."""
     return _oq_transition(db, open_question, OpenQuestionStatus.COMPLETED, actor, action="completed", comment=comment)

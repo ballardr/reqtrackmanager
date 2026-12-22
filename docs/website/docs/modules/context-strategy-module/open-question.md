@@ -9,9 +9,9 @@ An **Open Question** records something that still needs deciding before a Strate
 | An Open Question, Ready for decision |
 | --- |
 | Falcon-3's battery-vendor Open Question — context and evidence, with the Links panel (its Add link dialog offers the Strategies it can relate to) |
-| ![Detail view of an Open Question for the Falcon-3 project in Ready for decision status, showing its lifecycle track, context, evidence, owner and the Links panel](../../../static/img/screenshots/open-question-detail.png) |
+| ![Detail view of an Open Question for the Falcon-3 project in Investigating status, showing its lifecycle track, context, evidence, owner and the Links panel](../../../static/img/screenshots/open-question-detail.png) |
 
-The list opens on unresolved Open Questions only (Open, Investigating and Ready for decision): **Open only** is ticked, and clearing it adds the Completed and Cancelled ones. A link that names a status opens the list with that status and **Open only** off.
+The list opens on unresolved Open Questions only (Open and Investigating): **Open only** is ticked, and clearing it adds the Completed and Abandoned ones. A link that names a status opens the list with that status and **Open only** off.
 
 ## Fields
 
@@ -32,17 +32,16 @@ The list opens on unresolved Open Questions only (Open, Investigating and Ready 
 stateDiagram-v2
     [*] --> Open
     Open --> Investigating: investigate
-    Investigating --> Cancelled: cancel (comment required)
-    Investigating --> ReadyForDecision: mark ready for decision
-    ReadyForDecision --> Cancelled: cancel (comment required)
-    ReadyForDecision --> Completed: complete
-    Completed --> ReadyForDecision: reopen
-    Cancelled --> Open: restart
+    Investigating --> Completed: complete
+    Open --> Abandoned: abandon (reason required)
+    Investigating --> Abandoned: abandon (reason required)
+    Completed --> Investigating: reopen
+    Abandoned --> Open: restart
 ```
 
-A **branching** lifecycle, the same shape Pain Point's own lifecycle uses. `Open` cannot skip straight to `Cancelled` — only `Investigating` and `Ready for decision` can be cancelled, mirroring Pain Point's own precedent that only a lifecycle's *middle* state(s) branch, not its very first one. There is no rework/"send back" path (unlike Strategy/Guiding Principle) — this lifecycle is investigatory, not a formal review-and-approval gate.
+The path has two steps before **Completed**. **Abandon** is offered from **Open** and **Investigating** and asks for a reason (Not needed, Replaced, Inactive or Other). There is no rework or "send back" path (unlike Strategy and Guiding Principle): the lifecycle is investigatory.
 
-**Content lock:** only the two terminal states lock — **Completed** and **Cancelled**.
+**Content lock:** only the two terminal states lock — **Completed** and **Abandoned**.
 
 **Version history:** none — an Open Question is mutated in place, audit-log only, mirroring Pain Point.
 
@@ -52,7 +51,7 @@ A genuine three-tier split, unlike Pain Point's single elevated role:
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Open Question Owner** | Project | Assigns, prioritises, edits, and changes an Open Question's status, including withdrawing it. Does not itself resolve one. |
+| **Open Question Owner** | Project | Assigns, prioritises, edits, and changes an Open Question's status, including abandoning it. Does not itself resolve one. |
 | **Open Question Resolver** | Project | May mark an Open Question Completed — a deliberately separate role from Open Question Owner. |
 
 Any project member may create an Open Question, without either role — the same broad-creation model Pain Point uses.

@@ -32,7 +32,7 @@ export function effectiveStrategyTypes() {
 export function buildStrategy(overrides: Partial<Strategy> = {}): Strategy {
   return {
     id: "strategy-1", scope: "project", organization_id: null, project_id: "project-1", unique_code: "STR-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, title: "Lead the regional market",
+    title: "Lead the regional market",
     objective: "Become the top provider in our region.", current_state: "", desired_future_state: "",
     rationale: "", expected_outcomes: "", constraints: "", measures_of_success: "", target_date: null, assumptions: "",
     strategy_type_id: "type-strategy", strategy_type_name: "Strategy", priority: "high",

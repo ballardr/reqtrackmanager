@@ -12,9 +12,9 @@ Go to a project's **Change Requests** page to propose a new requirement or a mod
 
 1. **Create**: choose "new requirement" or "modify requirement." For "modify requirement," pick the requirement first, then tick a checkbox for each field to actually change — Name, Reasoning, Clarification, Description, Target version, Level, Review date, Reminder lead time, Assigned reviewer, Custom fields, Attachments. Only ticked fields become editable, each pre-filled from the requirement's current value, and only ticked fields are proposed — anything left unticked is untouched when the change request is approved. For "new requirement," fill in the proposed fields directly. Either way, a reason for the change is required.
 2. Optionally **propose links** (see [Proposing links](#proposing-links)).
-3. **Submit** it — this notifies project managers and stakeholders.
+3. **Submit** it, which moves it to **Under review** — this notifies project managers and stakeholders.
 4. A manager or administrator **approves** or **rejects** it, with an optional decision note. Approval applies only the ticked fields to the target requirement (creating it, for a "new requirement" change request) and notifies the requester. A proposed attachment is only actually attached to the requirement once the change request is approved.
-5. The creator — or a manager, on their behalf — can **cancel** a change request before it's decided; its status is then **Cancelled**.
+5. The creator — or a manager, on their behalf — can **abandon** a change request before it's decided, with a reason; its status is then **Abandoned**.
 
 By default only stakeholders, administrators, and managers can submit change requests; a project setting (**Project Admin → Settings**) can open this up to ordinary members too.
 

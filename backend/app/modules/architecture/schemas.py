@@ -377,10 +377,9 @@ class ElementOut(ProjectScopedRow):
     owner: PrincipalOut | None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     child_count: int
@@ -470,10 +469,9 @@ class ConnectionOut(ProjectScopedRow):
     folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     realises: list[ConnectionRef] = Field(default_factory=list)
@@ -658,10 +656,9 @@ class DiagramOut(ProjectScopedRow):
     folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     placement_count: int
@@ -1145,10 +1142,9 @@ class StateMachineDiagramOut(ProjectScopedRow):
     line_shape: LineShape
     status: str
     allowed_status_moves: list[str]
+    is_ended: bool = False
     version: int
     creator_id: UUID
-    is_archived: bool
-    archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
     state_count: int
@@ -1228,7 +1224,7 @@ class StateOut(ProjectScopedRow):
     height: float
     collapsed: bool
     status: str
-    is_archived: bool
+    is_ended: bool = False
     creator_id: UUID
     created_at: datetime
     updated_at: datetime

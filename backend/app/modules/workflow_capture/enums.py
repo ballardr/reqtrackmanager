@@ -22,13 +22,15 @@ import enum
 
 
 class WorkflowStatus(str, enum.Enum):
-    """Where a workflow is in its life. `WITHDRAWN` is an approved workflow that left use, with a reason
-    (`services.withdrawal`). The values `in_review` and `archived` are accepted on input as `UNDER_REVIEW` and `WITHDRAWN`."""
+    """Where a workflow is in its life. `WITHDRAWN` is an approved workflow that left use and `ABANDONED` one dropped before it was
+    approved, each with a reason (`services.withdrawal`). The values `in_review` and `archived` are accepted on input as
+    `UNDER_REVIEW` and `WITHDRAWN`."""
 
     DRAFT = "draft"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> WorkflowStatus | None:
@@ -150,7 +152,7 @@ class VersionEvent(str, enum.Enum):
     WITHDRAWN = "withdrawn"
     RETURNED = "returned"
     APPROVED = "approved"
-    ARCHIVED = "archived"
+    ABANDONED = "abandoned"
     LEFT_USE = "left_use"
     REINSTATED = "reinstated"
     BEFORE_RESTORE = "before_restore"
@@ -177,7 +179,7 @@ TYPE_RULE_LABEL: dict[str, str] = {
 APPROVAL_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.APPROVED,)
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
-    "approved": "Approved", "archived": "Archived", "left_use": "Withdrawn from use", "reinstated": "Reinstated",
+    "approved": "Approved", "abandoned": "Abandoned", "left_use": "Withdrawn from use", "reinstated": "Reinstated",
     "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
@@ -207,8 +209,10 @@ class BoundaryPosition(str, enum.Enum):
     OUTSIDE = "outside"
 
 
+#: The statuses of a workflow that left use or was dropped.
+ENDED_STATUSES: frozenset[str] = frozenset({"withdrawn", "abandoned"})
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
-    "draft": "Draft", "under_review": "Under review", "approved": "Approved", "withdrawn": "Withdrawn",
+    "draft": "Draft", "under_review": "Under review", "approved": "Approved", "withdrawn": "Withdrawn", "abandoned": "Abandoned",
 }
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}

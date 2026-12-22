@@ -35,6 +35,8 @@ stateDiagram-v2
     [*] --> New
     New --> UnderReview: Mark under review
     New --> Rejected: Reject (reason)
+    New --> Abandoned: Abandon (a reason)
+    UnderReview --> Abandoned: Abandon (a reason)
     UnderReview --> New
     UnderReview --> Accepted
     UnderReview --> Rejected
@@ -45,6 +47,7 @@ stateDiagram-v2
     Withdrawn --> Accepted: Reinstate
     Completed --> Accepted: Reopen
     Rejected --> New: Restart
+    Abandoned --> New: Restart
     New --> Rejected: merge only (a duplicate)
     UnderReview --> Rejected: merge only (a duplicate)
     Accepted --> Rejected: merge only (a duplicate)
@@ -60,7 +63,7 @@ The project list (**Enhancement requests** in the navigation) shows code, title 
 
 | Filter | Does |
 | --- | --- |
-| Search, **Status**, Tags, **Show archived** | The usual narrowing. Status opens on **Open statuses** (New, Under review, Accepted); choose All statuses or one status to see Delivered, Rejected and Duplicate. |
+| Search, **Status**, Tags, **Include ended** | The usual narrowing. Status opens on **Open statuses** (New, Under review, Accepted); choose All statuses or one status to see Delivered, Rejected and Duplicate. |
 | **Scoring** | **Unscored** or **Scored** under the first chosen model. |
 | **Criteria not rated** | **Any criterion**, or one named criterion, with no level yet. A derived criterion such as Demand never counts as missing. |
 | **Pain Points** | **None linked** or **At least one linked**. Shown only where Pain Points are enabled for the project. |

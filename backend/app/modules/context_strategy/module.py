@@ -513,11 +513,11 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         ),
         # --- Writes: plain (non-gated) lifecycle transitions ----------------
         _lifecycle_tool(
-            "propose_strategy", "Moves a Strategy from Draft to Proposed.", "strategy", "propose",
+            "propose_strategy", "Moves a Strategy from Draft to Under review.", "strategy", "propose",
             "The Strategy to propose.",
         ),
         _lifecycle_tool(
-            "submit_strategy_for_review", "Moves a Strategy from Proposed to Under Review.", "strategy",
+            "submit_strategy_for_review", "Moves a Strategy from Draft to Under review (the same move as propose_strategy).", "strategy",
             "submit-for-review", "The Strategy to submit.",
         ),
         _lifecycle_tool(
@@ -527,17 +527,13 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         ),
         _lifecycle_tool(
             "supersede_strategy",
-            "Marks a Strategy Superseded (plain status transition, no relationship recorded — use "
+            "Withdraws a Strategy with the reason Superseded (no relationship recorded — use "
             "create_strategy_supersession to also record which Strategy replaces it).",
             "strategy", "supersede", "The Strategy to supersede.",
         ),
-        _lifecycle_tool("retire_strategy", "Retires a Strategy.", "strategy", "retire", "The Strategy to retire."),
+        _lifecycle_tool("retire_strategy", "Withdraws a Strategy with the reason Retired.", "strategy", "retire", "The Strategy to retire."),
         _lifecycle_tool(
-            "activate_strategy", "Activates an approved Strategy.", "strategy", "activate",
-            "The Strategy to activate.",
-        ),
-        _lifecycle_tool(
-            "propose_guiding_principle", "Moves a Guiding Principle from Draft to Proposed.",
+            "propose_guiding_principle", "Moves a Guiding Principle from Draft to Under review.",
             "guiding_principle", "propose", "The Guiding Principle to propose.",
         ),
         _lifecycle_tool(
@@ -546,12 +542,8 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             comment_description="Required: why this Guiding Principle is being sent back.",
         ),
         _lifecycle_tool(
-            "approve_guiding_principle", "Approves a proposed Guiding Principle (Proposed -> Approved).",
+            "approve_guiding_principle", "Approves a Guiding Principle under review (Under review -> Active).",
             "guiding_principle", "approve", "The Guiding Principle to approve.",
-        ),
-        _lifecycle_tool(
-            "triage_pain_point", "Moves a Pain Point from Submitted to Triaged.", "pain_point", "triage",
-            "The Pain Point to triage.",
         ),
         _lifecycle_tool(
             "reject_pain_point", "Rejects a Pain Point.", "pain_point", "reject", "The Pain Point to reject.",
@@ -563,42 +555,25 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             comment_description="Required: which Pain Point this duplicates.",
         ),
         _lifecycle_tool(
-            "accept_pain_point", "Accepts a triaged Pain Point.", "pain_point", "accept",
+            "accept_pain_point", "Accepts a Pain Point under review.", "pain_point", "accept",
             "The Pain Point to accept.",
         ),
-        _lifecycle_tool(
-            "address_pain_point", "Marks an accepted Pain Point as addressed.", "pain_point", "address",
-            "The Pain Point to mark addressed.",
-        ),
-        _lifecycle_tool("close_pain_point", "Completes an addressed Pain Point.", "pain_point", "close", "The Pain Point to close."),
+        _lifecycle_tool("close_pain_point", "Completes an accepted Pain Point.", "pain_point", "close", "The Pain Point to close."),
         _lifecycle_tool(
             "investigate_open_question", "Moves an Open Question from Open to Investigating.", "open_question",
             "investigate", "The Open Question to investigate.",
         ),
-        _lifecycle_tool(
-            "mark_open_question_ready_for_decision", "Moves an Open Question to Ready for decision.",
-            "open_question", "mark-ready-for-decision", "The Open Question to mark ready.",
-        ),
-        _lifecycle_tool(
-            "cancel_open_question", "Cancels an Open Question.", "open_question", "cancel",
-            "The Open Question to cancel.", comment_required=True,
-            comment_description="Required: why this Open Question is being cancelled.",
-        ),
         # --- Writes: approve/decide-tier tools, gated by require_ai_approvals_enabled when reached via MCP ---
         _lifecycle_tool(
-            "approve_strategy", "Formally approves a Strategy (Under Review -> Approved).", "strategy",
+            "approve_strategy", "Formally approves a Strategy (Under review -> Active).", "strategy",
             "approve", "The Strategy to approve.",
-        ),
-        _lifecycle_tool(
-            "activate_guiding_principle", "Activates an approved Guiding Principle.", "guiding_principle",
-            "activate", "The Guiding Principle to activate.",
         ),
         _lifecycle_tool(
             "retire_guiding_principle", "Withdraws a Guiding Principle with the reason Retired.", "guiding_principle", "retire",
             "The Guiding Principle to retire.",
         ),
         _lifecycle_tool(
-            "resolve_open_question", "Marks an Open Question Completed (Ready for decision -> Completed).",
+            "resolve_open_question", "Marks an Open Question Completed (Investigating -> Completed).",
             "open_question", "resolve", "The Open Question to resolve.",
         ),
     ]
@@ -650,11 +625,12 @@ MODULE_DEFINITION = ModuleDefinition(
         "Strategy type list (a Future state is a Strategy of that type) and a formal review/approval lifecycle. "
         "Also records project-scoped Pain Points (problems, "
         "deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a "
-        "branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle "
+        "decision lifecycle (Under review -> Accepted -> Completed, or Rejected), and organisation- or project-scoped "
+        "Guiding Principles (name, principle "
         "statement, rationale, priority, owner) with their own review/approval lifecycle and full version "
         "history, so future Decisions can be checked against them. Also records project-scoped Open Questions "
         "(question, context, owner, priority, due/review date, evidence) with a branching investigation "
-        "lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), "
+        "lifecycle (Open -> Investigating -> Completed, or Abandoned), "
         "reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management "
         "Decision."
     ),
@@ -820,7 +796,7 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="pain_point_manager",
             name="Pain Point Manager",
             description=(
-                "Triages Pain Points, changes their classification/type, sets priority, assigns an owner, and "
+                "Reviews Pain Points, changes their classification/type, sets priority, assigns an owner, and "
                 "rejects/accepts/closes them — a "
                 "single elevated role, unlike Strategy's owner+approver pair, since "
                 "§6.5 names one 'Pain Point Manager / Project Manager' role rather than a two-tier split. Also "

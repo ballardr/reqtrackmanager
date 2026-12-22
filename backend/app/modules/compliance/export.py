@@ -79,6 +79,7 @@ from app.modules.compliance.models import (
 from app.modules.compliance.service import materialize_assessment_rows
 from app.services import relationships
 from app.services.bundle_common import BundleImportWarnings, UserResolver, import_bundled_file
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.link_type_scope import resolve_link_type_scope
@@ -183,8 +184,8 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     user_ids: set[UUID] = set()
     for s in standards:
         user_ids.add(s.creator_id)
-        if s.archived_by:
-            user_ids.add(s.archived_by)
+        if s.withdrawn_by:
+            user_ids.add(s.withdrawn_by)
     requirement_ref_by_id: dict[UUID, str] = {}
     standards_json = []
     all_requirements: list[ComplianceRequirement] = []
@@ -259,8 +260,8 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             "reference": standard.reference, "name": standard.name, "description": standard.description,
             "issuing_organisation": standard.issuing_organisation,
             "owner": principal_to_bundle(db, standard.owner_type, standard.owner_id),
-            "_creator": standard.creator_id, "is_archived": standard.is_archived,
-            "archived_at": _j(standard.archived_at), "_archived_by": standard.archived_by,
+            "_creator": standard.creator_id, "is_withdrawn": standard.is_withdrawn,
+            "withdrawn_at": _j(standard.withdrawn_at), "_withdrawn_by": standard.withdrawn_by,
             "versions": versions_json,
         })
 
@@ -273,15 +274,15 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     )
     for m in mappings:
         user_ids.add(m.created_by)
-        if m.archived_by:
-            user_ids.add(m.archived_by)
+        if m.withdrawn_by:
+            user_ids.add(m.withdrawn_by)
     mappings_json = [
         {
             "from_ref": requirement_ref_by_id.get(m.from_requirement_id),
             "to_ref": requirement_ref_by_id.get(m.to_requirement_id),
             "relationship_type_name": relationship_type_name_by_id.get(m.relationship_type_id, ""),
-            "notes": m.notes, "_created_by": m.created_by, "is_archived": m.is_archived,
-            "archived_at": _j(m.archived_at), "_archived_by": m.archived_by,
+            "notes": m.notes, "_created_by": m.created_by, "is_withdrawn": m.is_withdrawn,
+            "withdrawn_at": _j(m.withdrawn_at), "_withdrawn_by": m.withdrawn_by,
         }
         for m in mappings
         if m.from_requirement_id in requirement_ref_by_id and m.to_requirement_id in requirement_ref_by_id
@@ -293,11 +294,11 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     def email(user_id: UUID | None) -> str | None:
         return email_by_id.get(user_id) if user_id else None
 
-    # Second pass: replace the `_owner`/`_creator`/`_created_by`/`_archived_by`/`_published_by`/`_retired_by`
+    # Second pass: replace the `_owner`/`_creator`/`_created_by`/`_withdrawn_by`/`_published_by`/`_retired_by`
     # placeholders with emails once `email_by_id` exists, rather than threading it through the nested loops above.
     for standard_json in standards_json:
         standard_json["creator_email"] = email(standard_json.pop("_creator"))
-        standard_json["archived_by_email"] = email(standard_json.pop("_archived_by"))
+        standard_json["withdrawn_by_email"] = email(standard_json.pop("_withdrawn_by"))
         for version_json in standard_json["versions"]:
             version_json["created_by_email"] = email(version_json.pop("_created_by"))
             version_json["published_by_email"] = email(version_json.pop("_published_by"))
@@ -309,7 +310,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
                     action_json["created_by_email"] = email(action_json.pop("_created_by"))
     for mapping_json in mappings_json:
         mapping_json["created_by_email"] = email(mapping_json.pop("_created_by"))
-        mapping_json["archived_by_email"] = email(mapping_json.pop("_archived_by"))
+        mapping_json["withdrawn_by_email"] = email(mapping_json.pop("_withdrawn_by"))
 
     settings = db.scalar(select(ComplianceOrgSettings).where(ComplianceOrgSettings.organization_id == org.id))
     group_id = settings.default_standards_manager_group_id if settings else None
@@ -445,8 +446,10 @@ def _import_compliance_standards(
                 context=f"Compliance standard {reference} owner", required=True,
             ),
             creator_id=users.resolve(s.get("creator_email"), required=True, context=f"Compliance standard {reference} creator"),
-            is_archived=s.get("is_archived", False), archived_at=_dt(s.get("archived_at")),
-            archived_by=users.resolve(s.get("archived_by_email"), required=False, context=f"Compliance standard {reference} archiver"),
+            is_withdrawn=s.get("is_withdrawn", s.get("is_archived", False)),
+            withdrawn_at=_dt(s.get("withdrawn_at", s.get("archived_at"))),
+            withdrawn_by=users.resolve(s.get("withdrawn_by_email", s.get("archived_by_email")), required=False,
+                context=f"Compliance standard {reference} withdrawer"),
         )
         db.add(standard)
         db.flush()
@@ -560,8 +563,10 @@ def _import_compliance_requirement_mappings(
             organization_id=org.id, from_requirement_id=from_id, to_requirement_id=to_id,
             relationship_type_id=relationship_type_id, notes=m.get("notes", ""),
             created_by=users.resolve(m.get("created_by_email"), required=True, context="Compliance requirement mapping creator"),
-            is_archived=m.get("is_archived", False), archived_at=_dt(m.get("archived_at")),
-            archived_by=users.resolve(m.get("archived_by_email"), required=False, context="Compliance requirement mapping archiver"),
+            is_withdrawn=m.get("is_withdrawn", m.get("is_archived", False)),
+            withdrawn_at=_dt(m.get("withdrawn_at", m.get("archived_at"))),
+            withdrawn_by=users.resolve(m.get("withdrawn_by_email", m.get("archived_by_email")), required=False,
+                context="Compliance requirement mapping withdrawer"),
         ))
 
 
@@ -648,7 +653,7 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
         tuple[ComplianceStandardVersion, list[ComplianceRequirement], dict[UUID, list[ComplianceRequiredAction]]]
     ] = []
     all_required_actions: list[ComplianceRequiredAction] = []
-    user_ids: set[UUID | None] = {standard.creator_id, standard.archived_by}
+    user_ids: set[UUID | None] = {standard.creator_id, standard.withdrawn_by}
 
     for version in standard.versions:
         user_ids |= {version.created_by, version.published_by, version.retired_by}
@@ -751,14 +756,14 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
     )
     relationship_type_name_by_id = {t.id: t.name for t in relationship_types_used}
     for m in mappings:
-        user_ids |= {m.created_by, m.archived_by}
+        user_ids |= {m.created_by, m.withdrawn_by}
     mappings_json = [
         {
             "from": _mapping_side_json(db, m.from_requirement_id, requirement_ref_by_id),
             "to": _mapping_side_json(db, m.to_requirement_id, requirement_ref_by_id),
             "relationship_type_name": relationship_type_name_by_id.get(m.relationship_type_id, ""),
-            "notes": m.notes, "_created_by": m.created_by, "is_archived": m.is_archived,
-            "archived_at": _j(m.archived_at), "_archived_by": m.archived_by,
+            "notes": m.notes, "_created_by": m.created_by, "is_withdrawn": m.is_withdrawn,
+            "withdrawn_at": _j(m.withdrawn_at), "_withdrawn_by": m.withdrawn_by,
         }
         for m in mappings
     ]
@@ -780,7 +785,7 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
                 action_json["created_by_email"] = email(action_json.pop("_created_by"))
     for mapping_json in mappings_json:
         mapping_json["created_by_email"] = email(mapping_json.pop("_created_by"))
-        mapping_json["archived_by_email"] = email(mapping_json.pop("_archived_by"))
+        mapping_json["withdrawn_by_email"] = email(mapping_json.pop("_withdrawn_by"))
 
     return {
         "format": STANDARD_EXPORT_FORMAT,
@@ -795,8 +800,8 @@ def export_standard_data(db: Session, standard: ComplianceStandard) -> dict[str,
             "issuing_organisation": standard.issuing_organisation,
             "owner": principal_to_bundle(db, standard.owner_type, standard.owner_id),
             "creator_email": email(standard.creator_id),
-            "is_archived": standard.is_archived, "archived_at": _j(standard.archived_at),
-            "archived_by_email": email(standard.archived_by),
+            "is_withdrawn": standard.is_withdrawn, "withdrawn_at": _j(standard.withdrawn_at),
+            "withdrawn_by_email": email(standard.withdrawn_by),
             "versions": versions_json,
         },
         "requirement_mappings": mappings_json,
@@ -902,8 +907,10 @@ def import_standard_data(
             context=f"Compliance standard {reference} owner", required=True,
         ),
         creator_id=users.resolve(standard_data.get("creator_email"), required=True, context=f"Compliance standard {reference} creator"),
-        is_archived=standard_data.get("is_archived", False), archived_at=_dt(standard_data.get("archived_at")),
-        archived_by=users.resolve(standard_data.get("archived_by_email"), required=False, context=f"Compliance standard {reference} archiver"),
+        is_withdrawn=standard_data.get("is_withdrawn", standard_data.get("is_archived", False)),
+            withdrawn_at=_dt(standard_data.get("withdrawn_at", standard_data.get("archived_at"))),
+        withdrawn_by=users.resolve(standard_data.get("withdrawn_by_email", standard_data.get("archived_by_email")), required=False,
+            context=f"Compliance standard {reference} withdrawer"),
     )
     db.add(standard)
     db.flush()
@@ -989,8 +996,10 @@ def import_standard_data(
             organization_id=org.id, from_requirement_id=from_id, to_requirement_id=to_id,
             relationship_type_id=relationship_type_id, notes=m.get("notes", ""),
             created_by=users.resolve(m.get("created_by_email"), required=True, context="Compliance requirement mapping creator"),
-            is_archived=m.get("is_archived", False), archived_at=_dt(m.get("archived_at")),
-            archived_by=users.resolve(m.get("archived_by_email"), required=False, context="Compliance requirement mapping archiver"),
+            is_withdrawn=m.get("is_withdrawn", m.get("is_archived", False)),
+            withdrawn_at=_dt(m.get("withdrawn_at", m.get("archived_at"))),
+            withdrawn_by=users.resolve(m.get("withdrawn_by_email", m.get("archived_by_email")), required=False,
+                context="Compliance requirement mapping withdrawer"),
         ))
 
     return standard, False
@@ -1179,8 +1188,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "title": e.title, "description": e.description,
             "issuing_organisation": e.issuing_organisation, "issued_date": _j(e.issued_date),
             "expiry_date": _j(e.expiry_date), "_provided_by": e.provided_by, "provided_at": _j(e.provided_at),
-            "notes": e.notes, "is_archived": e.is_archived, "archived_at": _j(e.archived_at),
-            "_archived_by": e.archived_by, "attachments": attachments,
+            "notes": e.notes, "status": e.status, "attachments": attachments,
             "link_key": link_key(ARTEFACT_TYPE_EVIDENCE, e.id),
             "tags": record_tag_names(db, ARTEFACT_TYPE_EVIDENCE, e.id),
             "placements": record_placements(db, ARTEFACT_TYPE_EVIDENCE, e.id),
@@ -1208,7 +1216,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         for rv in pc_json["reviews"]:
             user_ids |= {rv["_completed_by"], rv["_created_by"]}
     for ev_json in evidence_json:
-        user_ids |= {ev_json["_provided_by"], ev_json["_archived_by"]}
+        user_ids.add(ev_json["_provided_by"])
         for r in ev_json["revalidations"]:
             user_ids.add(r["_revalidated_by"])
     user_ids.discard(None)
@@ -1231,7 +1239,6 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             rv["created_by_email"] = email(rv.pop("_created_by"))
     for ev_json in evidence_json:
         ev_json["provided_by_email"] = email(ev_json.pop("_provided_by"))
-        ev_json["archived_by_email"] = email(ev_json.pop("_archived_by"))
         for r in ev_json["revalidations"]:
             r["revalidated_by_email"] = email(r.pop("_revalidated_by"))
 
@@ -1249,7 +1256,7 @@ def reset_for_template(data: dict[str, Any]) -> None:
     assignments = [pc for pc in data.get("compliance_project_compliances", []) if not is_retired(pc)]
     for assignment in assignments:
         for requirement in assignment.get("requirements", []):
-            if requirement.get("approval_state") not in (None, ComplianceApprovalState.NOT_ASSESSED.value):
+            if requirement.get("approval_state") not in (None, ComplianceApprovalState.NEEDS_ASSESSMENT.value):
                 requirement["approval_state"] = ComplianceApprovalState.ASSESSED.value
             requirement.update(approval_decided_at=None, approval_decided_by_email=None, decision_note="")
     data["compliance_project_compliances"] = assignments
@@ -1420,8 +1427,7 @@ def import_project_data(
             expiry_date=_date(e.get("expiry_date")),
             provided_by=users.resolve(e.get("provided_by_email"), required=True, context=f"Evidence {e['title']!r} provider"),
             provided_at=_dt(e.get("provided_at")) or datetime.now(UTC), notes=e.get("notes", ""),
-            is_archived=e.get("is_archived", False), archived_at=_dt(e.get("archived_at")),
-            archived_by=users.resolve(e.get("archived_by_email"), required=False, context=f"Evidence {e['title']!r} archiver"),
+            status=legacy_end_status(ARTEFACT_TYPE_EVIDENCE, e.get("status", "active"), bool(e.get("is_archived"))),
         )
         db.add(evidence)
         db.flush()
@@ -1544,7 +1550,7 @@ def import_project_data(
                 r_data.get("applicability_set_by_email"), required=False,
                 context=f"Requirement {r_data['requirement_key']} applicability setter",
             )
-            pcr.approval_state = ComplianceApprovalState(r_data.get("approval_state", "not_assessed"))
+            pcr.approval_state = ComplianceApprovalState(r_data.get("approval_state", "needs_assessment"))
             pcr.approval_decided_at = _dt(r_data.get("approval_decided_at"))
             pcr.approval_decided_by = users.resolve(
                 r_data.get("approval_decided_by_email"), required=False,

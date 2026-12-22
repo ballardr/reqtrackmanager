@@ -58,6 +58,7 @@ from app.modules.product_feedback.service import (
 from app.modules.product_feedback.vocabularies import REQUEST_CHANNELS
 from app.modules.registry import ScoringSchemeDefinition, get_artefact_summaries_in_project
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.codes import label_title
@@ -122,7 +123,7 @@ def _export_requests(
     prime_record_placements(db, REQUEST_ARTEFACT_TYPE, ids)
     if assets is not None:
         prime_file_links(db, EnhancementRequestFile, "request_id", ids)
-    emails = _emails(db, {u for r, v in pairs for u in (r.creator_id, r.archived_by, v.created_by)})
+    emails = _emails(db, {u for r, v in pairs for u in (r.creator_id, v.created_by)})
     out = []
     for request, version in pairs:
         entry: dict[str, Any] = {
@@ -135,8 +136,6 @@ def _export_requests(
             "owner": principal_to_bundle(db, version.owner_type, version.owner_id),
             "levels": {axis: levels[level_id] for axis, level_id in stored[version.id].items() if level_id in levels},
             "created_by_email": emails.get(request.creator_id), "created_at": _j(request.created_at),
-            "is_archived": request.is_archived, "archived_at": _j(request.archived_at),
-            "archived_by_email": emails.get(request.archived_by) if request.archived_by else None,
             "link_key": link_key(REQUEST_ARTEFACT_TYPE, request.id),
             "tags": record_tag_names(db, REQUEST_ARTEFACT_TYPE, request.id),
             "placements": record_placements(db, REQUEST_ARTEFACT_TYPE, request.id),
@@ -171,7 +170,11 @@ def _imported_status(entry: dict[str, Any]) -> EnhancementRequestStatus:
     merge and becomes a duplicate when `import_late_project_data` replays the merge, so a merge that cannot be
     replayed leaves an ordinary request, never a duplicate of nothing."""
     merged = entry.get("merged_into")
-    return EnhancementRequestStatus(merged["prior_status"] if merged else entry.get("status", "new"))
+    if merged:
+        return EnhancementRequestStatus(merged["prior_status"])
+    return EnhancementRequestStatus(
+        legacy_end_status(REQUEST_ARTEFACT_TYPE, entry.get("status", "new"), bool(entry.get("is_archived")))
+    )
 
 
 def _import_request(
@@ -184,15 +187,12 @@ def _import_request(
     axis key at the key it was given in this organisation."""
     context = entry.get("unique_code", "request")
     creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"Request {context} creator")
-    archived = bool(entry.get("is_archived"))
-    archiver_id = users.resolve(entry.get("archived_by_email"), required=False, context=f"Request {context} archiver")
     owner = code_owner(
         db, is_org_scope=not holder.is_project, organization_id=holder.organization_id, project_id=holder.project_id,
     )
     request = EnhancementRequest(
         scope=holder.scope, organization_id=None if holder.is_project else holder.organization_id,
-        project_id=holder.project_id, creator_id=creator_id, is_archived=archived,
-        archived_at=_dt(entry.get("archived_at")), archived_by=(archiver_id or creator_id) if archived else None,
+        project_id=holder.project_id, creator_id=creator_id,
         unique_code=generate_unique_code(db, owner, REQUEST_ARTEFACT_TYPE, REQUEST_CODE_PREFIX),
     )
     db.add(request)

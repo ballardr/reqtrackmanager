@@ -139,8 +139,6 @@ def _create_project_future_state(client, token, project_id, **extra) -> dict:
 
 
 def _advance_project_strategy_to_under_review(client, token, project_id, strategy_id) -> dict:
-    resp = client.post(f"{_project_base(project_id)}/strategies/{strategy_id}/propose", headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(
         f"{_project_base(project_id)}/strategies/{strategy_id}/submit-for-review", headers=auth_headers(token)
     )
@@ -232,7 +230,7 @@ def test_plain_member_cannot_edit_a_strategy(client, admin_token):
 # --- Lifecycle ---------------------------------------------------------------
 
 
-def test_full_lifecycle_project_strategy_propose_through_active(client, admin_token):
+def test_full_lifecycle_project_strategy_review_through_active(client, admin_token):
     org, project, org_admin_token = _setup(client, admin_token, "CtxStrategy Lifecycle Co")
     user_id, approver_token = _add_plain_member(
         client, org_admin_token, org["id"], project["id"], "strategy_approver@example.com"
@@ -247,15 +245,8 @@ def test_full_lifecycle_project_strategy_propose_through_active(client, admin_to
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
-    assert resp.json()["is_locked"] is True
-
-    resp = client.post(
-        f"{_project_base(project['id'])}/strategies/{strategy['id']}/activate", json={},
-        headers=auth_headers(approver_token),
-    )
-    assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "active"
+    assert resp.json()["is_locked"] is True
 
     resp = client.post(
         f"{_project_base(project['id'])}/strategies/{strategy['id']}/retire", json={"comment": "Superseded by a new plan."},
@@ -360,7 +351,7 @@ def test_approve_reachable_via_custom_role_grant_of_approve_baseline_permission(
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_token):
@@ -370,8 +361,6 @@ def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_
     _grant_org_module_role(client, org_admin_token, org["id"], user_id, "org_strategy_approver")
 
     strategy = _create_org_strategy(client, org_admin_token, org["id"])
-    resp = client.post(f"{_org_base(org['id'])}/strategies/{strategy['id']}/propose", headers=auth_headers(org_admin_token))
-    assert resp.status_code == 200, resp.text
     resp = client.post(
         f"{_org_base(org['id'])}/strategies/{strategy['id']}/submit-for-review", headers=auth_headers(org_admin_token)
     )
@@ -381,7 +370,7 @@ def test_org_scoped_lifecycle_requires_org_strategy_approver_role(client, admin_
         f"{_org_base(org['id'])}/strategies/{strategy['id']}/approve", json={}, headers=auth_headers(approver_token)
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "approved"
+    assert resp.json()["status"] == "active"
 
 
 # --- Disabled module / cross-tenant isolation -------------------------------

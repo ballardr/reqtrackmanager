@@ -556,12 +556,22 @@ class TypeVocabulary:
         Returns:
             `{(org_type_id, project_type_id): name}` for each reference given (an untyped one maps to `None`).
         """
+        return self._names_and_rows(db, refs)[0]
+
+    def _names_and_rows(
+        self, db: Session, refs: Iterable[tuple[uuid.UUID | None, uuid.UUID | None]]
+    ) -> tuple[dict[tuple[uuid.UUID | None, uuid.UUID | None], str | None], dict[uuid.UUID, Any]]:
+        """`display_names` and the project rows it read, so a caller that needs both asks the database once.
+
+        Returns:
+            `(names, project rows by id)`.
+        """
         wanted = set(refs)
         project_ids = {p for _o, p in wanted if p is not None}
-        rows = {r.id: r for r in db.scalars(select(self.project_model).where(self.project_model.id.in_(project_ids)))} if project_ids else {}
+        rows = {r.id: r for r in db.scalars(select(self.project_model).where(self.project_model.id.in_(sorted(project_ids))))} if project_ids else {}
         org_ids = {o for o, p in wanted if p is None and o is not None}
         org_ids |= {r.org_type_id for r in rows.values() if r.name_override is None and r.org_type_id is not None}
-        org_types = {t.id: t for t in db.scalars(select(self.org_model).where(self.org_model.id.in_(org_ids)))} if org_ids else {}
+        org_types = {t.id: t for t in db.scalars(select(self.org_model).where(self.org_model.id.in_(sorted(org_ids))))} if org_ids else {}
         names: dict[tuple[uuid.UUID | None, uuid.UUID | None], str | None] = {}
         for org_type_id, project_type_id in wanted:
             if project_type_id is not None:
@@ -576,7 +586,7 @@ class TypeVocabulary:
             else:
                 org_type = org_types.get(org_type_id) if org_type_id is not None else None
                 names[(org_type_id, project_type_id)] = org_type.name if org_type is not None else None
-        return names
+        return names, rows
 
     def prime_display_names(self, db: Session, refs: Iterable[tuple[uuid.UUID | None, uuid.UUID | None]]) -> None:
         """Reads many types' names in bulk for `display_name` to answer from, inside an export's
@@ -586,14 +596,11 @@ class TypeVocabulary:
         memo = module_state_memo()
         if memo is None:
             return
-        refs = list(refs)
-        for (org_type_id, project_type_id), name in self.display_names(db, refs).items():
+        names, rows = self._names_and_rows(db, list(refs))
+        for (org_type_id, project_type_id), name in names.items():
             memo[("type_display_name", self.project_model.__name__, org_type_id, project_type_id)] = name
-        project_ids = {p for _o, p in refs if p is not None}
-        if project_ids:
-            # query-order-ok: fills a memo keyed by id
-            for row in db.scalars(select(self.project_model).where(self.project_model.id.in_(project_ids))):
-                memo[("type_is_local", self.project_model.__name__, row.id)] = row.org_type_id is None
+        for row_id, row in rows.items():
+            memo[("type_is_local", self.project_model.__name__, row_id)] = row.org_type_id is None
 
     def is_project_local(self, db: Session, project_type_id: uuid.UUID) -> bool:
         """Whether a project type row is the project's own (no organisation type behind it)."""

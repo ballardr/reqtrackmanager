@@ -55,21 +55,20 @@ Changing the type of a record is a new version: the record keeps its code, and t
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> Proposed: propose
-    Proposed --> Draft: send back (comment required)
-    Proposed --> UnderReview: submit for review
+    Draft --> UnderReview: submit for review
     UnderReview --> Draft: send back (comment required)
-    UnderReview --> Approved: approve
-    Approved --> Active: activate
-    Active --> Withdrawn: withdraw (a reason; Superseded when a new Strategy that supersedes this one is itself Approved)
-    Approved --> Withdrawn: withdraw (a reason)
-    Withdrawn --> Approved: reinstate
-    Withdrawn --> Draft: restart
+    UnderReview --> Active: approve
+    Draft --> Abandoned: abandon (a reason)
+    UnderReview --> Abandoned: abandon (a reason)
+    Active --> Withdrawn: withdraw (a reason; Superseded when a new Strategy that supersedes this one is itself Active)
+    Withdrawn --> Active: reinstate
+    Withdrawn --> Draft: restart (a new draft copy)
+    Abandoned --> Draft: restart
 ```
 
-There is no `Rejected` status; a Strategy sent back for rework from `Proposed`/`Under Review` returns to `Draft` instead, with a mandatory comment.
+There is no `Rejected` status; a Strategy sent back for rework from `Under review` returns to `Draft` instead, with a mandatory comment. Approval is the move into **Active**, and a project can turn **Under review** off.
 
-**Content lock:** every field above becomes read-only from **Approved** onward — Approved, Active and Withdrawn all lock.
+**Content lock:** every field above becomes read-only from **Active** onward — Active, Withdrawn and Abandoned all lock.
 
 **Version history:** full — every edit closes the current version and opens a new one (`StrategyVersion`).
 
@@ -78,7 +77,7 @@ There is no `Rejected` status; a Strategy sent back for rework from `Proposed`/`
 | Role | Scope | Grants |
 | --- | --- | --- |
 | **Strategy Owner** | Project | Creates and manages a project's Strategy records. |
-| **Strategy Approver** | Project | Approves, activates, supersedes, and withdraws a project's Strategy records. |
+| **Strategy Approver** | Project | Approves, supersedes, and withdraws a project's Strategy records. |
 | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
 
@@ -101,7 +100,7 @@ Creating a relationship from a Strategy, or supersession below, requires the **S
 
 ## Supersession
 
-A Strategy supports **Supersedes** / **Is superseded by**, the same mechanism Decision Management's own Decisions use: creating the link and having the new Strategy itself reach Approved is what withdraws the old one with the reason Superseded.
+A Strategy supports **Supersedes** / **Is superseded by**, the same mechanism Decision Management's own Decisions use: creating the link and having the new Strategy itself reach Active is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

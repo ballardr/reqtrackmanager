@@ -30,17 +30,17 @@ Evidence files and comments can be added to the exception. An exception takes no
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Requested
-    Requested --> Approved: Approve
-    Requested --> Rejected: Reject (comment)
-    Requested --> Cancelled: Withdraw the request
+    [*] --> UnderReview
+    UnderReview --> Approved: Approve
+    UnderReview --> Rejected: Reject (comment)
+    UnderReview --> Abandoned: Abandon the request (a reason)
     Approved --> Withdrawn: Revoke (the reason Revoked, with a note)
-    Rejected --> Requested: Request again
-    Cancelled --> Requested: Request again
-    Withdrawn --> Requested: Request again
+    Rejected --> UnderReview: Request again
+    Abandoned --> UnderReview: Request again
+    Withdrawn --> UnderReview: Request again
 ```
 
-An approved exception is locked: only the nominated approver and the review date can change, its evidence cannot be removed, and it cannot be archived while it covers. To change anything else, revoke it and request it again.
+An approved exception is locked: only the nominated approver and the review date can change and its evidence cannot be removed. To change anything else, revoke it and request it again.
 
 | An approved exception |
 | --- |
@@ -65,7 +65,7 @@ An exception covers while all of these hold; otherwise its **Cover** says why no
 | Cover | Meaning |
 | --- | --- |
 | **Covering** | Approved and in force. |
-| **Not approved** | Requested, rejected, cancelled or withdrawn (revoked). |
+| **Not approved** | Under review, rejected, abandoned or withdrawn (revoked). |
 | **Expired** | The expiry date has passed, on the viewer's own calendar. |
 | **Rule no longer applies** | The rule was deleted, hidden or switched off. |
 | **Needs organisation approval** | The organisation enforces the rule and the approval was not given at that level. |

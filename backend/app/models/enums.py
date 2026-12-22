@@ -161,21 +161,35 @@ class RequirementStatus(str, enum.Enum):
 
     There is no `COMPLETED` member: C-G-11 makes completion independent of lifecycle state, so it is an
     overlay marker on `Requirement.is_completed`/`completed_at`/`completed_by`, layered on `APPROVED`
-    (docs/decisions.md). `WITHDRAWN` is the standard end state of an approved requirement that left force; its reason
-    (Archived, Superseded, Retired, Revoked) is the `RecordOutcome` overlay (`services.withdrawal`). Archiving an approved
-    requirement is a withdrawal with the reason Archived; the archive flag is a separate soft delete.
+    (docs/decisions.md). `WITHDRAWN` is the standard end state of an approved requirement that left force and `ABANDONED`
+    that of a requirement dropped before approval; the reason of either (Superseded, Retired, Revoked, Not needed, Replaced,
+    Inactive, Other) is the `RecordOutcome` overlay (`services.withdrawal`).
     """
+
+    DRAFT = "draft"
+    UNDER_REVIEW = "under_review"
+    APPROVED = "approved"
+    WITHDRAWN = "withdrawn"
+    ABANDONED = "abandoned"
 
     @classmethod
     def _missing_(cls, value: object) -> "RequirementStatus | None":
-        """Accepts the pre-standard value `archived` on input as `withdrawn` (a requirement that left force)."""
-        return cls.WITHDRAWN if value == "archived" else None
+        """Accepts the pre-standard values `reviewed` (as `under_review`) and `archived` (as `abandoned`: only a requirement
+        not yet approved could be given that status) on input."""
+        return {"reviewed": cls.UNDER_REVIEW, "archived": cls.ABANDONED}.get(str(value))
 
 
-    DRAFT = "draft"
-    REVIEWED = "reviewed"
-    APPROVED = "approved"
+class ActionStatus(str, enum.Enum):
+    """Lifecycle states of a requirement action: `ACTIVE` (in force, kind `approved`, no approval step) and `WITHDRAWN` (taken
+    out of force, with a reason overlay). The pre-standard archive of an action is accepted as `WITHDRAWN`."""
+
+    ACTIVE = "active"
     WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ActionStatus | None":
+        """Accepts the pre-standard value `archived` on input as `withdrawn`."""
+        return cls.WITHDRAWN if value == "archived" else None
 
 
 class ChangeRequestKind(str, enum.Enum):
@@ -209,23 +223,22 @@ class ProposedLinkOutcome(str, enum.Enum):
 class ChangeRequestStatus(str, enum.Enum):
     """Lifecycle states for a change request (introduction, C-G-03).
 
-    `CANCELLED` is a request its creator pulled back before a decision; `WITHDRAWN` is an approved request that was taken out
-    of force afterwards (the standard end state, with a reason overlay). The pre-standard values `in_review` and the old
-    `withdrawn` (a pulled-back request) are accepted on input as `under_review` and `cancelled`.
+    `UNDER_REVIEW` is a request submitted for a decision; `ABANDONED` is a request dropped before a decision; `WITHDRAWN` is an
+    approved request that was taken out of force afterwards (the standard end states, with a reason overlay). The
+    pre-standard values `submitted` and `in_review` are accepted on input as `under_review`.
     """
 
     DRAFT = "draft"
-    SUBMITTED = "submitted"
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
-    CANCELLED = "cancelled"
+    ABANDONED = "abandoned"
     WITHDRAWN = "withdrawn"
 
     @classmethod
     def _missing_(cls, value: object) -> "ChangeRequestStatus | None":
-        """Accepts the pre-standard value `in_review` on input as `under_review`."""
-        return cls.UNDER_REVIEW if value == "in_review" else None
+        """Accepts the pre-standard values `submitted` and `in_review` on input as `under_review`."""
+        return cls.UNDER_REVIEW if value in ("submitted", "in_review") else None
 
 
 class ArtefactType(str, enum.Enum):

@@ -24,7 +24,7 @@ function decision(overrides: Partial<Decision> = {}): Decision {
     decision_statement: "Use PostgreSQL as the backing store.", decision_type_id: "dt-1", decision_type_name: "Architecture", status: "approved",
     decision_date: "2026-02-01", decision_maker: USER_ALEX, owner: GROUP_PLATFORM, context: null,
     options_considered: null, chosen_option: null, rationale: null, consequences: null, assumptions: null,
-    constraints: null, document: null, creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+    constraints: null, document: null, creator_id: "user-1",
     is_locked: true, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     ...overrides,
   };
@@ -109,18 +109,17 @@ export const OpensOnOpenDecisionsByDefault: Story = {
   },
 };
 
-/** Draft, proposed and under review are open; approved, rejected and superseded are not. */
+/** Draft and under review are open; approved, rejected, withdrawn and abandoned are not. */
 export const OpenStatusesAreTheOnesNotYetDecided: Story = {
   beforeEach: () => mockPageApis(
-    (["draft", "proposed", "under_review", "approved", "rejected", "withdrawn"] as const)
+    (["draft", "under_review", "approved", "rejected", "withdrawn", "abandoned"] as const)
       .map((status, i) => decision({ id: `d-${i}`, unique_code: `DEC-00${i + 1}`, title: `Decision ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Decision draft")).toBeInTheDocument());
-    await expect(canvas.getByText("Decision proposed")).toBeInTheDocument();
     await expect(canvas.getByText("Decision under_review")).toBeInTheDocument();
-    for (const done of ["approved", "rejected", "withdrawn"]) {
+    for (const done of ["approved", "rejected", "withdrawn", "abandoned"]) {
       await expect(canvas.queryByText(`Decision ${done}`)).not.toBeInTheDocument();
     }
   },

@@ -38,7 +38,6 @@ import { RecordHeader } from "../../components/RecordHeader";
 import type { LifecyclePromote } from "../../components/LifecycleTrack";
 import { Spinner } from "../../components/Spinner";
 import { SupersedeAction } from "../../components/SupersedeAction";
-import { useArchiveAction } from "../../components/useConfirmedAction";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
@@ -51,8 +50,8 @@ import { DetailCard } from "../../components/DetailCard";
 import { MarkdownView } from "../../components/MarkdownView";
 import { DECISIONS_HELP } from "./help";
 
-/** The main path; a project may turn Proposed and Under review off. */
-const PATH = ["draft", "proposed", "under_review", "approved"] as const;
+/** The main path; a project may turn Under review off. */
+const PATH = ["draft", "under_review", "approved"] as const;
 
 /** Why an approved or withdrawn Decision cannot be edited directly. */
 const LOCKED_REASON = "Locked: approved and withdrawn Decisions cannot be edited.";
@@ -139,38 +138,23 @@ export function DecisionDetailPage() {
     }
   }
 
-  const archive = useArchiveAction({
-    noun: "Decision",
-    isArchived: decision?.is_archived ?? false,
-    hidden: !decision,
-    archiveBody: "This Decision will no longer appear in the active list. Nothing is deleted, and it remains available for historical purposes.",
-    onToggle: async () => {
-      if (!projectId || !decision) return;
-      await runTransition(
-        () => (decision.is_archived ? decisionsApi.unarchiveDecision(projectId, decision.id) : decisionsApi.archiveDecision(projectId, decision.id)),
-        decision.is_archived ? "Decision unarchived." : "Decision archived.",
-      );
-    },
-  });
-
   if (!projectId || !decisionId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (decision === null || project === null) return <Spinner />;
 
   // The next forward move; Reject is a row of the actions menu.
-  // It goes to the next step the project uses: with Proposed and Under review turned off, Draft goes to Approved
+  // It goes to the next step the project uses: with Under review turned off, Draft goes to Approved
   // through the approval dialog and the approver's permission.
   const next = lifecycle.nextOnPath(PATH, decision.status);
   const promote: LifecyclePromote | undefined =
-    next === "proposed" ? { to: "proposed", onPromote: () => void runTransition(() => decisionsApi.proposeDecision(projectId, decision.id), "Decision proposed.") }
-    : next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
+    next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
     : next === "approved" ? approval.approve("approved", () => setApproving(true))
     : undefined;
-  const offPathStep = decision.status === "rejected" || decision.status === "withdrawn" ? {
+  const offPathStep = decision.status === "rejected" || decision.status === "withdrawn" || decision.status === "abandoned" ? {
     key: decision.status,
     label: DECISION_STATUS_LABEL[decision.status],
     description: DECISION_STATUS_DESCRIPTION[decision.status],
-    after: lifecycle.lastOnPath(PATH, decision.status === "rejected" ? "under_review" : "approved"),
+    after: lifecycle.lastOnPath(PATH, decision.status === "rejected" || decision.status === "abandoned" ? "under_review" : "approved"),
     ...(decision.status === "withdrawn" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
   } : undefined;
 
@@ -227,7 +211,6 @@ export function DecisionDetailPage() {
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(decision.status, "rejected", decision.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setRejecting(true) },
-          archive.item,
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
@@ -243,7 +226,6 @@ export function DecisionDetailPage() {
           skip: skipSteps.track,
         }}
       />
-      {archive.dialog}
         <DetailCard>
           <MarkdownView math text={decision.decision_statement} />
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>

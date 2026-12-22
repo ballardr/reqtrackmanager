@@ -49,6 +49,7 @@ from app.modules.registry import (
     get_linkable_artefact_types,
     module_state_memo,
     prefetch_project_module_state,
+    summary_is_dropped,
 )
 from app.schemas.link_graph import (
     LinkGraphDirection,
@@ -120,13 +121,13 @@ def _read_core_summaries(
     """The read behind `core_summaries`."""
     if artefact_type == _CHANGE_REQUEST:
         return change_request_summaries(db, project_ids, ids)
-    # Columns only: a summary needs a code, a name, a status and the archived flag, and a project-wide read (coverage, a
+    # Columns only: a summary needs a code, a name, a status, and a project-wide read (coverage, a
     # matrix, a rule) would otherwise build every record with its long text.
     if artefact_type == _REQUIREMENT:
         rows = db.execute(
             select(
                 Requirement.id, Requirement.project_id, Requirement.unique_code, RequirementVersion.name,
-                RequirementVersion.status, Requirement.is_archived,
+                RequirementVersion.status,
             )
             .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
             .where(
@@ -134,18 +135,18 @@ def _read_core_summaries(
             )
         ).all()
         return {
-            i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {name}", status=status.value, is_archived=archived)
-            for i, project_id, code, name, status, archived in rows
+            i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {name}", status=status.value)
+            for i, project_id, code, name, status in rows
         }
     actions = db.execute(
         select(
             RequirementAction.id, RequirementAction.project_id, RequirementAction.unique_code, RequirementAction.title,
-            RequirementAction.is_archived,
+            RequirementAction.status,
         ).where(RequirementAction.id.in_(ids), RequirementAction.project_id.in_(project_ids))
     ).all()
     return {
-        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status="active", is_archived=archived)
-        for i, project_id, code, title, archived in actions
+        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status=status)
+        for i, project_id, code, title, status in actions
     }
 
 
@@ -358,7 +359,7 @@ class ArtefactResolver:
 def _node(resolver: ArtefactResolver, summary: ArtefactSummary, artefact_type: str, depth: int) -> LinkGraphNode:
     return LinkGraphNode(
         type=artefact_type, id=summary.id, type_label=get_artefact_type_label(artefact_type), label=summary.label,
-        status=summary.status, is_archived=summary.is_archived, depth=depth, project_id=summary.project_id,
+        status=summary.status, is_ended=summary_is_dropped(artefact_type, summary), depth=depth, project_id=summary.project_id,
         project_name=resolver.project_name(summary.project_id),
         project_code=resolver.project_code(summary.project_id),
         organization_code=resolver.organization_code(summary),

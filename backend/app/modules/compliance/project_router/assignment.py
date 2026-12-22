@@ -106,12 +106,12 @@ def create_project_compliance_self_service(
     standard = db.get(ComplianceStandard, payload.standard_id)
     if standard is None or standard.organization_id != project.organization_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compliance standard not found.")
-    if standard.is_archived:
+    if standard.is_withdrawn:
         raise HTTPException(status.HTTP_409_CONFLICT, "This standard is archived and can no longer be assigned.")
     version = db.get(ComplianceStandardVersion, payload.standard_version_id)
     if version is None or version.standard_id != standard.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Compliance standard version not found.")
-    if version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Only a published standard version can be assigned to a project."
         )
@@ -185,7 +185,7 @@ def migrate_project_compliance_version(
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "new_standard_version_id must be another version of the same standard."
         )
-    if new_version.status != ComplianceStandardVersionStatus.PUBLISHED:
+    if new_version.status != ComplianceStandardVersionStatus.ACTIVE:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only a published standard version can be migrated to.")
     if new_version.version_number <= old_version.version_number:
         raise HTTPException(

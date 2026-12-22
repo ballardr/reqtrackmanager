@@ -25,7 +25,7 @@ Design decisions, standard definitions:
 - A `ComplianceRequiredAction` belongs to exactly one requirement (§25 has no mapping table). Its status, assignee, due
   date, completion and evidence (§6) belong to `ComplianceRequiredActionAssessment` (§31 one level down).
 - "Review schedule" (§2, §7) is the `ComplianceReview` entity (§17), not a column. Audit and history (§2) come from
-  `TimestampMixin` and `services.audit.log_event`. A standard's status is the `is_archived` soft delete, independent of
+  `TimestampMixin` and `services.audit.log_event`. A standard's status is the `is_withdrawn` flag, independent of
   its versions' lifecycle.
 - `ComplianceActionTypeDefinition` is an extensible vocabulary (§6) scoped to the organisation, as the standard that
   draws on it is (§2); the table ships empty and seeding is separate.
@@ -40,7 +40,7 @@ Design decisions, project assessment:
 - One `justification` column serves §9's Not Applicable justification and §16's Non-Compliant rationale (§8 lists one
   field). The API requires it exactly when `explicit_applicability` becomes `NOT_APPLICABLE` or `compliance_status`
   becomes `NON_COMPLIANT`; it is never a NOT NULL constraint.
-- `approval_state` (default `NOT_ASSESSED`) is changed only by the approval workflow. `approval_decided_at`,
+- `approval_state` (default `NEEDS_ASSESSMENT`) is changed only by the approval workflow. `approval_decided_at`,
   `approval_decided_by` and `decision_note` serve both approval and rejection (`approval_state` says which); the
   assessment timestamps reuse `assessed_at` / `assessed_by` (§12). There is no submission timestamp and no approval
   history table: `services.audit.log_event` rows (`project_router.get_requirement_history`) carry both. The transitions
@@ -66,7 +66,7 @@ Design decisions, cross-standard mapping:
   is not restricted to different standards: §27's `replaced` category reuses it for a same-standard, cross-version link.
   It is directed because relationship types such as "Derived From" are; a symmetric type is stored in a stable order.
   `organization_id` is stored directly so cross-organisation isolation (404, not 403) is one indexed column. A `CHECK`
-  forbids `from_requirement_id = to_requirement_id`; `is_archived` / `archived_at` / `archived_by` keep a mapping
+  forbids `from_requirement_id = to_requirement_id`; `is_withdrawn` / `withdrawn_at` / `withdrawn_by` keep a mapping
   auditable (§19); `UNIQUE (from, to, relationship_type_id)` allows several types between one pair.
 - Per §19 a mapping never implies that satisfying one requirement satisfies another: no code reads a mapping to write
   an assessment value except one narrow path. Carrying an assessment forward across a `replaced` mapping requires two
@@ -84,7 +84,7 @@ Design decisions, evidence:
   append-only so each revalidation's previous expiry stays visible.
 - `ComplianceEvidenceFile` has the shape of `app.models.file.RequirementFile` but lives here because it is
   Compliance-owned; §13 reuses the file mechanism (`services.files.upload_file`), not core's owner-specific tables.
-- `is_archived` / `archived_at` / `archived_by` answer "Whether it remains applicable" (§13); a hard delete would sever
+- `status` (Active or Withdrawn) answers "Whether it remains applicable" (§13); a hard delete would sever
   `ArtefactLink` rows the assessments' audit trail (§16) depends on.
 
 Design decisions, reviews:
@@ -192,10 +192,9 @@ class ComplianceStandard(UUIDPKMixin, TimestampMixin, Base):
             `module.py`'s `principal_references` guard group deletion.
         creator_id: The user who created this standard (audit fact, never
             reassigned).
-        is_archived / archived_at / archived_by: Soft-delete / lifecycle
-            state, mirroring `Requirement.is_archived`'s convention exactly
-            — this satisfies §2's "Status" attribute; see this module's own
-            docstring for why a separate status enum wasn't introduced.
+        is_withdrawn / withdrawn_at / withdrawn_by: Whether the standard is
+            withdrawn (no longer offered for assignment); this satisfies §2's
+            "Status" attribute, independent of its versions' lifecycle.
         applicability_default: Whether this
             standard's default project-assignment mode is the ordinary
             per-project opt-in (`OPT_IN`, every standard's original behaviour) or an org-wide "applies to all projects
@@ -223,9 +222,9 @@ class ComplianceStandard(UUIDPKMixin, TimestampMixin, Base):
     owner_type: Mapped[str] = principal_type_column()
     owner_id: Mapped[uuid.UUID] = principal_id_column()
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    is_withdrawn: Mapped[bool] = mapped_column(Boolean, default=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     applicability_default: Mapped[ComplianceStandardApplicabilityDefault] = mapped_column(
         str_enum(ComplianceStandardApplicabilityDefault, 30), default=ComplianceStandardApplicabilityDefault.OPT_IN
     )
@@ -494,9 +493,9 @@ class ProjectCompliance(UUIDPKMixin, TimestampMixin, Base):
             reminder_sent_at`'s own single-stamp convention, split into two
             columns since "approaching" and "exceeded" are two independent
             notifications here (§18 lists them separately), not one.
-        is_archived / archived_at / archived_by: Soft-delete, mirroring
-            `ComplianceStandard`'s own convention — used when a project no
-            longer needs to track compliance against this standard.
+        is_archived / archived_at / archived_by: Soft-delete, used when a
+            project stops needing to track compliance against this
+            standard (an assignment is not a record with a lifecycle).
             Deliberately never a hard delete: the `ProjectComplianceRequirement`
             rows underneath carry real assessment/audit history (§16) that
             must survive a project deciding to stop tracking a standard.
@@ -642,7 +641,7 @@ class ProjectComplianceRequirement(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     approval_state: Mapped[ComplianceApprovalState] = mapped_column(
-        str_enum(ComplianceApprovalState, 24), default=ComplianceApprovalState.NOT_ASSESSED
+        str_enum(ComplianceApprovalState, 24), default=ComplianceApprovalState.NEEDS_ASSESSMENT
     )
     approval_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     approval_decided_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -757,9 +756,8 @@ class ComplianceEvidence(UUIDPKMixin, TimestampMixin, Base):
             `None` by `revalidate_evidence` (the only endpoint that changes
             `expiry_date`), so a revalidated expiry gets its own fresh
             reminder cycle.
-        is_archived / archived_at / archived_by: Whether this evidence
-            "remains applicable" (§13) — see this module's own docstring
-            for why this is a soft-delete, not a hard one.
+        status: `active` or `withdrawn`: whether this evidence "remains
+            applicable" (§13), with the reason held in `record_outcomes`.
     """
 
     __tablename__ = "compliance_evidence"
@@ -779,9 +777,7 @@ class ComplianceEvidence(UUIDPKMixin, TimestampMixin, Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     expiry_reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expiry_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
 
 
 class ComplianceEvidenceRevalidation(UUIDPKMixin, Base):
@@ -1028,9 +1024,9 @@ class ComplianceRequirementMapping(UUIDPKMixin, TimestampMixin, Base):
             `services.audit.log_event` on the creating endpoint satisfy
             that, mirroring every other entity in this module rather than
             a bespoke mapping-history mechanism).
-        is_archived / archived_at / archived_by: Soft-delete, mirroring
-            every other entity in this module — a mapping is retained
-            audit history once created, not hard-deleted.
+        is_withdrawn / withdrawn_at / withdrawn_by: Whether the mapping is
+            withdrawn; a mapping is retained audit history once created,
+            never hard-deleted.
     """
 
     __tablename__ = "compliance_requirement_mappings"
@@ -1057,9 +1053,9 @@ class ComplianceRequirementMapping(UUIDPKMixin, TimestampMixin, Base):
     )
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    is_withdrawn: Mapped[bool] = mapped_column(Boolean, default=False)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
 # --- standard-scoped RBAC (standards_manager/standards_contributor) ----

@@ -124,7 +124,7 @@ export function RequirementAssessmentPanel({
       complianceApi.listEvidence(projectId),
     ]);
     setLinkedEvidence(linked);
-    setAllEvidence(all.filter((e) => !e.is_archived));
+    setAllEvidence(all.filter((e) => !e.is_ended));
   }
 
   useResetOnChange([pcr.id], () => {

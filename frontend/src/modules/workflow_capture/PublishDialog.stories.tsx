@@ -53,7 +53,7 @@ export const LeavesOutACallWithNoCopy: Story = {
   },
 };
 
-/** An archived copy cannot be replaced, so a separate one is made. */
+/** A withdrawn copy cannot be replaced, so a separate one is made. */
 export const BesideAnArchivedCopy: Story = {
   args: {
     client: fakeWorkflowApi({
@@ -68,7 +68,7 @@ export const BesideAnArchivedCopy: Story = {
   },
   play: async ({ args }) => {
     const dialog = await dialogOf();
-    await expect(await dialog.findByText(/is archived, so a separate copy is made/)).toBeInTheDocument();
+    await expect(await dialog.findByText(/is withdrawn, so a separate copy is made/)).toBeInTheDocument();
     await expect(dialog.queryByRole("combobox", { name: "Publish as" })).not.toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(args.client.publish).toHaveBeenCalledWith(
