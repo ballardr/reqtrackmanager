@@ -34,6 +34,7 @@ from fastapi import APIRouter
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.modules.stakeholders.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     McpToolDefinition,
     ModuleDefinition,
@@ -908,6 +909,8 @@ _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="
 
 MODULE_DEFINITION = ModuleDefinition(
     key=STAKEHOLDERS_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types={"project_persona_type": "structure", "project_stakeholder_type": "structure"},
     name="Stakeholders & Personas",
     description=(

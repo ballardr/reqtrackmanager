@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import LinkFlow
 from app.models.project import Project
+from app.modules.workflow_capture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     LinkTypeSeed,
     ModuleDefinition,
@@ -184,6 +185,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: uuid.UUID) -> se
 
 MODULE_DEFINITION = ModuleDefinition(
     key=WORKFLOW_CAPTURE_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Workflow Capture",
     description=(
         "Document how stakeholders use a system as one set of steps, shown as an outline, a BPMN 2.0 diagram or a "

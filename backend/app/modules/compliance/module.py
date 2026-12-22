@@ -111,6 +111,7 @@ from app.modules.compliance.service import (
     COMPLIANCE_STANDARD_CONTENT_MANAGE_PERMISSION,
 )
 from app.modules.compliance.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
+from app.modules.compliance.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     EntityScopeDefinition,
     McpToolDefinition,
@@ -429,6 +430,8 @@ _NOTIFICATION_TARGETS: dict[str, tuple[str, ...]] = {
 
 MODULE_DEFINITION = ModuleDefinition(
     key=COMPLIANCE_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types=dict.fromkeys((
         "project_compliance", "compliance_review", "compliance_standard", "compliance_standard_version",
         "compliance_standard_default_exclusion", "compliance_requirement_mapping", "compliance_mapping_relationship_type",

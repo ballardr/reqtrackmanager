@@ -1,0 +1,532 @@
+[
+  {
+    "address": "/confirm-email",
+    "role": "Signed-in user",
+    "operations": 2
+  },
+  {
+    "address": "/favourites",
+    "role": "Signed-in user",
+    "operations": 5
+  },
+  {
+    "address": "/forgot-password",
+    "role": "Signed-in user",
+    "operations": 1
+  },
+  {
+    "address": "/help",
+    "role": "Signed-in user",
+    "operations": 1
+  },
+  {
+    "address": "/login",
+    "role": "Signed-in user",
+    "operations": 9
+  },
+  {
+    "address": "/login/:slug",
+    "role": "Signed-in user",
+    "operations": 10
+  },
+  {
+    "address": "/my-groups/:kind?/:groupId?",
+    "role": "Signed-in user",
+    "operations": 72
+  },
+  {
+    "address": "/my-reviews",
+    "role": "Signed-in user",
+    "operations": 1
+  },
+  {
+    "address": "/notifications",
+    "role": "Signed-in user",
+    "operations": 3
+  },
+  {
+    "address": "/notifications/:notificationId",
+    "role": "Signed-in user",
+    "operations": 2
+  },
+  {
+    "address": "/oidc-complete",
+    "role": "Signed-in user",
+    "operations": 8
+  },
+  {
+    "address": "/org-files",
+    "role": "Signed-in user",
+    "operations": 14
+  },
+  {
+    "address": "/org-overview",
+    "role": "Signed-in user",
+    "operations": 13
+  },
+  {
+    "address": "/org-resources",
+    "role": "Signed-in user",
+    "operations": 6
+  },
+  {
+    "address": "/orgs/:orgId/admin/:group?/:section?",
+    "role": "Organisation administrator",
+    "operations": 343
+  },
+  {
+    "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
+    "role": "Organisation administrator",
+    "operations": 214
+  },
+  {
+    "address": "/orgs/:orgId/admin/architecture/architecture-domains",
+    "role": "Organisation administrator",
+    "operations": 214
+  },
+  {
+    "address": "/orgs/:orgId/admin/architecture/architecture-element-types",
+    "role": "Organisation administrator",
+    "operations": 195
+  },
+  {
+    "address": "/orgs/:orgId/admin/context-strategy-strategy-types",
+    "role": "Organisation administrator",
+    "operations": 165
+  },
+  {
+    "address": "/orgs/:orgId/admin/decision-types",
+    "role": "Organisation administrator",
+    "operations": 34
+  },
+  {
+    "address": "/orgs/:orgId/admin/governance/governance-health",
+    "role": "Organisation administrator",
+    "operations": 80
+  },
+  {
+    "address": "/orgs/:orgId/admin/governance/governance-profiles",
+    "role": "Organisation administrator",
+    "operations": 96
+  },
+  {
+    "address": "/orgs/:orgId/admin/governance/governance-project-policies",
+    "role": "Organisation administrator",
+    "operations": 3
+  },
+  {
+    "address": "/orgs/:orgId/admin/governance/governance-required-groups",
+    "role": "Organisation administrator",
+    "operations": 74
+  },
+  {
+    "address": "/orgs/:orgId/admin/pain-points/context-strategy-pain-point-scoring",
+    "role": "Organisation administrator",
+    "operations": 33
+  },
+  {
+    "address": "/orgs/:orgId/admin/pain-points/context-strategy-pain-point-submission",
+    "role": "Organisation administrator",
+    "operations": 165
+  },
+  {
+    "address": "/orgs/:orgId/admin/pain-points/context-strategy-pain-point-types",
+    "role": "Organisation administrator",
+    "operations": 165
+  },
+  {
+    "address": "/orgs/:orgId/admin/product-feedback/product-feedback-request-channels",
+    "role": "Organisation administrator",
+    "operations": 98
+  },
+  {
+    "address": "/orgs/:orgId/admin/product-feedback/product-feedback-scoring",
+    "role": "Organisation administrator",
+    "operations": 33
+  },
+  {
+    "address": "/orgs/:orgId/admin/risk-management/risk-management-scoring",
+    "role": "Organisation administrator",
+    "operations": 33
+  },
+  {
+    "address": "/orgs/:orgId/admin/risk-management/risk-management-types",
+    "role": "Organisation administrator",
+    "operations": 32
+  },
+  {
+    "address": "/orgs/:orgId/admin/stakeholders/stakeholders-persona-types",
+    "role": "Organisation administrator",
+    "operations": 188
+  },
+  {
+    "address": "/orgs/:orgId/admin/stakeholders/stakeholders-stakeholder-types",
+    "role": "Organisation administrator",
+    "operations": 188
+  },
+  {
+    "address": "/orgs/:orgId/admin/workflow-capture-settings",
+    "role": "Organisation administrator",
+    "operations": 125
+  },
+  {
+    "address": "/orgs/:orgId/files",
+    "role": "Organisation member",
+    "operations": 7
+  },
+  {
+    "address": "/orgs/:orgId/overview/:group?",
+    "role": "Organisation member",
+    "operations": 109
+  },
+  {
+    "address": "/orgs/:orgId/report-layouts/:layoutId",
+    "role": "Organisation member",
+    "operations": 158
+  },
+  {
+    "address": "/orgs/:orgId/report-packs/:packId",
+    "role": "Organisation member",
+    "operations": 107
+  },
+  {
+    "address": "/orgs/:orgId/resources/:group?/:section?",
+    "role": "Organisation member",
+    "operations": 16
+  },
+  {
+    "address": "/orgs/:orgId/resources/architecture-elements",
+    "role": "Organisation member",
+    "operations": 3
+  },
+  {
+    "address": "/orgs/:orgId/resources/decision-templates",
+    "role": "Organisation member",
+    "operations": 34
+  },
+  {
+    "address": "/orgs/:orgId/resources/product-feedback-inbox",
+    "role": "Organisation member",
+    "operations": 97
+  },
+  {
+    "address": "/orgs/:orgId/resources/stakeholders-org-groups",
+    "role": "Organisation member",
+    "operations": 207
+  },
+  {
+    "address": "/orgs/:orgId/resources/workflows",
+    "role": "Organisation member",
+    "operations": 125
+  },
+  {
+    "address": "/orgs/:organizationId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
+    "role": "Organisation member",
+    "operations": 51
+  },
+  {
+    "address": "/orgs/:organizationId/modules/context_strategy/strategies/:strategyId",
+    "role": "Organisation member",
+    "operations": 33
+  },
+  {
+    "address": "/orgs/:organizationId/modules/product_feedback/requests/:requestId",
+    "role": "Organisation member",
+    "operations": 127
+  },
+  {
+    "address": "/orgs/:organizationId/modules/stakeholders/personas/:personaId",
+    "role": "Organisation member",
+    "operations": 1
+  },
+  {
+    "address": "/orgs/:organizationId/modules/stakeholders/stakeholders/:stakeholderId",
+    "role": "Organisation member",
+    "operations": 2
+  },
+  {
+    "address": "/orgs/:organizationId/modules/workflow_capture/steps/:stepId",
+    "role": "Organisation member",
+    "operations": 125
+  },
+  {
+    "address": "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId",
+    "role": "Organisation member",
+    "operations": 14
+  },
+  {
+    "address": "/policies/*",
+    "role": "Signed-in user",
+    "operations": 5
+  },
+  {
+    "address": "/preferences/:group?",
+    "role": "Signed-in user",
+    "operations": 25
+  },
+  {
+    "address": "/projects",
+    "role": "Signed-in user",
+    "operations": 26
+  },
+  {
+    "address": "/projects/:projectId",
+    "role": "Project member",
+    "operations": 35
+  },
+  {
+    "address": "/projects/:projectId/actions",
+    "role": "Project member",
+    "operations": 13
+  },
+  {
+    "address": "/projects/:projectId/actions/:actionId",
+    "role": "Project member",
+    "operations": 16
+  },
+  {
+    "address": "/projects/:projectId/admin/:group?/:section?",
+    "role": "Project administrator",
+    "operations": 329
+  },
+  {
+    "address": "/projects/:projectId/admin/decision-types",
+    "role": "Project administrator",
+    "operations": 34
+  },
+  {
+    "address": "/projects/:projectId/admin/governance/governance-approval",
+    "role": "Project administrator",
+    "operations": 2
+  },
+  {
+    "address": "/projects/:projectId/admin/governance/governance-baseline",
+    "role": "Project administrator",
+    "operations": 3
+  },
+  {
+    "address": "/projects/:projectId/admin/governance/governance-health",
+    "role": "Project administrator",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/admin/governance/traceability-rules",
+    "role": "Project administrator",
+    "operations": 35
+  },
+  {
+    "address": "/projects/:projectId/admin/pain-points/context-strategy-pain-point-scoring",
+    "role": "Project administrator",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/admin/product-feedback/product-feedback-scoring",
+    "role": "Project administrator",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/admin/risk-management/risk-management-types",
+    "role": "Project administrator",
+    "operations": 32
+  },
+  {
+    "address": "/projects/:projectId/change-requests",
+    "role": "Project member",
+    "operations": 7
+  },
+  {
+    "address": "/projects/:projectId/change-requests/:crId",
+    "role": "Project member",
+    "operations": 23
+  },
+  {
+    "address": "/projects/:projectId/files",
+    "role": "Project member",
+    "operations": 2
+  },
+  {
+    "address": "/projects/:projectId/history",
+    "role": "Project member",
+    "operations": 4
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture/baselines",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture/connections/:connectionId",
+    "role": "Project member",
+    "operations": 12
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture/diagrams/:diagramId",
+    "role": "Project member",
+    "operations": 11
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture/elements/:elementId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/architecture/state-machine-diagrams/:diagramId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/compliance",
+    "role": "Project member",
+    "operations": 100
+  },
+  {
+    "address": "/projects/:projectId/modules/compliance/evidence/:evidenceId",
+    "role": "Project member",
+    "operations": 100
+  },
+  {
+    "address": "/projects/:projectId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/context_strategy/open-questions/:openQuestionId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/context_strategy/pain-points/:painPointId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/decisions",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/product_feedback/requests/:requestId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/risk_management/risks",
+    "role": "Project member",
+    "operations": 32
+  },
+  {
+    "address": "/projects/:projectId/modules/stakeholders/engagements/:engagementId",
+    "role": "Project member",
+    "operations": 21
+  },
+  {
+    "address": "/projects/:projectId/modules/stakeholders/needs/:needId",
+    "role": "Project member",
+    "operations": 3
+  },
+  {
+    "address": "/projects/:projectId/modules/stakeholders/people",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/stakeholders/personas/:personaId",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/modules/traceability/exceptions/:exceptionId",
+    "role": "Project member",
+    "operations": 57
+  },
+  {
+    "address": "/projects/:projectId/modules/traceability/overview",
+    "role": "Project member",
+    "operations": 59
+  },
+  {
+    "address": "/projects/:projectId/modules/workflow_capture/:workflowId",
+    "role": "Project member",
+    "operations": 2
+  },
+  {
+    "address": "/projects/:projectId/modules/workflow_capture/compare",
+    "role": "Project member",
+    "operations": 1
+  },
+  {
+    "address": "/projects/:projectId/report-layouts/:layoutId",
+    "role": "Project member",
+    "operations": 22
+  },
+  {
+    "address": "/projects/:projectId/report-packs/:packId",
+    "role": "Project member",
+    "operations": 36
+  },
+  {
+    "address": "/projects/:projectId/requirements",
+    "role": "Project member",
+    "operations": 49
+  },
+  {
+    "address": "/projects/:projectId/requirements/:requirementId",
+    "role": "Project member",
+    "operations": 44
+  },
+  {
+    "address": "/projects/:projectId/reviews-due",
+    "role": "Project member",
+    "operations": 2
+  },
+  {
+    "address": "/projects/:projectId/stage-phases",
+    "role": "Project member",
+    "operations": 6
+  },
+  {
+    "address": "/report-runs/:runId",
+    "role": "Signed-in user",
+    "operations": 65
+  },
+  {
+    "address": "/reset-password",
+    "role": "Signed-in user",
+    "operations": 1
+  },
+  {
+    "address": "/search",
+    "role": "Signed-in user",
+    "operations": 2
+  },
+  {
+    "address": "/server/management/:group?",
+    "role": "Server administrator",
+    "operations": 66
+  },
+  {
+    "address": "/server/organisations",
+    "role": "Server administrator",
+    "operations": 9
+  },
+  {
+    "address": "/signup",
+    "role": "Signed-in user",
+    "operations": 2
+  },
+  {
+    "address": "/standards",
+    "role": "Signed-in user",
+    "operations": 99
+  },
+  {
+    "address": "/standards/:standardId/:section?/:versionId?",
+    "role": "Signed-in user",
+    "operations": 1
+  }
+]

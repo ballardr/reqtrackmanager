@@ -113,6 +113,7 @@ from app.modules.architecture.summaries import (
     STATE_MACHINE_SUMMARY_PROVIDER,
     STATE_SUMMARY_PROVIDER,
 )
+from app.modules.architecture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     LinkTypeSeed,
     ModuleDefinition,
@@ -192,6 +193,8 @@ def _artefact_ids_in_organization(db: Session, organization_id):
 
 MODULE_DEFINITION = ModuleDefinition(
     key=ARCHITECTURE_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="System Architecture",
     description=(
         "Record the structure of the product: the elements it is made of (systems, services, boards), the typed "

@@ -4996,6 +4996,24 @@ flowchart LR
 - **Retired names.** `ModuleDefinition.retired_artefact_types[old] = RetiredArtefactType(into, subtype)` makes every place that reads a type name from input (a link, a rule, a filter, a baseline, a bundle) resolve the old name through `registry.resolve_retired_type`; the name is never produced on output.
 - **A type list as a vocabulary.** The Strategy type list is a `TypeVocabulary` (`services/type_vocabulary.py`): an organisation list a project can hide from and add to, inherited by child projects, with a `code_prefix` extra column. A record's code uses the prefix of its type when it is created (counter `strategy:PREFIX`) and never changes when the type does. A report or list filter compares a type by `strategy_types.type_key(name)`, so a renamed type keeps its filter value.
 
+### 4l44. Interface coverage: every operation has a screen or a stated reason
+
+`scripts/interface_coverage.py` compares the backend with the frontend and writes `docs/interface-coverage.md` (and `.json`, the screens the report names). A module declares what has no screen where its code is, never in the script.
+
+```mermaid
+flowchart LR
+    API["OpenAPI operations, owner module from the endpoint package"] --> V["Verdict per operation"]
+    FE["interface_scan: API calls of files reachable from main.tsx"] --> V
+    D["ModuleDefinition.no_screen / interface_gaps; core table"] --> V
+    V --> R["Reachable | Not for people | Known gap | Gap"]
+    R --> G["test_interface_coverage: Gap and stale declaration fail"]
+    R --> W["Playwright walk opens each named screen"]
+```
+
+- **Declarations.** `ModuleDefinition.no_screen[key]` gives the reason an operation is Not for people (a probe, a callback, a machine route); `interface_gaps[key]` names a Known gap and its owner. The key is `METHOD /path` (glob allowed), `LIFECYCLE <type>` for a state path with no record-page move, or `FIELD <operation>#<field>` for a settings field no screen sends. Core entries are in `services/interface_declarations_core.py`; a module's are in its own `interface_declarations.py`.
+- **Tiers.** A match is `exact`, `literal` (a path literal in a file with calls), `catalogue` (a route the server lists and the screen follows, such as reports), `dynamic` or `suffix` (a base path held in a value the scan cannot resolve, accepted only inside the owning module). The scan is static and heuristic: it cannot follow a URL held in an object property or built from server data, so an undeclared Gap is `unreferenced` (no frontend text names the route) or `unresolved` (named, no call resolved) and is confirmed in the running application.
+- **Checks.** `--check` fails an undeclared Gap, a declaration that matches nothing and a declaration a screen has since overtaken. The browser walk `tests/playwright/tests/interface-coverage-walk.spec.ts` opens each screen the report names for the role it gives and fails on a server error. Run `python scripts/interface_coverage.py --write` after a change to routes or screens.
+
 ---
 
 ## Where to go next

@@ -63,6 +63,7 @@ from app.modules.context_strategy.service import (
     STRATEGY_CODE_PREFIX,
 )
 from app.modules.context_strategy.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
+from app.modules.context_strategy.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     McpToolDefinition,
     ModuleDefinition,
@@ -617,6 +618,8 @@ REVIEW_DATES = {
 
 MODULE_DEFINITION = ModuleDefinition(
     key=CONTEXT_STRATEGY_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types={"project_pain_point_type": "structure"},
     name="Context & Strategy",
     description=(

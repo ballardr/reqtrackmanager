@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.enums import LinkFlow
+from app.modules.risk_management.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ArtefactChange,
     LinkTypeSeed,
@@ -152,6 +153,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 
 MODULE_DEFINITION = ModuleDefinition(
     key=RISK_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     activity_metadata_types={"project_risk_type": "structure"},
     name="Risk Management",
     description=(

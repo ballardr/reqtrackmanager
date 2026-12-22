@@ -48,6 +48,7 @@ from app.modules.product_feedback.service import (
 from app.modules.product_feedback.summaries import REQUEST_SUMMARY_PROVIDER
 from app.modules.product_feedback.vocabularies import seed_org_defaults
 from app.modules.product_feedback.vocabulary_routes import LIST_ADMIN_ROLE_KEY
+from app.modules.product_feedback.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ModuleDefinition,
     ModuleFrontendManifest,
@@ -114,6 +115,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 
 MODULE_DEFINITION = ModuleDefinition(
     key=PRODUCT_FEEDBACK_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Product Feedback",
     description=(
         "Capture enhancement requests (proposed solutions) from stakeholders, staff and support in one place: "

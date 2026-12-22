@@ -27607,3 +27607,25 @@ A past instant in UTC (the last activity, the reminder, the abandon) compared wi
 ### Tests Phase 14 added
 
 `tests/test_record_staleness.py` (threshold merge and the project limit, invalid rows, the administrator gate, the once-only reminder, the exact-day boundary, the System user's own events not counting, Restart, Still needed, an approved record never stale, one organisation never reaching another, the hidden System user, every registered lifecycle type listable, a constant number of read statements and a bounded cost per reminder); `app/modules/traceability/tests/test_governance_stale_policy.py` (profile rows, merge, validation, counts, organisation bundle round trip, import warnings, the health figure); `tests/test_seed_stale_samples.py`; Storybook for `StalePolicySection` (add, edit, remove, refusal, source pills, read only, profile, long text), the three Lifecycle panels, the record header's Still needed row and note; `tests/playwright/tests/stale-policy.spec.ts`. The demo and e2e seeds add a policy and a stale draft requirement.
+
+## Platform review, December 2026 (second review): Phase 15, interface coverage report (2026-12-22)
+
+**Outcome.** `scripts/interface_coverage.py` (frontend scan in `scripts/interface_scan.py`, backend inventory in `app/services/interface_inventory.py`) writes `docs/interface-coverage.md` and `.json`. Measured on this branch: 2141 operations; 1967 Reachable (1657 exact, 93 literal, 58 catalogue, 105 dynamic, 54 suffix), 41 Not for people, 133 Known gap, 0 undeclared Gap. Settings fields 328 (none missing), administrative rights 17 and module roles 44 (reachable through the generic grant and holder controls), lifecycles 23 (four declared with a reason), record-type capabilities 140 (none missing). 1434 of 1461 frontend files load from `main.tsx`; 1942 of 1958 API calls are live.
+
+**Decided by: Agent.**
+- Declarations live with the code: `ModuleDefinition.no_screen` and `interface_gaps` (generic, so no core file names a module) and `services/interface_declarations_core.py` for core. The script holds no route list.
+- Keys are `METHOD /path` (glob), plus `LIFECYCLE <type>` and `FIELD <operation>#<field>` pseudo-keys for the lifecycle and settings dimensions.
+- The scan is static and heuristic. Known limits: a URL held in an object property or built from server data is not resolved; the `literal` tier is a lower-confidence credit; `suffix` is accepted only inside the owning module. Routes the server lists in a catalogue (the report framework, custom reports `/run` and `/variables`) get the `catalogue` tier. The browser walk (`interface-coverage-walk.spec.ts`) proves the named screens open for the stated role; it does not click every control, so a control inside a screen is proved by the scan and by that feature's own specification.
+- A record screen (`:requirementId`) is not opened by the walk; its own specification opens it.
+- The check takes about 70 s (it loads the application), so it is a backend test (`test_interface_coverage.py`), not a pre-commit step.
+
+**Triage, Decided by: User.**
+- Machine routes (SCIM, probes, OIDC callbacks, media token, file download, system MCP registries, storage health): Not for people.
+- 48 superseded archive, unarchive and per-module comment routes: **retire all 48**. Evidence: no screen, client function or test calls them; ten MCP tools call archive routes (Architecture elements, connections and state machines; Compliance evidence; Workflows) and move to the Abandon and Withdraw routes first. A shipped route may be retired with a stated reason; this is that reason. Built as the next phase.
+- Compliance reviews, links and migration: build. Pure reads of the organisation tier: Not for people.
+- Stakeholders and Personas organisation tier: build. Activate and Retire: Not for people.
+- Four controls built (profile picture removal, clear an action's result, edit a workflow type, add or remove a diagram element); the other 24 are declared Known gap and confirmed in the running application in a later phase.
+
+**Correction recorded.** The plan said a released route is never removed for lacking a screen; that was stronger than any rule in `CLAUDE.md`, which permits retiring a shipped route with a stated reason. The plan wording is corrected.
+
+**Tests.** `backend/tests/test_interface_coverage.py` (fixture frontend with a reachable, an exempt, a known-gap, an undeclared-gap and a stale item; the matching rules; the repository check at zero) and the Playwright walk.

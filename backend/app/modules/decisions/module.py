@@ -45,6 +45,7 @@ from app.modules.decisions.service import (
     DECISION_TEMPLATE_PACKS,
     LINK_TYPE_SEEDS,
 )
+from app.modules.decisions.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ArtefactSummary,
     ArtefactSummaryProvider,
@@ -219,6 +220,8 @@ _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="
 
 MODULE_DEFINITION = ModuleDefinition(
     key=DECISIONS_MODULE_KEY,
+    no_screen=NO_SCREEN,
+    interface_gaps=INTERFACE_GAPS,
     name="Decision Management",
     description=(
         "Record, approve, and supersede formal decisions made during a project's lifecycle — architecture, "

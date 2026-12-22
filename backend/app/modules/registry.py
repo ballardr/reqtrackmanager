@@ -3949,6 +3949,12 @@ class ModuleDefinition:
             search), so a template project's read-only guard (`services.template_guard`) lets them through.
         perf_generators / no_perf_generator: `PerfDatasetGenerator`s scaling a
             type's records in the performance tiers, or the reason there is none.
+        no_screen / interface_gaps: `{"METHOD /path/glob": reason}` tables the interface coverage report
+            (`scripts/interface_coverage.py`, `services.interface_inventory`) reads. `no_screen` names operations
+            of this module that people never reach through a screen, each with its reason (an operation that
+            exists for MCP and API clients, a file served to the browser, an inbound callback); `interface_gaps`
+            names operations a screen has still to expose, each with the owner of the work. A glob uses `*` for
+            any characters; `{param}` is written as in the route.
         scaling_probes / no_scaling_probe: `ScalingProbe`s the scaling-shape guard
             uses, or the reason a type cannot be filled through the API.
         lifecycles: Maps an artefact type to its `LifecycleDefinition`; the type's transition functions call
@@ -4173,6 +4179,8 @@ class ModuleDefinition:
     lifecycles: dict[str, LifecycleDefinition] = field(default_factory=dict)
     approved_change: dict[str, str] = field(default_factory=dict)
     no_scaling_probe: dict[str, str] = field(default_factory=dict)
+    no_screen: dict[str, str] = field(default_factory=dict)
+    interface_gaps: dict[str, str] = field(default_factory=dict)
     no_perf_generator: dict[str, str] = field(default_factory=dict)
     overview_metrics: dict[str, OverviewMetric] = field(default_factory=dict)
     overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
@@ -6494,6 +6502,24 @@ def get_module_approval_gates() -> dict[str, tuple[str, ApprovalGateDefinition]]
     for key, definition in get_module_registry().items():
         for artefact_type, gate in definition.approval_gates.items():
             merged.setdefault(artefact_type, (key, gate))
+    return merged
+
+
+def get_no_screen_operations() -> dict[str, tuple[str, str]]:
+    """`{operation glob: (module key, reason)}` for every module's `no_screen` declarations."""
+    merged: dict[str, tuple[str, str]] = {}
+    for key, definition in get_module_registry().items():
+        for pattern, reason in definition.no_screen.items():
+            merged.setdefault(pattern, (key, reason))
+    return merged
+
+
+def get_interface_gaps() -> dict[str, tuple[str, str]]:
+    """`{operation glob: (module key, note)}` for every module's `interface_gaps` declarations."""
+    merged: dict[str, tuple[str, str]] = {}
+    for key, definition in get_module_registry().items():
+        for pattern, note in definition.interface_gaps.items():
+            merged.setdefault(pattern, (key, note))
     return merged
 
 
