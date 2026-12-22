@@ -30,6 +30,4 @@ NO_SCREEN: dict[str, str] = {
     ),
 }
 
-INTERFACE_GAPS: dict[str, str] = {
-    "PATCH /api/v1/orgs/{organization_id}/modules/workflow_capture/workflow-types/{type_id}": "A workflow type cannot be edited on a screen yet.",
-}
+INTERFACE_GAPS: dict[str, str] = {}

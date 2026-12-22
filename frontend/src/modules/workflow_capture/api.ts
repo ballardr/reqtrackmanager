@@ -328,7 +328,7 @@ export const orgWorkflowTypeApi = {
     return api.post<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}/move`, { direction });
   },
   update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string }) {
-    return api.put<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`, values);
+    return api.patch<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`, values);
   },
   delete(organizationId: string, typeId: string) {
     return api.delete<void>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`);

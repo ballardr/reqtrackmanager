@@ -74,7 +74,7 @@ export function ActionResultsCard({
 
   async function clear(requirementId: string | null) {
     try {
-      onChanged(await api.delete<RequirementAction>(requirementId ? `${base}?requirement_id=${requirementId}` : base));
+      onChanged(await api.delete<RequirementAction>(`${base}${requirementId ? `?requirement_id=${requirementId}` : ""}`));
       showToast(strings.actions.resultCleared);
     } catch (err) {
       showToast(toErrorMessage(err, strings.common.error), "error");

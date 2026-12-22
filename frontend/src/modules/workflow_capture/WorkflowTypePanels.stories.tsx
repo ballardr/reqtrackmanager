@@ -172,4 +172,34 @@ export const OrganisationList: StoryObj<typeof OrgWorkflowTypesPanel> = {
   },
 };
 
+/** An administrator renames an organisation type and switches another off; the edits go out as a PATCH, the verb of the route. */
+export const OrganisationEditsATypeWithPatch: StoryObj<typeof OrgWorkflowTypesPanel> = {
+  render: () => <OrgWorkflowTypesPanel orgId={ORG_ID} />,
+  beforeEach: () => {
+    let items: WorkflowTypeDefinition[] = [
+      { id: "type-data-flow", organization_id: ORG_ID, name: "Data flow", sort_order: 0, is_active: true, definition: null },
+      { id: "type-user", organization_id: ORG_ID, name: "User interaction", sort_order: 1, is_active: true, definition: null },
+    ];
+    spyOn(api, "get").mockImplementation(async () => items);
+    spyOn(api, "put").mockRejectedValue(new ApiError(405, "Method Not Allowed"));
+    spyOn(api, "patch").mockImplementation(async (path: string, body?: unknown) => {
+      const id = path.split("/workflow-types/")[1];
+      items = items.map((i) => (i.id === id ? { ...i, name: (body as { name?: string }).name ?? i.name, is_active: (body as { is_active?: boolean }).is_active ?? i.is_active } : i));
+      return items.find((i) => i.id === id);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByDisplayValue("Data flow")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("switch", { name: "Active: User interaction" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`${ORG_BASE}/type-user`, { is_active: false }));
+    const name = canvas.getByDisplayValue("Data flow");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Data movement");
+    await userEvent.click(canvas.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`${ORG_BASE}/type-data-flow`, expect.objectContaining({ name: "Data movement" })));
+    await expect(api.put).not.toHaveBeenCalled();
+  },
+};
+
 export const DarkTheme: Story = { ...ProjectList, globals: { theme: "dark" } };

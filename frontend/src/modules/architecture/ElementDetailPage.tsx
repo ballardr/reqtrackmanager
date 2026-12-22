@@ -43,7 +43,7 @@ import { ElementFormModal } from "./ElementFormModal";
 import { ElementSharingCard } from "./ElementSharingCard";
 import { AllocationPanel } from "./AllocationPanel";
 import { ARCHITECTURE_HELP } from "./help";
-import { NewStateMachineDiagramButton } from "./NewStateMachineDiagramButton";
+import { ElementDiagramActions } from "./ElementDiagramActions";
 import { PortList } from "./PortList";
 import { RecordDiagramsCard } from "./RecordDiagramsCard";
 import { SymbolImage } from "./SymbolImage";
@@ -72,6 +72,7 @@ export function ElementDetailPage() {
   const [connecting, setConnecting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [diagramsKey, setDiagramsKey] = useState(0);
   const reload = useCallback(() => setRefreshKey((k) => k + 1), []);
   const connectionForm = useCreateConnection(projectId, () => { setConnecting(false); reload(); });
   const ownerCode = useRecordOwnerCode(element ? elementCodeRecord(element) : {});
@@ -202,8 +203,12 @@ export function ElementDetailPage() {
         </DetailCard>
 
         <RecordDiagramsCard
-          projectId={projectId} record={{ kind: "element", id: element.id }}
-          action={element.is_ended ? undefined : <NewStateMachineDiagramButton projectId={projectId} element={element} candidates={[...owned, ...shared]} />}
+          projectId={projectId} record={{ kind: "element", id: element.id }} removable={!element.is_ended} reloadKey={diagramsKey}
+          action={element.is_ended ? undefined : (
+            <ElementDiagramActions
+              projectId={projectId} element={element} candidates={[...owned, ...shared]} onChanged={() => setDiagramsKey((k) => k + 1)}
+            />
+          )}
         />
 
         <DetailCard heading="Ports" help={ARCHITECTURE_HELP.elementPorts}>

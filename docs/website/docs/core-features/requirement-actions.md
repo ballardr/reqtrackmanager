@@ -19,7 +19,7 @@ The **Actions** list and the action's page show a group assignee with its icon a
 
 ## Results
 
-An action has no outcome state of its own. Its **Results** card on the detail page lists each requirement the action serves with a **Result**, **Passed**, **Failed** or **Not recorded**, and a note, stamping who recorded it and when. An action that serves no requirement records one result of its own. A result for one requirement never changes another's, so one test run can pass one requirement and fail another. Unlike a requirement, an action has no versioned content of its own and does not go through draft, review or approval; it is Active until it is withdrawn.
+An action has no outcome state of its own. Its **Results** card on the detail page lists each requirement the action serves with a **Result**, **Passed**, **Failed** or **Not recorded**, and a note, stamping who recorded it and when. Choosing **Not recorded** clears the result and its note. An action that serves no requirement records one result of its own. A result for one requirement never changes another's, so one test run can pass one requirement and fail another. Unlike a requirement, an action has no versioned content of its own and does not go through draft, review or approval; it is Active until it is withdrawn.
 
 ## Filtering and withdrawing
 

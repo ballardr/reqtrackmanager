@@ -302,6 +302,12 @@ export const projectDiagramApi = (projectId: string) => {
     setStatus: (id: string, version: number, status: ArchitectureRecordStatus, cascadeParts = false) =>
       api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status, ...(cascadeParts ? { cascade_parts: true } : {}) }),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
+    /** Places one more element on the diagram; `version` is the diagram's version the box was worked out against. */
+    addPlacement: (id: string, version: number, box: PlacementValues) =>
+      api.post<ArchitectureDiagram>(`${base}/${id}/placements`, { version, ...box }),
+    /** Takes an element off the diagram; the element itself is kept. */
+    removePlacement: (id: string, version: number, elementId: string) =>
+      api.delete<ArchitectureDiagram>(`${base}/${id}/placements/${elementId}?version=${version}`),
     /** The diagram resolved for the caller on the saved view-switch defaults: its boxes, notes and switches. */
     view: (id: string) => api.get<DiagramView>(`${base}/${id}/view`),
     /** The model data the diagram's lines are resolved from in the browser. */

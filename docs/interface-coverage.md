@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2079 | 2010 | 64 | 5 | 0 |
+| Operations | 2079 | 2015 | 64 | 0 | 0 |
 | Settings fields | 328 | 328 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 44 | 44 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 2010 reachable operations: exact 1690, literal 79, catalogue 58, dynamic 137, suffix 46. 1441 of 1468 frontend files are loadable from `main.tsx`; 1958 of 1965 API calls are live.
+Match tiers of the 2015 reachable operations: exact 1695, literal 79, catalogue 58, dynamic 137, suffix 46. 1444 of 1471 frontend files are loadable from `main.tsx`; 1943 of 1950 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -39,10 +39,10 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 
 | Module | Operations | Reachable | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| architecture | 188 | 186 | 0 | 2 | 0 |
+| architecture | 188 | 188 | 0 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 145 | 145 | 0 | 0 | 0 |
-| core | 1053 | 1019 | 31 | 3 | 0 |
+| core | 1053 | 1022 | 31 | 0 | 0 |
 | decisions | 23 | 21 | 2 | 0 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 32 | 30 | 2 | 0 | 0 |
@@ -56,13 +56,7 @@ None.
 
 ## Known gaps
 
-| Family | Operations | Verdict detail |
-| --- | --- | --- |
-| `architecture: /projects/*/modules/architecture/diagrams/{}/placements` (POST) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
-| `architecture: /projects/*/modules/architecture/diagrams/{}/placements/{}` (DELETE) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
-| `core: /auth/me/avatar` (DELETE) | 1 | A person cannot remove their profile picture yet. |
-| `core: /orgs/*/modules/workflow_capture/workflow-types/{}` (PATCH) | 1 | A workflow type cannot be edited on a screen yet. |
-| `core: /projects/*/actions/{}/results` (DELETE) | 1 | A requirement's result for an action cannot be cleared on a screen yet. |
+None.
 
 ## Not for people
 

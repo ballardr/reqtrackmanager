@@ -20,11 +20,4 @@ from __future__ import annotations
 
 NO_SCREEN: dict[str, str] = {}
 
-INTERFACE_GAPS: dict[str, str] = {
-    "DELETE /api/v1/projects/{project_id}/modules/architecture/diagrams/{diagram_id}/placements/{element_id}": (
-        "An element cannot be added to or removed from a diagram through a form control yet."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/architecture/diagrams/{diagram_id}/placements": (
-        "An element cannot be added to or removed from a diagram through a form control yet."
-    ),
-}
+INTERFACE_GAPS: dict[str, str] = {}

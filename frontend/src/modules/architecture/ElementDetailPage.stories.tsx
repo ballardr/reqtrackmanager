@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
@@ -7,7 +7,7 @@ import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { expectTooltip } from "../../testing/tooltips";
 import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
-import { buildConnection, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
+import { buildConnection, buildDiagram, buildDiagramView, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ElementDetailPage } from "./ElementDetailPage";
 
 const PARENT = buildElement({ id: "el-0", unique_code: "ELM-000", name: "Platform", ports: [] });
@@ -66,6 +66,37 @@ export const DiagramsCardFollowsTheDetailsCard: Story = {
     const cards = Array.from(canvasElement.querySelectorAll("section.card")).map((c) => c.getAttribute("aria-label"));
     await expect(cards.slice(0, 3)).toEqual(["Details", "Diagrams", "Ports"]);
     await expect(canvas.getByRole("button", { name: "New state machine diagram" })).toBeInTheDocument();
+  },
+};
+
+/** The Diagrams card's menu adds the element to another block diagram without opening its editor, then reads its list again. */
+export const AddsTheElementToADiagramFromItsDiagramsCard: Story = {
+  beforeEach: () => {
+    const get = mockArchitectureReads({
+      elements: [PARENT, ELEMENT, CHILD], element: ELEMENT, recordDiagrams: [buildRecordDiagram()],
+      diagrams: [buildDiagram({ id: "dgm-1" }), buildDiagram({ id: "dgm-2", unique_code: "DGM-002", name: "Network view" })],
+      diagramViews: { "dgm-2": buildDiagramView({ diagram: buildDiagram({ id: "dgm-2", unique_code: "DGM-002", name: "Network view", version: 7 }) }) },
+    });
+    const post = spyOn(api, "post").mockResolvedValue(buildDiagram({ id: "dgm-2", version: 8 }));
+    return () => { get.mockRestore(); post.mockRestore(); };
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: /DGM-001 Main system/ });
+    const reads = () => (api.get as unknown as { mock: { calls: string[][] } }).mock.calls.filter(([path]) => path.endsWith("/elements/el-1/diagrams")).length;
+    const before = reads();
+    await userEvent.click(canvas.getByRole("button", { name: "Gateway diagram actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Add to a diagram" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add Gateway to a diagram" }));
+    const select = dialog.getByRole("combobox", { name: "Diagram" });
+    await waitFor(() => expect(within(select).getAllByRole("option")).toHaveLength(2));
+    await userEvent.selectOptions(select, "dgm-2");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/architecture/diagrams/dgm-2/placements`, expect.objectContaining({ version: 7, element_id: "el-1" }),
+    ));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   },
 };
 

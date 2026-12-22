@@ -27739,3 +27739,25 @@ Of the 24 unconfirmed reads, none stays unconfirmed. The report moves to 2079 op
 **Review of the touched areas (SOC 2 change management).** Identify: no authentication, authorisation, secret, audit or retention code changed; the reaction fix changes only which request a signed-in member's click sends to routes that already enforce the type's view gate. Verify: the two organisation specs and the story for each direction run against the live stack and Storybook. Remediate: the defect is fixed in the one shared function. No policy's Known Gaps change. **Documentation website:** not updated; the heart now behaves as the documentation already describes it and no screen, setting or route changed.
 
 **Tests.** Backend: `test_interface_coverage` (14 passed, including the new factory test and the repository check at zero findings), `ruff`, `check_comment_style`, `check_doc_links`, `check_module_ownership`. Frontend: `tsc -b`; Storybook for the new organisation stories, `commentReaction` and every story of the modules and pages touched. Playwright at one worker on the rebuilt stack: `organisation-record-pages` (2 passed), `interface-coverage-walk`.
+
+
+## Platform review, December 2026 (second review): Phase 15f, the four missing controls (2026-12-23)
+
+**Decided by: User** (build the four controls; the Phase 15 triage). **Agent** (the findings below, and the placement of each control).
+
+**Finding: two of the four were not missing.** Editing an organisation workflow type had a screen, and clearing an action's result had a control; the report listed them for different reasons.
+
+| Operation | Verdict | What was found and done |
+| --- | --- | --- |
+| `PATCH .../orgs/{id}/modules/workflow_capture/workflow-types/{id}` | Defect fixed | The organisation panel sent `PUT`, the route is `PATCH`: renaming a type or switching it off returned 405. The client now sends `PATCH` (`orgWorkflowTypeApi.update`); the story fails if `PUT` is sent and `workflow-types.spec.ts` renames and switches off a type through the screen. The coverage report found it as a verb mismatch, which is its intended use. |
+| `DELETE .../actions/{id}/results` | Reachable | Choosing **Not recorded** in the Results card clears the result and note (toast "Result cleared."). The scan could not read a path built as `cond ? template : identifier`; the call is now one template with a quoted ternary. `action-result-clear.spec.ts` records and clears a result. |
+| `DELETE /auth/me/avatar` | Built | A `ClearButton` ("Remove avatar") beside the picture on Preferences, Profile; Tier 1 confirmation; toasts for removal and, now, for choosing a picture. `avatar-removal.spec.ts`. |
+| `POST` and `DELETE .../diagrams/{id}/placements` | Built | The element page's Diagrams card has a menu **Add to a diagram** (`AddToDiagramDialog`: one required Diagram choice, diagrams in use that do not show the element; the box is worked out in the browser from the diagram's saved layout with `nextFreePosition`, and sent with the diagram's version) and **Remove from diagram** on the row of a diagram that draws the element in its own box (Tier 1, then a toast). `element-diagram-placement.spec.ts`. |
+
+**Placement decisions (Agent).** The card keeps one primary button (New state machine diagram) and holds Add to a diagram in its menu, per the page actions menu pattern. The position is not a form field: the editor moves a box afterwards. A person without the right to change the diagram sees the server's refusal in the dialog or as an error toast, as the editor does; the card does not hide the control by right because the module has no read for it.
+
+**Result.** The report is at 0 known gaps and 0 undeclared (2079 operations, 2015 reachable, 64 not for people); the module declaration tables for Architecture and Workflow Capture are empty and the core one holds none. Phase 16 starts from a report with no known gap.
+
+**Review of the touched areas (SOC 2 change management).** Identify: no authentication, authorisation, secret, audit or retention code changed; the avatar removal calls an existing route that clears only the caller's own picture and logs `avatar_removed`; the placement routes already require the Architect role or the diagram manage permission. Verify: the dialog and card send the version the server checks, and the specs run the real routes. Remediate: none needed.
+
+**Tests.** Storybook (129 files, 1263 stories passed: Architecture, Workflow Capture, Preferences, Action results). Playwright: the four new or extended specs, the interface walk, `record-diagrams-card`, `file-url-credential`, `file-uploads-switch`. Backend: `test_interface_coverage` (14 passed), `ruff`; scripts `check_field_help`, `check_comment_style`, `check_doc_links`, `check_route_specs`, `check_module_ownership` and the other style checks pass. Run on the stack with the temporary database; the Docker volume was full (0.8% free) and `docker builder prune -f` freed it.

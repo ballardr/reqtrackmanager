@@ -39,6 +39,8 @@ A person with the Architecture Admin role (Architecture Organisation Admin for a
 
 The **display note** is one line, up to 500 characters, drawn inside the element's box. It is separate from the description, which is for the record, reports and search.
 
+The element's page has a **Diagrams** card listing every block diagram that draws the element and every state machine diagram that describes it. The card's menu has **Add to a diagram**, which places the element on a block diagram you choose (one that does not already show it, and that is not withdrawn or abandoned) in the first free position, without opening the editor. A diagram that draws the element in its own box has **Remove from diagram** in its row's menu; it asks first and keeps the element, its connections and the other diagrams.
+
 ## The symbol library
 
 The organisation's symbols are listed under **Architecture symbols** in **Resources**; a project's own symbols, with the organisation's symbols it can use, are under **Symbols** in the project's settings (System Architecture). Both are the same page.

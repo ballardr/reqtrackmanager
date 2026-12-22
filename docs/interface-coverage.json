@@ -72,32 +72,32 @@
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 347
+    "operations": 345
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
     "role": "Organisation administrator",
-    "operations": 214
+    "operations": 216
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-domains",
     "role": "Organisation administrator",
-    "operations": 214
+    "operations": 216
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-element-types",
     "role": "Organisation administrator",
-    "operations": 195
+    "operations": 197
   },
   {
     "address": "/orgs/:orgId/admin/context-strategy-strategy-types",
     "role": "Organisation administrator",
-    "operations": 165
+    "operations": 153
   },
   {
     "address": "/orgs/:orgId/admin/decision-types",
     "role": "Organisation administrator",
-    "operations": 34
+    "operations": 32
   },
   {
     "address": "/orgs/:orgId/admin/governance/governance-health",
@@ -127,17 +127,17 @@
   {
     "address": "/orgs/:orgId/admin/pain-points/context-strategy-pain-point-submission",
     "role": "Organisation administrator",
-    "operations": 165
+    "operations": 153
   },
   {
     "address": "/orgs/:orgId/admin/pain-points/context-strategy-pain-point-types",
     "role": "Organisation administrator",
-    "operations": 165
+    "operations": 153
   },
   {
     "address": "/orgs/:orgId/admin/product-feedback/product-feedback-request-channels",
     "role": "Organisation administrator",
-    "operations": 98
+    "operations": 94
   },
   {
     "address": "/orgs/:orgId/admin/product-feedback/product-feedback-scoring",
@@ -152,22 +152,22 @@
   {
     "address": "/orgs/:orgId/admin/risk-management/risk-management-types",
     "role": "Organisation administrator",
-    "operations": 32
+    "operations": 30
   },
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-persona-types",
     "role": "Organisation administrator",
-    "operations": 214
+    "operations": 205
   },
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-stakeholder-types",
     "role": "Organisation administrator",
-    "operations": 214
+    "operations": 205
   },
   {
     "address": "/orgs/:orgId/admin/workflow-capture-settings",
     "role": "Organisation administrator",
-    "operations": 125
+    "operations": 126
   },
   {
     "address": "/orgs/:orgId/files",
@@ -202,37 +202,37 @@
   {
     "address": "/orgs/:orgId/resources/decision-templates",
     "role": "Organisation member",
-    "operations": 34
+    "operations": 32
   },
   {
     "address": "/orgs/:orgId/resources/product-feedback-inbox",
     "role": "Organisation member",
-    "operations": 97
+    "operations": 93
   },
   {
     "address": "/orgs/:orgId/resources/stakeholders-org-groups",
     "role": "Organisation member",
-    "operations": 233
+    "operations": 224
   },
   {
     "address": "/orgs/:orgId/resources/workflows",
     "role": "Organisation member",
-    "operations": 125
+    "operations": 126
   },
   {
     "address": "/orgs/:organizationId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
     "role": "Organisation member",
-    "operations": 51
+    "operations": 49
   },
   {
     "address": "/orgs/:organizationId/modules/context_strategy/strategies/:strategyId",
     "role": "Organisation member",
-    "operations": 33
+    "operations": 31
   },
   {
     "address": "/orgs/:organizationId/modules/product_feedback/requests/:requestId",
     "role": "Organisation member",
-    "operations": 127
+    "operations": 121
   },
   {
     "address": "/orgs/:organizationId/modules/stakeholders/personas/:personaId",
@@ -247,7 +247,7 @@
   {
     "address": "/orgs/:organizationId/modules/workflow_capture/steps/:stepId",
     "role": "Organisation member",
-    "operations": 125
+    "operations": 126
   },
   {
     "address": "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId",
@@ -262,7 +262,7 @@
   {
     "address": "/preferences/:group?",
     "role": "Signed-in user",
-    "operations": 25
+    "operations": 26
   },
   {
     "address": "/projects",
@@ -282,7 +282,7 @@
   {
     "address": "/projects/:projectId/actions/:actionId",
     "role": "Project member",
-    "operations": 16
+    "operations": 54
   },
   {
     "address": "/projects/:projectId/admin/:group?/:section?",
@@ -292,7 +292,7 @@
   {
     "address": "/projects/:projectId/admin/decision-types",
     "role": "Project administrator",
-    "operations": 34
+    "operations": 32
   },
   {
     "address": "/projects/:projectId/admin/governance/governance-approval",
@@ -327,7 +327,7 @@
   {
     "address": "/projects/:projectId/admin/risk-management/risk-management-types",
     "role": "Project administrator",
-    "operations": 32
+    "operations": 30
   },
   {
     "address": "/projects/:projectId/change-requests",
@@ -337,7 +337,7 @@
   {
     "address": "/projects/:projectId/change-requests/:crId",
     "role": "Project member",
-    "operations": 23
+    "operations": 60
   },
   {
     "address": "/projects/:projectId/files",
@@ -417,7 +417,7 @@
   {
     "address": "/projects/:projectId/modules/risk_management/risks",
     "role": "Project member",
-    "operations": 32
+    "operations": 30
   },
   {
     "address": "/projects/:projectId/modules/stakeholders/engagements/:engagementId",
@@ -442,12 +442,12 @@
   {
     "address": "/projects/:projectId/modules/traceability/exceptions/:exceptionId",
     "role": "Project member",
-    "operations": 57
+    "operations": 55
   },
   {
     "address": "/projects/:projectId/modules/traceability/overview",
     "role": "Project member",
-    "operations": 59
+    "operations": 57
   },
   {
     "address": "/projects/:projectId/modules/workflow_capture/:workflowId",
@@ -477,7 +477,7 @@
   {
     "address": "/projects/:projectId/requirements/:requirementId",
     "role": "Project member",
-    "operations": 44
+    "operations": 81
   },
   {
     "address": "/projects/:projectId/reviews-due",

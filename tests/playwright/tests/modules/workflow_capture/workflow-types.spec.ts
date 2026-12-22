@@ -85,6 +85,33 @@ test.describe("Workflow types", () => {
     });
   });
 
+  test("an organisation administrator renames and switches off an organisation type", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/orgs/${world.organizationId}/admin/workflow-capture-settings`);
+    const orgBase = `${API}/orgs/${world.organizationId}/modules/workflow_capture/workflow-types`;
+    const names = async () => (await (await request.get(orgBase, { headers: world.headers })).json() as { name: string; is_active: boolean }[]);
+
+    await test.step("the seeded types are listed with their Active switches", async () => {
+      await expect(page.getByRole("textbox", { name: "Workflow type name" }).first()).toBeVisible();
+      await expect(page.getByRole("switch", { name: "Active: User interaction" })).toBeChecked();
+    });
+
+    await test.step("switching a type off is stored", async () => {
+      await page.getByRole("switch", { name: "Active: User interaction" }).click();
+      await expect(page.getByRole("switch", { name: "Active: User interaction" })).not.toBeChecked();
+      await expect.poll(async () => (await names()).find((type) => type.name === "User interaction")?.is_active).toBe(false);
+    });
+
+    await test.step("renaming a type is stored", async () => {
+      const name = page.getByRole("textbox", { name: "Workflow type name" }).first();
+      await expect(name).toHaveValue("Data flow");
+      await name.fill("Data movement");
+      await page.getByRole("button", { name: "Rename" }).click();
+      await expect.poll(async () => (await names()).map((type) => type.name)).toContain("Data movement");
+    });
+  });
+
   test("a workflow is created with a type, listed with it, filtered by it and shown with it on its page", async ({ page, request }) => {
     const world = await buildWorld(request);
     await post(request, world.headers, `${world.base}/workflows`, { title: "Untyped workflow" });

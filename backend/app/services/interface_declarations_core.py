@@ -77,8 +77,5 @@ NO_SCREEN: dict[str, str] = {
 }
 """Core operations people never reach through a screen, each with its reason."""
 
-INTERFACE_GAPS: dict[str, str] = {
-    "DELETE /api/v1/auth/me/avatar": "A person cannot remove their profile picture yet.",
-    "DELETE /api/v1/projects/{project_id}/actions/{action_id}/results": "A requirement's result for an action cannot be cleared on a screen yet.",
-}
+INTERFACE_GAPS: dict[str, str] = {}
 """Core operations whose screen is still to be built, each with a note."""

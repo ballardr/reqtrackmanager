@@ -1,5 +1,5 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { MyMemberships, NotificationPreference, Organization, OrgUser, PersonalAccessToken, PersonalAccessTokenCreateResult } from "../api/types";
@@ -81,6 +81,53 @@ export const ProfileTabSave: Story = {
       )
     );
     await expect(canvas.getByText("Preferences saved.")).toBeInTheDocument();
+  },
+};
+
+const refreshAfterAvatar = fn(async () => {});
+
+/** A person with a picture removes it: the control asks first (Tier 1), calls the removal and confirms with a toast. */
+export const ProfileTabRemovesAvatar: Story = {
+  decorators: [withStatefulAuth(buildUser({ id: "user-1", display_name: "Alex Morgan", avatar_file_id: "file-1" }), { refreshUser: refreshAfterAvatar })],
+  beforeEach: () => {
+    mockPreferencesApis("user-1");
+    spyOn(api, "delete").mockResolvedValue(buildUser({ id: "user-1", avatar_file_id: null }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove avatar" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await expect(api.delete).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Remove avatar" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/v1/auth/me/avatar"));
+    await waitFor(() => expect(refreshAfterAvatar).toHaveBeenCalled());
+    await expect(await screen.findByText("Avatar removed.")).toBeInTheDocument();
+  },
+};
+
+/** Cancelling the confirmation keeps the picture; a person with no picture is offered no removal control. */
+export const ProfileTabKeepsAvatarOnCancel: Story = {
+  decorators: [withStatefulAuth(buildUser({ id: "user-1", display_name: "Alex Morgan", avatar_file_id: "file-1" }))],
+  beforeEach: () => {
+    mockPreferencesApis("user-1");
+    spyOn(api, "delete").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Remove avatar" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await expect(api.delete).not.toHaveBeenCalled();
+  },
+};
+
+/** Without a picture there is nothing to remove. */
+export const ProfileTabNoAvatarNoRemoval: Story = {
+  beforeEach: () => mockPreferencesApis("user-1"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText("Display name")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Remove avatar" })).not.toBeInTheDocument();
   },
 };
 

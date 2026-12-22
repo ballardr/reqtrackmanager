@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, fileUrl } from "../api/client";
+import { ClearButton } from "../components/ClearButton";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { MyHandles } from "../components/MyHandles";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -71,6 +72,7 @@ export function PreferencesPage() {
   const orgLabelPlural = useOrgLabelPlural();
   const { showToast } = useToast();
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [removeAvatarOpen, setRemoveAvatarOpen] = useState(false);
   // Tier 1 `ConfirmDialog` state for the two token actions below.
   const [patToRevoke, setPatToRevoke] = useState<string | null>(null);
   const [revokeAllPatsOpen, setRevokeAllPatsOpen] = useState(false);
@@ -275,6 +277,18 @@ export function PreferencesPage() {
     }
   }
 
+  /** Removes the person's avatar (`DELETE /auth/me/avatar`), reloads the person and confirms with a toast. */
+  async function removeAvatar() {
+    setRemoveAvatarOpen(false);
+    try {
+      await api.delete("/api/v1/auth/me/avatar");
+      await refreshUser();
+      showToast(strings.preferences.avatarRemoved);
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
+  }
+
   async function revokeAllPats() {
     setRevokeAllPatsOpen(false);
     try {
@@ -420,11 +434,14 @@ export function PreferencesPage() {
           <span>{strings.preferences.avatar}</span>
           <div className="row">
             {user?.avatar_file_id && (
-              <img
-                src={fileUrl(user.avatar_file_id)}
-                alt="avatar"
-                style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover" }}
-              />
+              <>
+                <img
+                  src={fileUrl(user.avatar_file_id)}
+                  alt="avatar"
+                  style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover" }}
+                />
+                <ClearButton label={strings.preferences.avatarRemove} onClick={() => setRemoveAvatarOpen(true)} />
+              </>
             )}
             <FileUploadTrigger
               accept="image/*"
@@ -433,6 +450,7 @@ export function PreferencesPage() {
                 try {
                   await api.postFile("/api/v1/auth/me/avatar", file);
                   await refreshUser();
+                  showToast(strings.preferences.avatarUpdated);
                 } catch (err) {
                   setAvatarError(err instanceof ApiError ? err.message : strings.common.error);
                 }
@@ -907,6 +925,15 @@ export function PreferencesPage() {
           confirmLabel={strings.preferences.patRevoke}
           onConfirm={() => revokePat(patToRevoke)}
           onCancel={() => setPatToRevoke(null)}
+        />
+      )}
+      {removeAvatarOpen && (
+        <ConfirmDialog
+          title={strings.preferences.avatarRemoveTitle}
+          message={strings.preferences.avatarRemoveConfirm}
+          confirmLabel={strings.preferences.avatarRemove}
+          onConfirm={removeAvatar}
+          onCancel={() => setRemoveAvatarOpen(false)}
         />
       )}
       {revokeAllPatsOpen && (
