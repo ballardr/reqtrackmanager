@@ -7,6 +7,7 @@
  * change what covers a record, so each notifies `api/recordChanges`.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { notifyRecordRelationsChanged } from "../../api/recordChanges";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
@@ -87,7 +88,7 @@ export const exceptionApi = {
   deleteComment: (projectId: string, exceptionId: string, commentId: string) =>
     api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}`),
   reactToComment: (projectId: string, exceptionId: string, commentId: string, reacted: boolean) =>
-    (reacted ? api.put<void>(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`) : api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`)),
+    setCommentReaction(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, exceptionId: string) => api.get<FileAsset[]>(`${one(projectId, exceptionId)}/files`),
   uploadFile: (projectId: string, exceptionId: string, file: File) =>
     api.postFile<FileAsset>(`${one(projectId, exceptionId)}/files`, file),

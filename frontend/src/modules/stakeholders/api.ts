@@ -10,6 +10,7 @@
  * `projectResearchApi`. `id` parameters are a `project_id` or `organization_id` to match the scope.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalRef } from "../../api/types";
@@ -151,7 +152,7 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
     deleteComment: (id, recordId, commentId) =>
       api.delete<void>(`${url(id, recordId)}/comments/${commentId}`),
     reactToComment: (id, recordId, commentId, reacted) =>
-      (reacted ? api.put<void>(`${url(id, recordId)}/comments/${commentId}/reaction`) : api.delete<void>(`${url(id, recordId)}/comments/${commentId}/reaction`)),
+      setCommentReaction(`${url(id, recordId)}/comments/${commentId}/reaction`, reacted),
     listFiles: (id, recordId) => api.get<FileAsset[]>(`${url(id, recordId)}/files`),
     uploadFile: (id, recordId, file) => api.postFile<FileAsset>(`${url(id, recordId)}/files`, file),
     unlinkFile: (id, recordId, fileId) => api.delete<void>(`${url(id, recordId)}/files/${fileId}`),
@@ -456,7 +457,7 @@ export const projectEngagementApi = {
   deleteComment: (projectId: string, engagementId: string, commentId: string) =>
     api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}`),
   reactToComment: (projectId: string, engagementId: string, commentId: string, reacted: boolean) =>
-    (reacted ? api.put<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`) : api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`)),
+    setCommentReaction(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, engagementId: string) =>
     api.get<FileAsset[]>(`${projectBase(projectId)}/engagements/${engagementId}/files`),
   uploadFile: (projectId: string, engagementId: string, file: File) =>

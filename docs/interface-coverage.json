@@ -157,12 +157,12 @@
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-persona-types",
     "role": "Organisation administrator",
-    "operations": 188
+    "operations": 214
   },
   {
     "address": "/orgs/:orgId/admin/stakeholders/stakeholders-stakeholder-types",
     "role": "Organisation administrator",
-    "operations": 188
+    "operations": 214
   },
   {
     "address": "/orgs/:orgId/admin/workflow-capture-settings",
@@ -212,7 +212,7 @@
   {
     "address": "/orgs/:orgId/resources/stakeholders-org-groups",
     "role": "Organisation member",
-    "operations": 207
+    "operations": 233
   },
   {
     "address": "/orgs/:orgId/resources/workflows",

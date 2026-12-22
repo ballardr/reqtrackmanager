@@ -8,6 +8,7 @@
  * endpoint's scope.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset } from "../../api/types";
@@ -77,7 +78,7 @@ export const riskApi = {
   deleteComment: (projectId: string, riskId: string, commentId: string) =>
     api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}`),
   reactToComment: (projectId: string, riskId: string, commentId: string, reacted: boolean) =>
-    (reacted ? api.put<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`) : api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`)),
+    setCommentReaction(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`, reacted),
   listFiles: (projectId: string, riskId: string) => api.get<FileAsset[]>(`${riskUrl(projectId, riskId)}/files`),
   uploadFile: (projectId: string, riskId: string, file: File) =>
     api.postFile<FileAsset>(`${riskUrl(projectId, riskId)}/files`, file),

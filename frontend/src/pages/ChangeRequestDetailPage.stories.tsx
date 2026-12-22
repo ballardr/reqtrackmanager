@@ -13,6 +13,7 @@ import { activityPage } from "../testing/recordActivityFixtures";
 import {
   buildActionType,
   buildChangeRequest,
+  buildEndState,
   buildProposedLink,
   buildProjectListItem,
   buildRequirement,
@@ -46,6 +47,7 @@ function mockChangeRequestDetailApis(
   const cr = buildChangeRequest({ id: CR_ID, project_id: PROJECT_ID, ...crOverrides });
   const actionTypes = [buildActionType({ id: "at1", name: "Review" })];
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: cr.status, kind: cr.status === "draft" ? "draft" : "under_review", can_abandon: cr.status === "draft" || cr.status === "under_review" });
     if (path.endsWith("/my-roles")) return { roles: myRoles };
     if (path.includes("archived=false")) return [buildProjectListItem({ id: PROJECT_ID, my_roles: myRoles })];
     if (path.endsWith(`/change-requests/${CR_ID}`)) return cr;
@@ -83,7 +85,7 @@ export default meta;
 type Story = StoryObj<typeof ChangeRequestDetailPage>;
 
 /** submit/cancel aren't role-gated at all (project settings, not rbac,
- * control who may create one in the first place) — a draft CR offers the next step Submitted and a Cancel request row
+ * control who may create one in the first place) — a draft CR offers the next step Under review and an Abandon row
  * regardless of role. */
 export const DraftShowsSubmitAndCancel: Story = {
   beforeEach: () => {
@@ -92,8 +94,8 @@ export const DraftShowsSubmitAndCancel: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Add password reset flow" })).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Next step: Submitted" })).toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Cancel request");
+    await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Abandon");
     await expect(canvas.getByRole("link", { name: "← Change requests" })).toHaveAttribute("href", `/projects/${PROJECT_ID}/change-requests`);
   },
 };
@@ -326,7 +328,7 @@ export const SubmitShowsToast: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await promoteViaTrack(canvas, "Submitted");
+    await promoteViaTrack(canvas, "Under review");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/submit")));
     await expect(within(document.body).getByText("Change request submitted")).toBeInTheDocument();
   },
@@ -432,7 +434,7 @@ export const SubmittedMemberCannotDecideOrVote: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Change request actions" })).toBeInTheDocument());
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Cancel request");
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Abandon");
     await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("img", { name: "You do not have permission to promote this record to Approved." })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Vote to approve" })).not.toBeInTheDocument();

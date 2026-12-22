@@ -6,6 +6,7 @@
  * about 30 endpoints, inline `api.get(...)` calls would repeat the path-building logic at every call site.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalType } from "../../api/types";
@@ -165,7 +166,7 @@ export function deleteDecisionComment(projectId: string, decisionId: string, com
 /** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
 export function reactToDecisionComment(projectId: string, decisionId: string, commentId: string, reacted: boolean) {
   const url = `${projectBase(projectId)}/${decisionId}/comments/${commentId}/reaction`;
-  return reacted ? api.put<void>(url) : api.delete<void>(url);
+  return setCommentReaction(url, reacted);
 }
 
 // --- Direct file attachments -----------------------------------------------------

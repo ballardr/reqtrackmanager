@@ -27,7 +27,7 @@ export const HighlightsOverdueAndUnowned: Story = {
     await expect(within(overdue).getByText("Investigating")).toBeInTheDocument();
     const unowned = canvas.getByRole("row", { name: /Who signs off the budget/ });
     await expect(within(unowned).getByText("Unowned")).toBeInTheDocument();
-    await expect(within(unowned).getByText("Ready for decision")).toBeInTheDocument();
+    await expect(within(unowned).getByText("Investigating")).toBeInTheDocument();
     const healthy = canvas.getByRole("row", { name: /Which regions are in scope/ });
     await expect(within(healthy).queryByText("Overdue")).not.toBeInTheDocument();
     await expect(within(healthy).getByText("Alex Owner")).toBeInTheDocument();

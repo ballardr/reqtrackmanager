@@ -12,6 +12,7 @@
  * diverges between scopes can be pulled out of the factory.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalRef } from "../../api/types";
@@ -126,7 +127,7 @@ function buildStrategyApi(base: (id: string) => string) {
     },
     reactToComment(id: string, strategyId: string, commentId: string, reacted: boolean) {
       const url = `${base(id)}/strategies/${strategyId}/comments/${commentId}/reaction`;
-      return reacted ? api.put<void>(url) : api.delete<void>(url);
+      return setCommentReaction(url, reacted);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -378,7 +379,7 @@ export const projectPainPointApi = {
   },
   reactToComment(projectId: string, painPointId: string, commentId: string, reacted: boolean) {
     const url = `${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}/reaction`;
-    return reacted ? api.put<void>(url) : api.delete<void>(url);
+    return setCommentReaction(url, reacted);
   },
 
   // --- Direct file attachments ("evidence") ----------------------------------
@@ -474,7 +475,7 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     },
     reactToComment(id: string, guidingPrincipleId: string, commentId: string, reacted: boolean) {
       const url = `${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}/reaction`;
-      return reacted ? api.put<void>(url) : api.delete<void>(url);
+      return setCommentReaction(url, reacted);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -568,7 +569,7 @@ export const projectOpenQuestionApi = {
   },
   reactToComment(projectId: string, openQuestionId: string, commentId: string, reacted: boolean) {
     const url = `${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}/reaction`;
-    return reacted ? api.put<void>(url) : api.delete<void>(url);
+    return setCommentReaction(url, reacted);
   },
 
   // --- Direct file attachments ("evidence") ----------------------------------

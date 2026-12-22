@@ -44,7 +44,7 @@ const READS_FOR_CLIENTS: RegExp[] = [
   /\/modules\/workflow_capture\/steps$/,
   /\/modules\/workflow_capture\/workflows\/[^/]+\/outline$/,
   /\/modules\/traceability\/definition-status$/,
-  /\/projects\/[^/]+\/modules\/stakeholders\/(personas|stakeholders)\/[^/]+\/(relationships|groups)$/,
+  /\/(projects|orgs)\/[^/]+\/modules\/stakeholders\/(personas|stakeholders)\/[^/]+\/(relationships|groups)$/,
   /\/modules\/risk_management\/risks\/[^/]+\/reviews\/[^/]+$/,
   /\/modules\/traceability\/profiles\/[^/]+\/rules\/[^/]+$/,
 ];

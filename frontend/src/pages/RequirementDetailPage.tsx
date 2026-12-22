@@ -8,6 +8,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { artefactLinksApi } from "../api/artefactLinks";
 import { api } from "../api/client";
+import { setCommentReaction } from "../api/commentReaction";
 import { ActionMenu } from "../components/ActionMenu";
 import { listRequirementTypes } from "../api/requirementTypes";
 import type {
@@ -522,7 +523,7 @@ export function RequirementDetailPage() {
   }
 
   async function toggleReaction(commentId: string, reacted: boolean) {
-    if (!(await run(() => (reacted ? api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`) : api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`)), { failure: "Could not update the reaction." }))) return;
+    if (!(await run(() => setCommentReaction(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/reaction`, reacted), { failure: "Could not update the reaction." }))) return;
     reload();
   }
 

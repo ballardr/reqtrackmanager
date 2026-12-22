@@ -332,7 +332,7 @@ export const IgnoresUnknownFilterValues: Story = {
   },
 };
 
-/** Export and Import are on the title row; Export carries the page's filters (the server applies the same rules). */
+/** Export and Import are on the title row; Export carries the page's filters (the server applies the same rules), and an older status spelling in the link (`triaged`) is sent as its current status. */
 export const ExportCarriesThePageFilters: Story = {
   parameters: { query: "?status=triaged&intentional=hide&q=pric" },
   beforeEach: () => {
@@ -345,7 +345,7 @@ export const ExportCarriesThePageFilters: Story = {
     await expect((await openListMenu(canvas)).getByRole("menuitem", { name: "Import from CSV" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await chooseExport(canvas, "CSV");
-    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith("/api/v1/projects/project-1/records/pain_point/export?status=triaged&search=pric&hide_intentional=true&sort=code&order=asc"));
+    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith("/api/v1/projects/project-1/records/pain_point/export?status=under_review&search=pric&hide_intentional=true&sort=code&order=asc"));
   },
 };
 

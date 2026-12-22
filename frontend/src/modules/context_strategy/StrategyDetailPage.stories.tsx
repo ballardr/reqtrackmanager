@@ -65,9 +65,9 @@ export const UnderReviewOffersApproveAndSendBack: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Lead the regional market" })).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Next step: Approved" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Next step: Active" })).toBeInTheDocument();
     const names = await recordActionNames(canvas, "Strategy");
-    await expect(names[0]).toBe("Promote to Approved");
+    await expect(names[0]).toBe("Promote to Active");
     await expect(names).toContain("Send back");
     await expect(currentLifecycleStep(canvasElement)).toBe("Under review");
   },
@@ -77,9 +77,9 @@ export const DraftOffersPropose: Story = {
   beforeEach: () => mockDetailApis(strategy({ status: "draft" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Strategy");
-    await expect(names[0]).toBe("Promote to Proposed");
+    await expect(names[0]).toBe("Promote to Under review");
     await expect(names).not.toContain("Send back");
   },
 };

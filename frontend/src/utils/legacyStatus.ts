@@ -27,5 +27,11 @@ export const LEGACY_STATUS_PARAMS: Readonly<Record<string, string>> = {
   cancelled: "abandoned",
   requested: "under_review",
   proposed: "under_review",
+  submitted: "under_review",
+  triaged: "under_review",
+  addressed: "completed",
+  ready_for_decision: "investigating",
+  approved: "active",
+  active: "approved",
   published: "active",
 };

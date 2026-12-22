@@ -19,13 +19,7 @@ External dependencies: none; read through `ModuleDefinition.no_screen` and `Modu
 from __future__ import annotations
 
 NO_SCREEN: dict[str, str] = {
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/activate": (
-        "Superseded by the lifecycle track and Withdraw; kept for API and MCP clients."
-    ),
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/retire": (
-        "Superseded by the lifecycle track and Withdraw; kept for API and MCP clients."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/activate": (
         "Superseded by the lifecycle track and Withdraw; kept for API and MCP clients."
     ),
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/retire": (
@@ -55,82 +49,9 @@ NO_SCREEN: dict[str, str] = {
     "GET /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/groups": (
         "The stakeholder's groups for API and agent clients; the record carries its groups, and the page sets them through the groups field."
     ),
+    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/groups": (
+        "The stakeholder's groups for API and agent clients; the record carries its groups, and the page sets them through the groups field."
+    ),
 }
 
-INTERFACE_GAPS: dict[str, str] = {
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}/files/{file_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}/reaction": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/files/{file_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}/files/{file_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}/reaction": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "DELETE /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/files/{file_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/versions": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/groups": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/versions": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "PATCH /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "PATCH /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/files": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "PUT /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}/reaction": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "PUT /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}/reaction": (
-        "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-}
+INTERFACE_GAPS: dict[str, str] = {}

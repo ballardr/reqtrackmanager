@@ -34,7 +34,6 @@ export const EveryOptionalStateIsOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: "Use Proposed" })).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Use Under review" })).toBeChecked();
     // An approval state is never offered.
     await expect(canvas.queryByRole("checkbox", { name: "Use Approved" })).not.toBeInTheDocument();
@@ -117,12 +116,11 @@ export const ANestedProjectNamesTheInheritedChoice: Story = {
 
 export const WithoutPermissionTheChoiceIsReadOnly: Story = {
   args: {
-    api: buildLifecyclesApi(buildProjectLifecycles([buildDecisionLifecycle({ disabled: ["proposed"] })], { can_manage: false })),
+    api: buildLifecyclesApi(buildProjectLifecycles([buildDecisionLifecycle({ disabled: ["under_review"] })], { can_manage: false })),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("checkbox", { name: "Use Proposed" })).toBeDisabled();
-    await expect(canvas.getByRole("checkbox", { name: "Use Under review" })).toBeDisabled();
+    await expect(await canvas.findByRole("checkbox", { name: "Use Under review" })).toBeDisabled();
   },
 };
 

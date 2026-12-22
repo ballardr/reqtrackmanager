@@ -95,7 +95,7 @@ export const DraftOffersPropose: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Field data is captured once" })).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
     const names = await recordActionNames(canvas, "Guiding Principle");
     await expect(names[0]).toBe("Promote to Under review");
   },

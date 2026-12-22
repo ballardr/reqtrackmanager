@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { api } from "../api/client";
+import { setCommentReaction } from "../api/commentReaction";
 import type {
   ActionTypeDefinition,
   Comment,
@@ -164,7 +165,7 @@ export function ActionDetailPage() {
 
   async function toggleReaction(commentId: string, reacted: boolean) {
     const url = `/api/v1/projects/${projectId}/actions/${actionId}/comments/${commentId}/reaction`;
-    if (!(await run(() => (reacted ? api.delete(url) : api.put(url)), { failure: "Could not update the reaction." }))) return;
+    if (!(await run(() => setCommentReaction(url, reacted), { failure: "Could not update the reaction." }))) return;
     reload();
   }
 

@@ -16,6 +16,7 @@
  * `api/externalSystems`.
  */
 import { api } from "../../api/client";
+import { setCommentReaction } from "../../api/commentReaction";
 import { orgVocabularyApi, projectVocabularyApi } from "../../api/typeVocabulary";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
@@ -98,7 +99,7 @@ function buildRequestApi(base: (id: string) => string) {
     deleteComment: (id: string, requestId: string, commentId: string) =>
       api.delete<void>(`${url(id, requestId)}/comments/${commentId}`),
     reactToComment: (id: string, requestId: string, commentId: string, reacted: boolean) =>
-      (reacted ? api.put<void>(`${url(id, requestId)}/comments/${commentId}/reaction`) : api.delete<void>(`${url(id, requestId)}/comments/${commentId}/reaction`)),
+      setCommentReaction(`${url(id, requestId)}/comments/${commentId}/reaction`, reacted),
 
     listReferences: (id: string, requestId: string) => api.get<ExternalRef[]>(`${url(id, requestId)}/references`),
     addReference: (id: string, requestId: string, body: ExternalRefInput) =>

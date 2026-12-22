@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2079 | 1984 | 65 | 30 | 0 |
+| Operations | 2079 | 2010 | 64 | 5 | 0 |
 | Settings fields | 328 | 328 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 44 | 44 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 1984 reachable operations: exact 1675, literal 92, catalogue 58, dynamic 105, suffix 54. 1441 of 1468 frontend files are loadable from `main.tsx`; 1958 of 1965 API calls are live.
+Match tiers of the 2010 reachable operations: exact 1690, literal 79, catalogue 58, dynamic 137, suffix 46. 1441 of 1468 frontend files are loadable from `main.tsx`; 1958 of 1965 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -42,11 +42,11 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | architecture | 188 | 186 | 0 | 2 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 145 | 145 | 0 | 0 | 0 |
-| core | 1053 | 1015 | 31 | 7 | 0 |
+| core | 1053 | 1019 | 31 | 3 | 0 |
 | decisions | 23 | 21 | 2 | 0 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 32 | 30 | 2 | 0 | 0 |
-| stakeholders | 211 | 178 | 12 | 21 | 0 |
+| stakeholders | 211 | 200 | 11 | 0 | 0 |
 | traceability | 126 | 124 | 2 | 0 | 0 |
 | workflow_capture | 119 | 116 | 3 | 0 | 0 |
 
@@ -61,25 +61,8 @@ None.
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements` (POST) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements/{}` (DELETE) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
 | `core: /auth/me/avatar` (DELETE) | 1 | A person cannot remove their profile picture yet. |
-| `core: /orgs/*/modules/stakeholders/personas/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `core: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `core: /orgs/*/modules/workflow_capture/workflow-types/{}` (PATCH) | 1 | A workflow type cannot be edited on a screen yet. |
 | `core: /projects/*/actions/{}/results` (DELETE) | 1 | A requirement's result for an action cannot be cleared on a screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}` (DELETE, PATCH) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}/files` (POST) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/files` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/versions` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}` (DELETE, PATCH) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/files` (POST) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/files` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/groups` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/versions` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
 
 ## Not for people
 
@@ -101,7 +84,7 @@ None.
 | `core: /files/{}` (GET) | 1 | Served to the browser as an image, download or attachment address, never read as data by a screen. |
 | `core: /health` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
 | `core: /metrics` (GET) | 1 | Probe read by the container health check and the Prometheus scrape. |
-| `core: /orgs/*/people/me` (GET) | 1 | The signed-in person's identifier, name and handle in an organisation, read by the agent tools; screens read the signed-in person from the session. |
+| `core: /orgs/*/people/me` (GET) | 1 | The signed-in person's identifier and handle in an organisation, read by the agent tools; screens read the person from the session. |
 | `core: /projects/*/configuration` (GET) | 1 | One read of a project's effective configuration for API and agent clients; each section is shown and edited on its own settings screen. |
 | `core: /projects/*/files` (GET) | 1 | A plain list of a project's files for API clients; the Files screen reads the same files through the search route, with filters and paging. |
 | `core: /projects/*/metrics` (GET) | 1 | The project overview counts for API clients; the overview screen reads the same counts through its dashboard metrics route. |
@@ -125,9 +108,8 @@ None.
 | `product_feedback: /projects/*/modules/product_feedback/scoring-scheme` (GET) | 1 | The scoring scheme as applied, read by the agent tools; screens read and edit the scheme through the shared scoring-scheme routes. |
 | `risk_management: /projects/*/modules/risk_management/risks/{}/reviews/{}` (GET) | 1 | One review for API and agent clients; the risk's review list returns each review in full. |
 | `risk_management: /projects/*/modules/risk_management/scoring-scheme` (GET) | 1 | The scoring scheme as applied, read by the agent tools; screens read and edit the scheme through the shared scoring-scheme routes. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/activate` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/activate` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
+| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/groups` (GET) | 1 | The stakeholder's groups for API and agent clients; the record carries its groups, and the page sets them through the groups field. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /projects/*/modules/stakeholders/needs/{}/retire` (POST) | 1 | Superseded by the lifecycle track and Withdraw; kept for API and MCP clients. |
 | `stakeholders: /projects/*/modules/stakeholders/personas/{}/relationships` (GET, POST) | 2 | Typed convenience read for API and agent clients; the record page links through the shared Links panel. |

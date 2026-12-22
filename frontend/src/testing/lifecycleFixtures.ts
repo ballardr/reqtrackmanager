@@ -37,20 +37,19 @@ export const PAIN_POINT_SKIPS: ProjectLifecycle["skip_transitions"] = {
   accepted: { closed: ["addressed"] },
 };
 
-/** The Decision skip moves with every step on: Draft to Under review or to Approved (the gated step may be the target). */
+/** The Decision skip move with every step on: Draft to Approved, skipping Under review (the gated step may be the target). */
 export const DECISION_SKIPS: ProjectLifecycle["skip_transitions"] = {
-  draft: { under_review: ["proposed"], approved: ["proposed", "under_review"] },
-  proposed: { approved: ["under_review"] },
+  draft: { approved: ["under_review"] },
 };
 
-/** The Decision lifecycle with Proposed and Under review optional and Approved gated. */
+/** The Decision lifecycle with Under review optional and Approved gated. */
 export function buildDecisionLifecycle(overrides: Partial<ProjectLifecycle> = {}): ProjectLifecycle {
   return {
     artefact_type: "decision", label: "Decision", module_key: "decisions", module_name: "Decision Management",
-    path: [state("draft", "Draft"), state("proposed", "Proposed", true), state("under_review", "Under review", true), state("approved", "Approved", false, true)],
+    path: [state("draft", "Draft"), state("under_review", "Under review", true), state("approved", "Approved", false, true)],
     off_path: [state("rejected", "Rejected"), state("withdrawn", "Withdrawn")],
     own_disabled: null, disabled: [], required: [], required_by_profiles: {}, exempt: false, source: "default",
-    transitions: { draft: ["proposed"], proposed: ["under_review", "rejected"], under_review: ["approved", "rejected"], approved: ["withdrawn"] },
+    transitions: { draft: ["under_review"], under_review: ["approved", "rejected"], approved: ["withdrawn"] },
     skip_transitions: {},
     ...overrides,
   };

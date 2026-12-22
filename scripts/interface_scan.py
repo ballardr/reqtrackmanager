@@ -364,7 +364,7 @@ class Resolver:
         self.defs = {name: _definitions(text) for name, text in fe.files.items()}
         self.spans = {name: _function_spans(text) for name, text in fe.files.items()}
         self._invocations: dict[str, list[tuple[str, int, list[str]]]] = {}
-        self._bound_cache: dict[tuple[str, str, int], list[str]] = {}
+        self._bound_cache: dict[tuple[str, str, int, int], list[str]] = {}
         self.exports: dict[str, dict[str, list[tuple[int, list[str]]]]] = {}
         for name, text in fe.files.items():
             exported = set(_EXPORT_DECL.findall(text))
@@ -476,7 +476,7 @@ class Resolver:
             return []
         func, params, _, _ = enclosing
         index = params.index(name)
-        key = (origin, func, index)
+        key = (origin, func, index, depth)
         if key in self._bound_cache:
             return self._bound_cache[key]
         if func not in self._invocations:

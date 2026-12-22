@@ -134,6 +134,41 @@ def test_an_undeclared_gap_is_reported():
     assert len(problems) == 1 and problems[0].startswith("DELETE /api/v1/orphans/{orphan_id}: no screen reaches it")
 
 
+FACTORY_API = """
+const projectBase = (id: string) => `/api/v1/projects/${id}/modules/things`;
+const orgBase = (id: string) => `/api/v1/orgs/${id}/modules/things`;
+function buildRecordApi(base: (id: string) => string, segment: string) {
+  const url = (id: string, recordId: string) => `${base(id)}/${segment}/${recordId}`;
+  return { listVersions: (id: string, recordId: string) => api.get(`${url(id, recordId)}/versions`) };
+}
+function buildThingApi(base: (id: string) => string) {
+  return { ...buildRecordApi(base, "things") };
+}
+function buildOtherApi(base: (id: string) => string) {
+  return { ...buildThingApi(base) };
+}
+export const orgThingApi = buildThingApi(orgBase);
+export const projectThingApi = { ...buildThingApi(projectBase) };
+export const orgOtherApi = buildOtherApi(orgBase);
+export const projectOtherApi = buildOtherApi(projectBase);
+"""
+
+
+def test_a_client_built_by_a_factory_resolves_every_scope_that_builds_it():
+    """A call inside a shared client factory resolves to the path of each base its callers pass, however deep the chain."""
+    fe = scan.Frontend()
+    fe.files = {"api.ts": FACTORY_API}
+    resolver = scan.Resolver(fe)
+    position = FACTORY_API.index("api.get(")
+    body = "${url(id, recordId)}/versions"
+    # A call whose template is itself nested reaches the factory's base parameter with less depth left. What that
+    # resolution found must not stand in for the full one a shallower call asks for afterwards.
+    resolver.candidates("api.ts", body, 3, position)
+    patterns = {scan._normalise(candidate) for candidate in resolver.candidates("api.ts", body, 0, position)}
+    assert "/orgs/{}/modules/things/{}/{}/versions" in patterns
+    assert "/projects/{}/modules/things/{}/{}/versions" in patterns
+
+
 @pytest.mark.parametrize(
     ("pattern", "backend", "tier"),
     [

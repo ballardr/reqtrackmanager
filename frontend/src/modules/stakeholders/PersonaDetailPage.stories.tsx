@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgGroup, OrgUser, Principal, ProjectGroup } from "../../api/types";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { buildPersona } from "./fixtures";
 import { PersonaDetailPage } from "./PersonaDetailPage";
 import type { Persona } from "./types";
@@ -34,8 +34,9 @@ const TEAM: Principal = { type: "org_group", id: "group-1", label: "Platform Arc
 
 const LINKED_PAIN_POINT = buildGraphNode({ type: "pain_point", id: "pp-1", type_label: "Pain Point", label: "Reports arrive late", status: null });
 
-function mockDetailApis(current: Persona, versions: unknown[] = [], represented: unknown[] = [], engagements: unknown[] = []) {
+function mockDetailApis(current: Persona, versions: unknown[] = [], represented: unknown[] = [], engagements: unknown[] = [], endState = buildEndState()) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return endState;
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === "/api/v1/orgs/org-1/groups") return ORG_GROUPS;
     if (path === `/api/v1/projects/${PROJECT_ID}/groups`) return PROJECT_GROUPS;
@@ -95,11 +96,13 @@ export const DraftOffersActivateAndWithdraw: Story = {
 };
 
 export const WithdrawnStaysEditable: Story = {
-  beforeEach: () => mockDetailApis(buildPersona({ status: "withdrawn" })),
+  beforeEach: () =>
+    mockDetailApis(buildPersona({ status: "withdrawn" }), [], [], [], buildEndState({ state: "withdrawn", kind: "withdrawn", can_reinstate: true, can_restart: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Persona actions" })).toBeInTheDocument());
     await expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn");
+    await expect((await recordActionNames(canvas, "Persona")).some((name) => name.startsWith("Reinstate"))).toBe(true);
     // No approval gate, so no content lock.
     await expect(canvas.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   },

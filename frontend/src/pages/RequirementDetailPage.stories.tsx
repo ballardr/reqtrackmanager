@@ -484,7 +484,7 @@ export const LinksPanelShowsAComplianceClauseLink: Story = {
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Compliance standard clause" })).toBeInTheDocument());
     await expect(canvas.getByText("ISO-27001 v2.0 · A.5.15 Logical access control")).toBeInTheDocument();
     await expect(canvas.getByText("Derives from", { selector: ".artefact-links__phrase-label" })).toBeInTheDocument();
-    await expect(canvas.getByText("Published")).toBeInTheDocument();
+    await expect(canvas.getByText("Active")).toBeInTheDocument();
   },
 };
 
