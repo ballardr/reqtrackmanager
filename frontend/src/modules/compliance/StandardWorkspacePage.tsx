@@ -3,7 +3,8 @@
  *
  * The per-standard workspace at `/standards/:standardId[/versions|/history]`, opened from a row of `StandardListPage.tsx`. It is
  * a sibling of a project's workspace (`Layout.tsx`'s "Standard" nav-rail section, rendered while a `standardId` is in the URL):
- * Overview/Details, Versions (`StandardVersionsSection` reusing `VersionWorkspace`) and History.
+ * Overview/Details, Versions (`StandardVersionsSection` reusing `VersionWorkspace`), Members, Reviews (`ReviewsPanel` over the standard's own
+ *   scheduled reviews, such as an annual audit of the standard) and History.
  * - The URL has no organisation id, so the page resolves it through `GET /api/v1/compliance/standards/{standard_id}`
  *   (`global_router.py`) and threads `organization_id` to the organisation-scoped calls (versions, requirements, history, action types).
  * - Sections use a real route (`:section?`, default "overview"), as `ProjectAdminPage.tsx`'s `:group?`, expressed as `NavRailLink`s
@@ -36,6 +37,7 @@ import { refreshComplianceNavVisibility } from "./useComplianceNavVisibility";
 import { StandardApplicabilityPanel } from "./StandardApplicabilityPanel";
 import { type EditableStandardFieldValues, StandardFormModal } from "./StandardFormModal";
 import { StandardMembersSection } from "./StandardMembersSection";
+import { ReviewsPanel } from "./ReviewsPanel";
 import { StandardProjectsPanel } from "./StandardProjectsPanel";
 import { StandardVersionsSection } from "./StandardVersionsSection";
 import type {
@@ -53,7 +55,7 @@ import { DetailCard } from "../../components/DetailCard";
 import { useStrings } from "../../context/TerminologyContext";
 import { MarkdownView } from "../../components/MarkdownView";
 
-type StandardWorkspaceSection = "overview" | "versions" | "members" | "history" | "projects";
+type StandardWorkspaceSection = "overview" | "versions" | "members" | "reviews" | "history" | "projects";
 
 /** The version an Overview click-through lands on: the latest published version or, with none published, the latest version
  * overall, so a standard with only a draft still gives the "Requirements" tile a target. */
@@ -91,7 +93,8 @@ export function StandardWorkspacePage() {
   const [projectSummary, setProjectSummary] = useState<ProjectComplianceStatus[] | null>(null);
 
   const section: StandardWorkspaceSection =
-    sectionParam === "versions" || sectionParam === "members" || sectionParam === "history" || sectionParam === "projects"
+    sectionParam === "versions" || sectionParam === "members" || sectionParam === "reviews" || sectionParam === "history"
+    || sectionParam === "projects"
       ? sectionParam
       : "overview";
 
@@ -250,6 +253,12 @@ export function StandardWorkspacePage() {
 
       {section === "members" && (
         <StandardMembersSection orgId={standard.organization_id} standard={standard} orgUsers={orgUsers} orgGroups={orgGroups} />
+      )}
+
+      {section === "reviews" && (
+        <ReviewsPanel
+          scope={{ kind: "standard", standardId: standard.id }} organizationId={standard.organization_id} orgUsers={orgUsers}
+        />
       )}
 
       {section === "projects" && (

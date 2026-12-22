@@ -61,41 +61,5 @@ NO_SCREEN: dict[str, str] = {
 _UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "plication, then declared, removed or given a screen."
 
 INTERFACE_GAPS: dict[str, str] = {
-    "DELETE /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews/{review_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "DELETE /api/v1/projects/{project_id}/modules/compliance/evidence/{evidence_id}/action-links/{assessment_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "DELETE /api/v1/projects/{project_id}/modules/compliance/reviews/{review_id}/evidence-links/{evidence_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "GET /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews/{review_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "GET /api/v1/projects/{project_id}/modules/compliance/reviews/{review_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "PATCH /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews/{review_id}": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
     "POST /api/v1/orgs/{organization_id}/modules/compliance/projects/{project_id}/project-compliance": _UNCONFIRMED,
-    "POST /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/compliance/standards/{standard_id}/reviews/{review_id}/complete": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/compliance/evidence/{evidence_id}/action-links": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/migrate-version": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/compliance/reviews/{review_id}/evidence-links": (
-        "Standard reviews, evidence and review links and version migration have no screen yet."
-    ),
 }

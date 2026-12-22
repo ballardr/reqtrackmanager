@@ -30,7 +30,7 @@ function mockNavApis(versions: ComplianceStandardVersion[]) {
 }
 
 /**
- * The "Standard" left-nav section (Overview/Details, Versions, History), registered through `module.ts`'s
+ * The "Standard" left-nav section (Overview/Details, Versions, Members, Reviews, History), registered through `module.ts`'s
  * `standaloneWorkspaces` and rendered by `Layout.tsx` as a sibling of its "Project" section without importing it. "Versions" is
  * an expandable group with a disclosure toggle listing one link per version. The component fetches `organization_id` and the
  * version list itself (`standaloneWorkspaces.render` passes only `entityId` and `railCollapsed`), so every story mocks those two `GET`s.
@@ -53,6 +53,7 @@ export const Default: Story = {
     await expect(canvas.getByRole("button", { name: "Standard" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/standards/std-1");
     await expect(canvas.getByRole("link", { name: "Versions" })).toHaveAttribute("href", "/standards/std-1/versions");
+    await expect(canvas.getByRole("link", { name: "Reviews" })).toHaveAttribute("href", "/standards/std-1/reviews");
     await expect(canvas.getByRole("link", { name: "History" })).toHaveAttribute("href", "/standards/std-1/history");
     // Has at least one version, so the disclosure toggle appears once the
     // version list resolves.
@@ -71,7 +72,7 @@ export const ExpandingListsVersions: Story = {
     await waitFor(() => expect(canvas.getByRole("button", { name: "Expand versions" })).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Expand versions" }));
-    await expect(canvas.getByRole("link", { name: "v1.0 (Published)" })).toHaveAttribute("href", "/standards/std-1/versions/ver-1");
+    await expect(canvas.getByRole("link", { name: "v1.0 (Active)" })).toHaveAttribute("href", "/standards/std-1/versions/ver-1");
     await expect(canvas.getByRole("link", { name: "v2.0 (Draft)" })).toHaveAttribute("href", "/standards/std-1/versions/ver-2");
 
     // Collapses back on a second click, persisted via `useUiPreference`.

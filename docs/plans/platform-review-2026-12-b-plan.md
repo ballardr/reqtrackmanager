@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-34 / 47 phases complete. Next: Phase 15c.
+35 / 47 phases complete. Next: Phase 15d.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@
 | 14 | Stale record reminders and automatic abandon | 19 | [x] |
 | 15 | Interface coverage report and gaps closed | 21 | [x] |
 | 15b | Interface gaps: retire the 48 superseded archive, unarchive and per-module comment routes | 21 | [x] |
-| 15c | Interface gaps: Compliance standard reviews, evidence and review links, version migration | 21 | [ ] |
+| 15c | Interface gaps: Compliance standard reviews, evidence and review links, version migration | 21 | [x] |
 | 15d | Interface gaps: confirm the 24 remaining reads in the running application | 21 | [ ] |
 | 15e | Interface gaps: Stakeholders and Personas organisation tier | 21 | [ ] |
 | 15f | Interface gaps: the four missing controls (profile picture removal, action result clear, workflow type edit, diagram placements) | 21 | [ ] |
@@ -509,6 +509,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a one-off screen instead of the shared Links panel and dialog components; a migration run with no preview of its effect.
 - **Outcome:** screens for the three, built on the shared components, with help text, the declarations removed.
 - **Tests:** Storybook for each new component; a Playwright specification per screen; the coverage check at zero.
+
+- **Done 2026-12-22:** see `docs/decisions.md` ("Phase 15c, Compliance reviews, evidence links and version migration"). A **Reviews** section on the standard's workspace (`ReviewsPanel` over a `ReviewsScope`, one list for a standard's own reviews and an assignment's), a review detail panel with evidence links, `EvidenceLinker` shared by the requirement, each required action and a review, and **Migrate to a newer version** (diff preview through `VersionDiffView`, per-requirement carry-forward). The coverage report is at 63 known gaps, 0 undeclared. The Phase 13 label change from "Published" to "Active" had left one story and five Playwright specifications failing; corrected.
 
 ### Phase 15d. Interface gaps: confirm the 24 remaining reads (item 21)
 

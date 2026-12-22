@@ -312,7 +312,7 @@ export const EvidenceLinkExistingAndUploadNew: Story = {
     await waitFor(() => expect(body.getByText("No evidence linked yet.")).toBeInTheDocument());
 
     // --- Link existing.
-    await userEvent.selectOptions(body.getByLabelText("Link existing evidence"), "ev-1");
+    await userEvent.selectOptions(body.getByLabelText("Link existing evidence to this requirement"), "ev-1");
     // The Notes field's formatting toolbar has a Link button too; the evidence form's is the one outside any toolbar.
     const linkButton = body.getAllByRole("button", { name: "Link" }).find((button) => !button.closest('[role="toolbar"]'));
     await userEvent.click(linkButton as HTMLElement);
@@ -350,6 +350,48 @@ export const EvidenceLinkExistingAndUploadNew: Story = {
     await userEvent.click(filesDialogScope.getByRole("button", { name: "Done" }));
 
     await waitFor(() => expect(body.getByText("New Access Report")).toBeInTheDocument());
+  },
+};
+
+/** A required action has its own evidence: linking and unlinking go through the action routes, apart from the requirement's. */
+export const EvidenceLinkedToARequiredAction: Story = {
+  args: { pcr: pcr() },
+  beforeEach: () => {
+    let library: ComplianceEvidence[] = [evidence({ id: "ev-9", title: "Training attendance register" })];
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
+      if (path.includes("/link-graph")) return buildGraph();
+      if (path.includes("/required-action-assessments")) return [actionAssessment()];
+      if (path.includes("/required-actions")) return [ACTION_DEF];
+      if (path.includes("/requirements/") && path.endsWith("/evidence")) return [];
+      if (path.endsWith("/evidence")) return library;
+      return [];
+    });
+    spyOn(api, "post").mockImplementation(async (path: string) => {
+      if (path.endsWith("/action-links")) {
+        library = library.map((e) => ({ ...e, linked_required_action_assessment_ids: ["aa-1"] }));
+        return library[0];
+      }
+      throw new Error(`unmocked POST: ${path}`);
+    });
+    spyOn(api, "delete").mockImplementation(async () => {
+      library = library.map((e) => ({ ...e, linked_required_action_assessment_ids: [] }));
+    });
+  },
+  play: async () => {
+    const body = within(document.body);
+    const group = await body.findByRole("group", { name: `Evidence for required action ${ACTION_DEF.name}` });
+    await within(group).findByText("No evidence linked to this required action yet.");
+
+    await userEvent.selectOptions(within(group).getByLabelText(`Link existing evidence to required action ${ACTION_DEF.name}`), "ev-9");
+    await userEvent.click(within(group).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/compliance/evidence/ev-9/action-links`, { required_action_assessment_id: "aa-1" },
+    ));
+    await userEvent.click(await within(group).findByRole("button", { name: "Unlink Training attendance register" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/compliance/evidence/ev-9/action-links/aa-1`,
+    ));
   },
 };
 

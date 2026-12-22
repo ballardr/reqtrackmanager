@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2083 | 1967 | 41 | 75 | 0 |
+| Operations | 2083 | 1979 | 41 | 63 | 0 |
 | Settings fields | 328 | 328 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 44 | 44 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 1967 reachable operations: exact 1657, literal 93, catalogue 58, dynamic 105, suffix 54. 1434 of 1461 frontend files are loadable from `main.tsx`; 1942 of 1956 API calls are live.
+Match tiers of the 1979 reachable operations: exact 1669, literal 93, catalogue 58, dynamic 105, suffix 54. 1439 of 1466 frontend files are loadable from `main.tsx`; 1954 of 1964 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -40,7 +40,7 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | Module | Operations | Reachable | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
 | architecture | 188 | 186 | 0 | 2 | 0 |
-| compliance | 124 | 100 | 11 | 13 | 0 |
+| compliance | 124 | 112 | 11 | 1 | 0 |
 | context_strategy | 145 | 145 | 0 | 0 | 0 |
 | core | 1055 | 1011 | 23 | 21 | 0 |
 | decisions | 25 | 21 | 0 | 4 | 0 |
@@ -61,15 +61,6 @@ None.
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements` (POST) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements/{}` (DELETE) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
 | `compliance: /orgs/*/modules/compliance/projects/*/project-compliance` (POST) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `compliance: /orgs/*/modules/compliance/standards/{}/reviews` (GET, POST) | 2 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /orgs/*/modules/compliance/standards/{}/reviews/{}` (DELETE, GET, PATCH) | 3 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /orgs/*/modules/compliance/standards/{}/reviews/{}/complete` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/evidence/{}/action-links` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/evidence/{}/action-links/{}` (DELETE) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/project-compliance/{}/migrate-version` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/reviews/{}` (GET) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/reviews/{}/evidence-links` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/reviews/{}/evidence-links/{}` (DELETE) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `core: /auth/me/avatar` (DELETE) | 1 | A person cannot remove their profile picture yet. |
 | `core: /orgs/*/modules/stakeholders/personas/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `core: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |

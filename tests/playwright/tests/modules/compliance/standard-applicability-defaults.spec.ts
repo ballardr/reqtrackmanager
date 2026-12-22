@@ -34,7 +34,7 @@ test.describe("Compliance Module: standard applicability defaults", () => {
     await page.getByRole("button", { name: "v1.0" }).click();
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active", { exact: true })).toBeVisible();
     await logout(page);
 
     // --- A plain Project Manager on Gamma-1 alone — no org role, no
@@ -69,7 +69,7 @@ test.describe("Compliance Module: standard applicability defaults", () => {
     await page.getByRole("button", { name: "v1.0" }).click();
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active", { exact: true })).toBeVisible();
 
     // --- Before switching the default, the second project has no such assignment.
     await page.goto("/projects");

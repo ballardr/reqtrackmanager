@@ -20,6 +20,14 @@ function assignment(overrides: Partial<ProjectCompliance> = {}): ProjectComplian
   };
 }
 
+function version(number: number) {
+  return {
+    id: `ver-${number}`, standard_id: "std-1", version_number: number, version_label: `v${number}.0`, status: "active", effective_date: null,
+    change_note: "", summary: "", created_by: "u1", published_at: "2026-01-01T00:00:00Z", published_by: "u1", retired_at: null, retired_by: null,
+    created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+  };
+}
+
 function status(overrides: Partial<ProjectComplianceStatus> = {}): ProjectComplianceStatus {
   return {
     project_compliance_id: "pc-1", project_id: PROJECT_ID, project_name: "Demo Project", standard_id: "std-1",
@@ -42,7 +50,8 @@ function mockApis() {
     if (path.endsWith("/records/project_compliance_requirement/columns")) return buildRecordColumns({ label: "Compliance assessments", importable: false, can_import: false, not_importable_reason: "Assess it on its page." });
     if (path.endsWith("/records/compliance_required_action_assessment/columns")) return buildRecordColumns({ label: "Required action assessments", importable: false, can_import: false, not_importable_reason: "Complete it on its page." });
     if (path.includes("/standards?")) return [{ id: "std-1", organization_id: ORG_ID, reference: "ISO-27001", name: "ISO 27001", description: "", issuing_organisation: null, owner: { type: "user", id: "u1", label: "Demo User", member_count: null, exists: true }, creator_id: "u1", is_withdrawn: false, withdrawn_at: null, withdrawn_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
-    if (path.includes("/versions")) return [{ id: "ver-1", standard_id: "std-1", version_number: 1, version_label: "v1.0", status: "active", effective_date: null, change_note: "", created_by: "u1", published_at: "2026-01-01T00:00:00Z", published_by: "u1", retired_at: null, retired_by: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }];
+    if (path.includes("/diff/")) return { old_version_id: "ver-1", new_version_id: "ver-2", added: [], removed: [], modified: [], replaced: [], re_mapped: [] };
+    if (path.includes("/versions")) return [version(1), version(2)];
     if (path.includes("/requirements")) return [];
     if (path.endsWith("/reviews")) return [];
     return [];
@@ -63,7 +72,7 @@ export const ActiveAssignment: Story = {
   beforeEach: () => mockApis(),
   args: {
     orgId: ORG_ID, projectId: PROJECT_ID, assignment: assignment(), status: status(), orgUsers: [],
-    onBack: () => {}, onArchiveToggled: () => {},
+    onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -77,7 +86,7 @@ export const ArchivedAssignment: Story = {
   args: {
     orgId: ORG_ID, projectId: PROJECT_ID,
     assignment: assignment({ is_archived: true, archived_at: "2026-02-01T00:00:00Z", archived_by: "user-1" }),
-    status: null, orgUsers: [], onBack: () => {}, onArchiveToggled: () => {},
+    status: null, orgUsers: [], onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -89,7 +98,7 @@ export const ArchiveFlow: Story = {
   beforeEach: () => mockApis(),
   args: {
     orgId: ORG_ID, projectId: PROJECT_ID, assignment: assignment(), status: status(), orgUsers: [],
-    onBack: () => {}, onArchiveToggled: () => {},
+    onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -104,13 +113,48 @@ export const ArchiveFlow: Story = {
   },
 };
 
+/** The header menu offers the migration while the assignment is active, and its dialog opens on the chosen assignment. */
+export const MigrateOpensFromTheMenu: Story = {
+  beforeEach: () => mockApis(),
+  args: {
+    orgId: ORG_ID, projectId: PROJECT_ID, assignment: assignment(), status: status(), orgUsers: [],
+    onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Compliance assignment actions" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Migrate to a newer version" }));
+    const dialog = await body.findByRole("dialog", { name: "Migrate to a newer version" });
+    await within(dialog).findByLabelText("Migrate to version");
+    await within(dialog).findByText("Added (0)");
+  },
+};
+
+/** An archived assignment is history and is not migrated. */
+export const ArchivedAssignmentCannotMigrate: Story = {
+  beforeEach: () => mockApis(),
+  args: {
+    orgId: ORG_ID, projectId: PROJECT_ID,
+    assignment: assignment({ is_archived: true, archived_at: "2026-02-01T00:00:00Z", archived_by: "user-1" }),
+    status: status(), orgUsers: [], onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "Compliance assignment actions" }));
+    await body.findByRole("menuitem", { name: "Unarchive" });
+    await expect(body.queryByRole("menuitem", { name: "Migrate to a newer version" })).not.toBeInTheDocument();
+  },
+};
+
 export const NonCompliantAssignment: Story = {
   beforeEach: () => mockApis(),
   args: {
     orgId: ORG_ID, projectId: PROJECT_ID,
     assignment: assignment(),
     status: status({ has_non_compliant: true, not_yet_assessed: false, overall_compliance_state: "non_compliant" }),
-    orgUsers: [], onBack: () => {}, onArchiveToggled: () => {},
+    orgUsers: [], onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -130,7 +174,7 @@ export const NotYetAssessedAssignment: Story = {
       has_non_compliant: false, not_yet_assessed: true, overall_compliance_state: "in_progress",
       compliance_percentage: 0, counts_by_status: { not_started: 3 },
     }),
-    orgUsers: [], onBack: () => {}, onArchiveToggled: () => {},
+    orgUsers: [], onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -147,7 +191,7 @@ export const AssessmentsAndRequiredActionsExportForThisAssignment: Story = {
   },
   args: {
     orgId: ORG_ID, projectId: PROJECT_ID, assignment: assignment(), status: status(), orgUsers: [],
-    onBack: () => {}, onArchiveToggled: () => {},
+    onBack: () => {}, onArchiveToggled: () => {}, onMigrated: () => {},
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

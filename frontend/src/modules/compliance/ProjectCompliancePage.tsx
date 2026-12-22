@@ -158,6 +158,10 @@ export function ProjectCompliancePage() {
             setSelected(updated);
             await reload();
           }}
+          onMigrated={async (result) => {
+            setSelected(result.new_project_compliance);
+            await reload();
+          }}
         />
       </div>
     );

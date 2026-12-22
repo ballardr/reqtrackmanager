@@ -21,6 +21,8 @@ export const COMPLIANCE_HELP = {
   issuingOrganisation: "The body that issued the evidence, such as a certification authority or auditor.",
   evidenceExpiry: "The date the evidence stops being valid, after which it needs renewing.",
   evidenceNewExpiry: "The date the renewed evidence is valid until.",
+  migrationTargetVersion: "A newer published version of the standard. The assignment moves to it; the current assignment is archived and keeps its history.",
+  migrationCarryForward: "Carries this requirement's assessment forward to the new version. Offered only where the mapping between the two versions states they are equivalent.",
   reviewFrequency: "How often the review takes place and what it covers, for example a quarterly access review.",
   reviewOwner: "The person or group responsible for carrying out the review.",
   standardIssuer: "The body that publishes the standard, such as ISO or NIST.",

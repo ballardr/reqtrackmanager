@@ -45,6 +45,8 @@ sequenceDiagram
 
 Migrating is an explicit, user-triggered action, never automatic: it creates a new assignment on the new version, carries forward assessments only for requirements that are unchanged (or, with the compliance officer's own per-migration confirmation, explicitly marked equivalent via a mapping), and leaves everything else to be reassessed — the original assignment is archived, never overwritten, so its history is preserved.
 
+To migrate, open the assignment on the project's **Compliance** page and choose **Migrate to a newer version** from the header menu (an archived assignment does not offer it). The dialog lists the standard's newer published versions and shows the chosen version's differences from the current one (added, removed, modified, replaced and re-mapped requirements) before anything changes. A replaced requirement whose mapping states equivalence offers **Carry forward the assessment of …**; the choice is made per requirement. **Migrate** then opens the new assignment, and a notice states how many requirements need reassessment.
+
 For example, migrating a project's assignment from "Customer Security Addendum" v1.0 to v1.1 (the [new requirement added in the lifecycle example](./data-model-and-lifecycle.md#example-authoring-and-evolving-a-standard)) carries forward the existing assessment for every unchanged requirement automatically, while the brand-new requirement starts out unassessed on the new assignment — there's nothing to carry forward for a requirement that didn't exist on v1.0.
 
 ## Where this fits

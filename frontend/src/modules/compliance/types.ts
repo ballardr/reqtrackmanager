@@ -361,6 +361,32 @@ export interface ProjectCompliance {
   updated_at: string;
 }
 
+/** One requirement's outcome of a version migration (`ProjectComplianceMigrationRequirementImpact`). */
+export interface ProjectComplianceMigrationImpact {
+  project_compliance_requirement_id: string;
+  requirement_id: string;
+  requirement_reference: string | null;
+  requirement_name: string;
+  change: "unchanged" | "modified" | "added" | "replaced";
+  carried_forward: boolean;
+  requires_reassessment: boolean;
+}
+
+/** The response of a version migration (`ProjectComplianceMigrationResultOut`): the new assignment and what was carried forward. */
+export interface ProjectComplianceMigrationResult {
+  new_project_compliance: ProjectCompliance;
+  previous_project_compliance_id: string;
+  previous_standard_version_id: string;
+  new_standard_version_id: string;
+  total_requirements: number;
+  carried_forward_count: number;
+  requires_reassessment_count: number;
+  added_count: number;
+  modified_count: number;
+  replaced_count: number;
+  requirement_impacts: ProjectComplianceMigrationImpact[];
+}
+
 export interface ProjectComplianceRequirement {
   id: string;
   project_compliance_id: string;

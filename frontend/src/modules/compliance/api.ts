@@ -12,7 +12,7 @@
  * Every function is a pass-through to `api.*`, in one file because of the endpoint count (70+), so the pages read as UI logic.
  * Blob downloads (`exportStandard`, the report downloads) use `api.getForBlob` for `downloadBlob`; the report downloads take
  * `ComplianceReportFilters` so an export from a filtered panel contains only what the panel shows; `importStandard` uses
- * `api.postFile`. The project-scoped version migration (§27, `migrate-version`) has no wrapper.
+ * `api.postFile`.
  */
 import { api, ApiError } from "../../api/client";
 import type { ProjectScope } from "../../api/projectScope";
@@ -33,6 +33,7 @@ import type {
   ComplianceRequirementMapping,
   ComplianceRequirementNode,
   ComplianceReview,
+  ProjectComplianceMigrationResult,
   ComplianceStandard,
   ComplianceStandardApplicabilityDefault,
   ComplianceStandardDefaultExclusion,
@@ -857,6 +858,10 @@ export function createProjectReview(
   return api.post(`${projectBase(projectId)}/project-compliance/${projectComplianceId}/reviews`, payload);
 }
 
+export function getProjectReview(projectId: string, reviewId: string): Promise<ComplianceReview> {
+  return api.get(`${projectBase(projectId)}/reviews/${reviewId}`);
+}
+
 export function listProjectReviews(projectId: string, projectComplianceId: string): Promise<ComplianceReview[]> {
   return api.get(`${projectBase(projectId)}/project-compliance/${projectComplianceId}/reviews`);
 }
@@ -888,4 +893,57 @@ export function linkReviewEvidence(projectId: string, reviewId: string, evidence
 
 export function unlinkReviewEvidence(projectId: string, reviewId: string, evidenceId: string): Promise<void> {
   return api.delete(`${projectBase(projectId)}/reviews/${reviewId}/evidence-links/${evidenceId}`);
+}
+
+// --- Scheduled reviews of a standard itself (§17, §18) -----------------
+
+/** The fields a review is scheduled or edited with; the same for a project assignment's review and a standard's own. */
+export interface ComplianceReviewPayload {
+  frequency_label: string;
+  recurrence_days?: number | null;
+  next_due_date: string;
+  owner?: PrincipalRef | null;
+  notes?: string;
+}
+
+function standardReviewsBase(orgId: string, standardId: string): string {
+  return `${base(orgId)}/standards/${standardId}/reviews`;
+}
+
+export function listStandardReviews(orgId: string, standardId: string): Promise<ComplianceReview[]> {
+  return api.get(standardReviewsBase(orgId, standardId));
+}
+
+export function getStandardReview(orgId: string, standardId: string, reviewId: string): Promise<ComplianceReview> {
+  return api.get(`${standardReviewsBase(orgId, standardId)}/${reviewId}`);
+}
+
+export function createStandardReview(orgId: string, standardId: string, payload: ComplianceReviewPayload): Promise<ComplianceReview> {
+  return api.post(standardReviewsBase(orgId, standardId), payload);
+}
+
+export function updateStandardReview(
+  orgId: string, standardId: string, reviewId: string, payload: ComplianceReviewPayload
+): Promise<ComplianceReview> {
+  return api.patch(`${standardReviewsBase(orgId, standardId)}/${reviewId}`, payload);
+}
+
+export function deleteStandardReview(orgId: string, standardId: string, reviewId: string): Promise<void> {
+  return api.delete(`${standardReviewsBase(orgId, standardId)}/${reviewId}`);
+}
+
+export function completeStandardReview(
+  orgId: string, standardId: string, reviewId: string, payload: { outcome: string; notes?: string }
+): Promise<ComplianceReview> {
+  return api.post(`${standardReviewsBase(orgId, standardId)}/${reviewId}/complete`, payload);
+}
+
+// --- Version migration (§27) ---------------------------------------------
+
+/** Adopts a newer published version of the standard an assignment tracks: creates the new assignment and archives the old. */
+export function migrateProjectCompliance(
+  projectId: string, projectComplianceId: string,
+  payload: { new_standard_version_id: string; confirmed_replacement_requirement_ids: string[] }
+): Promise<ProjectComplianceMigrationResult> {
+  return api.post(`${projectBase(projectId)}/project-compliance/${projectComplianceId}/migrate-version`, payload);
 }

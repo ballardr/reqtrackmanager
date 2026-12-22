@@ -382,12 +382,12 @@
   {
     "address": "/projects/:projectId/modules/compliance",
     "role": "Project member",
-    "operations": 100
+    "operations": 112
   },
   {
     "address": "/projects/:projectId/modules/compliance/evidence/:evidenceId",
     "role": "Project member",
-    "operations": 100
+    "operations": 112
   },
   {
     "address": "/projects/:projectId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
@@ -522,7 +522,7 @@
   {
     "address": "/standards",
     "role": "Signed-in user",
-    "operations": 99
+    "operations": 111
   },
   {
     "address": "/standards/:standardId/:section?/:versionId?",

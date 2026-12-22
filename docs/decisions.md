@@ -27661,3 +27661,30 @@ Every one of them was a thin wrapper over `services.withdrawal.archive_record` /
 **Found on the way and fixed.** Eight `module.py` files had import-order findings (`ruff` I001) from the previous phase; fixed. Two client functions in `frontend/src/modules/compliance/api.ts` called the retired evidence routes and nothing used them; removed.
 
 **Tests.** Seven module suites (1,841 passed before the stale assertions were corrected, then every failing file re-run and passing), the Architecture and Compliance suites with the guard, MCP skill reference, interface coverage, comment style and documentation link tests (1,609 passed, 1 skipped); `ruff`, `mypy` (no findings), `check_comment_style.py`, `check_doc_links.py`, `check_module_ownership.py` and `interface_coverage.py --check` (0 findings) are clean. The shared Restart refuses a record that is not ended with 409 before the permission check, so the Risk member test no longer lists Restart (Archive covers the same gate). Frontend: no screen changed, so no Storybook or Playwright change. No migration changed.
+
+## Platform review, December 2026 (second review): Phase 15c, Compliance reviews, evidence links and version migration (2026-12-22)
+
+**Decided by: User** (build reviews, evidence and review links, and migration, Phase 15 triage). **Agent** (the shapes below).
+
+**Built: 12 operations.** The Interface coverage report moves from 75 to 63 known gaps (2083 operations, 1979 reachable); 0 are undeclared and the one remaining Compliance entry (`POST .../projects/{project_id}/project-compliance`) is Phase 15d's.
+
+| Operation group | Screen |
+| --- | --- |
+| Reviews of a standard itself (list, get, create, update, delete, complete) | **Reviews** section of the standard's workspace (left navigation, `/standards/:id/reviews`) |
+| Review detail and evidence links of an assignment's review (get, link, unlink) | Detail panel opened from the title of a row on the assignment's Reviews tab |
+| Evidence links of a required action (link, unlink) | The required action's own **Evidence** group in the requirement panel |
+| Version migration | **Migrate to a newer version** row of the assignment header's menu |
+
+**Decisions (Decided by: Agent).**
+- **One list for both scopes.** `ReviewsPanel` takes a `ReviewsScope` (an assignment, or a standard) and `reviewsSource.ts` picks the endpoints; the standard's list is not a second implementation. Owner choice for a standard's review offers organisation groups only, as the route requires (a project group is refused).
+- **One evidence control.** `EvidenceLinker` (linked list, Unlink, picker, Link) serves the requirement, each required action and a review. The requirement's panel moved onto it, so the three cannot drift. A required action's linked evidence is read from the project's evidence list (`linked_required_action_assessment_ids`), so the panel makes no per-action request; the per-assessment `GET .../evidence` read stays declared Not for people.
+- **A review's row has one menu.** The row's title opens the detail and Edit, Complete and Delete are one `ActionMenu` (style guide, "Pattern: page actions menu"); the three buttons per row are gone.
+- **Migration shows its effect first.** The dialog draws the version diff (`VersionDiffView`, extracted from `VersionDiffModal`, which now uses it too) before **Migrate** is available, offers carry-forward only for a replaced requirement whose mapping states equivalence (the server also rejects any other), and keeps the existing server rules (published newer version, not already assigned, assignment not archived). The assignment's header menu omits the row while the assignment is archived. A standing warning shows the consequence (the assignment is archived and a new one starts), which is a warning before an irreversible step and not an explanation of a control.
+
+**Found on the way and fixed (identify, verify, remediate).** The Phase 13 rename of the version state "Published" to "Active" left `StandardNavSection.stories.tsx` and five Playwright specs (`standard-applicability-defaults`, `compliance-standards-management`, `project-compliance-view`, `compliance-clarification-and-version-summary`, a comment in `org-compliance-view`) asserting the old word; they failed on `main`'s predecessor commit too. Verified by running them before and after, then corrected.
+
+**Demo seed.** The demo organisation now schedules an annual review of the ASA-1 standard itself and links the remote-ID evidence to the drone assignment's annual review, so the new screens show data.
+
+**Open observation.** With `--workers=3` the new specification failed twice in 12 runs inside `setUpOrg` (the `/orgs` to organisation-administration redirect, and the Modules link, each within 5 seconds) and passed 24 of 24 runs at `--workers=2`. The step is the shared helper's, not the new screens'; it is not root-caused here.
+
+**Tests.** Storybook: `EvidenceLinker`, `MigrateVersionModal`, `ReviewsPanel` (standard scope, detail, evidence link and unlink, long text), `ProjectComplianceDetail` (migrate row, archived), `StandardNavSection`, `StandardWorkspacePage` (Reviews section), `RequirementAssessmentPanel` (required action evidence); all 37 Compliance story files (257 stories) pass. Playwright: `reviews-evidence-migration.spec.ts` (four tests) and the whole `modules/compliance` folder pass at two workers. `interface_coverage.py --check` reports 0 findings; `test_interface_coverage`, `test_doc_links`, `test_comment_style` and `test_route_specs` pass; every `scripts/check_*.py` passes.

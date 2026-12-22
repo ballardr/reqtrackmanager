@@ -249,7 +249,7 @@ test.describe("Compliance Module: project compliance view", () => {
 
     await page.getByRole("button", { name: "Publish" }).click();
     await page.getByRole("dialog", { name: "Publish this version?" }).getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByText("Published", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active", { exact: true })).toBeVisible();
 
     await page.goto("/projects");
     await openProject(page, PROJECT_NAMES.alpha1);

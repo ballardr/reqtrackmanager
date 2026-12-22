@@ -296,6 +296,31 @@ def create_compliance_review(
     return r.json()
 
 
+def create_standard_review(
+    headers: dict, org_id: str, standard_id: str, *, frequency_label: str, next_due_date: str,
+    recurrence_days: int | None = None, owner: dict | None = None, notes: str = "",
+) -> dict:
+    """Schedules a review of a standard itself; `owner` is a user or an organisation group."""
+    r = web.post(
+        f"{BASE}/orgs/{org_id}/modules/compliance/standards/{standard_id}/reviews",
+        json={"frequency_label": frequency_label, "next_due_date": next_due_date, "recurrence_days": recurrence_days,
+              "owner": owner, "notes": notes},
+        headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+def link_review_evidence(headers: dict, project_id: str, review_id: str, evidence_id: str) -> dict:
+    """Links a piece of the project's evidence to one of its assignment's reviews."""
+    r = web.post(
+        f"{BASE}/projects/{project_id}/modules/compliance/reviews/{review_id}/evidence-links",
+        json={"evidence_id": evidence_id}, headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
 def seed_records(ctx: SeedContext) -> None:
     """Seeds the compliance module's own records in the demonstration organisation.
 
@@ -425,18 +450,25 @@ def seed_records(ctx: SeedContext) -> None:
         due_date=(date.today() + timedelta(days=14)).isoformat(), notes="Blocked on the new logging firmware build.",
     )
     print("  Attaching compliance evidence and scheduling the annual review...")
-    create_compliance_evidence(
+    remote_id_evidence = create_compliance_evidence(
         h_pm, drone["id"], title="Firmware 2.3.1 Remote-ID Review Report",
         issuing_organisation="Solstice Compliance Team", issued_date=date.today().isoformat(),
         expiry_date=(date.today() + timedelta(days=300)).isoformat(),
         notes="Supports the remote-ID requirement's compliant assessment above.",
         pcr_ids=[remote_id_pcr["id"]], assessment_ids=[remote_id_assessment["id"]],
     )
-    create_compliance_review(
+    annual_review = create_compliance_review(
         h_pm, drone["id"], drone_compliance["id"], frequency_label="Annual", recurrence_days=365,
         next_due_date=(date.today() + timedelta(days=330)).isoformat(),
         owner={"type": "org_group", "id": compliance_office.json()["id"]},
         notes="Annual review of continued Part 107 remote-ID compliance.",
+    )
+    link_review_evidence(h_pm, drone["id"], annual_review["id"], remote_id_evidence["id"])
+    create_standard_review(
+        h_pm, org["id"], airworthiness_standard["id"], frequency_label="Annual audit of the standard", recurrence_days=365,
+        next_due_date=(date.today() + timedelta(days=200)).isoformat(),
+        owner={"type": "org_group", "id": compliance_office.json()["id"]},
+        notes="Annual audit that the standard still matches the regulator's published rule text.",
     )
     print("Seeding default reference standards — EN 60529 and ISO/IEC 27001...")
     # Demo labels built on each real standard's public section structure (IEC 60529's IP-Code digits, ISO 27001's Annex
