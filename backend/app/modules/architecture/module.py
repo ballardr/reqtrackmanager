@@ -59,6 +59,7 @@ from app.modules.architecture.diagram_copy import (
     create_diagram_copy,
     create_state_machine_copy,
 )
+from app.modules.architecture.lifecycle_parts import LIFECYCLE_PARTS
 from app.modules.architecture.lifecycles import LIFECYCLES
 from app.modules.architecture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.architecture.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
@@ -214,6 +215,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     artefact_types=_ALL,
     lifecycles=LIFECYCLES,
+    lifecycle_parts=LIFECYCLE_PARTS,
     approved_change={
         "architecture_element": "in_place", "architecture_connection": "in_place", "architecture_diagram": "in_place",
         "architecture_state_machine_diagram": "in_place",

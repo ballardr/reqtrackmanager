@@ -33,6 +33,7 @@ from app.modules.architecture.export_audit import audit_export
 from app.modules.architecture.models import ArchitectureState, ArchitectureStateMachineDiagram
 from app.modules.architecture.record_routes import _matches, as_http
 from app.modules.architecture.schemas import (
+    DiagramStatusChange,
     StateCreate,
     StateMachineDiagramCreate,
     StateMachineDiagramOut,
@@ -41,7 +42,6 @@ from app.modules.architecture.schemas import (
     StateMachineModel,
     StateOut,
     StateUpdate,
-    StatusChange,
     TransitionIn,
     TransitionOut,
 )
@@ -55,7 +55,7 @@ from app.modules.architecture.state_machine_mermaid import render_state_machine_
 from app.modules.architecture.state_machine_svg import render_state_machine
 from app.modules.architecture.symbol_routes import SVG_HEADERS
 from app.modules.architecture.visibility import Viewer
-from app.services import report_images
+from app.services import lifecycle_parts, report_images
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -205,14 +205,17 @@ def add_state_machine_routes(router: APIRouter) -> None:
 
     @router.post("/state-machine-diagrams/{diagram_id}/status", response_model=StateMachineDiagramOut)
     def change_status(
-        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: StatusChange,
+        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramStatusChange,
         current_user: User = Depends(view), db: Session = Depends(get_db),
     ):
-        """Moves a diagram to another status; the move to `active` is refused (409) while the checks find an error."""
+        """Moves a diagram to another status; the move to `active` is refused (409) while the checks find an error. With
+        `cascade_parts` the move to Active also approves the element the diagram describes and that element's connections."""
         project = manage(db, current_user, project_id)
         diagram = as_http(lambda: machines.change_state_machine_status(
             db, project, current_user, diagram_id, payload.version, payload.status,
         ))
+        if payload.cascade_parts:
+            lifecycle_parts.approve_with_record(db, current_user, project, STATE_MACHINE_ARTEFACT_TYPE, diagram_id, payload.status.value)
         db.commit()
         return out(db, diagram, current_user, project_id)
 

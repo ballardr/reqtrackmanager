@@ -27528,3 +27528,32 @@ A Rejected record is a kind of its own: the released `archive` call leaves it as
 | `tests/playwright/tests/end-states.spec.ts` | Abandon of a persona, a pain point and an open question beside the requirement, with the withdrawal, reinstate and Restart-as-copy steps; the stack run is part of the plan's later verification, not this phase. |
 
 **Verification.** The module suites, the core suites that name an end state, the scaling, write-ceiling, perf-dataset, record-copy, MCP skill and record-notice suites, `ruff`, the comment-style, status-wording, module-ownership and documentation-link checks passed at the close of Phase 13; `mypy` is recorded in the plan's close-out. The Playwright specs were adapted but not run against the stack (the plan's end-to-end phase does). A local database must be reset: unreleased migrations `0235` to `0249` were edited in place.
+
+## Platform review, December 2026 (second review): Phase 13a, approving a diagram approves its parts (2026-12-22)
+
+Review item 20: a diagram of ten parts needed eleven approvals. A record that is made of other records now approves and withdraws them in the same action, through one generic extension point (`ModuleDefinition.lifecycle_parts[type] = LifecycleParts(parts, move)`, `docs/modules.md` section 4l36b). No core file names Architecture; Architecture declares it for the block diagram and the state machine diagram.
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Parts of a state machine diagram | The element it describes and that element's connections (a connection where the element is the source or the target). | User |
+| Connections of a block diagram | The connections the diagram draws (the resolver's roll-up with no view switch turned off), plus the elements it places. | User |
+| Withdraw | The Withdraw dialog offers, as an opt-in checklist (all ticked), the approved parts no other live diagram uses, with the same reason and note and no successor; parts another record uses are shown as kept in force. | User |
+| Opt-in on the request | Approval cascades only when the status request sends `cascade_parts`, and the dialog offers "Approve with N parts" and "Approve ... only"; a client that sends nothing behaves as before. Only the move into an approved state cascades (422 otherwise). | Agent |
+| Shared parts | A shared part is approved with the record (it is the same record) and is shown with the codes that use it; a request that withdraws one that another live record uses is refused (409), since that would change the other diagram's meaning without notice. | Agent |
+| Authorisation | Each part moves through the part type's own entry guard for every state it enters, as the caller, and through its own transition function (version, audit event); a part the caller may not move blocks the whole action (403 naming the part) before anything changes. A part route through states the path needs (Draft, Under review, Active) is followed one step at a time. | Agent |
+| Scope | Organisation-owned elements and elements of another project are never parts. | Agent |
+| Audit | One event per part (its own move) and one `parts_moved` event on the record with the count and the codes. | Agent |
+| Order | Elements deepest first, then connections by code, so a child is approved before its parent and an entry guard reading a parent sees a consistent state. | Agent |
+| MCP | `list_lifecycle_parts` (read), `withdraw_record(parts=)` and `change_state_machine_status(cascade_parts=)`; the block diagram has no status tool of its own, so a client approves it through the generic record tools. | Agent |
+
+### Security review (identify, verify, remediate)
+
+- **Identified:** a cascade writes records the caller did not name; it could approve what the caller may not, cross a project or organisation, or leave a half-approved model after a failure.
+- **Verified:** every step runs the part type's entry guard and `check_move` for the caller (test: a role with only the diagram right gets 403 naming the part, and nothing changed); parts are read from the record's own project and exclude organisation elements and elements of another project (tests); the request is one transaction (test: a failure in the last part rolls back the earlier ones); the preview route needs project view access and the record's visibility.
+- **Remediated:** nothing found to change; the 422 for a non-approval cascade and the 409 for a shared part are the guards found necessary while building.
+
+### Tests
+
+`app/modules/architecture/tests/test_architecture_lifecycle_parts.py` (preview, approve cascade, diagram only, mixed states, one event per record, shared element and connection, organisation and other-project exclusion, blocked part and rollback, ordering, state machine, withdraw offer, withdraw with parts and its three refusals); Storybook for `LifecyclePartsList`, `ApproveWithPartsDialog`, `useApprovalWithParts`, both editor pages and the Withdraw dialog; `tests/playwright/tests/modules/architecture/diagram-approve-parts.spec.ts`. The demo seed adds a draft diagram of draft parts.

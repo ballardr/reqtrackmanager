@@ -8,7 +8,9 @@ import { buttonHeightViolations } from "../../testing/buttonHeights";
 import { centreOf, drawFrom, settled } from "../../testing/graphDrawing";
 import { expectLabelInName } from "../../testing/labelInName";
 import { requiredCaptions } from "../../testing/requiredMarkers";
+import { buildPart } from "../../testing/lifecyclePartsFixtures";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
+import { chooseRecordAction } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { buildUser, openAddDialog, withAuth, withRouter, withThemeProvider, withToast } from "../../testing/storybook-helpers";
 import {
@@ -304,6 +306,39 @@ export const DeletingAnElementNeedsItsCodeTyped: Story = {
     await userEvent.type(dialog.getByRole("textbox"), "ELM-002");
     await userEvent.click(confirm);
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`${BASE}/elements/el-2`));
+  },
+};
+
+/** Approving a draft diagram that has parts asks once, and approving with them sends the choice with the move. */
+export const ApprovingADiagramWithPartsAsksOnceAndSendsTheChoice: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ status: "draft" }) }),
+      lifecycleParts: [buildPart(), buildPart({ id: "c1", artefact_type: "architecture_connection", code: "CON-001", title: "Gateway to Orders" })],
+    });
+    spyOn(api, "post").mockResolvedValue(buildDiagram({ status: "active", version: 4 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await chooseRecordAction(canvas, "Diagram", "Activate directly");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Approve this diagram" }));
+    await expect(dialog.getByText("CON-001")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Approve with 2 parts" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/diagrams/dgm-1/status`, { version: 3, status: "active", cascade_parts: true }));
+  },
+};
+
+/** A diagram with no part left to approve is approved at once, with no dialog and no extra field in the move. */
+export const ApprovingADiagramWithNoPartsMovesItAtOnce: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({ elements: ELEMENTS, diagramView: buildDiagramView({ diagram: buildDiagram({ status: "draft" }) }) });
+    spyOn(api, "post").mockResolvedValue(buildDiagram({ status: "active", version: 4 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await chooseRecordAction(canvas, "Diagram", "Activate directly");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/diagrams/dgm-1/status`, { version: 3, status: "active" }));
+    await expect(within(document.body).queryByRole("dialog", { name: "Approve this diagram" })).not.toBeInTheDocument();
   },
 };
 

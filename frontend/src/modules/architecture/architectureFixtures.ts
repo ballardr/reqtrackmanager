@@ -8,6 +8,7 @@
 import { spyOn } from "storybook/test";
 
 import { ApiError, api } from "../../api/client";
+import type { LifecyclePart } from "../../api/lifecycleParts";
 import type { Placement } from "../../api/placements";
 import type { AnchoredThread, RecordThread } from "../../api/recordComments";
 import type { OrgUser } from "../../api/types";
@@ -377,6 +378,8 @@ export interface ArchitectureReads {
   hiddenDefinitions?: { id: string; name: string }[];
   /** The allocation view of a requirement or an element (nothing allocated or suggested by default, so no card). */
   allocation?: AllocationView;
+  /** The parts an approval of a diagram would move, answered by `.../lifecycle-parts` (none by default, so approving asks nothing). */
+  lifecycleParts?: LifecyclePart[];
   elements?: ArchitectureElement[];
   shared?: ArchitectureElement[];
   connections?: ArchitectureConnection[];
@@ -472,6 +475,7 @@ export function mockArchitectureReads(reads: ArchitectureReads = {}) {
   return spyOn(api, "get").mockImplementation(async (path: string) => {
     const base = path.split("?")[0];
     if (/\/modules\/architecture\/(domains|element-types|connection-types|symbols)\/hidden$/.test(base)) return reads.hiddenDefinitions ?? [];
+    if (base.endsWith("/lifecycle-parts")) return { action: "approve", parts: reads.lifecycleParts ?? [] };
     if (base.endsWith("/modules/architecture/capabilities")) return { manage_types: reads.canManageTypes ?? false };
     if (base.endsWith("/enabled-modules")) {
       return [{ module_key: "architecture", name: "System Architecture", frontend_manifest: null, disabled_sub_components: reads.disabledSubComponents ?? [] }];

@@ -4189,6 +4189,8 @@ const en = {
     abandonReason:
       "Why the record is ended before it was in force. The organisation names the reasons:\nNot needed: it is no longer wanted.\nReplaced: another record is taken instead.\nInactive: nobody worked on it.\nOther: a reason of the organisation's own.",
     withdrawNote: "A short explanation kept with the end. Required for Revoked.",
+    withdrawParts:
+      "The elements and connections this record is made of. A ticked part is withdrawn with the record, with the same reason and note. A part another record still uses stays in force and is listed below.",
     withdrawSuccessor: "The record that replaces this one. It is linked from the withdrawn record so the history stays traceable.",
     recordCopyTarget:
       "The code of the record the copy is raised against, for example REQ-004. Leave it empty to keep the original's.",
@@ -5431,6 +5433,22 @@ const en = {
       reason ? `${kind} (${reason})${by}` : `${kind}${by}`,
     reinstateUntil: (date: string) => `Can be reinstated until ${date}.`,
     reinstateClosed: "The reinstate window has closed; restart it to continue.",
+  },
+  lifecycleParts: {
+    approveTitle: (record: string) => `Approve this ${record.toLowerCase()}`,
+    approveIntro: (record: string, count: number) =>
+      `This ${record.toLowerCase()} is made of ${count} ${count === 1 ? "part" : "parts"} that ${count === 1 ? "is" : "are"} not yet approved. Approving them with it moves each through its own approval in one action; if any part cannot be approved, nothing changes.`,
+    approveWithParts: (count: number) => `Approve with ${count} ${count === 1 ? "part" : "parts"}`,
+    approveOnly: (record: string) => `Approve ${record.toLowerCase()} only`,
+    partMove: (from: string, to: string) => `${from} to ${to}`,
+    usedBy: (codes: string) => `Also used by ${codes}`,
+    blockedHeading: "A part cannot be approved with the record",
+    blockedIntro: "You may not move every part, so approving them with the record is unavailable. You can approve the record only.",
+    loadFailed: "The parts of this record could not be read.",
+    partsLabel: "Parts",
+    withdrawParts: "Also withdraw these parts",
+    keptHeading: "Kept in force",
+    keptUsedBy: (code: string, users: string) => `${code} is also used by ${users}.`,
   },
   endSettings: {
     reasonsHeading: "End reasons",

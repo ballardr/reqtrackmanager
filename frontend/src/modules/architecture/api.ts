@@ -298,8 +298,9 @@ export const projectDiagramApi = (projectId: string) => {
     get: (id: string) => api.get<ArchitectureDiagram>(`${base}/${id}`),
     update: (id: string, version: number, values: Partial<DiagramFieldValues & DiagramSettingValues & DiagramLabelSettingValues>) =>
       api.put<ArchitectureDiagram>(`${base}/${id}`, { version, ...values }),
-    setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
-      api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status }),
+    /** Moves the diagram to a status; `cascadeParts` also approves its elements and connections with a move to Active. */
+    setStatus: (id: string, version: number, status: ArchitectureRecordStatus, cascadeParts = false) =>
+      api.post<ArchitectureDiagram>(`${base}/${id}/status`, { version, status, ...(cascadeParts ? { cascade_parts: true } : {}) }),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     /** The diagram resolved for the caller on the saved view-switch defaults: its boxes, notes and switches. */
     view: (id: string) => api.get<DiagramView>(`${base}/${id}/view`),
@@ -367,8 +368,9 @@ export const projectStateMachineApi = (projectId: string) => {
     model: (id: string) => api.get<StateMachineModel>(`${base}/${id}/model`),
     update: (id: string, version: number, values: Partial<StateMachineFieldValues & DiagramSettingValues>) =>
       api.put<StateMachineDiagram>(`${base}/${id}`, { version, ...values }),
-    setStatus: (id: string, version: number, status: ArchitectureRecordStatus) =>
-      api.post<StateMachineDiagram>(`${base}/${id}/status`, { version, status }),
+    /** Moves the diagram to a status; `cascadeParts` also approves its element and that element's connections with a move to Active. */
+    setStatus: (id: string, version: number, status: ArchitectureRecordStatus, cascadeParts = false) =>
+      api.post<StateMachineDiagram>(`${base}/${id}/status`, { version, status, ...(cascadeParts ? { cascade_parts: true } : {}) }),
     remove: (id: string) => api.delete<void>(`${base}/${id}`),
     saveLayout: (id: string, version: number, states: StateLayoutValues[], transitions: TransitionPointsValues[], notes: NoteValues[]) =>
       api.put<StateMachineDiagram>(`${base}/${id}/layout`, { version, states, transitions, notes }),

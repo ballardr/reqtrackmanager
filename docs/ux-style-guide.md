@@ -516,6 +516,16 @@ A record with states shows where it is in its life and offers its next forward m
 - **Never `transitions=` or `stateMenu=` on `RecordHeader`**: `scripts/check_lifecycle_track.py` (pinned by `backend/tests/test_lifecycle_track_guard.py`, empty baseline) fails a page that does. A field whose value is a free choice among outcomes with no path (an action's outcome) is a select, not a lifecycle.
 - Stories use `promoteViaTrack` and `currentLifecycleStep` (`testing/lifecycleTrack.ts`); Playwright uses `promoteTo`, `expectCurrentStep`, `expectRecordLocked` and `chooseRecordMenuAction` (`tests/playwright/tests/e2e-workflows/helpers.ts`).
 
+## Pattern: approving a record with its parts
+
+A record made of other records (a diagram of elements and connections) never needs each part approved on its own page. Approve opens one confirmation (`useApprovalWithParts` and `ApproveWithPartsDialog`) when the server's `lifecycle-parts` read lists parts in Draft or Under review; with none it approves at once.
+
+- **One question.** The dialog names every part with its code, title and the state it moves to, and says the action is all or nothing. The primary action is "Approve with N parts"; "Approve <record> only" is the second action. Both sit in the dialog header (`FormActions`).
+- **A part the person may not move blocks the action**, shown on that part with the server's reason, and the primary action is unavailable. The dialog holds no rule; every list, target and refusal comes from the server.
+- **A part used by another record is listed with the codes that use it**, because approving it changes it for them too.
+- **Withdraw offers the parts back.** The Withdraw dialog (`EndDialog`) shows a tick box for each approved part no other live record uses (all ticked) under "Also withdraw these parts", and a plain "Kept in force" line for each part another record still uses. The reason and note apply to every chosen part.
+- Stories: `ApproveWithPartsDialog`, `LifecyclePartsList` (with a `LongText` variant), `useApprovalWithParts`.
+
 ## Pattern: resource picker dialog
 
 *(New 2026-08-24 — see [Shared org resources](plans/completed/ux-audit-2026-08.md#shared-org-resources-have-almost-no-way-to-consume-them). Built 2026-08-25.)*

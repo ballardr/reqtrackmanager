@@ -529,6 +529,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string)
 
+## `list_lifecycle_parts` (read)
+
+Lists the parts of a record that move with it when it is approved or withdrawn, before you do either.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `action` (string)
+
 ## `list_link_candidate_projects` (read)
 
 Lists the projects a link made from this project may reach: itself, its parent projects and its child projects that the caller can open.
@@ -1011,4 +1019,4 @@ Withdraws an approved record of any record type, taking it out of force with a r
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string)
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string), `parts` (list[object])

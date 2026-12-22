@@ -53,6 +53,7 @@ from app.routers import (
     external_systems,
     files,
     health,
+    lifecycle_parts,
     lifecycles,
     member_role_visibility,
     nav_labels,
@@ -482,6 +483,7 @@ app.include_router(record_subscriptions.router)
 app.include_router(record_subscriptions.org_router)
 app.include_router(record_reviews.router)
 app.include_router(record_reviews.org_router)
+app.include_router(lifecycle_parts.router)
 app.include_router(withdrawal.router)
 app.include_router(withdrawal.org_router)
 app.include_router(org_record_tables.router)

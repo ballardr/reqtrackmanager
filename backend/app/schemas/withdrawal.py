@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.models.record_outcome import OUTCOME_NOTE_LIMIT
+from app.schemas.lifecycle_parts import PartRefIn
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     OrgTypeCreate,
@@ -26,13 +27,15 @@ from app.schemas.type_vocabulary import (
 
 class WithdrawIn(BaseModel):
     """Withdraw an approved record or abandon one in a working state: a reason (chosen from the list, or a bare kind), a
-    note and, for Superseded or Replaced, the successor."""
+    note and, for Superseded or Replaced, the successor. `parts` names the parts of a withdrawn record that are withdrawn with
+    it, with the same reason and note (`services.lifecycle_parts`); it is ignored by Abandon."""
 
     reason_id: UUID | None = None
     reason_kind: str | None = Field(default=None, max_length=16)
     note: str | None = Field(default=None, max_length=OUTCOME_NOTE_LIMIT)
     successor_type: str | None = Field(default=None, max_length=64)
     successor_id: UUID | None = None
+    parts: list[PartRefIn] = Field(default_factory=list, max_length=500)
 
 
 class ArchiveIn(BaseModel):
@@ -77,7 +80,8 @@ class RestartedOut(BaseModel):
 
 class EndStateOut(BaseModel):
     """What a record's end-state moves are right now: its state kind, its overlay and the moves the caller may make, and how
-    many of its links point to a record that left force and wait for a person (`links_to_review`). `restarted_as` is set
+    many of its links point to a record that left force and wait for a person (`links_to_review`). `has_parts` says the type
+    has parts that move with the record (`services.lifecycle_parts`). `restarted_as` is set
     on the response to a Restart that made a copy."""
 
     state: str
@@ -89,6 +93,7 @@ class EndStateOut(BaseModel):
     can_restart: bool
     reopen_to: list[str]
     links_to_review: int = 0
+    has_parts: bool = False
     restarted_as: RestartedOut | None = None
 
 

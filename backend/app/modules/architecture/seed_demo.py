@@ -390,6 +390,38 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
             web.post(f"{base}/allocation/accept", headers=headers, timeout=30, json={"pairs": pairs[:1]}).raise_for_status()
         if len(pairs) > 1:
             web.post(f"{base}/allocation/dismiss", headers=headers, timeout=30, json=pairs[1]).raise_for_status()
+    # A draft diagram of a battery monitor whose two elements and connection are drafts too, so approving the diagram offers
+    # to approve its parts with it.
+    monitor_board = web.post(
+        f"{base}/elements", headers=headers, timeout=30,
+        json={"name": "Battery monitor", "description": "Measures cell voltage and current.", "element_type_id": element_types["Board"],
+              "parent_id": airframe["id"]},
+    )
+    monitor_board.raise_for_status()
+    monitor_cell = web.post(
+        f"{base}/elements", headers=headers, timeout=30,
+        json={"name": "Cell voltage sensor", "description": "Reads each cell of the pack.", "element_type_id": element_types["Sensor"],
+              "parent_id": airframe["id"]},
+    )
+    monitor_cell.raise_for_status()
+    monitor_link = web.post(
+        f"{base}/connections", headers=headers, timeout=30,
+        json={"name": "Cell readings", "connection_type_id": connection_types["SPI"],
+              "source_element_id": monitor_cell.json()["id"], "target_element_id": monitor_board.json()["id"]},
+    )
+    monitor_link.raise_for_status()
+    power = web.post(
+        f"{base}/diagrams", headers=headers, timeout=30,
+        json={"name": "Battery monitoring (proposed)", "purpose": "Proposed addition: how the pack's cells are monitored.",
+              "folder_id": overviews},
+    )
+    power.raise_for_status()
+    web.put(
+        f"{base}/diagrams/{power.json()['id']}/layout", headers=headers, timeout=30,
+        json={"version": power.json()["version"], "placements": [
+            {"element_id": monitor_cell.json()["id"], "x": 0, "y": 0}, {"element_id": monitor_board.json()["id"], "x": 400, "y": 0},
+        ]},
+    ).raise_for_status()
     # A manual baseline of the architecture, then a later edit, so the baseline's comparison with the live model has a difference.
     web.post(
         f"{BASE}/projects/{project_id}/baselines", headers=headers, timeout=30,
@@ -406,7 +438,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
             "description": "Dual-redundant flight controller; the second channel was added after the first baseline.",
         },
     ).raise_for_status()
-    return {"elements": 8, "connections": 6, "diagrams": 1, "state_machine_diagrams": 1}
+    return {"elements": 10, "connections": 7, "diagrams": 2, "state_machine_diagrams": 1}
 
 
 def seed_late_records(ctx: SeedContext) -> None:

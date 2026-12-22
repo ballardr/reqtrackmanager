@@ -2094,6 +2094,41 @@ async def get_record_end_state(project_id: str | None = None, *, record_type: st
     return response.json()
 
 
+@mcp.tool
+async def list_lifecycle_parts(
+    project_id: str | None = None, *, record_type: str, record_id: str, action: str = "approve",
+) -> dict:
+    """Lists the parts of a record that move with it when it is approved or withdrawn, before you do either.
+
+    A block diagram's parts are the project's elements it places and the connections it draws; a state machine diagram's
+    parts are the element it describes and that element's connections. A record of a type with no parts answers an empty
+    list. Reads only.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`).
+        record_type: The registered record type, for example "architecture_diagram".
+        record_id: The record's UUID (from `get_record_by_code` or the type's list).
+        action: "approve" lists the parts in Draft or Under review that approving the record can approve with it (pass
+            `cascade_parts` to the type's status move, for example `change_state_machine_status`); "withdraw" lists the approved
+            parts, with `offered` false for a part another live record uses (it stays in force), which `withdraw_record`
+            can withdraw with the record through `parts`.
+
+    Returns:
+        `parts`, in the order they move: `artefact_type`, `id`, `code`, `title`, `state`, `target` (the state it moves to),
+        `used_by` (codes of the other live records that use it), `blocked` (why the caller may not move it, else null) and
+        `offered`.
+    """
+    pid = _require_project_id(project_id)
+    _require_artefact_type(record_type, "record_type")
+    rid = _require_uuid(record_id, "record_id")
+    if action not in ("approve", "withdraw"):
+        raise ValueError("action must be 'approve' or 'withdraw'.")
+    response = await _call_backend(
+        "GET", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/lifecycle-parts", params={"action": action},
+    )
+    return response.json()
+
+
 # --- Write mode (MCP_WRITES_ENABLED) ----------------------------------------
 #
 # Registered only when the operator opts in; with write mode off these tools are not listed at all. create_requirement
@@ -2680,6 +2715,7 @@ if MCP_WRITES_ENABLED:
         note: str = "",
         successor_type: str | None = None,
         successor_id: str | None = None,
+        parts: list[dict] | None = None,
     ) -> dict:
         """Withdraws an approved record of any record type, taking it out of force with a reason.
 
@@ -2698,6 +2734,9 @@ if MCP_WRITES_ENABLED:
             note: Optional text saying why (required for "revoked").
             successor_type: For "superseded", the type of the record that replaces it (usually the same type).
             successor_id: For "superseded", the replacing record's UUID.
+            parts: Parts to withdraw with the record, each `{"artefact_type": ..., "id": ...}` taken from
+                `list_lifecycle_parts` with action "withdraw" (only parts with `offered` true). They get the same reason and
+                note and no successor; one refused part stops the whole withdrawal.
 
         Returns:
             The record's end state: `state`, `kind`, `outcome` (reason, note, successor, reinstate window) and the moves the
@@ -2707,6 +2746,11 @@ if MCP_WRITES_ENABLED:
         _require_artefact_type(record_type, "record_type")
         rid = _require_uuid(record_id, "record_id")
         body: dict = {"reason_kind": reason_kind, "note": note or None}
+        if parts:
+            body["parts"] = [
+                {"artefact_type": str(part.get("artefact_type", "")), "id": _require_uuid(part.get("id"), "parts[].id")}
+                for part in parts
+            ]
         if successor_type is not None or successor_id is not None:
             body["successor_type"] = successor_type
             body["successor_id"] = _require_uuid(successor_id, "successor_id")

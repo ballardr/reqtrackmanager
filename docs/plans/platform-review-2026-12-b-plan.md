@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12 and 13 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13 and 13a are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-30 / 41 phases complete. Next: Phase 13a (Approving a diagram approves its parts).
+31 / 41 phases complete. Next: Phase 14 (Stale record reminders and automatic abandon).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -40,7 +40,7 @@
 | 11a | MCP tool budget, continued: generic tools for reports, settings and vocabularies, record parts and every other tool family | 14 | [x] |
 | 12 | Normalised lifecycle states and Abandoned: design and sign-off | 18 | [x] |
 | 13 | Normalised lifecycle states and Abandoned: build and migration | 18 | [x] |
-| 13a | Approving a diagram approves its parts | 20 | [ ] |
+| 13a | Approving a diagram approves its parts | 20 | [x] |
 | 14 | Stale record reminders and automatic abandon | 19 | [ ] |
 | 15 | Interface coverage report and gaps closed | 21 | [ ] |
 | 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [ ] |

@@ -56,6 +56,7 @@ import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
+import { useApprovalWithParts } from "../../hooks/useApprovalWithParts";
 import { useAuth } from "../../context/AuthContext";
 import { resolveEffectiveTheme, useTheme } from "../../context/ThemeContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -498,6 +499,22 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
     },
   } : null);
 
+  /** Makes the approving move; with `cascade` the diagram's elements and connections are approved with it. Resolves to the refusal text, or null. */
+  async function approveDiagram(cascade: boolean): Promise<string | null> {
+    if (!diagram) return null;
+    try {
+      editor.setDiagram(await diagramApi.setStatus(diagram.id, diagram.version, "active", cascade));
+      showToast(cascade ? "Diagram approved with its parts." : `Diagram moved to ${ARCHITECTURE_STATUS_LABEL.active}.`);
+      if (cascade) await editor.reload(false);
+      return null;
+    } catch (err) {
+      return toErrorMessage(err, "Could not change the status.");
+    }
+  }
+  const approval = useApprovalWithParts(
+    { projectId: projectId ?? "", artefactType: "architecture_diagram", recordId: diagram?.id ?? "", recordLabel: "Diagram" }, approveDiagram,
+  );
+
   if (!projectId || !diagramId) return null;
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
   if (diagram === null || view === null || model === null || !reference.loaded) return <Spinner />;
@@ -793,6 +810,10 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
 
   async function moveTo(status: ArchitectureRecordStatus) {
     if (!diagram) return;
+    if (status === "active") {
+      await approval.request();
+      return;
+    }
     try {
       editor.setDiagram(await diagramApi.setStatus(diagram.id, diagram.version, status));
       showToast(`Diagram moved to ${ARCHITECTURE_STATUS_LABEL[status]}.`);
@@ -960,6 +981,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
         lifecycle={lifecycle}
       />
       {remove.dialog}
+      {approval.dialog}
 
       {editor.conflict && <EditorConflictNotice record="diagram" onReload={() => void editor.reload(true)} />}
       {editor.saveError && !editingDiagram && <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>}

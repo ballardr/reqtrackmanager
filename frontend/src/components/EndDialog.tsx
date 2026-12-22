@@ -21,7 +21,10 @@ import { artefactLinksApi, type ArtefactLinkCandidate, type ArtefactLinksApi } f
 import { SUCCESSOR_REASON_KINDS, type EndKind, type EndReasonRow, type WithdrawRequest } from "../api/endState";
 import { toErrorMessage } from "../context/ToastContext";
 import { t } from "../i18n/strings";
+import type { LifecyclePart } from "../api/lifecycleParts";
 import { FormActions } from "./FormActions";
+import { partKey } from "./lifecyclePartKey";
+import { WithdrawalPartsList } from "./LifecyclePartsList";
 import { LabeledSelect } from "./LabeledSelect";
 import { TextAreaField, TextField } from "./FormFields";
 import { Modal } from "./Modal";
@@ -35,12 +38,13 @@ const strings = t();
  * @param recordId The record's id (excluded from the successor search).
  * @param projectId The project that owns the record; omit for an organisation's record (no successor search).
  * @param reasons The reasons offered (the project's effective list); disabled ones are not shown.
+ * @param parts The parts a withdrawal can take with the record (empty for a type with none); the offered ones are ticked and sent with the reason.
  * @param onEnd Makes the end; resolves true when it was made, which closes the dialog.
  * @param onClose Closes the dialog.
  * @param links Injectable link finder (stories); the real one by default.
  */
 export function EndDialog({
-  endKind, recordLabel, artefactType, recordId, projectId, reasons, onEnd, onClose, links = artefactLinksApi,
+  endKind, recordLabel, artefactType, recordId, projectId, reasons, parts = [], onEnd, onClose, links = artefactLinksApi,
 }: {
   endKind: EndKind;
   recordLabel: string;
@@ -48,6 +52,7 @@ export function EndDialog({
   recordId: string;
   projectId?: string;
   reasons: EndReasonRow[];
+  parts?: LifecyclePart[];
   onEnd: (request: WithdrawRequest) => Promise<boolean>;
   onClose: () => void;
   links?: ArtefactLinksApi;
@@ -63,6 +68,12 @@ export function EndDialog({
   const [found, setFound] = useState<ArtefactLinkCandidate[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The parts the person has unticked; every offered part is ticked until then, including parts that arrive after the dialog opens.
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const selectedParts = useMemo(
+    () => new Set(parts.filter((part) => part.offered && part.blocked === null && !unticked.has(partKey(part))).map(partKey)),
+    [parts, unticked],
+  );
 
   const abandoning = endKind === "abandoned";
   const reason = offered.find((r) => r.id === reasonId);
@@ -93,6 +104,9 @@ export function EndDialog({
         reason_id: reason.id,
         note: note.trim() || undefined,
         ...(offersSuccessor && successor ? { successor_type: successor.type, successor_id: successor.id } : {}),
+        ...(selectedParts.size > 0
+          ? { parts: parts.filter((part) => selectedParts.has(partKey(part))).map((part) => ({ artefact_type: part.artefact_type, id: part.id })) }
+          : {}),
       });
       if (made) onClose();
     } catch (err) {
@@ -143,6 +157,12 @@ export function EndDialog({
           label={strings.endState.note} value={note} onChange={setNote} required={revoked} help={strings.help.withdrawNote}
           markdown="simple"
         />
+        {!abandoning && parts.length > 0 && (
+          <WithdrawalPartsList
+            parts={parts} selected={selectedParts}
+            onChange={(next) => setUnticked(new Set(parts.filter((part) => part.offered && !next.has(partKey(part))).map(partKey)))}
+          />
+        )}
         <FormActions
           onCancel={onClose} onSave={() => void end()} saveLabel={abandoning ? strings.endState.abandon : strings.endState.withdraw}
           saveDisabled={busy || missing} saveTone="danger" error={error}

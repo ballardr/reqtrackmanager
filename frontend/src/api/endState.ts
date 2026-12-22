@@ -13,6 +13,7 @@
  * state rule; a successor is sent as a type and an id, as the server stores it.
  */
 import { api } from "./client";
+import { lifecyclePartsApi, type LifecyclePart, type PartRef } from "./lifecycleParts";
 
 /** The kinds an end reason has; the organisation names its own reasons over these. */
 export type EndReasonKind = "superseded" | "retired" | "revoked" | "not_needed" | "replaced" | "inactive" | "other";
@@ -85,6 +86,8 @@ export interface EndState {
   restarted_as?: RestartedAs | null;
   /** Links of this record that point to a record that left force and wait for a person (`services/link_review.py`). */
   links_to_review: number;
+  /** True when the record's type has parts that move with it (`api/lifecycleParts`). */
+  has_parts: boolean;
 }
 
 /** One reason of a project's effective list. */
@@ -105,6 +108,8 @@ export interface WithdrawRequest {
   note?: string;
   successor_type?: string;
   successor_id?: string;
+  /** Parts withdrawn with the record, with its reason and note (`api/lifecycleParts`). */
+  parts?: PartRef[];
 }
 
 /** The record an end-state move applies to: a project's, or one the organisation owns. */
@@ -123,6 +128,8 @@ export interface EndStateApi {
   reopen(owner: EndStateOwner, type: string, id: string, to?: string, comment?: string): Promise<EndState>;
   /** The reasons a project offers: the organisation's list with the project's own changes. */
   reasons(projectId: string): Promise<EndReasonRow[]>;
+  /** The parts a withdrawal can take with the record (a project's record whose type has parts); stories without parts omit it. */
+  parts?(projectId: string, type: string, id: string): Promise<LifecyclePart[]>;
 }
 
 /** The address of a record's end-state routes. */
@@ -141,4 +148,5 @@ export const endStateApi: EndStateApi = {
   reopen: (owner, type, id, to, comment) =>
     api.post<EndState>(`${base(owner, type, id)}/reopen`, { to: to ?? null, comment: comment || null }),
   reasons: (projectId) => api.get<EndReasonRow[]>(`/api/v1/projects/${projectId}/end-reasons`),
+  parts: (projectId, type, id) => lifecyclePartsApi.get(projectId, type, id, "withdraw"),
 };

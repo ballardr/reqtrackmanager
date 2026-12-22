@@ -352,6 +352,14 @@ class StatusChange(BaseModel):
     status: RecordStatus
 
 
+class DiagramStatusChange(StatusChange):
+    """A diagram's move to another status. `cascade_parts` also moves the diagram's parts (the elements it places and the
+    connections it draws, or the element a state machine diagram describes and its connections) in the same action; it is
+    accepted only for a move to Active (`services.lifecycle_parts`)."""
+
+    cascade_parts: bool = False
+
+
 class ElementOut(ProjectScopedRow):
     """An element with its type name, resolved owner, ports and tree counts. `symbol_id` is the element's own symbol and
     `effective_symbol_id` the one drawn (its own, else its type's, else `None` for the type's shape).

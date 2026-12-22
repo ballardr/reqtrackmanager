@@ -22,6 +22,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   endStateApi, type EndState, type EndStateApi, type EndStateOwner, type WithdrawRequest, type EndReasonRow,
 } from "../api/endState";
+import type { LifecyclePart } from "../api/lifecycleParts";
 import type { ActionMenuItem } from "../components/ActionMenu";
 import { CommentConfirmDialog } from "../components/CommentConfirmDialog";
 import { EndDialog } from "../components/EndDialog";
@@ -62,6 +63,7 @@ export function useEndStateActions(
   const { showToast } = useToast();
   const [state, setState] = useState<EndState | null>(null);
   const [reasons, setReasons] = useState<EndReasonRow[]>([]);
+  const [loadedParts, setLoadedParts] = useState<{ key: string; rows: LifecyclePart[] }>({ key: "", rows: [] });
   const [open, setOpen] = useState<Open>(null);
   const calls = target?.api ?? endStateApi;
   const { projectId, organizationId, artefactType, recordId, refreshKey } = target ?? {
@@ -89,6 +91,18 @@ export function useEndStateActions(
       active = false;
     };
   }, [open, projectId, calls]);
+
+  const hasParts = state?.has_parts === true;
+  useEffect(() => {
+    if (open?.kind !== "withdraw" || !projectId || !hasParts || !calls.parts) return undefined;
+    let active = true;
+    calls.parts(projectId, artefactType, recordId)
+      .then((rows) => active && setLoadedParts({ key: `${artefactType}:${recordId}`, rows }))
+      .catch(() => active && setLoadedParts({ key: "", rows: [] }));
+    return () => {
+      active = false;
+    };
+  }, [open, projectId, artefactType, recordId, hasParts, calls]);
 
   // `inDialog`: a refusal is thrown to the open dialog, which shows it beside its Withdraw button; otherwise it is a toast.
   const run = useCallback(async (move: () => Promise<EndState>, done: string, inDialog = false): Promise<boolean> => {
@@ -126,7 +140,7 @@ export function useEndStateActions(
     dialog = (
       <EndDialog
         endKind={abandoning ? "abandoned" : "withdrawn"} recordLabel={recordLabel} artefactType={target.artefactType} recordId={target.recordId} projectId={projectId}
-        reasons={reasons} links={target.links} onClose={close}
+        reasons={reasons} parts={abandoning || loadedParts.key !== `${target.artefactType}:${target.recordId}` ? [] : loadedParts.rows} links={target.links} onClose={close}
         onEnd={(request: WithdrawRequest) => run(
           () => (abandoning ? calls.abandon : calls.withdraw)(ownerOf, target.artefactType, target.recordId, request),
           abandoning ? strings.endState.abandonedToast : strings.endState.withdrawnToast, true,

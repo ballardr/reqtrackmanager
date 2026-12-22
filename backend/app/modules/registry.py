@@ -2964,6 +2964,46 @@ class RecordCopier:
 
 
 @dataclass(frozen=True)
+class LifecyclePart:
+    """A record that moves with another record's approval or withdrawal (an element a diagram draws).
+
+    Attributes:
+        artefact_type: The part's registered type.
+        record_id: The part.
+        code: Its human-readable code (`ELM-001`).
+        title: Its name.
+        state: Its current state.
+        used_by: Codes of the other live records that use it too (the other diagrams that draw it), so a move can say that
+            a shared part changes under them and a withdrawal keeps it.
+    """
+
+    artefact_type: str
+    record_id: uuid.UUID
+    code: str
+    title: str
+    state: str
+    used_by: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LifecycleParts:
+    """The records that move with a record of one type, so approving or withdrawing it does not need each part moved
+    one by one (`services.lifecycle_parts`).
+
+    Attributes:
+        parts: `(db, project, record_id) -> parts`: the project-owned records the record is made of, in the order they
+            are to be moved (a child before its parent), in any state. Records of another project or of an organisation
+            are never listed.
+        move: `(db, user, project, part, target) -> None`: moves one part to `target` through its own transition (its
+            guard, version, lifecycle check and audit event), flushed and not committed. Raises `HTTPException` for a
+            refusal.
+    """
+
+    parts: Callable[[Session, Any, uuid.UUID], list[LifecyclePart]]
+    move: Callable[[Session, Any, Any, LifecyclePart, str], None]
+
+
+@dataclass(frozen=True)
 class RetiredArtefactType:
     """A record type name that no longer exists because its records became another type's.
 
@@ -3883,6 +3923,9 @@ class ModuleDefinition:
         not_abandonable: `{type: reason}` for a type whose records cannot be abandoned although a state of theirs is a
             working state (the reason is required, as for `not_copyable`); `get_not_abandonable_types`. A type with no
             working state needs no entry.
+        lifecycle_parts: `{type: LifecycleParts}` for a type whose records are made of other records that move with
+            it: approving the record can approve its parts in the same action and withdrawing it can offer to withdraw the
+            parts nothing else uses (`get_lifecycle_parts`).
         status_follows: `{type: owner type}` for a type whose summary carries its owner record's status (a workflow step or a
             state machine state follows its workflow or diagram); `dropped_states` of the type is the owner's, so the type is
             left out wherever a dropped record is (`get_status_follows`).
@@ -4114,6 +4157,7 @@ class ModuleDefinition:
     record_copiers: dict[str, RecordCopier] = field(default_factory=dict)
     not_copyable: dict[str, str] = field(default_factory=dict)
     not_abandonable: dict[str, str] = field(default_factory=dict)
+    lifecycle_parts: dict[str, LifecycleParts] = field(default_factory=dict)
     status_follows: dict[str, str] = field(default_factory=dict)
     retired_artefact_types: dict[str, RetiredArtefactType] = field(default_factory=dict)
     not_linkable: dict[str, str] = field(default_factory=dict)
@@ -6185,6 +6229,15 @@ def resolve_retired_type(artefact_type: str) -> tuple[str, str | None]:
 def resolve_retired_type_name(artefact_type: str) -> str:
     """`resolve_retired_type` for a caller that needs only the type."""
     return resolve_retired_type(artefact_type)[0]
+
+
+def get_lifecycle_parts() -> dict[str, LifecycleParts]:
+    """Every `LifecycleParts` by record type, over all registered modules (a type claimed twice keeps the first)."""
+    merged: dict[str, LifecycleParts] = {}
+    for definition in get_module_registry().values():
+        for artefact_type, parts in definition.lifecycle_parts.items():
+            merged.setdefault(artefact_type, parts)
+    return merged
 
 
 def get_not_abandonable_types() -> dict[str, str]:

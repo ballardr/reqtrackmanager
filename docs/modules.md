@@ -4785,6 +4785,30 @@ flowchart LR
 
 A type that moves through the end-state service gives the person's right as its entry guard for the Withdrawn state, so a withdrawal is an approval act; an abandon asks the right the type's entry guard asks for the Abandoned state and has no approval gate, because nothing was in force. It never crosses an organisation, and an organisation reason name carries no behaviour. A type's own state function accepts `via_withdrawal` so the overlay and audit event are written once, by the service. A Workflow in a revision draft cannot be abandoned; Discard revision is that move.
 
+### 4l36b. Approving and withdrawing a record with its parts
+
+A record made of other records (an Architecture diagram and the elements and connections it draws) can approve and withdraw its parts in the same action. A module declares `ModuleDefinition.lifecycle_parts[type] = LifecycleParts(parts, move)`: `parts(db, project, record_id)` returns the records that move with the record (`LifecyclePart`: type, id, code, title, state and the codes of the other live records that use it) and `move(db, user, project, part, state)` moves one part through the part type's own state function. No core file names a module; `services/lifecycle_parts.py` is the one engine.
+
+```mermaid
+flowchart LR
+    A["Approve (cascade_parts)"] --> P["plan: parts in Draft or Under review"]
+    P --> G{"every part allowed?"}
+    G -->|no| X["403 or 409 naming the part; nothing changes"]
+    G -->|yes| M["each part: entry guard, own move, version, audit event"]
+    M --> S["record moves; one parts_moved event on the record"]
+    W["Withdraw (parts)"] --> O["offered: approved parts no other live record uses"]
+    O --> V["each chosen part withdrawn with the same reason and note, no successor"]
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Engine | `services/lifecycle_parts.py` | `plan` (the preview), `approve_with_record` (parts reach the approved state, routed through intermediate states the type's path needs), `withdraw_parts`. Every step runs the part type's entry guard for the caller, so a part the person may not move blocks the whole action with a message naming it; the request is one transaction. |
+| Route | `routers/lifecycle_parts.py` | `GET /projects/{id}/artefacts/{type}/{record}/lifecycle-parts?action=approve\|withdraw`; a record with no declaration has an empty list. The end-state read carries `has_parts`. |
+| Requests | the type's status route (`cascade_parts`), `POST .../withdraw` (`parts`) | Both are opt-in; a client that sends neither behaves as before. Only the move to an approved state cascades. |
+| Frontend | `useApprovalWithParts`, `ApproveWithPartsDialog`, `WithdrawalPartsList` (in `EndDialog`) | One confirmation lists the parts and offers "Approve with N parts" or "Approve ... only"; the Withdraw dialog ticks the offered parts and lists those kept in force. |
+
+A part of another project or an organisation-owned part is never listed. A part another live record uses is approved with the record (it is the same record) but is never withdrawn with it; a request that names one is refused (409). The audit trail holds each part's own event and one `parts_moved` event on the record with the count and codes. Architecture: a block diagram's parts are the elements it places and the connections it draws; a state machine diagram's parts are its described element and that element's connections.
+
 ### 4l37. Links to records that left force
 
 When a record enters a Withdrawn, Rejected or Abandoned state, every typed link that points at it is **marked for review**: the link carries a nullable mark (the end that left force, why, the state entered, when). One path marks: `services.lifecycles.check_move` calls `services.link_review.after_move` for every state move, and `services.withdrawal.archive_record` calls `after_archive_change`. A Completed record does not mark. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link is never marked. A link made to a record that has already ended is marked at creation (`mark_new_link`); a record that returns to force (Reinstate, Restart, unarchive) clears its marks, and a link whose other end is still out of force keeps the mark for that end. A named successor of a Superseded record is exempt from the mark of that withdrawal.

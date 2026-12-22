@@ -73,8 +73,10 @@ export interface StateMachineEditor {
   write: <T>(call: (version: number) => Promise<T>) => Promise<T | null>;
   /** Edits the diagram's own fields; resolves true when stored. */
   updateFields: (values: Partial<StateMachineFieldValues & DiagramSettingValues>) => Promise<boolean>;
-  /** Moves the diagram to another status; resolves true when stored (a refusal is in `saveError`). */
-  setStatus: (status: ArchitectureRecordStatus) => Promise<boolean>;
+  /** Moves the diagram to another status, with its parts when `cascadeParts`; resolves true when stored (a refusal is in `saveError`). */
+  setStatus: (status: ArchitectureRecordStatus, cascadeParts?: boolean) => Promise<boolean>;
+  /** The text of the last refusal of a store call, or null; readable at once, where `saveError` is read after a render. */
+  lastRefusal: () => string | null;
   /** Reads the model again; `discard` also drops unsaved drawing changes. */
   reload: (discard?: boolean) => Promise<void>;
   /** Clears the last refusal. */
@@ -115,6 +117,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
   // while the read after the first is still running waits for it instead of quoting the version before the first.
   const modelRef = useRef<StateMachineModel | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
+  const refusal = useRef<string | null>(null);
 
   // The drawing as last rendered, so a read that resolves later can tell whether an edit was made while it was in flight.
   const latest = useRef(history.present);
@@ -174,12 +177,16 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     if (!model) return null;
     setSaving(true);
     setSaveError(null);
+    refusal.current = null;
     try {
       while (inflight.current) await inflight.current;
       return await call((modelRef.current ?? model).diagram.version);
     } catch (err) {
       if (isStaleVersion(err)) setConflict(true);
-      else setSaveError(toErrorMessage(err, "Could not save the state machine diagram."));
+      else {
+        refusal.current = toErrorMessage(err, "Could not save the state machine diagram.");
+        setSaveError(refusal.current);
+      }
       return null;
     } finally {
       setSaving(false);
@@ -211,7 +218,8 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
   );
 
   const setStatus = useCallback(
-    async (status: ArchitectureRecordStatus) => (await write((version) => api.setStatus(diagramId, version, status))) !== null,
+    async (status: ArchitectureRecordStatus, cascadeParts = false) =>
+      (await write((version) => api.setStatus(diagramId, version, status, cascadeParts))) !== null,
     [write, api, diagramId],
   );
 
@@ -229,7 +237,7 @@ export function useStateMachineEditor(projectId: string, diagramId: string): Sta
     },
     undo: () => setHistory(undo),
     redo: () => setHistory(redo),
-    save, write, updateFields, setStatus,
+    save, write, updateFields, setStatus, lastRefusal: () => refusal.current,
     reload: (discard = false) => read(discard),
     clearError: () => setSaveError(null),
   };

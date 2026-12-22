@@ -51,6 +51,7 @@ import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
+import { useApprovalWithParts } from "../../hooks/useApprovalWithParts";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useEscapeToLeaveMode } from "../../hooks/useEscapeToLeaveMode";
@@ -235,6 +236,17 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
       }
     },
   } : null);
+
+  /** Makes the approving move; with `cascade` the described element and its connections are approved with the diagram. Resolves to the refusal text, or null. */
+  async function approveMachine(cascade: boolean): Promise<string | null> {
+    if (!(await editor.setStatus("active", cascade))) return editor.lastRefusal() ?? "Could not change the status.";
+    showToast(cascade ? "State machine diagram approved with its parts." : `State machine diagram moved to ${ARCHITECTURE_STATUS_LABEL.active}.`);
+    return null;
+  }
+  const approval = useApprovalWithParts(
+    { projectId: projectId ?? "", artefactType: "architecture_state_machine_diagram", recordId: diagram?.id ?? "", recordLabel: "State machine diagram" },
+    approveMachine,
+  );
 
   if (!projectId || !diagramId) return null;
   if (editor.loadError) return <p className="text-muted">{editor.loadError}</p>;
@@ -461,6 +473,10 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
   }
 
   async function moveTo(status: Parameters<typeof editor.setStatus>[0]) {
+    if (status === "active") {
+      await approval.request();
+      return;
+    }
     if (await editor.setStatus(status)) showToast(`State machine diagram moved to ${ARCHITECTURE_STATUS_LABEL[status]}.`);
   }
 
@@ -584,6 +600,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
         lifecycle={lifecycle}
       />
       {remove.dialog}
+      {approval.dialog}
 
       {editor.conflict && <EditorConflictNotice record="state machine diagram" onReload={() => void editor.reload(true)} />}
       {editor.saveError && !editingState && !editingTransition && !editingDiagram && (

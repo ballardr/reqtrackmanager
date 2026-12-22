@@ -738,6 +738,6 @@ export async function openAddDialog(canvas: ReturnType<typeof within>, name: str
 export function buildEndState(overrides: Partial<EndState> = {}): EndState {
   return {
     state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_abandon: false, can_reinstate: false, can_restart: false,
-    reopen_to: [], links_to_review: 0, ...overrides,
+    reopen_to: [], links_to_review: 0, has_parts: false, ...overrides,
   };
 }

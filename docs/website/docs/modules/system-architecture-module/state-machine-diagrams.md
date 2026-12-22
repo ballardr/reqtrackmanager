@@ -94,6 +94,18 @@ A note is text placed on this state machine diagram only, with a tone and any nu
 
 Choose **Add note** in the **Add to diagram** menu, or turn on **Note** in the toolbar beside **Comment** and click empty canvas to place a note there; Escape or the same button turns the mode off, and Note and Comment are never on together. A note is part of the drawing, so it is saved with **Save**, and **Undo** and **Redo** act on it. The **Delete** key removes a selected note or leader at once (no question is asked, as Undo brings it back). Deleting the state or transition a leader points at removes that leader and keeps the note. A note is a remark about the drawing: the checks do not read it, and it does not change the behaviour described. The **Outline** lists the notes and what each leader points at.
 
+## Approving a state machine diagram with its parts
+
+A diagram is made of elements and connections that each have their own state. **Activate directly** (or approving from Under review) on a state machine diagram whose element or connections are still in Draft or Under review opens **Approve this state machine diagram**, which lists each with the state it moves to.
+
+- **Approve with N parts** moves the diagram and every listed part to Active in one action. If any part cannot be moved, nothing changes; a part that you do not have the right to approve is named on the list and the action is unavailable.
+- **Approve state machine diagram only** approves the diagram and leaves the parts as they are.
+- A part another diagram also uses is approved too and shows the codes of the other diagrams that use it.
+- The parts are the element the diagram describes and the connections that start or end at it; organisation elements and elements of another project are never moved.
+- **Withdraw** on a diagram offers, under **Also withdraw these parts**, the Active parts that no other live diagram uses (all ticked). The reason and note apply to each; parts another diagram still uses are listed as kept in force.
+
+Each part keeps its own audit event, and the diagram's history records how many parts moved with it.
+
 ## Copying a state machine diagram
 
 **Copy** in the diagram's **actions** menu makes a new draft diagram with its own states (new codes), transitions and notes. See [Copying a record](../../workflows/copying-a-record.md).

@@ -40,12 +40,12 @@ from app.modules.architecture.schemas import (
     DiagramCreate,
     DiagramModel,
     DiagramOut,
+    DiagramStatusChange,
     DiagramUpdate,
     DiagramView,
     LayoutSave,
     PlacementAdd,
     PlacementIn,
-    StatusChange,
     TogglesSave,
 )
 from app.modules.architecture.service import (
@@ -57,7 +57,7 @@ from app.modules.architecture.service import (
 from app.modules.architecture.symbol_routes import SVG_HEADERS
 from app.modules.architecture.visibility import Viewer
 from app.modules.registry import is_module_subcomponent_enabled
-from app.services import report_images
+from app.services import lifecycle_parts, report_images
 from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
@@ -262,15 +262,17 @@ def add_diagram_routes(router: APIRouter) -> None:
 
     @router.post("/diagrams/{diagram_id}/status", response_model=DiagramOut)
     def change_diagram_status(
-        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: StatusChange,
+        project_id: uuid.UUID, diagram_id: uuid.UUID, payload: DiagramStatusChange,
         current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
     ):
-        """Moves a diagram to another status."""
+        """Moves a diagram to another status; with `cascade_parts` the move to Active also approves the diagram's parts."""
         project = project_or_404(db, project_id)
         require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
         diagram = as_http(lambda: diagrams.change_diagram_status(
             db, project_id, current_user, diagram_id, payload.version, payload.status,
         ))
+        if payload.cascade_parts:
+            lifecycle_parts.approve_with_record(db, current_user, project, DIAGRAM_ARTEFACT_TYPE, diagram_id, payload.status.value)
         db.commit()
         return out(db, diagram, current_user, project_id)
 

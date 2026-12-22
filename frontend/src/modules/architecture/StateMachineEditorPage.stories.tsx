@@ -3,6 +3,7 @@ import { page } from "vitest/browser";
 import { expect, fn, mocked, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api, ApiError } from "../../api/client";
+import { buildPart } from "../../testing/lifecyclePartsFixtures";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { buttonHeightViolations } from "../../testing/buttonHeights";
@@ -869,6 +870,23 @@ export const ARefusedActivationShowsTheErrorsAndOffersNoReload: Story = {
     await expect(await canvas.findByText(/cannot be activated until its errors are resolved/)).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Reload state machine diagram" })).not.toBeInTheDocument();
     await expect(api.post).toHaveBeenCalledWith(`${MACHINE}/status`, { version: 5, status: "active" });
+  },
+};
+
+/** Approving a state machine diagram asks once about the element it describes and sends the choice with the move. */
+export const ApprovingAMachineWithPartsAsksOnceAndSendsTheChoice: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      stateMachineModel: buildStateMachineModel(), lifecycleParts: [buildPart({ id: "el-1", code: "ELM-001", title: "Gateway" })],
+    });
+    spyOn(api, "post").mockResolvedValue(buildStateMachine({ status: "active", version: 6 }) as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await chooseRecordAction(canvas, "State machine diagram", "Activate directly");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Approve this state machine diagram" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Approve with 1 part" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${MACHINE}/status`, { version: 5, status: "active", cascade_parts: true }));
   },
 };
 

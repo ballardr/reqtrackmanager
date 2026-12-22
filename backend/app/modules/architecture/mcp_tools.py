@@ -424,10 +424,15 @@ def _state_machine_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "change_state_machine_status",
-            "Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. " + _STATUSES,
+            "Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. "
+            "With `cascade_parts` the move to `active` also approves the element the diagram describes and that element's "
+            "connections (`list_lifecycle_parts` lists them first); one part the caller may not move stops the whole move. " + _STATUSES,
             "POST",
             "/state-machine-diagrams/{diagram_id}/status",
-            [_MACHINE, _VERSION, _body("status", "string", _STATUSES, required=True)],
+            [
+                _MACHINE, _VERSION, _body("status", "string", _STATUSES, required=True),
+                _body("cascade_parts", "boolean", "True to approve the diagram's parts with it (only for a move to `active`)."),
+            ],
         ),
         _tool(
             "archive_state_machine_diagram",

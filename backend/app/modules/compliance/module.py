@@ -449,7 +449,7 @@ MODULE_DEFINITION = ModuleDefinition(
     configuration_checks=CONFIGURATION_CHECKS,
     lifecycles=LIFECYCLES,
     not_abandonable=NOT_ABANDONABLE,
-    approved_change={"project_compliance_requirement": "reassessment"},
+    approved_change={"project_compliance_requirement": "reassessment", ARTEFACT_TYPE_EVIDENCE: "in_place"},
     no_lifecycle={
         "compliance_requirement": (
             "A requirement of a standard version has no status of its own: its version is Draft, Active or Withdrawn, "

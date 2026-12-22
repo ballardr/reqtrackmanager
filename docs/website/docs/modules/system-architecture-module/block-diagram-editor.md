@@ -104,6 +104,18 @@ A box whose element has an open diagram of its inside, or a state machine diagra
 
 The badge for a state machine diagram still opens that diagram's page and is reached with Tab first; the preview badge follows it.
 
+## Approving a diagram with its parts
+
+A diagram is made of elements and connections that each have their own state. **Activate directly** (or approving from Under review) on a diagram that has parts still in Draft or Under review opens **Approve this diagram**, which lists each part with the state it moves to.
+
+- **Approve with N parts** moves the diagram and every listed part to Active in one action. If any part cannot be moved, nothing changes; a part that you do not have the right to approve is named on the list and the action is unavailable.
+- **Approve diagram only** approves the diagram and leaves the parts as they are.
+- A part another diagram also draws is approved too and shows the codes of the other diagrams that use it.
+- The parts are the elements the diagram places and the connections it draws; elements that belong to the organisation or to another project are never moved.
+- **Withdraw** on a diagram offers, under **Also withdraw these parts**, the Active parts that no other live diagram uses (all ticked). The reason and note apply to each; parts another diagram still uses are listed as kept in force.
+
+Each part keeps its own audit event, and the diagram's history records how many parts moved with it.
+
 ## Copying a diagram
 
 **Copy** in the diagram's **actions** menu makes a new draft diagram with the same layout, connections, boundaries, notes and toggles, named with *(copy)* after the original's title. See [Copying a record](../../workflows/copying-a-record.md) for what a copy carries.

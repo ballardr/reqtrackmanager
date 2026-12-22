@@ -4,6 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
 import type { EndState, EndStateApi, EndReasonRow } from "../api/endState";
+import { buildParts } from "../testing/lifecyclePartsFixtures";
 import { recordActionNames } from "../testing/recordActions";
 import { withToast } from "../testing/storybook-helpers";
 import { Badge } from "./Badge";
@@ -18,7 +19,7 @@ const REASONS: EndReasonRow[] = [
 function stateOf(overrides: Partial<EndState>): EndState {
   return {
     state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_abandon: false, can_reinstate: false, can_restart: false,
-    reopen_to: [], links_to_review: 0, ...overrides,
+    reopen_to: [], links_to_review: 0, has_parts: false, ...overrides,
   };
 }
 
@@ -80,6 +81,32 @@ export const WithdrawingReloadsTheRecord: Story = {
     await userEvent.selectOptions(dialog.getByLabelText(/^Reason/), "r-ret");
     await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(args.endState?.onChanged).toHaveBeenCalled());
+  },
+};
+
+/** Withdrawing a record with parts ticks the parts nothing else uses, lists the others as kept, and sends the ticked ones with the reason. */
+export const WithdrawingTakesTheOfferedParts: Story = {
+  args: {
+    endState: {
+      ...TARGET, artefactType: "architecture_diagram",
+      api: { ...fakeApi(stateOf({ can_withdraw: true, has_parts: true })), parts: fn(async () => buildParts().map((p) => ({ ...p, state: "active", state_label: "Active", offered: p.used_by.length === 0 }))) },
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Withdraw" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Withdraw this decision" }));
+    await expect(await dialog.findByRole("checkbox", { name: "ELM-001 Gateway" })).toBeChecked();
+    await expect(dialog.getByText("ELM-002 is also used by DGM-002.")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "CON-001 Gateway to Broker" }));
+    await userEvent.selectOptions(dialog.getByLabelText(/^Reason/), "r-ret");
+    await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(args.endState?.api?.withdraw).toHaveBeenCalledWith(
+      expect.anything(), "architecture_diagram", "dec-1",
+      expect.objectContaining({ parts: [{ artefact_type: "architecture_element", id: "e1" }] }),
+    ));
   },
 };
 

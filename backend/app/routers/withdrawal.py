@@ -58,7 +58,7 @@ from app.schemas.withdrawal import (
     RestartedOut,
     WithdrawIn,
 )
-from app.services import link_review
+from app.services import lifecycle_parts, link_review
 from app.services import withdrawal as svc
 from app.services.audit import change_detail, log_event
 from app.services.end_reasons import END_REASONS, seed_org_reasons
@@ -144,6 +144,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
         can_restart=restart_ok and _allowed(svc._guard, db, user, definition, owner, record_id, definition.path[0]),
         reopen_to=svc.reopen_targets(definition, state),
         links_to_review=len(link_review.marked_links_of(db, artefact_type, [record_id]).get(record_id, [])),
+        has_parts=lifecycle_parts.provider_of(artefact_type) is not None,
     )
 
 
@@ -217,15 +218,23 @@ def withdraw_in_project(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ) -> EndStateOut:
-    """Withdraws an approved record with a reason.
+    """Withdraws an approved record with a reason, and the parts named in `parts` with it.
 
     Through MCP it needs the project's and organisation's AI approval switches.
     """
     project = _project_record(db, project_id, current_user, artefact_type, record_id)
     if channel == "mcp":
         require_ai_approvals_enabled(db, project)
-    return _apply(db, current_user, artefact_type, record_id,
-                  lambda: svc.withdraw(db, current_user, artefact_type, record_id, _request(body)))
+    def withdraw_with_parts():
+        outcome = svc.withdraw(db, current_user, artefact_type, record_id, _request(body))
+        if body.parts:
+            lifecycle_parts.withdraw_parts(
+                db, current_user, project, artefact_type, record_id,
+                [lifecycle_parts.PartRef(p.artefact_type, p.id) for p in body.parts], _request(body),
+            )
+        return outcome
+
+    return _apply(db, current_user, artefact_type, record_id, withdraw_with_parts)
 
 
 @router.post("/artefacts/{artefact_type}/{record_id}/abandon", response_model=EndStateOut)
