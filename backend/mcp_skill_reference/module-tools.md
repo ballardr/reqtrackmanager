@@ -20,6 +20,8 @@ Stages: a stage moves through the statuses of its workflow (`list_stage_workflow
 
 Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_vocabulary_entries` for vocabulary `core.action_types`, create with `create_record` for record type `requirement_action` (or `create_and_link_action` to link it at once), and record the result for each requirement the action serves with `record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
 
+Stale records: a draft or a record under review with no activity (an edit, new version, move, comment, link, attachment, tag or a `confirm_still_needed`) for `remind_after_days` is reminded about once; with `abandon_after_days` set, a reminded record that stays idle is abandoned automatically with the reason Inactive (`restart_record` reverses it). The thresholds are set per record type or `*`, by the organisation, the project and a governance profile; the shortest applies and a project cannot lengthen a profile's. `get_record_end_state` shows a record's `stale` standing and whether the caller `can_confirm` it is still needed.
+
 Records of any module: `list_record_types` names the record types the project's modules offer, with what each can do, and `describe_record_type` gives one type's fields (as JSON Schema) and its moves. Then `list_records`, `get_record`, `create_record`, `update_record` (an omitted field keeps its value) and `transition_record` (a move the type offers, for example `propose` or `retire`) work for the type, each taking `record_type`. Read the type's description first, so a field value is one the type accepts; the route refuses anything else with its reason. A move into an approved state follows the record type's approval rules and, for an AI client, the project's AI-approval opt-in. `list_record_comments` and `add_record_comment` read and write a record's comments; `get_record_by_code` finds a record from its code (`RSK-003`), `copy_record` copies one, and `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` end or resume it. Requirements, change requests and actions keep their own tools.
 
 ### Tool list
@@ -30,6 +32,8 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `requirement_action.requirement`: 1 typed tool
 - record `requirement_action`: 6 typed tools
 - vocabulary `core.action_types`: 1 typed tool
+- vocabulary `core.organization_stale_policy`: 3 typed tools
+- vocabulary `core.stale_policy`: 3 typed tools
 
 #### `get_current_user` (read)
 
@@ -270,6 +274,14 @@ Moves a requirement one place up or down among the requirements of its component
 Toolset: `requirements`
 
 Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `direction*` (string, in body)
+
+#### `confirm_still_needed` (write)
+
+Confirms that a draft or a record under review is still needed: the confirmation counts as activity, so the stale reminder and the automatic abandon start again. Needs the right to abandon the record, or being its creator or owner.
+
+Toolset: `records`
+
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `record_id*` (uuid, in path)
 
 ## Compliance (`compliance`)
 
@@ -1212,7 +1224,7 @@ Governance: lifecycle, approval, review and baseline policy per record type, set
 
 Configure a project's governance and read how healthy it is; configure traceability and read where it is missing.
 
-Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles and groups that may approve a record type, beside the usual approvers or as the only ones), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project can own profiles too: they reach that project and the projects nested in it only, and the organisation decides whether projects may define them. A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. No source relaxes another. The one policy that takes approval away is an approval policy with `only_these_may_approve`: where any source sets it, only the approvers of those sources may approve and every other source is ignored.
+Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, the thresholds after which a draft or a record under review with no activity is reminded about and abandoned automatically, and the organisation stage workflow it requires), **approval** (roles and groups that may approve a record type, beside the usual approvers or as the only ones), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project can own profiles too: they reach that project and the projects nested in it only, and the organisation decides whether projects may define them. A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. No source relaxes another. The one policy that takes approval away is an approval policy with `only_these_may_approve`: where any source sets it, only the approvers of those sources may approve and every other source is ignored.
 
 Read workflow:
 1. `list_vocabulary_entries` for vocabulary `traceability.available_profiles` for the profiles reaching a project; `get_setting` for setting `traceability.project_approval_policies`, `get_setting` for setting `traceability.project_review_policies` and `get_setting` for setting `traceability.project_baseline_policy` for the effective policy and its sources.
@@ -1223,7 +1235,7 @@ Health modes: `on_demand` computes for you at each call (with baseline checks en
 
 Write workflow (needs write mode and the caller's own governance right):
 - Project: `create_vocabulary_entry` for vocabulary `traceability.project_profiles` (read `list_vocabulary_entries` for vocabulary `traceability.project_profiles` first), `update_setting` for setting `traceability.health_settings`, `update_setting` for setting `traceability.project_profile_choice`, `update_setting` for setting `traceability.project_approval_policies`, `update_setting` for setting `traceability.project_review_policies`, `update_setting` for setting `traceability.project_link_review_policy`, `update_setting` for setting `traceability.project_configuration_requirements`, `update_setting` for setting `traceability.project_baseline_policy`, `traceability_refresh_governance_health`.
-- Organisation: `create_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_setting` for setting `traceability.profile_targets`, `update_setting` for setting `traceability.profile_lifecycle`, `update_setting` for setting `traceability.profile_lifecycle_skip`, `update_setting` for setting `traceability.profile_stage_workflow`, `update_setting` for setting `traceability.profile_approval`, `update_setting` for setting `traceability.profile_review`, `update_setting` for setting `traceability.profile_link_review`, `update_setting` for setting `traceability.profile_configuration`, `update_setting` for setting `traceability.profile_baseline` and `update_setting` for setting `traceability.health_defaults`.
+- Organisation: `create_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_setting` for setting `traceability.profile_targets`, `update_setting` for setting `traceability.profile_lifecycle`, `update_setting` for setting `traceability.profile_lifecycle_skip`, `create_vocabulary_entry` for vocabulary `traceability.profile_stale_policy`, `update_setting` for setting `traceability.profile_stage_workflow`, `update_setting` for setting `traceability.profile_approval`, `update_setting` for setting `traceability.profile_review`, `update_setting` for setting `traceability.profile_link_review`, `update_setting` for setting `traceability.profile_configuration`, `update_setting` for setting `traceability.profile_baseline` and `update_setting` for setting `traceability.health_defaults`.
 
 Rules and gotchas:
 - An approval policy tool sends the whole policy of a type, or of one kind of record of it when `subtype` is given (a requirement, decision or workflow type from the read's `subtype_options`): read it first. A type a policy names cannot be renamed, deleted or hidden until its policy is removed (`roles` null on a project's policy). Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
@@ -1288,6 +1300,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - vocabulary `traceability.profile_matrices`: 2 typed tools
 - vocabulary `traceability.profile_required_groups`: 1 typed tool
 - vocabulary `traceability.profile_rules`: 2 typed tools
+- vocabulary `traceability.profile_stale_policy`: 1 typed tool
 - vocabulary `traceability.project_profiles`: 2 typed tools
 - vocabulary `traceability.rules`: 2 typed tools
 

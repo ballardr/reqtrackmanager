@@ -29,6 +29,7 @@ from app.modules.traceability.models import (
     REQUIRED_GROUP_NAME_MAX_LENGTH,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
+from app.schemas.stale_policy import StaleReasonOut, StaleRowOut, StaleTypeOut
 
 
 class ProfileTargetIn(BaseModel):
@@ -285,10 +286,16 @@ class ProfileLifecycleOut(BaseModel):
     Attributes:
         types: Every record type with optional states that the organisation can use.
         skip_forbidden: Whether the profile forbids skipping steps.
+        stale: The stale thresholds the profile sets, by record type (`*` for every type).
+        stale_types: The record types a stale threshold may be set for.
+        stale_reasons: The organisation reasons an automatic abandon may name.
     """
 
     types: list[LifecycleTypePolicyOut]
     skip_forbidden: bool
+    stale: list[StaleRowOut] = Field(default_factory=list)
+    stale_types: list[StaleTypeOut] = Field(default_factory=list)
+    stale_reasons: list[StaleReasonOut] = Field(default_factory=list)
 
 
 class LifecycleRequiredSet(BaseModel):
@@ -1039,6 +1046,15 @@ class HealthReviewOut(BaseModel):
     due: int
 
 
+class HealthStaleOut(BaseModel):
+    """Records without activity for one record type: those past the reminder threshold and those past the abandon one."""
+
+    artefact_type: str
+    label: str
+    stale: int
+    due_to_abandon: int
+
+
 class HealthCheckTypeOut(BaseModel):
     """One baseline check's result for one record type: records covered, failing and the share passing (rounded down)."""
 
@@ -1091,7 +1107,7 @@ class HealthOut(BaseModel):
         computed_at: When the figures were read.
         stale: A change is not yet reflected because another refresh is running.
         can_refresh: Whether the caller may press Refresh now (a snapshot mode and `manage_project_governance`).
-        categories, reviews, checks: Only the types the viewer may read.
+        categories, reviews, stale_records, checks: Only the types the viewer may read.
         approval_warnings: Record types nobody can approve, as the approval policy stands now (never from a snapshot).
     """
 
@@ -1102,6 +1118,7 @@ class HealthOut(BaseModel):
     can_refresh: bool
     categories: list[HealthCategoryOut]
     reviews: list[HealthReviewOut]
+    stale_records: list[HealthStaleOut] = Field(default_factory=list)
     checks: HealthChecksOut
     approval_warnings: list[HealthApprovalWarningOut] = Field(default_factory=list)
 

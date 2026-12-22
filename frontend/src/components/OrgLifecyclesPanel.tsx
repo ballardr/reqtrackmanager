@@ -9,17 +9,20 @@
  * Responsibilities:
  * - Read the organisation's lifecycles and skip rule and save them: one type's required states, the ban on skipping,
  *   and the exemptions of each (`LifecyclesApi`); `api` and `loadProjects` are injectable for stories.
- * - Show the Approval section (`OrgApprovalSeparationSection`) after the types.
+ * - Show the "Inactive records" group (`StalePolicySection`) and the Approval section (`OrgApprovalSeparationSection`) after the types.
  * - Offer an exemption through a dialog (a project and whether its nested projects are exempt too), never as empty fields
  *   in the layout. The list of exempt projects and the dialog are one component for the ban and for each type.
+ *
+ * - Show the "Inactive records" group (`StalePolicySection`) after the types.
  *
  * Design decisions: a required state binds every project, including nested ones; an exempt project keeps its own choice
  * (see `ProjectLifecyclesPanel`). Only an optional state can be required.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { approvalSeparationApi, type ApprovalSeparationApi } from "../api/approvalSeparation";
 import { lifecyclesApi, loadOrgProjects, type LifecyclesApi, type LoadOrgProjects, type OrgLifecycle, type OrgSkip } from "../api/lifecycles";
+import { stalePolicyApi, type StalePolicyApi } from "../api/stalePolicy";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -28,22 +31,27 @@ import { HeadedSection } from "./HeadedSection";
 import { ExemptionDialog, ExemptionList } from "./LifecycleExemptions";
 import { OrgApprovalSeparationSection } from "./OrgApprovalSeparationSection";
 import { Spinner } from "./Spinner";
+import { StalePolicySection } from "./StalePolicySection";
 
 /**
  * @param organizationId The organisation whose lifecycles are configured.
  * @param api The calls (the live ones by default).
  * @param loadProjects Lists the organisation's projects for the exemption dialog (the live call by default).
  * @param separationApi The approval separation calls (the live ones by default).
+ * @param staleApi The inactivity threshold calls (the live ones by default).
  */
 export function OrgLifecyclesPanel({
-  organizationId, api = lifecyclesApi, loadProjects = loadOrgProjects, separationApi = approvalSeparationApi,
-}: { organizationId: string; api?: LifecyclesApi; loadProjects?: LoadOrgProjects; separationApi?: ApprovalSeparationApi }) {
+  organizationId, api = lifecyclesApi, loadProjects = loadOrgProjects, separationApi = approvalSeparationApi, staleApi,
+}: {
+  organizationId: string; api?: LifecyclesApi; loadProjects?: LoadOrgProjects; separationApi?: ApprovalSeparationApi; staleApi?: StalePolicyApi;
+}) {
   const strings = useStrings();
   const text = strings.lifecycleSettings;
   const { showToast } = useToast();
   const [types, setTypes] = useState<OrgLifecycle[] | null>(null);
   const [skip, setSkip] = useState<OrgSkip | null>(null);
   const [failed, setFailed] = useState(false);
+  const stale = useMemo(() => staleApi ?? stalePolicyApi.org(organizationId), [staleApi, organizationId]);
   /** The type whose exemption is being added; `"skip"` is the ban on skipping steps. */
   const [exempting, setExempting] = useState<OrgLifecycle | "skip" | null>(null);
 
@@ -119,6 +127,7 @@ export function OrgLifecyclesPanel({
           />
         </HeadedSection>
       ))}
+      <StalePolicySection api={stale} />
       <OrgApprovalSeparationSection organizationId={organizationId} api={separationApi} loadProjects={loadProjects} />
       {exempting && (
         <ExemptionDialog

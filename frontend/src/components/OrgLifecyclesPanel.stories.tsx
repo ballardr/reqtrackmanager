@@ -4,6 +4,8 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
 import { freshArgs } from "../testing/freshArgs";
 import { buildLifecyclesApi, buildOrgLifecycle, buildOrgSkip, buildProjectLifecycles } from "../testing/lifecycleFixtures";
+import { buildStalePolicyApi } from "../testing/stalePolicyFixtures";
+import { withRouter } from "../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { OrgLifecyclesPanel } from "./OrgLifecyclesPanel";
@@ -20,11 +22,13 @@ const projects = [
 const fakes = freshArgs({
   api: () => buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
   separationApi: () => buildApprovalSeparationApi(),
+  staleApi: () => buildStalePolicyApi(),
 });
 
 const meta: Meta<typeof OrgLifecyclesPanel> = {
   title: "Components/OrgLifecyclesPanel",
   component: OrgLifecyclesPanel,
+  decorators: [withRouter("/")],
   beforeEach: fakes.beforeEach,
   args: {
     organizationId: "org-1",

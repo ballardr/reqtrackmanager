@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.models.record_outcome import OUTCOME_NOTE_LIMIT
 from app.schemas.lifecycle_parts import PartRefIn
+from app.schemas.stale_policy import StaleStateOut
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     OrgTypeCreate,
@@ -94,6 +95,7 @@ class EndStateOut(BaseModel):
     reopen_to: list[str]
     links_to_review: int = 0
     has_parts: bool = False
+    stale: StaleStateOut | None = None
     restarted_as: RestartedOut | None = None
 
 

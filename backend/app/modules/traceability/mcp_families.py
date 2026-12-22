@@ -149,6 +149,15 @@ MCP_VOCABULARIES: Mapping[str, McpVocabulary] = {
         list_tool="list_profile_traceability_matrices", create_tool="create_profile_traceability_matrix",
         retire_typed_tools=True,
     ),
+    "profile_stale_policy": McpVocabulary(
+        label="Profile stale record policy",
+        summary=(
+            "The thresholds a governance profile sets for reminding about and abandoning idle records, per record type "
+            "(read them with the setting `profile_lifecycle`)."
+        ),
+        create_tool="set_profile_stale_policy",
+        retire_typed_tools=True,
+    ),
     "profile_required_groups": McpVocabulary(
         label="Profile required groups", summary="The groups a governance profile requires.",
         list_tool="list_profile_required_groups",

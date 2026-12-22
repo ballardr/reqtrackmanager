@@ -138,7 +138,7 @@ def list_service_users(
     """Lists the organisation's service users (archived ones only on request), by name."""
     query = (
         select(User, ServiceUserProfile).join(ServiceUserProfile, ServiceUserProfile.user_id == User.id)
-        .where(ServiceUserProfile.organization_id == organization_id)
+        .where(ServiceUserProfile.organization_id == organization_id, ServiceUserProfile.is_system.is_(False))
         .order_by(func.lower(User.display_name))
     )
     if not include_archived:

@@ -13,6 +13,7 @@ A profile can set three things for the projects it applies to. They are edited o
 | Setting | Effect |
 | --- | --- |
 | **Required states** | An optional state of a record type that every project must keep. The project cannot turn it off. Only an optional state can be required; a start state, an end state and an approval state are never optional. |
+| **Inactivity thresholds** | The days without activity after which a draft or a record under review is reminded about and, optionally, abandoned automatically. A project can shorten a threshold but not lengthen it. See [Inactive records](../../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon). |
 | **Forbid skipping steps** | No record in the project can [skip steps](../../core-features/lifecycles.md#skipping-steps-on-one-record), whatever the project's own switch says. |
 | **Required stage workflow** | New stages of the project start in the named organisation [stage workflow](../../core-features/stages-and-baselining.md). |
 

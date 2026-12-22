@@ -225,15 +225,6 @@ def assign_owner(headers: dict, project_id: str, path: str, record: dict, fields
     return r.json()
 
 
-def close_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
-    r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/close",
-        json={}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
 def reject_pain_point(headers: dict, project_id: str, pain_point_id: str, *, comment: str) -> dict:
     r = web.post(
         f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/reject",
@@ -503,8 +494,7 @@ def seed_records(ctx: SeedContext) -> None:
         {"type": "project_group", "id": field_ops.json()["id"]},
     )
     accept_pain_point(h_pm, drone["id"], pp_accepted["id"])
-    close_pain_point(h_pm, drone["id"], pp_accepted["id"])
-    print(f"  Accepted -> Completed: {pp_accepted['title']!r}")
+    print(f"  Accepted: {pp_accepted['title']!r} (completed once the Stakeholders seed has scored it)")
     pp_rejected = create_pain_point(
         h_pm, drone["id"], pain_point_type_id=drone_pain_point_types["Market"]["id"],
         title="Competitor offers a lower-cost single-controller platform for unpopulated-corridor routes",

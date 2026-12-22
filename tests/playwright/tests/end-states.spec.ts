@@ -1,10 +1,52 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { abandonRecord, chooseRecordAction, expectCurrentStep, installCleanupHook, recordActionNames, withdrawRecord } from "./e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg, statusBadge } from "./modules/stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
+
+/** The records every end-state scenario uses, created through the API in a disposable organisation. */
+async function endStateWorld(page: Page) {
+  const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EndStates");
+  const api = `${API_BASE_URL}/api/v1`;
+  const enabled = await page.request.put(`${api}/orgs/${org.id}/modules/context_strategy`, {
+    headers: adminHeaders, data: { enabled: true },
+  });
+  expect(enabled.ok(), await enabled.text()).toBeTruthy();
+  const base = `${api}/projects/${project.id}`;
+
+  const component = await (await page.request.post(`${base}/components`, { headers: adminHeaders, data: { name: "Software", prefix: "SW" } })).json();
+  const category = await (await page.request.post(`${base}/categories`, {
+    headers: adminHeaders, data: { name: "Performance", prefix: "PERF", component_id: component.id },
+  })).json();
+  const requirement = await (await page.request.post(`${base}/requirements`, {
+    headers: adminHeaders, data: { name: `Boot quickly ${suffix}`, component_id: component.id, category_id: category.id },
+  })).json();
+  expect((await page.request.post(`${base}/requirements/${requirement.id}/approve`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
+
+  const stakeholder = await (await page.request.post(`${base}/modules/stakeholders/stakeholders`, {
+    headers: adminHeaders, data: { name: `Sam Sponsor ${suffix}` },
+  })).json();
+  expect((await page.request.post(`${base}/modules/stakeholders/stakeholders/${stakeholder.id}/activate`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
+
+  const persona = await (await page.request.post(`${base}/modules/stakeholders/personas`, {
+    headers: adminHeaders, data: { name: `Pat Planner ${suffix}` },
+  })).json();
+  expect((await page.request.post(`${base}/modules/stakeholders/personas/${persona.id}/activate`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
+
+  const painTypes = await (await page.request.get(`${base}/modules/context_strategy/pain-point-types`, { headers: adminHeaders })).json();
+  const painPoint = await (await page.request.post(`${base}/modules/context_strategy/pain-points`, {
+    headers: adminHeaders,
+    data: { title: `Slow export ${suffix}`, description: "It takes minutes.", priority: "medium", business_impact: "Delays.", pain_point_type_id: painTypes[0].id },
+  })).json();
+  const accepted = await page.request.post(`${base}/modules/context_strategy/pain-points/${painPoint.id}/accept`, { headers: adminHeaders, data: { comment: "ok" } });
+  expect(accepted.ok(), await accepted.text()).toBeTruthy();
+  const draftRequirement = await (await page.request.post(`${base}/requirements`, {
+    headers: adminHeaders, data: { name: `Never needed ${suffix}`, component_id: component.id, category_id: category.id },
+  })).json();
+  return { suffix, project, adminHeaders, base, requirement, stakeholder, persona, painPoint, painTypes, draftRequirement };
+}
 
 /**
  * Job to be done: e2e coverage of the standard end states. An approved record of four types from different areas (a
@@ -16,44 +58,8 @@ installCleanupHook();
  * enabled for the organisation.
  */
 test.describe("Standard end states", () => {
-  test("a record of four types is withdrawn with a reason, reinstated and restarted", async ({ page }) => {
-    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EndStates");
-    const api = `${API_BASE_URL}/api/v1`;
-    const enabled = await page.request.put(`${api}/orgs/${org.id}/modules/context_strategy`, {
-      headers: adminHeaders, data: { enabled: true },
-    });
-    expect(enabled.ok(), await enabled.text()).toBeTruthy();
-    const base = `${api}/projects/${project.id}`;
-
-    const component = await (await page.request.post(`${base}/components`, { headers: adminHeaders, data: { name: "Software", prefix: "SW" } })).json();
-    const category = await (await page.request.post(`${base}/categories`, {
-      headers: adminHeaders, data: { name: "Performance", prefix: "PERF", component_id: component.id },
-    })).json();
-    const requirement = await (await page.request.post(`${base}/requirements`, {
-      headers: adminHeaders, data: { name: `Boot quickly ${suffix}`, component_id: component.id, category_id: category.id },
-    })).json();
-    expect((await page.request.post(`${base}/requirements/${requirement.id}/approve`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
-
-    const stakeholder = await (await page.request.post(`${base}/modules/stakeholders/stakeholders`, {
-      headers: adminHeaders, data: { name: `Sam Sponsor ${suffix}` },
-    })).json();
-    expect((await page.request.post(`${base}/modules/stakeholders/stakeholders/${stakeholder.id}/activate`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
-
-    const persona = await (await page.request.post(`${base}/modules/stakeholders/personas`, {
-      headers: adminHeaders, data: { name: `Pat Planner ${suffix}` },
-    })).json();
-    expect((await page.request.post(`${base}/modules/stakeholders/personas/${persona.id}/activate`, { headers: adminHeaders, data: {} })).ok()).toBeTruthy();
-
-    const painTypes = await (await page.request.get(`${base}/modules/context_strategy/pain-point-types`, { headers: adminHeaders })).json();
-    const painPoint = await (await page.request.post(`${base}/modules/context_strategy/pain-points`, {
-      headers: adminHeaders,
-      data: { title: `Slow export ${suffix}`, description: "It takes minutes.", priority: "medium", business_impact: "Delays.", pain_point_type_id: painTypes[0].id },
-    })).json();
-    const accepted = await page.request.post(`${base}/modules/context_strategy/pain-points/${painPoint.id}/accept`, { headers: adminHeaders, data: { comment: "ok" } });
-    expect(accepted.ok(), await accepted.text()).toBeTruthy();
-    const draftRequirement = await (await page.request.post(`${base}/requirements`, {
-      headers: adminHeaders, data: { name: `Never needed ${suffix}`, component_id: component.id, category_id: category.id },
-    })).json();
+  test("an approved record is withdrawn with a reason, reinstated, and a stakeholder is withdrawn", async ({ page }) => {
+    const { project, requirement, stakeholder } = await endStateWorld(page);
 
     await test.step("a requirement is withdrawn with the reason Retired and says how it left force", async () => {
       await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);
@@ -82,6 +88,15 @@ test.describe("Standard end states", () => {
       await expect(page.getByTestId("record-outcome")).toContainText("Withdrawn (Retired)");
     });
 
+    await test.step("an approved record cannot be abandoned", async () => {
+      await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);
+      expect(await recordActionNames(page, "Requirement")).not.toContain("Abandon");
+    });
+  });
+
+  test("working records are abandoned with a reason and a draft requirement is restarted as the same record", async ({ page }) => {
+    const { suffix, project, adminHeaders, base, painTypes, draftRequirement } = await endStateWorld(page);
+
     await test.step("a draft requirement is abandoned with a reason and restarted as the same record", async () => {
       await page.goto(`/projects/${project.id}/requirements/${draftRequirement.id}`);
       expect(await recordActionNames(page, "Requirement")).not.toContain("Withdraw");
@@ -94,11 +109,6 @@ test.describe("Standard end states", () => {
       await dialog.getByRole("button", { name: "Restart", exact: true }).click();
       await expectCurrentStep(page, "Draft");
       await expect(page.getByTestId("record-outcome")).toHaveCount(0);
-    });
-
-    await test.step("an approved record cannot be abandoned", async () => {
-      await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);
-      expect(await recordActionNames(page, "Requirement")).not.toContain("Abandon");
     });
 
     await test.step("a persona, a pain point and an open question are each abandoned from their working state", async () => {
@@ -127,6 +137,10 @@ test.describe("Standard end states", () => {
       await expect(statusBadge(page, "Abandoned")).toBeVisible();
       expect(await recordActionNames(page, "Open Question")).toContain("Restart");
     });
+  });
+
+  test("a withdrawn persona restarts as a copy and a pain point's Revoked reason needs a note", async ({ page }) => {
+    const { project, persona, painPoint } = await endStateWorld(page);
 
     await test.step("a persona is withdrawn and then restarted as a copy that keeps the original", async () => {
       await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${persona.id}`);
@@ -152,6 +166,7 @@ test.describe("Standard end states", () => {
       expect(await recordActionNames(page, "Pain Point")).toEqual(expect.arrayContaining(["Reinstate", "Restart"]));
     });
   });
+
 
   test("a project shortens the reinstate window and an organisation reason is hidden for the project", async ({ page }) => {
     const { project, adminHeaders } = await setUpOrg(page, "EndWindow");

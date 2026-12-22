@@ -62,6 +62,27 @@ flowchart LR
 - A Rejected or Abandoned record is restarted with **Restart**, which returns the same record to its first state; a Completed record is returned to work with **Reopen**, which names the state it returns to.
 - A Compliance requirement assessment cannot be abandoned: mark the requirement not applicable instead.
 
+## Inactive records: reminders and automatic abandon
+
+A draft or a record under review that nobody touches stays open and hides the real work. An **inactivity threshold** reminds the owners, and can abandon the record automatically, once it has had no activity for a number of days. It is off until a threshold is set.
+
+```mermaid
+flowchart LR
+    I["No activity for the<br/>reminder threshold"] --> R["Reminder to the owners<br/>(and approvers of a record under review)"]
+    R --> W{"Activity?"}
+    W -->|yes| S["The count starts again"]
+    W -->|no, and the abandon threshold passed| A["Abandoned automatically<br/>with the reason Inactive"]
+    A --> T["Restart returns the record to a draft"]
+```
+
+- **Activity** is any change by a person: an edit, a new version, a move, a comment, a link made or removed, an attachment, a tag, or **Still needed**. Opening a record is not activity, and neither is anything the product itself does.
+- **Still needed** is a row of the record's actions menu. It is offered to a person who may abandon the record, its creator and its owners, and it records that the record is still wanted, which starts the count again.
+- A threshold is a number of whole days **Remind after** and, optionally, **Abandon after**, which must be later. It is set for one record type or for every record type, under **Lifecycles, Inactive records** in Organisation administration and Project administration, and in a governance profile's **Lifecycle** tab. The shortest threshold set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten a threshold but not lengthen it. The group lists the thresholds in force with the source of each.
+- The reminder is sent once for each period of inactivity, as a notification to the record's owners (a user, or every member of a group) and, for a record under review, to its approvers. A threshold can also post the reminder as a comment by the **System** user, which never counts as activity.
+- The automatic abandon always follows a reminder sent at least a day earlier, so a threshold switched on over old records first reminds. The record is abandoned with the reason **Inactive** (or an organisation reason of the Abandoned kind that the threshold names), the history names the thresholds and the source that decided them, and the owner is notified.
+- Only records in a working state are affected. An approved, completed or ended record is never inactive, and a record type that cannot be abandoned (a Compliance requirement assessment) is reminded only. Template and archived projects are not checked.
+- [Governance health](../modules/traceability-governance-module/governance-health.md) counts the inactive records for each record type that has a threshold.
+
 ## Turning a state off in a project
 
 A project administrator opens **Project administration, Lifecycles**. Each record type lists its optional states with a checkbox; clear one and the record moves past it. The track under the type shows the path that results.

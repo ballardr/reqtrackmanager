@@ -95,6 +95,7 @@ from app.routers import (
     scim,
     search,
     stage_workflows,
+    stale_policy,
     system,
     tags,
     withdrawal,
@@ -486,6 +487,8 @@ app.include_router(record_reviews.org_router)
 app.include_router(lifecycle_parts.router)
 app.include_router(withdrawal.router)
 app.include_router(withdrawal.org_router)
+app.include_router(stale_policy.router)
+app.include_router(stale_policy.org_router)
 app.include_router(org_record_tables.router)
 app.include_router(record_list_report.router)
 app.include_router(files.router)

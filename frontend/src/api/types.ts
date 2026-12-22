@@ -588,7 +588,9 @@ export type CoreNotificationType =
   | "record_decided"
   | "record_review_due"
   | "record_review_overdue"
-  | "link_review_required";
+  | "link_review_required"
+  | "record_stale_reminder"
+  | "record_abandoned_stale";
 
 /** A core type or a key a module registered (`ModuleDefinition.notification_types`);
  * the latter is labelled by the backend (`NotificationPreference.label`). */

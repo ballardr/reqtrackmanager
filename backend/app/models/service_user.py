@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -39,6 +39,8 @@ class ServiceUserProfile(UUIDPKMixin, TimestampMixin, Base):
         description: What the service user is for.
         responsible_type / responsible_id: The user or organisation group answerable for it (optional).
         created_by: The administrator who created it.
+        is_system: Whether it is the organisation's reserved system user (`services.system_actor`): the actor of an automatic
+            change, with no membership, no token and no place in a list or picker.
     """
 
     __tablename__ = "service_user_profiles"
@@ -56,3 +58,4 @@ class ServiceUserProfile(UUIDPKMixin, TimestampMixin, Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")

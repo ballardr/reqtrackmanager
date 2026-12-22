@@ -530,6 +530,18 @@ A file owned by the organisation rather than by one project, such as a standards
 
 A segment of the service, drawn as a column of the service blueprint. A step belongs to one stage or continues the stage of the step before it. See [Service blueprint](../modules/workflow-capture-module/service-blueprint.md).
 
+#### Inactivity threshold
+
+The number of whole days without activity after which a draft or a record under review is reminded about (**Remind after**) and, optionally, abandoned automatically (**Abandon after**). An organisation, a project or a governance profile sets it for one record type or for every type; the shortest applies, and with none set nothing happens. See [Lifecycles](../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon).
+
+#### Still needed
+
+A row of a record's actions menu that records a draft or a record under review as still wanted. It counts as activity, so the inactivity reminder and automatic abandon start again. See [Lifecycles](../core-features/lifecycles.md#inactive-records-reminders-and-automatic-abandon).
+
+#### System user
+
+The reserved account, one for each organisation, that acts for changes the product makes by policy, such as the reminder comment and the automatic abandon of an inactive record. It has no password, token or sign-in, is not a member of the organisation and is hidden from member lists and pickers; the history shows it as **System**.
+
 #### Stage workflow
 
 A named, ordered list of statuses a project stage moves through. Each status has a free-text name and a type (Open, Review, Locked, On hold or Closed) that decides what entering it does. Defined by the organisation (available to every project, which can hide it) or by one project. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).

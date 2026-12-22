@@ -20,7 +20,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { profileApi } from "./api";
 import { reviewValuesOf } from "./policyText";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProfileReview, ProfileReviewType, ReviewSettingsValues } from "./types";
 import { useOrgMembers } from "./useOrgMembers";

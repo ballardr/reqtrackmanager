@@ -101,6 +101,7 @@ from app.services import (
     nav_labels,
     overview_widgets,
     project_definitions,
+    stale_policy_bundle,
 )
 from app.services.audit import log_event, project_detail
 from app.services.bundle_approval_state import count_approval_state, strip_approval_state
@@ -636,6 +637,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
         "review_reminder_lead_days_default": project.review_reminder_lead_days_default,
         "tags": export_vocabulary(db, project),
         **export_project_scoring(db, project),
+        **stale_policy_bundle.export_project(db, project),
         **nav_labels.export_names(project.nav_label_overrides),
         **overview_widgets.export_layout(project.overview_widgets),
         **export_project_stage_workflows(db, project),
@@ -1234,6 +1236,7 @@ def _apply_project_data(
     requirement_types.hide(types_data.get("hidden", []) if isinstance(types_data, dict) else [])
     # After every module: the project's custom scoring models and axes exist by now, and the configuration names them.
     import_project_scoring(db, project, data, warnings)
+    stale_policy_bundle.import_project(db, project, data, current_user.id, warnings)
 
     # Replays the source project's structural audit trail so its history is not lost on a move. A person who is not a
     # member of the organisation is recorded as the actor through an imported person, so the history still says who did

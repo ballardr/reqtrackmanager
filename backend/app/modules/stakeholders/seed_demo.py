@@ -23,6 +23,7 @@ from app.seeding.demo_api import (
     DATA_DIR,
     accept_pain_point,
     attach_picture,
+    close_pain_point,
     create_pain_point,
     create_project_pain_point_relationship,
     enable_module,
@@ -351,7 +352,8 @@ def seed_records(ctx: SeedContext) -> None:
         title="Pre-flight checklist is not available offline", priority="medium", date_identified="2026-09-10",
         description="The checklist app needs a connection, which remote launch sites rarely have.",
     )
-    print(f"  Scored: {pp_accepted['title']!r} (2 personas), {pp_scored['title']!r} (Blocker for the BVLOS pilot),"
+    close_pain_point(h_pm, drone["id"], pp_accepted["id"])
+    print(f"  Scored: {pp_accepted['title']!r} (2 personas, then completed), {pp_scored['title']!r} (Blocker for the BVLOS pilot),"
           f" {pp_all_personas['title']!r} (all personas), {pp_intentional['title']!r} (intentional); one Pain Point"
           " left unscored.")
     print("Seeding Stakeholders — an org Regulator stakeholder rated High influence/Medium"

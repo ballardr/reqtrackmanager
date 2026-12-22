@@ -1,8 +1,8 @@
 /**
  * Module: modules/traceability/ProfileLifecycleTab
  *
- * The Lifecycle tab of a governance profile: the optional states the profile requires of each record type, whether it
- * forbids skipping steps and the organisation stage workflow it requires of new stages.
+ * The Lifecycle tab of a governance profile: the optional states the profile requires of each record type, the
+ * inactivity thresholds it sets, whether it forbids skipping steps and the organisation stage workflow it requires of new stages.
  *
  * Responsibilities: load the profile's lifecycle and stage workflow policy, save each part with its own control and show
  * the response as the new state. Required states are chosen in a dialog per record type; the skipping rule is a single
@@ -14,8 +14,9 @@
  *
  * Dependencies: `profileApi` (`./api`), `PolicyTable`, `LifecycleRequiredModal`, `SettingsForm`, `ConfirmDialog`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
+import type { StalePolicyApi } from "../../api/stalePolicy";
 import { Badge } from "../../components/Badge";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CheckboxField } from "../../components/FormFields";
@@ -25,13 +26,14 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
+import { StalePolicySection } from "../../components/StalePolicySection";
 import { useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { profileApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
 import { LifecycleRequiredModal } from "./LifecycleRequiredModal";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import {
   STAGE_WORKFLOW_MODE_LABEL,
   type LifecycleTypePolicy,
@@ -64,6 +66,14 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<LifecycleTypePolicy | null>(null);
   const [removing, setRemoving] = useState(false);
+  const staleApi = useMemo<StalePolicyApi>(() => {
+    const policy = (found: ProfileLifecycle) => ({ rows: found.stale, effective: [], types: found.stale_types, reasons: found.stale_reasons });
+    return {
+      get: async () => policy(await profileApi.lifecycle(orgId, profileId)),
+      set: async (row) => policy(await profileApi.setStale(orgId, profileId, row)),
+      remove: async (artefactType) => policy(await profileApi.removeStale(orgId, profileId, artefactType)),
+    };
+  }, [orgId, profileId]);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -127,6 +137,8 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
           rowMenuLabel={(row) => `Actions for ${row.label} required states`}
         />
       </HeadedSection>
+
+      <StalePolicySection api={staleApi} showInForce={false} />
 
       <HeadedSection title="Skipping steps">
         <CheckboxField

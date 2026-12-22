@@ -147,6 +147,26 @@ class DefinitionPolicy:
 
 
 @dataclass(frozen=True)
+class StaleRule:
+    """What the profiles that apply to a project ask for stale records of one type (or of every type): the thresholds
+    after which a record in a working state is reminded about and abandoned (`services.stale_policy`).
+
+    Attributes:
+        remind_after_days: Whole days without activity before the reminder, or `None` for none from any profile.
+        abandon_after_days: Whole days without activity before the automatic abandon, or `None` for none.
+        post_comment: Whether any profile also asks for the reminder to be posted as a comment.
+        abandon_reason_id: The end reason of the first profile (in precedence order) that names one, or `None`.
+        sources: The names of the profiles that contributed, in precedence order.
+    """
+
+    remind_after_days: int | None = None
+    abandon_after_days: int | None = None
+    post_comment: bool = False
+    abandon_reason_id: uuid.UUID | None = None
+    sources: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class LifecyclePolicy:
     """What governance policy adds to a project's lifecycles: the answer of `GovernanceSeam.LIFECYCLE`
     (`services.lifecycles` reads it for every type and for the rule on skipping steps).
@@ -158,11 +178,14 @@ class LifecyclePolicy:
         skip_forbidden_by: Names of the profiles that forbid skipping steps; any one forbids it for the project.
         reinstate_window_days: The shortest reinstate window any applicable profile sets (`0` means never), or `None` when
             none sets one; the shortest wins, so a profile can only shorten what another source allows.
+        stale: `{record type or "*": StaleRule}` merged over the applicable profiles (the shortest threshold wins, so a
+            profile can only shorten what another source allows); `"*"` is the rule for every type without its own.
     """
 
     required: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
     skip_forbidden_by: tuple[str, ...] = ()
     reinstate_window_days: int | None = None
+    stale: Mapping[str, StaleRule] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

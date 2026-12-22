@@ -17,13 +17,13 @@
  */
 import type { ReactNode } from "react";
 
-import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
-import { CellText } from "../../components/CellText";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { cycleSort, type SortState } from "../../components/sortState";
-import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { useUrlSort } from "../../hooks/useUrlFilter";
-import { sortRows, type SortValue } from "../../utils/sortRows";
+import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+import { CellText } from "./CellText";
+import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { cycleSort, type SortState } from "./sortState";
+import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { useUrlSort } from "../hooks/useUrlFilter";
+import { sortRows, type SortValue } from "../utils/sortRows";
 
 /** A column after the type's name. A row limited to one type of record (`subtype`) is listed after its record type's own row. */
 export interface PolicyColumn<Row> {

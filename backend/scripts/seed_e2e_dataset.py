@@ -32,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the application 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from seed_notification_samples import seed_notification_samples  # noqa: E402
 from seed_service_users import seed_service_users  # noqa: E402
+from seed_stale_samples import seed_stale_sample  # noqa: E402
 
 from app.seeding.context import SeedContext, run_phase  # noqa: E402
 from app.seeding.e2e_api import BASE, GAMMA3_NAME, GAMMA4_NAME, create_project  # noqa: E402
@@ -744,6 +745,12 @@ def main() -> None:
         h_ab, alpha["id"], STRUCTURE_PROJECT_NAME, "E2E seed project holding a component and category tree.",
     )
     seed_structure_tree(h_ab, iota1["id"])
+    print("Seeding a stale draft requirement with a project stale policy on the structure project...")
+    iota1_category = web.get(f"{BASE}/projects/{iota1['id']}/categories", headers=h_ab, timeout=30).json()[0]
+    stale_draft = create_requirement(
+        h_ab, iota1["id"], "E2E Stale draft", "Reasoning: a draft nobody has touched.", iota1_category["component_id"], iota1_category["id"],
+    )
+    seed_stale_sample(BASE, h_ab, iota1["id"], stale_draft["id"])
     ctx.publish(alpha=alpha, gamma=gamma, gamma3=gamma3, h_ab=h_ab, h_g=h_g)
     run_phase(ctx, "e2e", "records")
     print("Assigning project-scoped roles...")

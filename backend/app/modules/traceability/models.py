@@ -212,6 +212,41 @@ class GovernanceLifecycleRequirement(UUIDPKMixin, TimestampMixin, RequestCached,
     state: Mapped[str] = mapped_column(String(64))
 
 
+class GovernanceStalePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """The days without activity after which a profile asks for a reminder and an automatic abandon of a record in a working
+    state, in every project the profile applies to (`services.stale_policy`).
+
+    Attributes:
+        profile_id: The profile.
+        artefact_type: The registered record type, or `*` for every type with no row of its own.
+        remind_after_days: Whole days before the reminder.
+        abandon_after_days: Whole days before the automatic abandon (later than the reminder), or `None`.
+        post_comment: Whether the reminder is also posted as a comment on the record.
+        abandon_reason_id: The organisation end reason the abandon names, or `None` for the Inactive reason.
+    """
+
+    __tablename__ = "governance_stale_policies"
+    __table_args__ = (
+        UniqueConstraint("profile_id", "artefact_type", name="uq_governance_stale_policies_profile_type"),
+        CheckConstraint("remind_after_days >= 1", name="ck_governance_stale_policies_remind"),
+        CheckConstraint(
+            "abandon_after_days IS NULL OR (abandon_after_days >= 2 AND abandon_after_days > remind_after_days)",
+            name="ck_governance_stale_policies_abandon",
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True
+    )
+    artefact_type: Mapped[str] = mapped_column(String(64))
+    remind_after_days: Mapped[int] = mapped_column(Integer)
+    abandon_after_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    post_comment: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    abandon_reason_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("end_reason_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class GovernanceLifecycleSkipPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """Whether a profile forbids skipping steps of a record's lifecycle in the projects it applies to.
 

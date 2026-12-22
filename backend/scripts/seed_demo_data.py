@@ -1385,6 +1385,16 @@ def seed_optional_examples(
     if skipped_kinds:
         print(f"No record to point a sample notification at for: {', '.join(skipped_kinds)} (not seeded).")
 
+    # One draft requirement that has had no activity for three weeks, under a stale policy of the project.
+    from seed_stale_samples import seed_stale_sample
+
+    components = web.get(f"{BASE}/projects/{drone_id}/categories", headers=headers, timeout=30).json()
+    stale_draft = create_requirement(
+        headers, drone_id, name="Retain flight logs for audit", reasoning="A draft that has not been looked at since it was raised.",
+        component_id=components[0]["component_id"], category_id=components[0]["id"],
+    )
+    seed_stale_sample(BASE, headers, drone_id, stale_draft["id"])
+
     # Two service users: one with no token yet, one whose token was issued and revoked.
     from seed_service_users import seed_service_users
 

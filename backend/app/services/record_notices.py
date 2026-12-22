@@ -369,6 +369,29 @@ def _approvers(
     return found
 
 
+def approvers_awaiting(
+    db: Session, definition: LifecycleDefinition, place: Place, artefact_type: str, record_id: uuid.UUID, current: str,
+) -> list[tuple[User, ArtefactSummary]]:
+    """The people who may approve a record in `current`, the step before a gated state, each with the record's summary as
+    they see it.
+
+    Args:
+        db: Active session (read only).
+        definition: The type's lifecycle.
+        place: Where the record lives (`place_of_row`).
+        artefact_type: The registered record type.
+        record_id: The record.
+        current: The state the record is in.
+
+    Returns:
+        The approvers of the first gated state the record can move to from `current`; empty when it cannot reach one.
+    """
+    gated = sorted(set(definition.gated) & set(definition.transitions.get(current, frozenset())))
+    if not gated:
+        return []
+    return _approvers(db, definition, place, artefact_type, record_id, gated[0], None)
+
+
 def send_move_notice(
     kind: str, gated: str, artefact_type: str, record_id: uuid.UUID, project_id: uuid.UUID | None, current: str,
     target: str, actor_id: uuid.UUID | None,

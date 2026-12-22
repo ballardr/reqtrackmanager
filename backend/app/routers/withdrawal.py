@@ -41,6 +41,7 @@ from app.modules.registry import (
     get_organization_artefact_summary,
     working_states,
 )
+from app.schemas.stale_policy import StaleStateOut
 from app.schemas.withdrawal import (
     ArchiveIn,
     CommentIn,
@@ -58,7 +59,7 @@ from app.schemas.withdrawal import (
     RestartedOut,
     WithdrawIn,
 )
-from app.services import lifecycle_parts, link_review
+from app.services import lifecycle_parts, link_review, record_staleness
 from app.services import withdrawal as svc
 from app.services.audit import change_detail, log_event
 from app.services.end_reasons import END_REASONS, seed_org_reasons
@@ -128,6 +129,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
     )
     restart_ok = kind in (STATE_KIND_WITHDRAWN, STATE_KIND_REJECTED, STATE_KIND_ABANDONED) and (
         definition.path[0] in definition.transitions.get(state, frozenset())
+        or (kind == STATE_KIND_WITHDRAWN and svc.restarts_as_copy(definition, artefact_type, owner))
     )
     reinstate_target = None
     if kind == STATE_KIND_WITHDRAWN:
@@ -135,6 +137,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
         if outcome is not None and outcome.previous_state in definition.transitions.get(state, ()):
             reinstate_target = outcome.previous_state
     may_reinstate = reinstate_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, reinstate_target)
+    stale, can_confirm = record_staleness.stale_state(db, user, artefact_type, record_id)
     return EndStateOut(
         state=state, kind=kind,
         outcome=None if outcome is None else _outcome_out(db, owner, outcome, may_reinstate=may_reinstate),
@@ -145,6 +148,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
         reopen_to=svc.reopen_targets(definition, state),
         links_to_review=len(link_review.marked_links_of(db, artefact_type, [record_id]).get(record_id, [])),
         has_parts=lifecycle_parts.provider_of(artefact_type) is not None,
+        stale=None if stale is None else StaleStateOut(**vars(stale), can_confirm=can_confirm),
     )
 
 

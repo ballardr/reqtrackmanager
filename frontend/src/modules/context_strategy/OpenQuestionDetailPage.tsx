@@ -350,6 +350,7 @@ export function OpenQuestionDetailPage() {
         />
       )}
 
+      {skipSteps.dialog}
     </DetailLayout>
   );
 }

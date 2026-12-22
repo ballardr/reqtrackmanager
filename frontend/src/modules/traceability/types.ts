@@ -9,6 +9,7 @@
  * Every enum value shown to a person goes through a label map here (docs/ux-style-guide.md, Principle 12).
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
+import type { StaleReason, StaleRow, StaleType } from "../../api/stalePolicy";
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
 
 // --- Profiles ---------------------------------------------------------------------------------------------------
@@ -188,6 +189,12 @@ export interface LifecycleTypePolicy {
 export interface ProfileLifecycle {
   types: LifecycleTypePolicy[];
   skip_forbidden: boolean;
+  /** The inactivity thresholds the profile sets, by record type (`*` for every type). */
+  stale: StaleRow[];
+  /** The record types a threshold may be set for. */
+  stale_types: StaleType[];
+  /** The organisation reasons an automatic abandon may name. */
+  stale_reasons: StaleReason[];
 }
 
 /** How a profile's required stage workflow binds a project. */
@@ -665,6 +672,16 @@ export interface HealthChecks {
   checks: HealthCheck[];
 }
 
+/** Records without activity for one record type under the stale policy in force. */
+export interface HealthStale {
+  artefact_type: string;
+  label: string;
+  /** Records in a working state past the reminder threshold. */
+  stale: number;
+  /** Those among them past the automatic abandon threshold. */
+  due_to_abandon: number;
+}
+
 export interface Health {
   mode: HealthMode;
   source: "live" | "snapshot";
@@ -673,6 +690,8 @@ export interface Health {
   can_refresh: boolean;
   categories: HealthCategory[];
   reviews: HealthReview[];
+  /** Records without activity per record type that has a stale threshold; empty when no policy applies. */
+  stale_records?: HealthStale[];
   checks: HealthChecks;
   /** Record types nobody in the project can approve, as the approval policy stands now. */
   approval_warnings?: HealthApprovalWarning[];

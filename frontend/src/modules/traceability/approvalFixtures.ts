@@ -151,6 +151,13 @@ export function profileLifecycle(overrides: Partial<ProfileLifecycle> = {}): Pro
         states: [{ key: "assessed", label: "Assessed" }, { key: "treated", label: "Treated" }], required: [],
       },
     ],
+    stale: [],
+    stale_types: [
+      { artefact_type: "*", label: "Every record type", can_abandon: true },
+      { artefact_type: "requirement", label: "Requirement", can_abandon: true },
+      { artefact_type: "risk", label: "Risk", can_abandon: true },
+    ],
+    stale_reasons: [{ id: "reason-1", name: "Lapsed" }],
     ...overrides,
   };
 }

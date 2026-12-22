@@ -44,6 +44,7 @@ from app.modules.registry import (
 from app.services.mcp_core_action_tools import ACTION_MCP_GUIDANCE, ACTION_MCP_TOOLS
 from app.services.mcp_core_record_guidance import RECORD_MCP_GUIDANCE
 from app.services.mcp_core_stage_tools import STAGE_MCP_GUIDANCE, STAGE_MCP_TOOLS
+from app.services.mcp_core_stale_tools import STALE_MCP_GUIDANCE, STALE_MCP_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,8 @@ CORE_MCP_GUIDANCE = (
     + STAGE_MCP_GUIDANCE
     + "\n\n"
     + ACTION_MCP_GUIDANCE
+    + "\n\n"
+    + STALE_MCP_GUIDANCE
     + "\n\n"
     + RECORD_MCP_GUIDANCE
 )
@@ -156,6 +159,7 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     ),
     *STAGE_MCP_TOOLS,
     *ACTION_MCP_TOOLS,
+    *STALE_MCP_TOOLS,
 )
 
 
@@ -221,6 +225,17 @@ CORE_MCP_FAMILIES = CoreMcpFamilies(
             label="Action types", summary="The kinds of action a project offers.", list_tool="list_action_types",
             retire_typed_tools=True,
         ),
+        "stale_policy": McpVocabulary(
+            label="Stale record policy", summary="A project's thresholds for reminding about and abandoning idle records, per record type.",
+            list_tool="get_stale_policy", create_tool="set_stale_policy", delete_tool="delete_stale_policy",
+            retire_typed_tools=True,
+        ),
+        "organization_stale_policy": McpVocabulary(
+            label="Organisation stale record policy",
+            summary="An organisation's thresholds for reminding about and abandoning idle records, per record type.",
+            list_tool="get_organization_stale_policy", create_tool="set_organization_stale_policy",
+            delete_tool="delete_organization_stale_policy", retire_typed_tools=True,
+        ),
         "stages": McpVocabulary(
             label="Stages", summary="A project's stages in order (read them with `list_stages`).", create_tool="create_stage",
             changes={"update": "update_stage", "move": "move_stage"}, delete_tool="delete_stage",
@@ -245,6 +260,7 @@ CORE_MCP_FAMILIES = CoreMcpFamilies(
             "get_current_user", "get_project_configuration", "find_assignees", "list_project_members",
             "list_organization_resources",
         ),
+        "A confirmation that a record is still needed, with the rights check of its own.": ("confirm_still_needed",),
         "A requirement's move between components and categories, with its own validation of both.": ("move_requirement",),
         "A stage status move, schedule or usage read, with the workflow rules of its own.": (
             "get_stage_usage", "set_stage_status", "get_component_stage_statuses", "set_component_statuses_mode",

@@ -41,6 +41,7 @@ import {
   type Health,
   type HealthCategory,
   type HealthReview,
+  type HealthStale,
 } from "./types";
 
 const EMPTY_FIGURES = "No governance figures are available for the record types you can view.";
@@ -120,6 +121,29 @@ function ReviewsTable({ reviews }: { reviews: HealthReview[] }) {
   return (
     <DirectoryTable
       ariaLabel="Reviews due by record type" columns={columns} rows={sortRows(reviews, sort, values)}
+      rowKey={(row) => row.artefact_type} sort={sort} onSort={onSort} emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
+    />
+  );
+}
+
+/**
+ * The inactive-records table.
+ *
+ * @param stale The record types with a stale threshold that the viewer may read.
+ */
+function StaleTable({ stale }: { stale: HealthStale[] }) {
+  const [sort, onSort] = useLocalSort();
+  const values: Record<string, (row: HealthStale) => SortValue> = {
+    type: (row) => row.label, stale: (row) => row.stale, abandon: (row) => row.due_to_abandon,
+  };
+  const columns: DirectoryColumn<HealthStale>[] = [
+    { key: "type", label: "Record type", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{row.label}</CellText> },
+    { key: "stale", label: "Past the reminder threshold", sortable: true, width: "12rem", render: (row) => row.stale.toLocaleString() },
+    { key: "abandon", label: "Due to be abandoned", sortable: true, width: "10rem", render: (row) => row.due_to_abandon.toLocaleString() },
+  ];
+  return (
+    <DirectoryTable
+      ariaLabel="Inactive records by record type" columns={columns} rows={sortRows(stale, sort, values)}
       rowKey={(row) => row.artefact_type} sort={sort} onSort={onSort} emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
     />
   );
@@ -236,6 +260,11 @@ export function GovernanceHealthTab({ projectId }: { projectId: string }) {
       <CollapsibleSection sectionKey="governance-health-reviews-due" title="Reviews due" collapsible={false}>
         <ReviewsTable reviews={health.reviews} />
       </CollapsibleSection>
+      {(health.stale_records ?? []).length > 0 && (
+        <CollapsibleSection sectionKey="governance-health-inactive" title="Inactive records" collapsible={false}>
+          <StaleTable stale={health.stale_records ?? []} />
+        </CollapsibleSection>
+      )}
       <CollapsibleSection sectionKey="governance-health-baseline-checks" title="Baseline checks" collapsible={false}>
         <ChecksSection health={health} labels={labels} />
       </CollapsibleSection>

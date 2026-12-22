@@ -65,7 +65,7 @@ from app.modules.traceability._shared import GOVERNANCE_HEALTH, TRACEABILITY_MOD
 from app.modules.traceability.enums import DEFAULT_HEALTH_INTERVAL_HOURS, HEALTH_INTERVAL_HOURS, HealthMode
 from app.modules.traceability.models import GovernanceHealthDefault, GovernanceHealthSettings, GovernanceHealthSnapshot
 from app.services import baseline as core_baseline
-from app.services import governance_seams
+from app.services import governance_seams, record_staleness
 from app.services.audit import change_detail, log_event
 from app.services.rbac import get_effective_permissions, get_effective_project_roles
 from app.services.record_counts import readable_provider
@@ -327,6 +327,23 @@ class ReviewFigure:
 
 
 @dataclass(frozen=True)
+class StaleFigure:
+    """Records without activity for one record type, under the stale policy in force.
+
+    Attributes:
+        artefact_type: The registered type that has a threshold.
+        label: Plural display name.
+        stale: Records in a working state with no activity for the reminder threshold.
+        due_to_abandon: Those among them idle for the automatic abandon threshold.
+    """
+
+    artefact_type: str
+    label: str
+    stale: int
+    due_to_abandon: int
+
+
+@dataclass(frozen=True)
 class CheckTypeFigure:
     """One baseline check's result for one record type.
 
@@ -379,11 +396,13 @@ class Figures:
         categories: Progress per category.
         reviews: Reviews due per type.
         checks: The baseline check section.
+        stale: Records without activity per type that has a stale threshold.
     """
 
     categories: tuple[CategoryFigure, ...] = ()
     reviews: tuple[ReviewFigure, ...] = ()
     checks: ChecksFigure = field(default_factory=lambda: ChecksFigure("not_enabled"))
+    stale: tuple[StaleFigure, ...] = ()
 
 
 def compute_categories(db: Session, project: Project) -> list[CategoryFigure]:
@@ -437,6 +456,24 @@ def compute_reviews(db: Session, project: Project, today: date) -> list[ReviewFi
     ]
 
 
+def compute_stale(db: Session, project: Project) -> list[StaleFigure]:
+    """The records without activity per record type that has a stale threshold in force for the project.
+
+    Args:
+        db: Active session (read only).
+        project: The project.
+
+    Returns:
+        One figure per type with a threshold, in type-name order, including types with nothing stale; empty when the
+        project has no stale policy. Uses the UTC instant, so a stored snapshot and a live view agree.
+    """
+    providers = registry.get_record_table_providers()
+    return [
+        StaleFigure(artefact_type=t, label=providers[t].label, stale=stale, due_to_abandon=due)
+        for t, stale, due in record_staleness.count_stale(db, project.id) if t in providers
+    ]
+
+
 def checks_enabled(db: Session, project: Project) -> bool:
     """Whether the project's baseline policy enables any check for either kind of baseline."""
     return bool(
@@ -485,6 +522,10 @@ def figures_to_json(figures: Figures) -> dict[str, Any]:
             for c in figures.categories
         ],
         "reviews": [{"artefact_type": r.artefact_type, "label": r.label, "due": r.due} for r in figures.reviews],
+        "stale": [
+            {"artefact_type": f.artefact_type, "label": f.label, "stale": f.stale, "due_to_abandon": f.due_to_abandon}
+            for f in figures.stale
+        ],
         "checks": {
             "status": figures.checks.status,
             "checks": [
@@ -504,6 +545,7 @@ def figures_from_json(data: dict[str, Any]) -> Figures:
     return Figures(
         categories=tuple(CategoryFigure(**c) for c in data.get("categories", [])),
         reviews=tuple(ReviewFigure(**r) for r in data.get("reviews", [])),
+        stale=tuple(StaleFigure(**f) for f in data.get("stale", [])),
         checks=ChecksFigure(
             status=checks.get("status", "not_enabled"),
             checks=tuple(
@@ -614,6 +656,7 @@ def refresh_snapshot(db: Session, project: Project, *, actor: User | None) -> Go
     with registry.memoize_module_state():
         figures = Figures(
             categories=tuple(compute_categories(db, project)), reviews=tuple(compute_reviews(db, project, started.date())),
+            stale=tuple(compute_stale(db, project)),
         )
     run_by_id: uuid.UUID | None = None
     run_at: datetime | None = None
@@ -631,7 +674,7 @@ def refresh_snapshot(db: Session, project: Project, *, actor: User | None) -> Go
             run_at = previous.checks_run_at if previous is not None else None
         else:
             checks = ChecksFigure("runner_unavailable" if problem else "not_run")
-    payload = figures_to_json(Figures(figures.categories, figures.reviews, checks))
+    payload = figures_to_json(Figures(figures.categories, figures.reviews, checks, figures.stale))
     if previous is None:
         previous = GovernanceHealthSnapshot(project_id=project.id)
         db.add(previous)
@@ -735,7 +778,7 @@ class HealthView:
         source: `live` (computed for this request) or `snapshot`.
         computed_at: When the figures were read.
         stale: A change is not yet reflected (a refresh is already running).
-        categories, reviews, checks: The figures reduced to the types the viewer may read.
+        categories, reviews, checks, stale_records: The figures reduced to the types the viewer may read.
         checks_run_by_id, checks_run_at: Who ran the check results and when (a snapshot's carried-forward results are older
             than `computed_at`); `None` for live results, which are the viewer's own.
     """
@@ -748,6 +791,7 @@ class HealthView:
     checks: ChecksFigure
     checks_run_by_id: uuid.UUID | None = None
     checks_run_at: datetime | None = None
+    stale_records: tuple[StaleFigure, ...] = ()
 
 
 def restrict_to_viewer(db: Session, project: Project, viewer: User, figures: Figures) -> Figures:
@@ -782,6 +826,7 @@ def restrict_to_viewer(db: Session, project: Project, viewer: User, figures: Fig
         categories=tuple(c for c in figures.categories if c.open_to_members or readable(c.artefact_type)),
         reviews=tuple(r for r in figures.reviews if readable(r.artefact_type)),
         checks=ChecksFigure(figures.checks.status, checks),
+        stale=tuple(f for f in figures.stale if readable(f.artefact_type)),
     )
 
 
@@ -805,13 +850,16 @@ def build_view(
         checks = compute_checks(db, project, viewer) if checks_enabled(db, project) else ChecksFigure("not_enabled")
         figures = restrict_to_viewer(db, project, viewer, Figures(
             tuple(compute_categories(db, project)), tuple(compute_reviews(db, project, today)), checks,
+            tuple(compute_stale(db, project)),
         ))
-        return HealthView("live", started, False, figures.categories, figures.reviews, figures.checks)
+        return HealthView(
+            "live", started, False, figures.categories, figures.reviews, figures.checks, stale_records=figures.stale,
+        )
     snapshot, stale = served_snapshot(db, project, settings.mode)
     if snapshot is None:
         return HealthView("snapshot", datetime.now(UTC), True, (), (), ChecksFigure("not_run"))
     figures = restrict_to_viewer(db, project, viewer, figures_from_json(snapshot.payload))
     return HealthView(
         "snapshot", snapshot.computed_at, stale, figures.categories, figures.reviews, figures.checks,
-        snapshot.checks_run_by_id, snapshot.checks_run_at,
+        snapshot.checks_run_by_id, snapshot.checks_run_at, figures.stale,
     )

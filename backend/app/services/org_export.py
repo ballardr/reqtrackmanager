@@ -72,6 +72,7 @@ from app.services import (
     org_policies,
     overview_widgets,
     service_users,
+    stale_policy_bundle,
 )
 from app.services.audit import log_event
 from app.services.branding import FOOTER_POSITIONS
@@ -235,6 +236,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
         **org_policies.export_org(db, org.id),
         "code_prefixes": code_prefixes.export_overrides(db, org),
         **lifecycles.export_org(db, org, project_ref_by_id),
+        **stale_policy_bundle.export_org(db, org.id),
         **approval_separation.export_org(db, org, project_ref_by_id),
         # Configuration only: never a token, a hash or an address (`services.service_users.export_org`).
         "service_users": service_users.export_org(db, org),
@@ -920,6 +922,7 @@ def import_org_bundle(
         _import_module_content(db, org, data, file_bytes_by_ref, acting_user, users, warnings, None)
         project_id_by_ref = _import_projects(db, org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=None)
         lifecycles.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
+        stale_policy_bundle.import_org(db, org.id, data, acting_user.id, warnings)
         approval_separation.import_org(db, org, data, project_id_by_ref, acting_user.id, warnings.add)
         for _module_key, hooks in get_all_module_org_bundle_hooks():
             if hooks.import_with_projects is not None:
@@ -1113,6 +1116,7 @@ def merge_org_bundle(
             db, target_org, project_data_by_ref, file_bytes_by_ref, acting_user, users, warnings, resolutions=resolutions,
         )
         lifecycles.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add, keep_existing=True)
+        stale_policy_bundle.import_org(db, target_org.id, data, acting_user.id, warnings, keep_existing=True)
         approval_separation.import_org(db, target_org, data, project_id_by_ref, acting_user.id, warnings.add)
         for _module_key, hooks in get_all_module_org_bundle_hooks():
             if hooks.import_with_projects is not None:

@@ -40,7 +40,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
@@ -363,15 +363,22 @@ def withdraw(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, 
     )
 
 
-def abandon(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, request: EndRequest) -> RecordOutcome:
+def abandon(
+    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, request: EndRequest, *, system: bool = False,
+    audit_detail: dict[str, Any] | None = None,
+) -> RecordOutcome:
     """Abandons a record in a working state with a reason: it was never in force, so no approval applies.
 
     Args:
         db: Active session (not committed).
-        user: The person abandoning (the type's entry guard for its Abandoned state decides who may).
+        user: The person abandoning (the type's entry guard for its Abandoned state decides who may); the organisation's
+            system user for an automatic abandon.
         artefact_type: The registered record type.
         record_id: The record.
         request: The reason, note and successor (for Replaced).
+        system: `True` for an abandon made by policy (`services.record_staleness`): the type's rights guard is not asked,
+            because the policy is the authority and `user` is the system user, who holds no right.
+        audit_detail: Extra keys for the audit event (the policy source and thresholds of an automatic abandon).
 
     Returns:
         The overlay row now on the record.
@@ -398,13 +405,14 @@ def abandon(db: Session, user: User, artefact_type: str, record_id: uuid.UUID, r
     if target is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be abandoned from {definition.labels.get(current, current)}.")
     reason, note, successor = _validated_end(db, request, END_ABANDONED, artefact_type, record_id, owner)
-    _guard(db, user, definition, owner, record_id, target)
+    if not system:
+        _guard(db, user, definition, owner, record_id, target)
     previous_version = access.version_id(db, record_id) if access.version_id is not None else None
     _do_move(db, user, access, record_id, target, note)
     return _record_end(
         db, user, artefact_type, record_id, owner, end_kind=STATE_KIND_ABANDONED, previous_state=current, target_state=target,
         previous_version_id=previous_version, reason=reason, note=note, successor=successor, action=AUDIT_ABANDONED,
-        summary_prefix="abandoned",
+        summary_prefix="abandoned", audit_detail=audit_detail,
     )
 
 
@@ -476,7 +484,7 @@ def _record_end(
     db: Session, user: User, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner, *, end_kind: str,
     previous_state: str, target_state: str, previous_version_id: uuid.UUID | None,
     reason: tuple[uuid.UUID | None, str, str], note: str | None, successor: tuple[str | None, uuid.UUID | None],
-    action: str, summary_prefix: str,
+    action: str, summary_prefix: str, audit_detail: dict[str, Any] | None = None,
 ) -> RecordOutcome:
     """Writes the overlay row, the audit event and the announcement of a Withdrawn or Abandoned record (the shared body of
     `record_withdrawal` and `abandon`)."""
@@ -500,7 +508,7 @@ def _record_end(
         detail={
             "from": previous_state, "to": target_state, "reason_kind": kind, "reason_name": name,
             "successor_type": successor_type, "successor_id": str(successor_id) if successor_id else None,
-            "has_note": note is not None,
+            "has_note": note is not None, **(audit_detail or {}),
         },
     )
     _announce(db, owner, artefact_type, record_id, "withdrawn", f"{summary_prefix} ({name})", user)
@@ -717,6 +725,27 @@ def restart(
     )
     _announce(db, owner, artefact_type, record_id, "reinstated", "restarted as a draft", user)
     return Restarted()
+
+
+def restarts_as_copy(definition: LifecycleDefinition, artefact_type: str, owner: RecordOwner) -> bool:
+    """Whether a Withdrawn record of this type is restarted as a copy: a project record of a copyable type.
+
+    Args:
+        definition: The type's lifecycle.
+        artefact_type: The registered record type.
+        owner: Who owns the record.
+
+    Returns:
+        `True` when `restart` makes a copy for a Withdrawn record, so no move back along the path is needed.
+    """
+    from app.modules.registry import get_record_table_providers
+    from app.services.record_copy import copy_capability
+
+    provider = get_record_table_providers().get(artefact_type)
+    return not (
+        provider is None or definition.record_model is None or owner.project_id is None
+        or copy_capability(provider, artefact_type) is not None
+    )
 
 
 def _restart_as_copy(

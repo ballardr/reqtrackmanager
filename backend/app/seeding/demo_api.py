@@ -242,6 +242,16 @@ def accept_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dic
     return r.json()
 
 
+def close_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dict:
+    """Completes an accepted Pain Point, which locks its scores."""
+    r = web.post(
+        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/close",
+        json={}, headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
 def get_pain_point_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
     """Returns the org's Pain point scoring levels as `{axis_key: {level_name: level_id}}`."""
     r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)

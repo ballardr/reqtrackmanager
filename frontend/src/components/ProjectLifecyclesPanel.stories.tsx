@@ -7,9 +7,13 @@ import { buildDefinitionsApi, buildProjectDefinitions, buildRefusedStatus } from
 import {
   buildDecisionLifecycle, buildLifecyclesApi, buildPainPointLifecycle, buildProjectLifecycles, buildProjectSkip,
 } from "../testing/lifecycleFixtures";
+import { buildStalePolicyApi } from "../testing/stalePolicyFixtures";
+import { withRouter } from "../testing/storybook-helpers";
 import { ProjectLifecyclesPanel } from "./ProjectLifecyclesPanel";
 
-const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi() });
+const fakes = freshArgs({
+  api: () => buildLifecyclesApi(), separationApi: () => buildApprovalSeparationApi(), staleApi: () => buildStalePolicyApi(),
+});
 
 /**
  * Project Administration, Lifecycles: a checkbox per optional state of each record type, a required state shown locked,
@@ -18,6 +22,7 @@ const fakes = freshArgs({ api: () => buildLifecyclesApi(), separationApi: () => 
 const meta: Meta<typeof ProjectLifecyclesPanel> = {
   title: "Components/ProjectLifecyclesPanel",
   component: ProjectLifecyclesPanel,
+  decorators: [withRouter("/")],
   beforeEach: fakes.beforeEach,
   args: { projectId: "project-1", ...fakes.args },
 };

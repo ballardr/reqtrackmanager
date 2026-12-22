@@ -572,6 +572,25 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             params=[_ORG_ID, _PROFILE_ID, _body("forbidden", "boolean", "true forbids skipping.", required=True)],
         ),
         McpToolDefinition(
+            name="set_profile_stale_policy",
+            description=(
+                "Sets the stale record thresholds a profile requires of one record type (or `*`): whole days without activity "
+                "before a reminder and, optionally, before an automatic abandon. `get_profile_lifecycle_policy` reads them."
+            ),
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/lifecycle-stale",
+            params=[
+                _ORG_ID, _PROFILE_ID,
+                _body("artefact_type", "string", "The registered record type, or `*` for every type with a working state.", required=True),
+                _body("remind_after_days", "integer", "Days without activity before the reminder (1 to 3650).", required=True),
+                _body("abandon_after_days", "integer", "Days before the automatic abandon, more than the reminder; null for none.", nullable=True),
+                _body("post_comment", "boolean", "Whether the reminder is also posted as a comment by the System user."),
+                _body(
+                    "abandon_reason_id", "uuid", "An organisation Abandoned reason to record instead of Inactive; null for Inactive.",
+                    nullable=True,
+                ),
+            ],
+        ),
+        McpToolDefinition(
             name="get_profile_stage_workflow_policy",
             description=(
                 "The organisation stage workflow a profile requires of its projects, how it binds them and the workflows it may "

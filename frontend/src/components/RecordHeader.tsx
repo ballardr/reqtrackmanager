@@ -36,6 +36,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { withDetailRank } from "./detailCardOrder";
 import { LinkReviewNote } from "./LinkReviewNote";
 import { RecordOutcomeNote } from "./RecordOutcomeNote";
+import { RecordStaleNote } from "./RecordStaleNote";
 import type { RecordTablesApi } from "../api/recordTables";
 import { useCopyAction, type CopyTarget } from "../hooks/useCopyRecord";
 import { useEndStateActions, type EndStateTarget } from "../hooks/useEndStateActions";
@@ -160,6 +161,7 @@ export function RecordHeader({
       )}
       {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
       <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} />
+      <RecordStaleNote stale={endActions.endState?.stale} />
       {endState && <LinkReviewNote count={endActions.endState?.links_to_review ?? 0} recordId={endState.recordId} />}
       {lifecycle && <LifecycleTrack {...lifecycle} />}
       {copyAction.dialog}

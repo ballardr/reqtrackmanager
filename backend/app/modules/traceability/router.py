@@ -148,8 +148,9 @@ from app.modules.traceability.schemas import (
     StageWorkflowRequirementSet,
 )
 from app.routers import setup_files as setup_files_routes
+from app.schemas.stale_policy import StaleReasonOut, StaleRowIn, StaleRowOut, StaleTypeOut
 from app.services import approval_policy as core_approval
-from app.services import configuration_enforcement, managed_grants
+from app.services import configuration_enforcement, managed_grants, stale_policy
 from app.services.principals import principal_out
 from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 from app.services.rbac import (
@@ -411,6 +412,15 @@ def _lifecycle_out(db: Session, profile: GovernanceProfile) -> ProfileLifecycleO
             for t in policy.types
         ],
         skip_forbidden=policy.skip_forbidden,
+        stale=[
+            StaleRowOut(
+                artefact_type=r.artefact_type, remind_after_days=r.remind_after_days, abandon_after_days=r.abandon_after_days,
+                post_comment=r.post_comment, abandon_reason_id=r.abandon_reason_id,
+            )
+            for r in policy.stale
+        ],
+        stale_types=[StaleTypeOut(artefact_type=t, label=label, can_abandon=can) for t, label, can in stale_policy.stale_types()],
+        stale_reasons=[StaleReasonOut(id=r.id, name=r.name) for r in stale_policy.offered_reasons(db, org.id)],
     )
 
 
@@ -448,6 +458,40 @@ def set_profile_lifecycle_required(
         db, profile=profile, artefact_type=artefact_type, required=payload.required, actor_id=current_user.id,
     )
     announce(db, profile, current_user, "has a changed lifecycle policy")
+    db.commit()
+    return _lifecycle_out(db, profile)
+
+
+@router.post("/profiles/{profile_id}/lifecycle-stale", response_model=ProfileLifecycleOut, dependencies=_lifecycle_guards)
+def set_profile_stale(
+    organization_id: UUID, profile_id: UUID, payload: StaleRowIn, current_user: User = Depends(_manage),
+    db: Session = Depends(get_db),
+) -> ProfileLifecycleOut:
+    """Sets the days without activity after which a profile asks for a reminder, and an automatic abandon, of one record type."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
+    lifecycle_policy.set_stale(
+        db, profile=profile, artefact_type=payload.artefact_type, remind_after_days=payload.remind_after_days,
+        abandon_after_days=payload.abandon_after_days, post_comment=payload.post_comment,
+        abandon_reason_id=payload.abandon_reason_id, actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has a changed lifecycle policy")
+    db.commit()
+    return _lifecycle_out(db, profile)
+
+
+@router.delete(
+    "/profiles/{profile_id}/lifecycle-stale/{artefact_type}", response_model=ProfileLifecycleOut, dependencies=_lifecycle_guards,
+)
+def delete_profile_stale(
+    organization_id: UUID, profile_id: UUID, artefact_type: str, current_user: User = Depends(_manage),
+    db: Session = Depends(get_db),
+) -> ProfileLifecycleOut:
+    """Removes the stale thresholds a profile sets for one record type (or `*`)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LIFECYCLE_KIND)
+    if lifecycle_policy.delete_stale(db, profile=profile, artefact_type=artefact_type, actor_id=current_user.id):
+        announce(db, profile, current_user, "has a changed lifecycle policy")
     db.commit()
     return _lifecycle_out(db, profile)
 

@@ -11,7 +11,7 @@
  *   project the organisation exempts as free to turn it off.
  * - Offer the project's one switch for skipping steps on a record, locked when the organisation or a governance profile forbids it.
  * - Name the governance profiles that require a state or forbid skipping, and keep such a state locked for a project the organisation exempts (an exemption lifts only the organisation's own requirement).
- * - Show the Approval section (`ApprovalSeparationSection`) after the types.
+ * - Show the "Inactive records" group (`StalePolicySection`) and the Approval section (`ApprovalSeparationSection`) after the types.
  * - Where the organisation does not allow the project its own lifecycle settings, say so, lock the boxes and offer to
  *   remove the choices the project holds.
  *
@@ -19,11 +19,12 @@
  * preview draws the steps that are on, so the person sees the path Promote will follow. The skipping switch is one
  * setting for the whole project, not one per type, and shows before the types.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { approvalSeparationApi, type ApprovalSeparationApi } from "../api/approvalSeparation";
 import { lifecyclesApi, type LifecyclesApi, type ProjectLifecycle, type ProjectLifecycles, type ProjectSkip } from "../api/lifecycles";
 import type { ProjectDefinitionsApi } from "../api/projectDefinitions";
+import { stalePolicyApi, type StalePolicyApi } from "../api/stalePolicy";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -35,22 +36,27 @@ import { HeadedSection } from "./HeadedSection";
 import { LifecycleTrack } from "./LifecycleTrack";
 import { ProjectDefinitionNotice } from "./ProjectDefinitionNotice";
 import { Spinner } from "./Spinner";
+import { StalePolicySection } from "./StalePolicySection";
 
 /**
  * @param projectId The project whose lifecycles are configured.
  * @param api The calls (the live ones by default).
  * @param separationApi The approval separation calls (the live ones by default).
  * @param definitionsApi The calls for the organisation's control (the live ones by default).
+ * @param staleApi The inactivity threshold calls (the live ones by default).
  */
 export function ProjectLifecyclesPanel({
-  projectId, api = lifecyclesApi, separationApi = approvalSeparationApi, definitionsApi,
-}: { projectId: string; api?: LifecyclesApi; separationApi?: ApprovalSeparationApi; definitionsApi?: ProjectDefinitionsApi }) {
+  projectId, api = lifecyclesApi, separationApi = approvalSeparationApi, definitionsApi, staleApi,
+}: {
+  projectId: string; api?: LifecyclesApi; separationApi?: ApprovalSeparationApi; definitionsApi?: ProjectDefinitionsApi; staleApi?: StalePolicyApi;
+}) {
   const strings = useStrings();
   const text = strings.lifecycleSettings;
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectLifecycles | null>(null);
   const [failed, setFailed] = useState(false);
   const definition = useProjectDefinition(projectId, "lifecycle", definitionsApi);
+  const stale = useMemo(() => staleApi ?? stalePolicyApi.project(projectId), [staleApi, projectId]);
 
   const load = useCallback(async () => {
     try {
@@ -96,6 +102,7 @@ export function ProjectLifecyclesPanel({
           key={lifecycle.artefact_type} lifecycle={lifecycle} canManage={data.can_manage} allowed={definition.allowed} onSave={save}
         />
       ))}
+      <StalePolicySection api={stale} readOnly={!data.can_manage || !definition.allowed} />
       <ApprovalSeparationSection projectId={projectId} api={separationApi} />
     </div>
   );

@@ -50,6 +50,7 @@ from app.modules.traceability.schemas import (
     HealthRunnerOut,
     HealthSettingsIn,
     HealthSettingsOut,
+    HealthStaleOut,
 )
 from app.services import reading_terms
 from app.services.client_date import effective_today
@@ -122,6 +123,13 @@ def _view_out(
         ],
         reviews=[HealthReviewOut(artefact_type=r.artefact_type, label=reading_terms.type_name(r.artefact_type, r.label), due=r.due)
             for r in view.reviews],
+        stale_records=[
+            HealthStaleOut(
+                artefact_type=f.artefact_type, label=reading_terms.type_name(f.artefact_type, f.label), stale=f.stale,
+                due_to_abandon=f.due_to_abandon,
+            )
+            for f in view.stale_records
+        ],
         checks=HealthChecksOut(
             status=checks.status,
             run_by=None if view.source == "live" else _runner_out(db, view.checks_run_by_id),

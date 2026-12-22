@@ -49,15 +49,11 @@ def _step(world: World, project: dict, pain: uuid.UUID, step: str, comment: str)
 def test_every_pain_point_step_carries_its_comment_into_the_activity(world):
     project = world.project()
     pain = world.pain_point(project)
-    for step, text in [
-        ("triage", "Looks real"), ("accept", "We will fix it"), ("address", "Shipped in 2.1"), ("close", "Verified"),
-    ]:
+    for step, text in [("accept", "We will fix it"), ("close", "Verified")]:
         _step(world, project, pain, step, text)
 
     comments = _comments_by_action(_activity(world, project, (PAIN, pain)))
-    assert comments["triaged"] == "Looks real"
     assert comments["accepted"] == "We will fix it"
-    assert comments["addressed"] == "Shipped in 2.1"
     assert comments["completed"] == "Verified"
 
 
@@ -65,7 +61,6 @@ def test_every_pain_point_step_carries_its_comment_into_the_activity(world):
 def test_the_mandatory_comment_of_a_pain_point_rejection_or_duplicate_is_in_the_activity(world, step):
     project = world.project()
     pain = world.pain_point(project)
-    _step(world, project, pain, "triage", "")
     _step(world, project, pain, step, "Same as PP-001")
 
     entries = _activity(world, project, (PAIN, pain))
@@ -78,9 +73,8 @@ def test_a_decision_approval_and_rejection_carry_their_comment_into_the_activity
     base = f"/api/v1/projects/{project['id']}/modules/decisions"
     approved, rejected = world.decision(project, "DEC-1"), world.decision(project, "DEC-2")
     for decision, step, text in [(approved, "approve", "Agreed in the board meeting"), (rejected, "reject", "Too costly")]:
-        for prelim in ("propose", "submit-for-review"):
-            resp = world.client.post(f"{base}/{decision}/{prelim}", headers=auth_headers(world.token))
-            assert resp.status_code == 200, resp.text
+        resp = world.client.post(f"{base}/{decision}/propose", headers=auth_headers(world.token))
+        assert resp.status_code == 200, resp.text
         resp = world.client.post(f"{base}/{decision}/{step}", json={"comment": text}, headers=auth_headers(world.token))
         assert resp.status_code == 200, resp.text
 

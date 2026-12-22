@@ -30,7 +30,7 @@ import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { projectGovernanceApi } from "./api";
 import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY, groupId, roleId, sourceLabel } from "./approverRoles";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalPolicy } from "./types";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */

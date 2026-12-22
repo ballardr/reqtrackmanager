@@ -29,6 +29,7 @@ function fakeApi(read: EndState): EndStateApi {
     get: fn(async () => read), reasons: fn(async () => REASONS),
     withdraw: fn(async () => stateOf({ state: "withdrawn", kind: "withdrawn" })),
     abandon: fn(async () => stateOf({ state: "abandoned", kind: "abandoned" })),
+    stillNeeded: fn(async () => undefined),
     reinstate: fn(async () => stateOf({})),
     restart: fn(async () => stateOf({ state: "draft", kind: null })),
     reopen: fn(async () => stateOf({ state: "assessed", kind: null })),
@@ -136,6 +137,55 @@ export const WorkingRecordOffersAbandon: Story = {
     await userEvent.selectOptions(dialog.getByLabelText(/^Reason/), "r-not");
     await userEvent.click(dialog.getByRole("button", { name: "Abandon" }));
     await waitFor(() => expect(args.endState?.onChanged).toHaveBeenCalled());
+  },
+};
+
+const STALE = {
+  last_activity_at: "2026-11-01T00:00:00Z", idle_days: 21, remind_after_days: 14, abandon_after_days: 60,
+  remind_at: "2026-11-15T00:00:00Z", abandon_at: "2099-12-31T00:00:00Z", reminded_at: null, remind_source: "organization",
+  abandon_source: "organization", reminder_due: true, can_confirm: true,
+};
+
+/** A draft under a stale policy offers Still needed to a person who may confirm it; confirming reads the standing again. */
+export const StillNeededRestartsTheClock: Story = {
+  args: { endState: { ...TARGET, api: fakeApi(stateOf({ state: "draft", kind: "draft", stale: STALE })) } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Decision actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Still needed" }));
+    await waitFor(() => expect(args.endState?.api?.stillNeeded).toHaveBeenCalledWith(
+      { projectId: "project-1", organizationId: undefined }, "decision", "dec-1",
+    ));
+    await expect(await within(document.body).findByText("Recorded as still needed.")).toBeInTheDocument();
+  },
+};
+
+/** A person who may not confirm sees no Still needed row. */
+export const NoStillNeededWithoutPermission: Story = {
+  args: { endState: { ...TARGET, api: fakeApi(stateOf({ state: "draft", kind: "draft", stale: { ...STALE, can_confirm: false } })) } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const names = await recordActionNames(canvas, "Decision").catch(() => [] as string[]);
+    await expect(names).not.toContain("Still needed");
+  },
+};
+
+/** A reminded record says so and when the automatic abandon follows; a record whose reminder is not yet due says nothing. */
+export const ReminderIsStated: Story = {
+  args: { endState: { ...TARGET, api: fakeApi(stateOf({ state: "draft", kind: "draft", stale: { ...STALE, reminded_at: "2026-11-15T01:00:00Z" } })) } },
+  play: async ({ canvasElement }) => {
+    const note = await within(canvasElement).findByTestId("record-stale");
+    await expect(note).toHaveTextContent("No activity for 21 days; a reminder was sent.");
+    await expect(note).toHaveTextContent("abandoned automatically from");
+  },
+};
+
+export const NothingSaidBeforeTheReminderIsDue: Story = {
+  args: { endState: { ...TARGET, api: fakeApi(stateOf({ state: "draft", kind: "draft", stale: { ...STALE, remind_at: "2099-01-01T00:00:00Z", reminder_due: false, idle_days: 2 } })) } },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => within(canvasElement).getByRole("button", { name: "Decision actions" }));
+    await expect(within(canvasElement).queryByTestId("record-stale")).not.toBeInTheDocument();
   },
 };
 

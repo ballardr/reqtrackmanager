@@ -57,6 +57,29 @@ export const EditsRequiredStates: Story = {
   },
 };
 
+/** A profile sets inactivity thresholds from a dialog; the call carries the values and the table shows the row the response holds. */
+export const SetsAnInactivityThreshold: Story = {
+  beforeEach: () => {
+    mockReads();
+    spyOn(api, "post").mockResolvedValue(profileLifecycle({
+      stale: [{ artefact_type: "requirement", remind_after_days: 14, abandon_after_days: 60, post_comment: false, abandon_reason_id: null }],
+    }));
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add threshold" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Add threshold" }));
+    await userEvent.selectOptions(dialog.getByLabelText(/^Record type/), "requirement");
+    await userEvent.type(dialog.getByLabelText(/^Remind after/), "14");
+    await userEvent.type(dialog.getByLabelText(/^Abandon after/), "60");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${URL}/lifecycle-stale`, {
+      artefact_type: "requirement", remind_after_days: 14, abandon_after_days: 60, post_comment: false, abandon_reason_id: null,
+    }));
+    await expect(await within(canvasElement).findByRole("table", { name: "Inactivity thresholds by record type" })).toBeInTheDocument();
+  },
+};
+
 /** The rule on skipping steps acts at once and ends in a toast. */
 export const ForbidsSkippingAtOnce: Story = {
   beforeEach: () => {

@@ -2,7 +2,7 @@
  * Module: hooks/useEndStateActions
  *
  * The end-state rows of a record's actions menu (docs/ux-style-guide.md, "Pattern: end states"): **Withdraw**,
- * **Abandon**, **Reinstate**, **Restart** and **Reopen**, through the one set of routes every record type with end states shares
+ * **Abandon**, **Still needed**, **Reinstate**, **Restart** and **Reopen**, through the one set of routes every record type with end states shares
  * (`api/endState`), so no record type needs end-state code of its own.
  *
  * Responsibilities:
@@ -119,11 +119,23 @@ export function useEndStateActions(
     }
   }, [showToast, target, recordLabel]);
 
+  /** Records that the record is still needed, then reads its standing again (the clock has restarted). */
+  async function confirmStillNeeded() {
+    try {
+      await calls.stillNeeded({ projectId, organizationId }, artefactType, recordId);
+      showToast(strings.stillNeeded.confirmed, "success");
+      await read();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.stillNeeded.failed), "error");
+    }
+  }
+
   if (!target || !state) return { items: [], dialog: null, endState: state };
   const ownerOf: EndStateOwner = { projectId, organizationId };
   const items: ActionMenuItem[] = [];
   if (state.can_withdraw) items.push({ key: "withdraw", label: strings.endState.withdraw, danger: true, onSelect: () => setOpen({ kind: "withdraw" }) });
   if (state.can_abandon) items.push({ key: "abandon", label: strings.endState.abandon, danger: true, onSelect: () => setOpen({ kind: "abandon" }) });
+  if (state.stale?.can_confirm) items.push({ key: "still-needed", label: strings.stillNeeded.action, onSelect: () => void confirmStillNeeded() });
   if (state.can_reinstate) items.push({ key: "reinstate", label: strings.endState.reinstate, onSelect: () => setOpen({ kind: "reinstate" }) });
   if (state.can_restart) items.push({ key: "restart", label: strings.endState.restart, onSelect: () => setOpen({ kind: "restart" }) });
   for (const to of state.reopen_to) {

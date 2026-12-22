@@ -69,6 +69,8 @@ const en = {
       record_review_due: "A record is due for review",
       record_review_overdue: "A record review is overdue",
       link_review_required: "A link needs review because a linked record left force",
+      record_stale_reminder: "A record has had no activity for some time",
+      record_abandoned_stale: "A record was abandoned automatically after no activity",
     },
   },
   login: {
@@ -4093,6 +4095,16 @@ const en = {
     textWarning: "The name is hard to read in this colour on the band.",
   },
   help: {
+    staleType:
+      "The record type the threshold applies to. Every record type applies to each type that has no row of its own; a row for a type takes precedence over it.",
+    staleRemindAfter:
+      "Whole days without activity after which the owners of a draft, and the approvers of a record under review, are reminded. A typical value is 14.",
+    staleAbandonAfter:
+      "Whole days without activity after which a reminded record is abandoned automatically, later than the reminder. Leave empty to send reminders only. The record is restarted as a draft to reverse it. A typical value is 60.",
+    stalePostComment:
+      "Also posts the reminder as a comment on the record, written by the System user. The comment never counts as activity.",
+    staleReason:
+      "The reason recorded when the record is abandoned automatically. The default is Inactive; choose an organisation reason of the Abandoned kind to name it differently.",
     groupManagers:
       "People who maintain this group's members without any other administrative right. A manager may add anyone to the group, including themselves, so the group's access reaches whoever a manager adds; every change is recorded.\nUser: that person manages the group.\nGroup: every member of that group manages it.\nManaging a group does not extend to the groups nested inside it.",
     groupMayAppoint:
@@ -5476,6 +5488,57 @@ const en = {
     daysValue: (days: number) => `${days} ${days === 1 ? "day" : "days"}`,
     never: "never",
     unlimited: "no limit",
+  },
+  stalePolicy: {
+    heading: "Inactive records",
+    sectionHelp:
+      "Reminds the owners of a draft, or of a record under review, that has had no activity, and can abandon it automatically. Activity is any change by a person: an edit, a new version, a move, a comment, a link, an attachment, a tag or Still needed. The shortest threshold set by the organisation, the project or a governance profile applies, and a project cannot lengthen one set above it. With no row, nothing is sent and nothing is abandoned.",
+    rowsHeading: "Thresholds",
+    inForceHeading: "In force",
+    inForceEmpty: "No inactivity threshold applies to any record type.",
+    add: "Add threshold",
+    edit: "Edit threshold",
+    remove: "Remove threshold",
+    removeConfirm: (type: string) => `Remove the inactivity threshold for ${type}? Records of the type are no longer reminded about or abandoned for inactivity by this setting.`,
+    removed: "Inactivity threshold removed.",
+    saved: "Inactivity threshold saved.",
+    loadFailed: "The inactivity thresholds could not be loaded.",
+    saveFailed: "The inactivity threshold could not be saved.",
+    removeFailed: "The inactivity threshold could not be removed.",
+    emptyRows: "No threshold is set here.",
+    emptyProfile: "This profile sets no inactivity threshold.",
+    recordType: "Record type",
+    remindAfter: "Remind after (days)",
+    abandonAfter: "Abandon after (days)",
+    postComment: "Post the reminder as a comment",
+    reason: "Reason recorded",
+    reasonDefault: "Inactive",
+    reminderOnly: "Reminder only",
+    commentYes: "Yes",
+    commentNo: "No",
+    source: "Source",
+    sourceOrganization: "Organisation",
+    sourceProject: "Project",
+    sourceProfile: (names: string[]) => (names.length > 0 ? `Governance profile: ${names.join(", ")}` : "Governance profile"),
+    rowActions: (type: string) => `Actions for ${type} inactivity threshold`,
+    tableLabel: "Inactivity thresholds by record type",
+    inForceLabel: "Inactivity thresholds in force by record type",
+    cannotAbandon: "This record type cannot be abandoned, so only a reminder can be set.",
+    remindInvalid: "Enter the days without activity before the reminder, as a whole number of at least 1.",
+    abandonInvalid: "The days before the automatic abandon must be a whole number later than the reminder.",
+  },
+  stillNeeded: {
+    action: "Still needed",
+    confirmed: "Recorded as still needed.",
+    failed: "Could not record that the record is still needed.",
+    standing: (days: number, abandonAt: string | null) =>
+      abandonAt
+        ? `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder is due. The record is abandoned automatically from ${abandonAt} unless there is activity.`
+        : `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder is due.`,
+    reminded: (days: number, abandonAt: string | null) =>
+      abandonAt
+        ? `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder was sent. The record is abandoned automatically from ${abandonAt} unless there is activity.`
+        : `No activity for ${days} ${days === 1 ? "day" : "days"}; a reminder was sent.`,
   },
   recordCopy: {
     label: "Copy",

@@ -2,11 +2,12 @@
 Module: modules.traceability.lifecycle_policy
 
 The lifecycle policy of governance profiles: which optional states a profile requires every project it applies to to keep
-on, and whether it forbids skipping steps. Registered as the `lifecycle_policies` part's policy resolver and profile
+on, whether it forbids skipping steps, and after how many days without activity a record in a working state is reminded
+about and abandoned automatically (`services.stale_policy`). Registered as the `lifecycle_policies` part's policy resolver and profile
 contributor.
 
 Responsibilities:
-- Write a profile's policy (`set_required`, `set_skip_forbidden`), validating against the registered lifecycles and
+- Write a profile's policy (`set_required`, `set_skip_forbidden`, `set_stale`, `delete_stale`), validating against the registered lifecycles and
   recording one audit event each (type and state keys only).
 - Read it for the organisation's profile screens (`profile_policy`).
 - Answer the core `GovernanceSeam.LIFECYCLE` for one project (`resolve_project_policy`): the union of what every profile
@@ -18,8 +19,9 @@ Design decisions:
 - Which profiles apply to a project (Enforced, Default not opted out, opted-in; exempt projects skipped) is decided by
   `profile_resolution`; this file only reads the rows of those profiles.
 - Merge rule: requirements are united and any one profile may forbid skipping, so a profile can only add to what binds a
-  project, never relax what another binds. A project's own turned-off states and the organisation's requirement are
-  merged the same way in `services.lifecycles`.
+  project, never relax what another binds. A stale threshold is the shortest any profile asks for, so a profile can only
+  shorten what another source allows, and the comment is posted when any profile asks. A project's own turned-off states
+  and the organisation's requirement are merged the same way in `services.lifecycles`.
 - A profile requires only optional states of a registered type (`services.lifecycles.validated_states`): a gated or
   path-end state is never optional, so no profile can turn off an approval.
 - Rows for a type or state that is no longer registered are kept and ignored by the core resolver, so a module being
@@ -35,7 +37,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException
@@ -43,21 +45,24 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.organization import Organization
+from app.models.record_outcome import EndReasonDefinition
 from app.modules.registry import LifecycleDefinition, get_lifecycles
-from app.modules.seams import LifecyclePolicy
+from app.modules.seams import LifecyclePolicy, StaleRule
 from app.modules.traceability._shared import removal_actor_id
 from app.modules.traceability.models import (
     GovernanceLifecycleRequirement,
     GovernanceLifecycleSkipPolicy,
     GovernanceProfile,
+    GovernanceStalePolicy,
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
-from app.services import lifecycles
+from app.services import lifecycles, stale_policy
 from app.services.audit import change_detail, log_event
 
 AUDIT_ENTITY_TYPE = "governance_profile"
 KIND_REQUIRED = "required_states"
 KIND_SKIP = "skip"
+KIND_STALE = "stale"
 
 
 @dataclass(frozen=True)
@@ -84,10 +89,12 @@ class ProfileLifecyclePolicy:
     Attributes:
         types: One entry per lifecycle with optional states that is in effect for the organisation, in type-name order.
         skip_forbidden: Whether the profile forbids skipping steps.
+        stale: The profile's stale threshold rows, by record type (`*` first).
     """
 
     types: list[TypePolicy]
     skip_forbidden: bool
+    stale: list[GovernanceStalePolicy] = field(default_factory=list)
 
 
 def _required_rows(db: Session, profile_id: uuid.UUID) -> dict[str, set[str]]:
@@ -124,7 +131,7 @@ def profile_policy(db: Session, organization: Organization, profile: GovernanceP
     forbidden = db.scalar(
         select(GovernanceLifecycleSkipPolicy.forbidden).where(GovernanceLifecycleSkipPolicy.profile_id == profile.id)
     )
-    return ProfileLifecyclePolicy(types=types, skip_forbidden=bool(forbidden))
+    return ProfileLifecyclePolicy(types=types, skip_forbidden=bool(forbidden), stale=profile_stale(db, profile.id))
 
 
 def _write_required(db: Session, profile_id: uuid.UUID, artefact_type: str, states: Sequence[str]) -> None:
@@ -197,6 +204,98 @@ def set_skip_forbidden(db: Session, *, profile: GovernanceProfile, forbidden: bo
     )
 
 
+def profile_stale(db: Session, profile_id: uuid.UUID) -> list[GovernanceStalePolicy]:
+    """The profile's stale threshold rows, by record type."""
+    return list(db.scalars(
+        select(GovernanceStalePolicy).where(GovernanceStalePolicy.profile_id == profile_id)
+        .order_by(GovernanceStalePolicy.artefact_type)
+    ))
+
+
+def _write_stale(
+    db: Session, profile: GovernanceProfile, artefact_type: str, remind: int, abandon: int | None, post_comment: bool,
+    reason_id: uuid.UUID | None,
+) -> None:
+    """Creates or replaces the profile's row for a type after validating it (flushed, not audited)."""
+    stale_policy.validate_row(db, profile.organization_id, artefact_type, remind, abandon, reason_id)
+    row = db.scalar(select(GovernanceStalePolicy).where(
+        GovernanceStalePolicy.profile_id == profile.id, GovernanceStalePolicy.artefact_type == artefact_type,
+    ))
+    if row is None:
+        row = GovernanceStalePolicy(profile_id=profile.id, artefact_type=artefact_type, remind_after_days=remind)
+        db.add(row)
+    row.remind_after_days, row.abandon_after_days = remind, abandon
+    row.post_comment, row.abandon_reason_id = post_comment, reason_id
+    db.flush()
+
+
+def set_stale(
+    db: Session, *, profile: GovernanceProfile, artefact_type: str, remind_after_days: int, abandon_after_days: int | None,
+    post_comment: bool, abandon_reason_id: uuid.UUID | None, actor_id: uuid.UUID,
+) -> None:
+    """Sets the stale thresholds a profile asks for one record type, or `*` for every type (one audit event).
+
+    Raises:
+        HTTPException: As `services.stale_policy.validate_row`.
+    """
+    before = next((r for r in profile_stale(db, profile.id) if r.artefact_type == artefact_type), None)
+    previous = None if before is None else {
+        "remind_after_days": before.remind_after_days, "abandon_after_days": before.abandon_after_days,
+        "post_comment": before.post_comment,
+    }
+    _write_stale(db, profile, artefact_type, remind_after_days, abandon_after_days, post_comment, abandon_reason_id)
+    log_event(
+        db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="stale_updated", actor_id=actor_id,
+        organization_id=profile.organization_id,
+        detail=change_detail(previous, {
+            "remind_after_days": remind_after_days, "abandon_after_days": abandon_after_days, "post_comment": post_comment,
+        }, name=profile.name, artefact_type=artefact_type),
+    )
+
+
+def delete_stale(db: Session, *, profile: GovernanceProfile, artefact_type: str, actor_id: uuid.UUID) -> bool:
+    """Removes the profile's stale thresholds for one record type (one audit event); `False` when it had none."""
+    row = next((r for r in profile_stale(db, profile.id) if r.artefact_type == artefact_type), None)
+    if row is None:
+        return False
+    log_event(
+        db, entity_type=AUDIT_ENTITY_TYPE, entity_id=profile.id, action="stale_updated", actor_id=actor_id,
+        organization_id=profile.organization_id,
+        detail=change_detail({
+            "remind_after_days": row.remind_after_days, "abandon_after_days": row.abandon_after_days,
+            "post_comment": row.post_comment,
+        }, None, name=profile.name, artefact_type=artefact_type),
+    )
+    db.delete(row)
+    db.flush()
+    return True
+
+
+def _merged_stale(rows: Sequence[GovernanceStalePolicy], names: Mapping[uuid.UUID, str], position: Mapping[uuid.UUID, int]) -> dict[str, StaleRule]:
+    """The profiles' stale rows merged per record type: the shortest threshold, the comment when any asks, the reason of the
+    first profile (in precedence order) whose abandon threshold won."""
+    merged: dict[str, StaleRule] = {}
+    for row in sorted(rows, key=lambda r: (r.artefact_type, position[r.profile_id])):
+        current = merged.get(row.artefact_type)
+        sources = (names[row.profile_id],) if current is None else (*current.sources, names[row.profile_id])
+        if current is None:
+            merged[row.artefact_type] = StaleRule(
+                remind_after_days=row.remind_after_days, abandon_after_days=row.abandon_after_days,
+                post_comment=row.post_comment, abandon_reason_id=row.abandon_reason_id, sources=sources,
+            )
+            continue
+        shorter_abandon = row.abandon_after_days is not None and (
+            current.abandon_after_days is None or row.abandon_after_days < current.abandon_after_days
+        )
+        merged[row.artefact_type] = StaleRule(
+            remind_after_days=min(current.remind_after_days or row.remind_after_days, row.remind_after_days),
+            abandon_after_days=row.abandon_after_days if shorter_abandon else current.abandon_after_days,
+            post_comment=current.post_comment or row.post_comment,
+            abandon_reason_id=row.abandon_reason_id if shorter_abandon else current.abandon_reason_id, sources=sources,
+        )
+    return merged
+
+
 # --- the seam ------------------------------------------------------------------------------------
 
 
@@ -231,11 +330,15 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> LifecyclePolic
         ),
         key=position.__getitem__,
     )
-    if not required and not forbidding:
+    stale_rows = list(db.scalars(
+        select(GovernanceStalePolicy).where(GovernanceStalePolicy.profile_id.in_(position))
+        .order_by(GovernanceStalePolicy.artefact_type, GovernanceStalePolicy.id)
+    ))
+    if not required and not forbidding and not stale_rows:
         return None
     return LifecyclePolicy(
         required={t: {s: tuple(n) for s, n in states.items()} for t, states in required.items()},
-        skip_forbidden_by=tuple(names[p] for p in forbidding),
+        skip_forbidden_by=tuple(names[p] for p in forbidding), stale=_merged_stale(stale_rows, names, position),
     )
 
 
@@ -244,7 +347,7 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> LifecyclePolic
 
 def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
     """`ProfileContributor.count_rows`: per profile, the record types it requires states of, plus one when it forbids
-    skipping steps."""
+    skipping steps, plus one for each record type (or `*`) it sets stale thresholds for."""
     counts: dict[uuid.UUID, int] = defaultdict(int)
     for profile_id, types in db.execute(  # query-order-ok: fills a count per profile
         select(GovernanceLifecycleRequirement.profile_id, func.count(func.distinct(GovernanceLifecycleRequirement.artefact_type)))
@@ -258,12 +361,18 @@ def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID,
         )
     ):
         counts[profile_id] += 1
+    for profile_id, stale in db.execute(  # query-order-ok: fills a count per profile
+        select(GovernanceStalePolicy.profile_id, func.count()).where(GovernanceStalePolicy.profile_id.in_(profile_ids))
+        .group_by(GovernanceStalePolicy.profile_id)
+    ).tuples():
+        counts[profile_id] += stale
     return dict(counts)
 
 
 def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
     """`ProfileContributor.export_rows`: one entry per type with required states (`kind` `required_states`, ordered by
-    type) and one `skip` entry when the profile forbids skipping steps."""
+    type), one `skip` entry when the profile forbids skipping steps and one `stale` entry per record type with stale
+    thresholds (the abandon reason is named, not referenced by id)."""
     required = _required_rows(db, profile_id)
     rows: list[dict[str, Any]] = [
         {"kind": KIND_REQUIRED, "artefact_type": artefact_type, "states": sorted(required[artefact_type])}
@@ -273,6 +382,21 @@ def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
         select(GovernanceLifecycleSkipPolicy.forbidden).where(GovernanceLifecycleSkipPolicy.profile_id == profile_id)
     ):
         rows.append({"kind": KIND_SKIP, "forbidden": True})
+    reasons = {
+        reason_id: name for reason_id, name in db.execute(
+            select(EndReasonDefinition.id, EndReasonDefinition.name).where(
+                EndReasonDefinition.id.in_([r.abandon_reason_id for r in profile_stale(db, profile_id) if r.abandon_reason_id])
+            )
+        )
+    }
+    rows.extend(
+        {
+            "kind": KIND_STALE, "artefact_type": r.artefact_type, "remind_after_days": r.remind_after_days,
+            "abandon_after_days": r.abandon_after_days, "post_comment": r.post_comment,
+            "abandon_reason": reasons.get(r.abandon_reason_id) if r.abandon_reason_id else None,
+        }
+        for r in profile_stale(db, profile_id)
+    )
     return rows
 
 
@@ -292,18 +416,55 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
             _write_required(db, profile_id, artefact_type, states)
         elif kind == KIND_SKIP:
             _write_skip(db, profile_id, bool(entry.get("forbidden")))
+        elif kind == KIND_STALE:
+            _import_stale(db, profile_id, entry, warn)
         else:
             warn("A lifecycle policy entry of an unknown kind was not imported.")
 
 
+def _import_stale(db: Session, profile_id: uuid.UUID, entry: Mapping[str, Any], warn: Callable[[str], None]) -> None:
+    """Writes one `stale` bundle entry; an entry that fails validation, or names a reason the organisation lacks, is reported
+    through `warn` (the reason is then left out) and skipped when invalid."""
+    profile = db.get(GovernanceProfile, profile_id)
+    artefact_type = str(entry.get("artefact_type", ""))
+    if profile is None:
+        return
+    reason_id: uuid.UUID | None = None
+    name = entry.get("abandon_reason")
+    if name:
+        reason_id = db.scalar(select(EndReasonDefinition.id).where(
+            EndReasonDefinition.organization_id == profile.organization_id, EndReasonDefinition.name == str(name),
+        ))
+        if reason_id is None:
+            warn(f"The abandon reason {name!r} of the stale policy for {artefact_type or 'an unnamed type'} does not exist and was left out.")
+    try:
+        _write_stale(
+            db, profile, artefact_type, int(entry.get("remind_after_days") or 0), _optional_int(entry.get("abandon_after_days")),
+            bool(entry.get("post_comment")), reason_id,
+        )
+    except HTTPException as error:
+        warn(f"The stale policy for {artefact_type or 'an unnamed type'} was not imported: {error.detail}")
+
+
+def _optional_int(value: Any) -> int | None:
+    """`value` as an integer, `None` for none."""
+    return None if value in (None, "") else int(value)
+
+
 def row_key(row: Mapping[str, Any]) -> str:
-    """`ProfileContributor.row_key`: a required-states row is identified by its record type; the skip row is one."""
-    return KIND_SKIP if row.get("kind") == KIND_SKIP else f"{KIND_REQUIRED}:{row.get('artefact_type', '')}"
+    """`ProfileContributor.row_key`: a required-states row is identified by its record type, a stale row by its record type
+    under `stale`; the skip row is one."""
+    if row.get("kind") == KIND_SKIP:
+        return KIND_SKIP
+    if row.get("kind") == KIND_STALE:
+        return f"{KIND_STALE}:{row.get('artefact_type', '')}"
+    return f"{KIND_REQUIRED}:{row.get('artefact_type', '')}"
 
 
 def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
-    """`ProfileContributor.remove_rows`: clears the required states of each given type (`set_required`) and lets the
-    profile allow skipping steps again (`set_skip_forbidden`), so each removal is audited as on the screen. A type that
+    """`ProfileContributor.remove_rows`: clears the required states of each given type (`set_required`), lets the
+    profile allow skipping steps again (`set_skip_forbidden`) and removes its stale thresholds of a type
+    (`delete_stale`), so each removal is audited as on the screen. A type that
     cannot be set is reported through `warn` and kept."""
     profile = db.get(GovernanceProfile, profile_id)
     if profile is None:
@@ -313,6 +474,8 @@ def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
         try:
             if entry.get("kind") == KIND_SKIP:
                 set_skip_forbidden(db, profile=profile, forbidden=False, actor_id=actor_id)
+            elif entry.get("kind") == KIND_STALE:
+                delete_stale(db, profile=profile, artefact_type=str(entry.get("artefact_type", "")), actor_id=actor_id)
             else:
                 set_required(db, profile=profile, artefact_type=str(entry.get("artefact_type", "")), required=[], actor_id=actor_id)
         except HTTPException as error:

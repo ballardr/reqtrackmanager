@@ -40,7 +40,7 @@ from app.modules.registry import (
     is_module_enabled,
     resolve_org_subcomponent_state,
 )
-from app.services import bundle_record_links
+from app.services import bundle_record_links, stale_policy_bundle
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.files import read_file, resolve_bundle_files
 from app.services.report_folder_bundle import export_project_folders, import_project_folders
@@ -195,4 +195,6 @@ def copy_module_content(
     # The template's own scoring configuration (default model, offered models, bands, thresholds, cell ratings), once
     # the custom models and axes it names exist in the new project.
     import_project_scoring(db, new_project, export_project_scoring(db, source), warnings)
+    # The template's stale thresholds are configuration, copied as they are.
+    stale_policy_bundle.import_project(db, new_project, stale_policy_bundle.export_project(db, source), creator.id, warnings)
     db.flush()

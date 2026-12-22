@@ -26,7 +26,7 @@ import { profileApi } from "./api";
 import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { ApproverRoleChips } from "./ApproverRolesField";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY } from "./approverRoles";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyOut, ApprovalPolicyValues, ProfileApproval } from "./types";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */

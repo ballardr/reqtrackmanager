@@ -214,5 +214,9 @@ CORE_REVIEW_ADAPTERS: dict[str, ReviewAdapter] = {
 
 def send_due_review_reminders(db: Session) -> None:
     """Daily sweep (C-R-08): sends every review reminder that is due, for requirements and for any other type whose adapter
-    hands over its reminders (`services.review_engine.send_review_reminders`)."""
+    hands over its reminders (`services.review_engine.send_review_reminders`), then the stale record sweep
+    (`services.record_staleness.run_sweep`)."""
+    from app.services import record_staleness
+
     review_engine.send_review_reminders(db)
+    record_staleness.run_sweep(db)

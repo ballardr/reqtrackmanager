@@ -28,7 +28,7 @@ import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useProjectPeople } from "../../hooks/useProjectPeople";
 import { projectGovernanceApi } from "./api";
 import { reviewValuesOf, sourceLabel } from "./policyText";
-import { PolicyTable } from "./PolicyTable";
+import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProjectReview, ProjectReviewType, ReviewSettingsValues } from "./types";
 

@@ -4809,6 +4809,37 @@ flowchart LR
 
 A part of another project or an organisation-owned part is never listed. A part another live record uses is approved with the record (it is the same record) but is never withdrawn with it; a request that names one is refused (409). The audit trail holds each part's own event and one `parts_moved` event on the record with the count and codes. Architecture: a block diagram's parts are the elements it places and the connections it draws; a state machine diagram's parts are its described element and that element's connections.
 
+### 4l36c. Stale records: reminders and automatic abandon
+
+A draft or a record under review that has had no activity for a number of days is reminded about once and, optionally, abandoned automatically. A policy row sets whole days before the reminder and, later, before the abandon, for one record type or for `*` (every type with a working state). It is set by the organisation (`OrganizationStalePolicy`), a project (`ProjectStalePolicy`, the nearest ancestor's rows when a project has none) and a governance profile (the Traceability module's `GovernanceStalePolicy`, handed to core through `LifecyclePolicy.stale`). The shortest value of each threshold wins, a project cannot lengthen a profile's, and with no row the policy is off. No core file names a record type: the sweep reads each registered lifecycle (`working_states`) and its search provider.
+
+```mermaid
+flowchart LR
+    S["daily review sweep"] --> C["candidates: records in a working state past the reminder threshold"]
+    C --> A["last activity: edits, versions, comments, links by a person; Still needed"]
+    A --> Q{"idle for the reminder threshold?"}
+    Q -->|no| N["nothing"]
+    Q -->|yes, not yet reminded for this activity| R["reminder: notification to owners and approvers, optional System comment, reminder row"]
+    Q -->|reminded at least one day ago and idle for the abandon threshold| B["abandon(system): Inactive, audit actor System, owner notified"]
+    P["any person's activity"] --> A
+    B --> X["Restart returns the record to a draft"]
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Policy | `services/stale_policy.py`, `models/stale_policy.py` | Rows, validation (a type with a working state, the abandon later than the reminder, a type that can be abandoned, an organisation reason of the Abandoned kind), the merge of the three sources and the audited writers. |
+| Sweep | `services/record_staleness.py` | `run_sweep` runs from `services.reviews.send_due_review_reminders` (the daily review sweep, no job of its own). Reads are bulk (a statement count independent of the records); a reminder row (`RecordStaleReminder`) holds the activity instant it answered, so any later activity re-arms the reminder, and an abandon needs a reminder for the same activity sent at least a day before. |
+| Activity | `record_staleness.last_activity` | The record's own change instant, the audit events about it and its comments by a person, and the link events that name it. The System user's events, events with no actor and opening a record are not activity. |
+| System user | `services/system_actor.py` | One reserved service user per organisation (`ServiceUserProfile.is_system`) created on first use: no password, token, sign-in or organisation role, hidden from member lists and the service user list; it acts for the reminder comment and the abandon. |
+| Abandon | `services/withdrawal.abandon(system=True)` | The type's own move and audit event run; only its rights guard is skipped, since the policy is the authority. The audit event names the policy source, thresholds and idle days. A type that refuses is counted as skipped. |
+| Still needed | `POST .../artefacts/{type}/{id}/still-needed`, `confirm_still_needed` | A row of the actions menu for the right to abandon the record, its creator or an owner; counts as activity. The end-state read carries the record's `stale` standing. |
+| Routes | `routers/stale_policy.py` | `GET`/`POST`/`DELETE` `.../stale-policy` for an organisation and a project, and a profile's `POST`/`DELETE .../lifecycle-stale`. |
+| Bundles | `services/stale_policy_bundle.py` | The organisation and project bundles, a template copy and profile export and import carry the rows; reasons travel by name. |
+| Health | `traceability/health.py` | `StaleFigure` per record type: records past the reminder threshold and past the abandon threshold, shown only for types the viewer may read. |
+| MCP | `services/mcp_core_stale_tools.py` | The vocabularies `stale_policy` and `organization_stale_policy` (and the Traceability `profile_stale_policy`) and the tool `confirm_still_needed`. |
+
+Time shape: every instant is a past instant in UTC and a threshold is a whole number of days added to one, so no calendar date, timezone or `effective_today()` is involved. A reminder or an abandon notification is never audited with a person as actor. The decisions are in `docs/decisions.md`.
+
 ### 4l37. Links to records that left force
 
 When a record enters a Withdrawn, Rejected or Abandoned state, every typed link that points at it is **marked for review**: the link carries a nullable mark (the end that left force, why, the state entered, when). One path marks: `services.lifecycles.check_move` calls `services.link_review.after_move` for every state move, and `services.withdrawal.archive_record` calls `after_archive_change`. A Completed record does not mark. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link is never marked. A link made to a record that has already ended is marked at creation (`mark_new_link`); a record that returns to force (Reinstate, Restart, unarchive) clears its marks, and a link whose other end is still out of force keeps the mark for that end. A named successor of a Superseded record is exempt from the mark of that withdrawal.

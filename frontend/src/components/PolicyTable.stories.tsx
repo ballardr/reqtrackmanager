@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
-import { expectStressStable, stressText } from "../../testing/stressFixtures";
-import { withRouter } from "../../testing/storybook-helpers";
-import { TextStress } from "../../testing/TextStress";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { withRouter } from "../testing/storybook-helpers";
+import { TextStress } from "../testing/TextStress";
 import { PolicyTable, type PolicyColumn, type PolicyRow } from "./PolicyTable";
 
 interface Row extends PolicyRow {
@@ -21,7 +21,7 @@ const COLUMNS: PolicyColumn<Row>[] = [
 ];
 
 const meta: Meta<typeof PolicyTable<Row>> = {
-  title: "Modules/Governance/PolicyTable",
+  title: "Components/PolicyTable",
   decorators: [withRouter("/")],
   component: PolicyTable<Row>,
   args: {

@@ -123,6 +123,7 @@ from app.models.sequence import OrganizationSequenceCounter, ProjectSequenceCoun
 from app.models.server_role import UserServerRole
 from app.models.service_user import ServiceUserProfile
 from app.models.stage_workflow import ComponentStageState, StagePhasePlan, StageWorkflow, StageWorkflowPhase
+from app.models.stale_policy import OrganizationStalePolicy, ProjectStalePolicy, RecordStaleReminder
 from app.models.tag import ArtefactTag, Tag
 from app.models.user import User
 
@@ -145,6 +146,9 @@ __all__ = [
     "RecordCommentReaction",
     "RecordCommentPin",
     "RecordReview",
+    "OrganizationStalePolicy",
+    "ProjectStalePolicy",
+    "RecordStaleReminder",
     "ConfigurationApplication",
     "RecordOutcome",
     "OrganizationReinstateWindow",

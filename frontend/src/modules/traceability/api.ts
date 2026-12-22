@@ -7,6 +7,7 @@
  * and governance health with its settings. `organizationId` / `projectId` match the endpoint's scope.
  */
 import { api } from "../../api/client";
+import type { StaleRowInput } from "../../api/stalePolicy";
 import type {
   ConfigurationApply,
   ConfigurationRequirement,
@@ -96,6 +97,10 @@ export const profileApi = {
     api.get<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle`),
   setLifecycleRequired: (organizationId: string, profileId: string, artefactType: string, required: string[]) =>
     api.put<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle/${artefactType}`, { required }),
+  setStale: (organizationId: string, profileId: string, row: StaleRowInput) =>
+    api.post<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle-stale`, row),
+  removeStale: (organizationId: string, profileId: string, artefactType: string) =>
+    api.delete<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle-stale/${encodeURIComponent(artefactType)}`),
   setLifecycleSkip: (organizationId: string, profileId: string, forbidden: boolean) =>
     api.put<ProfileLifecycle>(`${profileUrl(organizationId, profileId)}/lifecycle/skip`, { forbidden }),
   stageWorkflow: (organizationId: string, profileId: string) =>

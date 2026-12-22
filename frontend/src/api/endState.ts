@@ -72,6 +72,24 @@ export interface RestartedAs {
   links_skipped: number;
 }
 
+/** A record's standing under the stale policy (`services/record_staleness.py`): present only while a policy applies to it. */
+export interface StaleState {
+  last_activity_at: string;
+  idle_days: number;
+  remind_after_days: number;
+  abandon_after_days: number | null;
+  remind_at: string;
+  abandon_at: string | null;
+  /** When the reminder for this period of inactivity was sent. */
+  reminded_at: string | null;
+  remind_source: string | null;
+  abandon_source: string | null;
+  /** The reminder threshold has passed. */
+  reminder_due: boolean;
+  /** The caller may confirm the record is still needed. */
+  can_confirm: boolean;
+}
+
 /** Where a record stands and which end-state moves the caller may make now. */
 export interface EndState {
   state: string;
@@ -88,6 +106,8 @@ export interface EndState {
   links_to_review: number;
   /** True when the record's type has parts that move with it (`api/lifecycleParts`). */
   has_parts: boolean;
+  /** Where the record stands under the stale policy, or null when no policy applies. */
+  stale?: StaleState | null;
 }
 
 /** One reason of a project's effective list. */
@@ -126,6 +146,8 @@ export interface EndStateApi {
   reinstate(owner: EndStateOwner, type: string, id: string, comment: string): Promise<EndState>;
   restart(owner: EndStateOwner, type: string, id: string, comment?: string): Promise<EndState>;
   reopen(owner: EndStateOwner, type: string, id: string, to?: string, comment?: string): Promise<EndState>;
+  /** Records that the record is still needed, which counts as activity. */
+  stillNeeded(owner: EndStateOwner, type: string, id: string): Promise<void>;
   /** The reasons a project offers: the organisation's list with the project's own changes. */
   reasons(projectId: string): Promise<EndReasonRow[]>;
   /** The parts a withdrawal can take with the record (a project's record whose type has parts); stories without parts omit it. */
@@ -147,6 +169,7 @@ export const endStateApi: EndStateApi = {
   restart: (owner, type, id, comment) => api.post<EndState>(`${base(owner, type, id)}/restart`, { comment: comment || null }),
   reopen: (owner, type, id, to, comment) =>
     api.post<EndState>(`${base(owner, type, id)}/reopen`, { to: to ?? null, comment: comment || null }),
+  stillNeeded: (owner, type, id) => api.post<void>(`${base(owner, type, id)}/still-needed`, {}),
   reasons: (projectId) => api.get<EndReasonRow[]>(`/api/v1/projects/${projectId}/end-reasons`),
   parts: (projectId, type, id) => lifecyclePartsApi.get(projectId, type, id, "withdraw"),
 };
