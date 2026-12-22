@@ -146,7 +146,7 @@ A click, or Enter on the keyboard, opens the expected dates of every status of a
 
 ## Renaming and deleting stages
 
-Anyone who can create a stage can also rename it inline or delete it. Deleting a stage requires picking another existing stage to reassign everything currently targeting it to — every requirement (and its full history, not just its current version) and every pending change request proposing that stage moves to the one picked. A stage with an approved baseline can't be deleted at all, since that would rewrite a permanent record of what was approved; if it's the project's only stage, there's nothing to reassign to either, so deletion is blocked either way.
+Anyone who can create a stage can also rename it inline or delete it. The delete dialog first lists what depends on the stage (requirements, change request proposals, tracks and expected dates) and states a refusal before anything is confirmed. Deleting a stage requires picking another existing stage to reassign everything currently targeting it to — every requirement (and its full history, not just its current version) and every pending change request proposing that stage moves to the one picked. A stage with an approved baseline can't be deleted at all, since that would rewrite a permanent record of what was approved; if it's the project's only stage, there's nothing to reassign to either, so deletion is blocked either way.
 
 ## Review deadlines and stage completion
 

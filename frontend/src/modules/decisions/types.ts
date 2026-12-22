@@ -51,22 +51,6 @@ export const DECISION_STATUS_TONE: Record<DecisionStatus, import("../../api/type
   abandoned: "muted",
 };
 
-// --- Relationship kinds -------------------------------------------------------
-
-export type DecisionRequirementLinkKind = "implements" | "affects";
-
-export const DECISION_REQUIREMENT_LINK_KIND_LABEL: Record<DecisionRequirementLinkKind, string> = {
-  implements: "Implements",
-  affects: "Affects",
-};
-
-export type DecisionDecisionLinkKind = "depends_on" | "conflicts_with";
-
-export const DECISION_DECISION_LINK_KIND_LABEL: Record<DecisionDecisionLinkKind, string> = {
-  depends_on: "Depends on",
-  conflicts_with: "Conflicts with",
-};
-
 // --- Decision types (the project's effective list) -----------------------------
 
 /** One entry of a project's Decision type list: an organisation type (with the project's overrides) or the project's own. */

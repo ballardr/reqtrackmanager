@@ -27688,3 +27688,31 @@ Every one of them was a thin wrapper over `services.withdrawal.archive_record` /
 **Open observation.** With `--workers=3` the new specification failed twice in 12 runs inside `setUpOrg` (the `/orgs` to organisation-administration redirect, and the Modules link, each within 5 seconds) and passed 24 of 24 runs at `--workers=2`. The step is the shared helper's, not the new screens'; it is not root-caused here.
 
 **Tests.** Storybook: `EvidenceLinker`, `MigrateVersionModal`, `ReviewsPanel` (standard scope, detail, evidence link and unlink, long text), `ProjectComplianceDetail` (migrate row, archived), `StandardNavSection`, `StandardWorkspacePage` (Reviews section), `RequirementAssessmentPanel` (required action evidence); all 37 Compliance story files (257 stories) pass. Playwright: `reviews-evidence-migration.spec.ts` (four tests) and the whole `modules/compliance` folder pass at two workers. `interface_coverage.py --check` reports 0 findings; `test_interface_coverage`, `test_doc_links`, `test_comment_style` and `test_route_specs` pass; every `scripts/check_*.py` passes.
+
+## Platform review, December 2026 (second review): Phase 15d, confirm the remaining reads (2026-12-23)
+
+**Decided by: User** (build the organisation-tier Assign standard; declare `tags/records` Not for people; retire the two Decision create routes; the Stakeholder typed relationships stay declared Not for people). **Agent** (the rest below).
+
+Of the 24 unconfirmed reads, none stays unconfirmed. The report moves to 2079 operations: 1984 reachable, 65 Not for people, 30 Known gap (the 15e and 15f items), 0 undeclared. The `_UNCONFIRMED` placeholder is removed from every declaration file, so "reachability still to be confirmed" is no longer a valid state: an operation is Reachable, Not for people, retired, built, or a Known gap with an owner.
+
+| Operation | Verdict | Reason |
+| --- | --- | --- |
+| `GET /system/policies` | Reachable (scan limit) | `PoliciesPanel` calls `api.get<(A \| B)[]>(path)`; the call pattern did not allow a parenthesised type inside a generic. `interface_scan.py` now does. |
+| `GET .../policies/{id}/versions/{version}` | Built | The version history of a policy gained **View text** per version (`VersionTextDialog`, `PolicyBodyView`). |
+| `GET .../stages/{id}/usage` | Built | Deleting a stage first shows what depends on it (`StageDeleteDialog` over `DeleteInUseDialog`) and states a refusal before the person confirms. |
+| `POST .../projects/{id}/project-compliance` at the organisation tier | Built | **Assign standard** on the organisation's standards list, with a required Project field; `AssignStandardModal` extracted from `ProjectCompliancePage` and shared. |
+| `GET .../requirements/{id}/activity`, `GET .../change-requests/{id}/activity` | Retired | The shared record activity route serves every type; no screen, test or MCP tool called these. |
+| `POST .../decisions/{id}/requirement-links`, `.../decision-links` | Retired (**User**) | The Links panel and the shared link route create every link; the typed routes had no screen. Tests use the service functions or the shared route. |
+| `GET /orgs/{id}/people/me`, `/projects/{id}/configuration`, `/files`, `/metrics`, `/people`, `/people/assignees`, `/tags/records`, `GET /system/modules` | Not for people | Read by API and agent clients; screens read the same data through other routes. |
+| Decisions relationships GET, propose POST | Not for people | The relationships are shown through the Links panel; `propose` is a released alias of submit for review. |
+| Scoring scheme GET (Product Feedback and Risk, org and project); Risk review GET one; Workflow Capture org steps GET and outline GET (org and project); Traceability profile rule GET one and definition-status GET; Stakeholders persona and stakeholder relationships, stakeholder groups | Not for people | Each has a list or composite route the screen reads; the one-record or alias route serves API and agent clients. |
+
+**Confirmation in the running application.** `interface-coverage-walk.spec.ts` now records every API response while it opens each named screen and fails when a screen calls a read in `READS_FOR_CLIENTS`, so each Not for people verdict above is checked against the application and not only the static scan.
+
+**Finding: link type "Affects".** The retired typed Decision routes and `create_supersession` created the link types "Affects" and "Supersedes" lazily; neither is a default (the defaults are Related to, Derives from, Satisfies, Refines, Depends on, Conflicts with, Implements, Allocated to, Verified by, Validated by, Mitigates, Equivalent to). No screen used the typed route, so no person loses a capability; the documentation now says an organisation adds "Affects" under Link types. The service functions `create_decision_requirement_link` and `create_decision_decision_link` stay for the tests.
+
+**Self-caused error, fixed.** Rewriting the Workflow Capture declarations dropped the real gap `PATCH .../workflow-types/{type_id}` (a type cannot be edited on a screen yet); restored for Phase 15f.
+
+**Found on the way and fixed.** `org-policies.spec.ts` failed at its member step because an organisation with more than one policy appears in the Policies menu as a collapsed group, and the step looked for the policy link only; it now opens the group first (verified by running it before and after).
+
+**Tests.** Backend (`-n 3`, 276 passed): `test_interface_coverage`, `test_end_routes_are_shared`, `test_comment_style`, `test_doc_links`, `test_mcp_skill_reference`, `test_route_specs`, `test_record_activity`, `test_reporting_and_changes`, `test_project_link_types` (now through the shared link route), `test_check_module_ownership` and the Decisions module suite. Storybook: `PoliciesPanel`, `StageDeleteDialog` (new), `ProjectAdminPage`, `AssignStandardModal` (new), `OrgComplianceStandardsPanel`, `ProjectCompliancePage`. `tsc --noEmit`, `mypy` (no findings), `interface_coverage.py --check` (0 findings), `ruff check` and the `scripts/check_*.py` guards pass. Playwright at two workers on the rebuilt stack: `interface-coverage-walk`, `org-policies`, `project-admin-structural`, `org-assign-standard` (9 passed).

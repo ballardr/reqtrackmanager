@@ -68,7 +68,7 @@ import { ModuleSettingsList } from "../components/ModuleSettingsList";
 import { ToggleSwitch } from "../components/ToggleSwitch";
 import { DefinitionList } from "../components/DefinitionList";
 import { ProjectTagsPanel } from "../components/ProjectTagsPanel";
-import { DeleteInUseDialog } from "../components/DeleteInUseDialog";
+import { StageDeleteDialog } from "../components/StageDeleteDialog";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { PageTitle } from "../components/PageTitle";
 import { CustomFieldCreateModal, type CustomFieldDraft } from "../components/CustomFieldCreateModal";
@@ -723,7 +723,7 @@ function ProjectAdminSettings() {
   }
 
   /** Deletes a stage, moving everything targeting it to `reassignTo`. Throws on failure so
-   * `DeleteInUseDialog` can show the error in place. */
+   * `StageDeleteDialog` can show the error in place. */
   async function deleteStage(stageId: string, reassignTo: string) {
     await api.delete(`/api/v1/projects/${projectId}/stages/${stageId}?reassign_to=${reassignTo}`);
     showToast(strings.mutation.success("{stage}", strings.mutation.past.delete));
@@ -2104,11 +2104,11 @@ function ProjectAdminSettings() {
       {creatingWorkflow && (
         <StageWorkflowEditor workflow={null} error={newWorkflowError} onCancel={() => setCreatingWorkflow(false)} onSave={saveNewWorkflow} />
       )}
-      {deletingStageId && stages.some((st) => st.id === deletingStageId) && (
-        <DeleteInUseDialog
-          title={strings.admin.deleteInUseTitle(stages.find((st) => st.id === deletingStageId)!.name)}
-          summary={strings.admin.deleteStageReassignSummary}
-          candidates={stages.filter((other) => other.id !== deletingStageId).map((other) => ({ id: other.id, label: other.name }))}
+      {projectId && deletingStageId && stages.some((st) => st.id === deletingStageId) && (
+        <StageDeleteDialog
+          projectId={projectId}
+          stage={stages.find((st) => st.id === deletingStageId)!}
+          others={stages.filter((other) => other.id !== deletingStageId)}
           onMove={(replacementId) => deleteStage(deletingStageId, replacementId)}
           onClose={() => setDeletingStageId(null)}
         />

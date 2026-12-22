@@ -38,7 +38,6 @@ from app.models.enums import (
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
-from app.schemas.changes import ChangeEntryOut
 from app.schemas.project import MoveDirection
 from app.schemas.requirement import (
     RequirementAliasOut,
@@ -59,7 +58,6 @@ from app.services import (
 from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
 from app.services.baseline import check_record_approval
-from app.services.changes import get_project_changes
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import order_records
@@ -580,24 +578,6 @@ def requirement_history(
         )
         for v in versions
     ]
-
-
-@router.get("/{requirement_id}/activity", response_model=list[ChangeEntryOut])
-def requirement_activity(
-    project_id: UUID, requirement_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    """Per-entity activity timeline for the requirement detail view's side
-    panel (mock's "Subscribed" activity log): audit events plus version
-    history, filtered to this requirement. Excludes discussion comments,
-    which are shown separately (C-A-09 clarification)."""
-    requirement = db.get(Requirement, requirement_id)
-    if requirement is None or requirement.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    return get_project_changes(
-        db, project_id, since=None, until=None, include_comments=False,
-        entity_type="requirement", entity_id=requirement_id,
-    )
 
 
 @router.post("/{requirement_id}/move", response_model=RequirementOut)

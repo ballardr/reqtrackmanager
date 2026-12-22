@@ -133,6 +133,12 @@ function mockProjectAdminApis(
     if (path.endsWith("/requirement-types")) return buildRequirementTypes();
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];
     if (path.endsWith("/stage-workflows/hidden")) return [];
+    if (path.endsWith("/usage")) {
+      return {
+        stage_id: path.split("/").slice(-2)[0], requirements: 4, change_request_proposals: 0, component_tracks: 2, status_schedule_rows: 0,
+        baselines: 0, can_delete: true, delete_blocked_reason: null,
+      };
+    }
     if (path.includes("/stages")) return overrides.stages ?? stages;
     if (path.endsWith("/structure-counts")) {
       const tree = overrides.categories ?? categories;
@@ -611,6 +617,8 @@ export const StagesTabDeleteReassignsViaDialog: Story = {
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete this stage" }));
 
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Delete “Design”?" }));
+    await expect(await dialog.findByText("4 requirements move to the stage you choose.")).toBeInTheDocument();
+    await expect(dialog.getByText("2 component tracks are removed with it.")).toBeInTheDocument();
     const confirm = dialog.getByRole("button", { name: "Confirm delete" });
     await expect(confirm).toBeDisabled();
     await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Reassign existing items to" }), "Scoping");

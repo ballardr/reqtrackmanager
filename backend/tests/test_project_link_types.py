@@ -458,21 +458,20 @@ def test_project_rule_replaces_the_organisation_rule_and_nearest_wins(world):
     assert usable(child) == {"Depends on"}  # the parent's rule applies again
 
 
-def test_a_project_rule_also_governs_the_legacy_typed_endpoints(client, admin_token):
-    """The typed Decision -> Requirement endpoint keeps working but is checked against the project's rules."""
-    world = World(client, admin_token, "Legacy Rules Org", decisions=True)
-    project = world.project("Legacy")
+def test_a_project_rule_governs_a_decision_to_requirement_link(client, admin_token):
+    """A Decision -> Requirement link made through the shared link route is checked against the project's rules."""
+    world = World(client, admin_token, "Decision Rules Org", decisions=True)
+    project = world.project("Rules")
     requirement = world.requirement(project, "R")
     decision = world.decision(project)
-    related = world.link_types_by_name()["Related to"]["id"]
-    url = f"/api/v1/projects/{project['id']}/modules/decisions/{decision}/requirement-links"
-    body = {"requirement_id": str(requirement), "kind": "implements"}
+    types = world.link_types_by_name()
+    related, implements = types["Related to"]["id"], types["Implements"]["id"]
     assert _put_rule(world, project, "decision", [related]).status_code == 200
-    refused = client.post(url, json=body, headers=auth_headers(world.token))
+    refused = world.generic_link(project, ("decision", decision), implements, (REQ, requirement))
     assert refused.status_code in (400, 409) and "limited to specific link types" in refused.json()["detail"]
     cleared = client.delete(f"/api/v1/projects/{project['id']}/artefact-link-rules/decision", headers=auth_headers(world.token))
     assert cleared.status_code == 204
-    assert client.post(url, json=body, headers=auth_headers(world.token)).status_code == 201
+    assert world.generic_link(project, ("decision", decision), implements, (REQ, requirement)).status_code == 201
 
 
 def test_project_rule_validation(world):

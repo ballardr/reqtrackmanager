@@ -8,16 +8,16 @@ A Decision Record earns most of its value from the trail it leaves, not from exi
 
 ## Decision ↔ Requirement
 
-A Decision can be linked to a Requirement with either of two typed relationships:
+A Decision is linked to a Requirement in the **Links** panel of the Decision, with either of two link types:
 
 | Relationship | Meaning |
 | --- | --- |
 | **Implements** | This Decision is realised by (or realises) the linked Requirement. |
-| **Affects** | This Decision has a bearing on the linked Requirement without directly implementing it. |
+| **Affects** | This Decision has a bearing on the linked Requirement without directly implementing it. An organisation adds this type under **Link types**; it is not a default. |
 
 ## Decision ↔ Decision
 
-Beyond Supersedes, a Decision can be linked to another Decision with either of two typed relationships:
+Beyond Supersedes, a Decision can be linked to another Decision in the **Links** panel with either of two link types:
 
 | Relationship | Meaning |
 | --- | --- |

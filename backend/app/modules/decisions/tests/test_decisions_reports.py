@@ -77,6 +77,19 @@ def _post(client, token, project_id, decision_id, action, expect=200, **body) ->
     return resp.json()
 
 
+def _link(client, token, project_id, decision_id, other_type, other_id, link_type_name) -> None:
+    """Links a decision to another record through the shared link route, with an organisation link type by its forward name."""
+    org_id = client.get(f"/api/v1/projects/{project_id}", headers=auth_headers(token)).json()["organization_id"]
+    link_types = client.get(f"/api/v1/orgs/{org_id}/link-types", headers=auth_headers(token)).json()
+    link_type_id = next(row["id"] for row in link_types if row["forward_name"] == link_type_name)
+    resp = client.post(
+        f"/api/v1/projects/{project_id}/artefacts/decision/{decision_id}/links",
+        json={"link_type_id": link_type_id, "direction": "outgoing", "other_type": other_type, "other_id": other_id},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+
+
 def _to_review(client, token, project_id, decision_id) -> None:
     _post(client, token, project_id, decision_id, "submit-for-review")
 
@@ -271,8 +284,8 @@ def test_d4_lists_decisions_without_links_and_requirements_without_decisions(cli
     bare = _decision(client, token, project["id"], "Bare")
     chained = _decision(client, token, project["id"], "Only linked to a decision")
     covered, uncovered = requirement("Covered requirement"), requirement("Uncovered requirement")
-    _post(client, token, project["id"], justified["id"], "requirement-links", 201, requirement_id=covered["id"], kind="implements")
-    _post(client, token, project["id"], chained["id"], "decision-links", 201, target_decision_id=bare["id"], kind="depends_on")
+    _link(client, token, project["id"], justified["id"], "requirement", covered["id"], "Implements")
+    _link(client, token, project["id"], chained["id"], "decision", bare["id"], "Depends on")
     history = _approved(client, token, project["id"], "Old approach")
     replacement = _decision(client, token, project["id"], "New approach")
     _post(client, token, project["id"], replacement["id"], "supersessions", 201, old_decision_id=history["id"])

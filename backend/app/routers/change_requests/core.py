@@ -36,14 +36,12 @@ from app.schemas.change_request import (
     ChangeRequestCreate,
     ChangeRequestOut,
 )
-from app.schemas.changes import ChangeEntryOut
 from app.services import change_request_list as list_service
 from app.services import engagement
 from app.services.actions import get_requirement_action_in_project
 from app.services.audit import log_event
 from app.services.change_request_links import ProposedLinkProblem, check_proposed_link, describe_links
 from app.services.change_request_summary import CHANGE_REQUEST_ARTEFACT_TYPE, CHANGE_REQUEST_CODE_PREFIX
-from app.services.changes import get_project_changes
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import canonical_key, instant, order_records
@@ -611,20 +609,3 @@ def get_change_request(
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
-
-
-@router.get("/{cr_id}/activity", response_model=list[ChangeEntryOut])
-def change_request_activity(
-    project_id: UUID, cr_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    """Per-entity activity timeline for the change request detail view's side
-    panel (mock's "Subscribed" activity log). Excludes discussion comments,
-    shown separately."""
-    cr = db.get(ChangeRequest, cr_id)
-    if cr is None or cr.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
-    return get_project_changes(
-        db, project_id, since=None, until=None, include_comments=False,
-        entity_type="change_request", entity_id=cr_id,
-    )

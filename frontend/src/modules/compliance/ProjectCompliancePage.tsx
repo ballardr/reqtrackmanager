@@ -14,13 +14,12 @@
  * - The Standards tab's Export (§29) calls `GET .../modules/compliance/reports?format=...` through `api.getForBlob` and
  *   `downloadBlob`, as `pages/ReportsPage.tsx` does, using the shared `ReportExportButton` (one trigger opening a PDF/CSV `Popover`).
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { Modal } from "../../components/Modal";
 import { ReportExportButton } from "../../components/ReportExportButton";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
@@ -33,16 +32,11 @@ import * as complianceApi from "./api";
 import { EvidencePanel } from "./EvidencePanel";
 import { OutstandingPanel } from "./OutstandingPanel";
 import { ProjectComplianceDetail } from "./ProjectComplianceDetail";
-import { complianceRiskLabel, type ComplianceStandard, type ComplianceStandardVersion, type ProjectCompliance, type ProjectComplianceStatus } from "./types";
-import { DateField } from "../../components/FormFields";
-import { FormActions } from "../../components/FormActions";
-import { FormGrid } from "../../components/FormGrid";
-import { LabeledSelect } from "../../components/LabeledSelect";
-import { useResetOnChange } from "../../hooks/useResetOnChange";
+import { complianceRiskLabel, type ProjectCompliance, type ProjectComplianceStatus } from "./types";
 import { useInitialSearchParams, oneOf } from "../../hooks/useInitialSearchParams";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { COMPLIANCE_HELP } from "./help";
+import { AssignStandardModal } from "./AssignStandardModal";
 
 const COMPLIANCE_TABS = ["standards", "evidence", "outstanding"] as const;
 type ComplianceTabKey = (typeof COMPLIANCE_TABS)[number];
@@ -237,88 +231,5 @@ export function ProjectCompliancePage() {
         />
       )}
     </div>
-  );
-}
-
-function AssignStandardModal({
-  orgId,
-  onCancel,
-  onSave,
-}: {
-  orgId: string;
-  onCancel: () => void;
-  onSave: (values: { standard_id: string; standard_version_id: string; target_compliance_date: string | null }) => void;
-}) {
-  const { showToast } = useToast();
-  const [standards, setStandards] = useState<ComplianceStandard[] | null>(null);
-  const [standardId, setStandardId] = useState("");
-  const [versions, setVersions] = useState<ComplianceStandardVersion[] | null>(null);
-  const [versionId, setVersionId] = useState("");
-  const [targetDate, setTargetDate] = useState("");
-
-  useEffect(() => {
-    complianceApi.listStandards(orgId).then(setStandards).catch((err) => {
-      showToast(toErrorMessage(err, "Could not load compliance standards."), "error");
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId]);
-
-  useResetOnChange([orgId, standardId], () => {
-    setVersions(null);
-    setVersionId("");
-  });
-
-  useEffect(() => {
-    if (!standardId) return;
-    complianceApi.listStandardVersions(orgId, standardId).then((all) => {
-      const published = all.filter((v) => v.status === "active");
-      setVersions(published);
-      setVersionId(published[0]?.id ?? "");
-    }).catch((err) => {
-      showToast(toErrorMessage(err, "Could not load standard versions."), "error");
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orgId, standardId]);
-
-  return (
-    <Modal title="Assign compliance standard" onClose={onCancel} size="lg">
-      <div className="stack">
-        {standards === null ? (
-          <Spinner />
-        ) : standards.length === 0 ? (
-          <p className="text-muted">No compliance standards exist in this organisation yet.</p>
-        ) : (
-          <FormGrid minColumn="18rem">
-            <LabeledSelect helpNotNeeded
-              label="Standard"
-              value={standardId}
-              onChange={setStandardId}
-              options={standards.filter((s) => !s.is_withdrawn).map((s) => ({ value: s.id, label: `${s.reference} — ${s.name}` }))}
-              placeholder="Select a standard…"
-            />
-            {standardId && (
-              versions === null ? (
-                <Spinner />
-              ) : versions.length === 0 ? (
-                <p className="text-muted" style={{ margin: 0 }}>This standard has no published version to assign.</p>
-              ) : (
-                <LabeledSelect helpNotNeeded
-                  label="Version" ariaLabel="Standard version"
-                  value={versionId} onChange={setVersionId}
-                  options={versions.map((v) => ({ value: v.id, label: v.version_label }))} placeholder={null}
-                />
-              )
-            )}
-            <DateField help={COMPLIANCE_HELP.targetComplianceDate} label="Target compliance date" value={targetDate} onChange={setTargetDate} />
-          </FormGrid>
-        )}
-        <FormActions
-          onCancel={onCancel}
-          onSave={() => onSave({ standard_id: standardId, standard_version_id: versionId, target_compliance_date: targetDate || null })}
-          saveLabel="Assign"
-          saveDisabled={!standardId || !versionId}
-        />
-      </div>
-    </Modal>
   );
 }

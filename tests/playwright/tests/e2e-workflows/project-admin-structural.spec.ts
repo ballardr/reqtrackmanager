@@ -243,9 +243,11 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       // The deletes below name each stage, so the order moved above does not matter.
       await stagesSection.getByRole("button", { name: "Actions for Milestone 1" }).click();
       await page.getByRole("menuitem", { name: "Delete this stage" }).click();
-      await reassignTo(page, "Milestone 2");
-      // The refusal is shown inside the dialog, which stays open; cancel it, and the stage is still there.
-      await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+      // The dialog states the refusal before anything is chosen: the baseline is named and the delete stays unavailable.
+      const refused = page.getByRole("dialog");
+      await expect(refused.getByText(/baseline/i)).toBeVisible();
+      await refused.getByRole("combobox", { name: "Reassign existing items to" }).selectOption({ label: "Milestone 2" });
+      await expect(refused.getByRole("button", { name: "Confirm delete" })).toBeDisabled();
       await closeDialogWithoutSaving(page.getByRole("dialog"), { unsaved: false });
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('input.input[value="Milestone 1"]:not([placeholder])')).toBeVisible();
@@ -255,6 +257,8 @@ test.describe("project admin: structural rename/delete and archiving", () => {
       // Milestone 1 is baselined and stays; Milestone 2 has no baseline.
       await stagesSection.getByRole("button", { name: "Actions for Milestone 2" }).click();
       await page.getByRole("menuitem", { name: "Delete this stage" }).click();
+      // The preview names what the delete does before a replacement is chosen.
+      await expect(page.getByRole("dialog").getByText(/Nothing targets this stage|move to the stage you choose|removed with it/).first()).toBeVisible();
       await reassignTo(page, "Milestone 1");
       await expect(page.locator('input.input[value="Milestone 2"]:not([placeholder])')).toHaveCount(0);
     });

@@ -57,22 +57,22 @@
   {
     "address": "/org-files",
     "role": "Signed-in user",
-    "operations": 14
+    "operations": 13
   },
   {
     "address": "/org-overview",
     "role": "Signed-in user",
-    "operations": 13
+    "operations": 12
   },
   {
     "address": "/org-resources",
     "role": "Signed-in user",
-    "operations": 6
+    "operations": 5
   },
   {
     "address": "/orgs/:orgId/admin/:group?/:section?",
     "role": "Organisation administrator",
-    "operations": 343
+    "operations": 347
   },
   {
     "address": "/orgs/:orgId/admin/architecture/architecture-connection-types",
@@ -287,7 +287,7 @@
   {
     "address": "/projects/:projectId/admin/:group?/:section?",
     "role": "Project administrator",
-    "operations": 329
+    "operations": 330
   },
   {
     "address": "/projects/:projectId/admin/decision-types",
@@ -382,12 +382,12 @@
   {
     "address": "/projects/:projectId/modules/compliance",
     "role": "Project member",
-    "operations": 112
+    "operations": 113
   },
   {
     "address": "/projects/:projectId/modules/compliance/evidence/:evidenceId",
     "role": "Project member",
-    "operations": 112
+    "operations": 113
   },
   {
     "address": "/projects/:projectId/modules/context_strategy/guiding-principles/:guidingPrincipleId",
@@ -507,7 +507,7 @@
   {
     "address": "/server/management/:group?",
     "role": "Server administrator",
-    "operations": 66
+    "operations": 70
   },
   {
     "address": "/server/organisations",
@@ -522,7 +522,7 @@
   {
     "address": "/standards",
     "role": "Signed-in user",
-    "operations": 111
+    "operations": 112
   },
   {
     "address": "/standards/:standardId/:section?/:versionId?",

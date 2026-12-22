@@ -57,7 +57,7 @@ CALL_METHODS = {
 _CALL = re.compile(
     r"\b(?:api|client)\s*\.\s*("
     + "|".join(CALL_METHODS)
-    + r")(?:<(?:[^<>()]|<[^<>]*>)*>)?\(\s*"
+    + r")(?:<(?:[^<>()]|<[^<>]*>|\([^()]*\))*>)?\(\s*"
 )
 _IMPORT = re.compile(
     r"""(?:import|export)\s+(?:type\s+)?(?:[^'"`;]*?\s+from\s+)?["']([^"']+)["']"""

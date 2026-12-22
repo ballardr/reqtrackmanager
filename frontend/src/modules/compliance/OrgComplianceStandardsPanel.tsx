@@ -14,6 +14,8 @@
  *   with no toggle. Group-by-project rows list one row per standard (a project assigns exactly one version).
  * - Export (`ReportExportButton`) passes the Standard, Standard version and Project filters to
  *   `complianceApi.downloadOrgComplianceReport` so the file matches the screen; `groupBy` and `stateFilter` are not passed.
+ * - **Assign standard** (one organisation shown) opens `AssignStandardModal` with every project of the organisation, so a
+ *   Compliance Manager assigns a standard version on a project's behalf through the organisation route.
  */
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -22,11 +24,13 @@ import { Link } from "react-router-dom";
 import { FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
+import { loadOrgProjects } from "../../api/lifecycles";
 import { ReportExportButton } from "../../components/ReportExportButton";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { downloadBlob } from "../../utils/download";
 import * as complianceApi from "./api";
+import { AssignStandardModal, type AssignStandardValues } from "./AssignStandardModal";
 import { OrganisationCell, OrganisationHeader } from "./OrganisationCell";
 import {
   COMPLIANCE_OVERALL_STATE_LABEL,
@@ -122,6 +126,8 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
   const [stateFilter, setStateFilter] = useUrlChoice<ComplianceOverallState>("state", COMPLIANCE_OVERALL_STATES);
   const [expandedGroupKeys, setExpandedGroupKeys] = useState<Set<string>>(new Set());
   const [expandedVersionKeys, setExpandedVersionKeys] = useState<Set<string>>(new Set());
+  const [assignProjects, setAssignProjects] = useState<{ id: string; name: string }[] | null>(null);
+  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     complianceApi
@@ -131,7 +137,32 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
         setLoadFailed(true);
         showToast(toErrorMessage(err, "Could not load organisation compliance status."), "error");
       });
-  }, [orgs, showToast]);
+  }, [orgs, showToast, reloadCount]);
+
+  async function openAssign() {
+    if (!exportOrgId) return;
+    try {
+      setAssignProjects(await loadOrgProjects(exportOrgId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not load the projects."), "error");
+    }
+  }
+
+  async function assign(values: AssignStandardValues) {
+    if (!exportOrgId || !values.project_id) return;
+    try {
+      await complianceApi.createProjectCompliance(exportOrgId, values.project_id, {
+        standard_id: values.standard_id,
+        standard_version_id: values.standard_version_id,
+        target_compliance_date: values.target_compliance_date,
+      });
+      showToast("Standard assigned to project.");
+      setAssignProjects(null);
+      setReloadCount((count) => count + 1);
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not assign standard."), "error");
+    }
+  }
 
   const standards = useMemo(() => {
     if (!statusRows) return [];
@@ -255,9 +286,15 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
   );
 
   return (
+    <>
     <ListPageLayout
       title={t().standardsPage.title}
-      actions={exportOrgId && <ReportExportButton onDownload={downloadReport} kinds={complianceApi.COMPLIANCE_REPORT_KINDS} />}
+      actions={exportOrgId && (
+        <>
+          <button type="button" className="btn btn-primary" onClick={() => void openAssign()}>Assign standard</button>
+          <ReportExportButton onDownload={downloadReport} kinds={complianceApi.COMPLIANCE_REPORT_KINDS} />
+        </>
+      )}
       tabs={frame.tabs}
       contentProps={frame.contentProps}
       filter={filter}
@@ -416,5 +453,9 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
         </>
       )}
     </ListPageLayout>
+    {assignProjects && exportOrgId && (
+      <AssignStandardModal orgId={exportOrgId} projects={assignProjects} onCancel={() => setAssignProjects(null)} onSave={(values) => void assign(values)} />
+    )}
+    </>
   );
 }

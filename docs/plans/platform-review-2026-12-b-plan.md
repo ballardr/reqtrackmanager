@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a 14 and 15 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15 and 15d are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-35 / 47 phases complete. Next: Phase 15d.
+36 / 47 phases complete. Next: Phase 15e.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@
 | 15 | Interface coverage report and gaps closed | 21 | [x] |
 | 15b | Interface gaps: retire the 48 superseded archive, unarchive and per-module comment routes | 21 | [x] |
 | 15c | Interface gaps: Compliance standard reviews, evidence and review links, version migration | 21 | [x] |
-| 15d | Interface gaps: confirm the 24 remaining reads in the running application | 21 | [ ] |
+| 15d | Interface gaps: confirm the 24 remaining reads in the running application | 21 | [x] |
 | 15e | Interface gaps: Stakeholders and Personas organisation tier | 21 | [ ] |
 | 15f | Interface gaps: the four missing controls (profile picture removal, action result clear, workflow type edit, diagram placements) | 21 | [ ] |
 | 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [ ] |
@@ -518,6 +518,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a real gap left declared; a screen that exists but is not found by the scan declared a gap.
 - **Outcome:** each is confirmed in the running application and then declared Not for people with a reason, retired with a reason, or built; the scan is improved where the cause was a scan limit.
 - **Tests:** the coverage check at zero Known gap for these entries.
+
+- **Done 2026-12-23:** see `docs/decisions.md` ("Phase 15d, confirm the remaining reads"). 24 reads settled: one was a scan limit (parenthesised generic), three screens built (policy version text, stage delete preview, organisation Assign standard), four routes retired (two activity reads, two Decision create routes), the rest declared Not for people; the browser walk now fails when a screen calls a read declared for API clients only. The report is at 30 known gaps (15e and 15f), 0 undeclared.
 
 ### Phase 15e. Interface gaps: Stakeholders and Personas organisation tier (item 21)
 

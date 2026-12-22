@@ -6,9 +6,9 @@ for, declared where the code is.
 
 Responsibilities:
 - `NO_SCREEN`: operations people never reach through a screen, each with its reason.
-- `INTERFACE_GAPS`: operations whose screen is still to be built, whose route is to be removed, or whose
-  reachability is still to be confirmed, each with a note. An entry is deleted when its operation gets a screen or
-  its route is removed; `tests/test_interface_coverage.py` fails an entry that no longer applies.
+- `INTERFACE_GAPS`: operations whose screen is still to be built, each with a note. An entry is deleted when its
+  operation gets a screen or its route is removed; `tests/test_interface_coverage.py` fails an entry that no longer
+  applies.
 
 Design decisions:
 - Keys are `"METHOD /path"` exactly as the route is declared, so an entry names one operation.
@@ -58,8 +58,4 @@ NO_SCREEN: dict[str, str] = {
     ),
 }
 
-_UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "plication, then declared, removed or given a screen."
-
-INTERFACE_GAPS: dict[str, str] = {
-    "POST /api/v1/orgs/{organization_id}/modules/compliance/projects/{project_id}/project-compliance": _UNCONFIRMED,
-}
+INTERFACE_GAPS: dict[str, str] = {}

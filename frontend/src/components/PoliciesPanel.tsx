@@ -5,7 +5,7 @@
  * passed in). Lists the built-in policies first (the server's, unset until written) and any others, with their
  * status, and by default version and effective date (the audience, on an organisation's list; the last update on
  * request through the column chooser). An administrator can write or edit the working copy, publish it as a new
- * version with a change note, unpublish it, read the version history, and delete a policy that is not built in.
+ * version with a change note, unpublish it, read the version history and the text of each published version, and delete a policy that is not built in.
  *
  * A policy that requires acceptance shows a badge and an **Acceptance** action: who has accepted its current version,
  * an export and a reminder (`PolicyAcceptancesDialog`).
@@ -17,11 +17,11 @@
  * enforces scope and the text rules; its message is shown in the dialog.
  */
 import { ClipboardCheck, History, Pencil, Trash2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type {
-  OrgPolicySettings, OrgPolicySummary, OrgPolicyWrite, Policy, PolicySlot, PolicySummary, PolicyVersion,
+  OrgPolicySettings, OrgPolicySummary, OrgPolicyWrite, Policy, PolicySlot, PolicySummary, PolicyVersionBody,
 } from "../api/types";
 import { POLICY_STATE_LABEL, POLICY_STATE_TONE } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
@@ -40,6 +40,7 @@ import { InlineMessage } from "./InlineMessage";
 import { CheckboxField, TextAreaField, ToggleField } from "./FormFields";
 import { Modal } from "./Modal";
 import { PolicyAcceptancesDialog } from "./PolicyAcceptancesDialog";
+import { PolicyBodyView } from "./PolicyBodyView";
 import { PolicyEditor } from "./PolicyEditor";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { cycleSort, type SortState } from "./sortState";
@@ -74,29 +75,60 @@ function PublishDialog({ title, error, organisation, onCancel, onPublish }: {
   );
 }
 
-function HistoryDialog({ title, versions, onClose }: { title: string; versions: PolicyVersion[]; onClose: () => void }) {
+/** One published version, read-only, with the text it carried when it was published. */
+function VersionTextDialog({ path, policyId, version, title, onClose }: { path: string; policyId: string; version: number; title: string; onClose: () => void }) {
   const text = useStrings().policies;
+  const [loaded, setLoaded] = useState<PolicyVersionBody | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.get<PolicyVersionBody>(`${path}/${policyId}/versions/${version}`).then(
+      (row) => active && setLoaded(row),
+      (err) => active && setError(toErrorMessage(err, text.versionLoadFailed)),
+    );
+    return () => { active = false; };
+  }, [path, policyId, version, text.versionLoadFailed]);
   return (
-    <Modal title={`${text.history}: ${title}`} onClose={onClose}>
-      {versions.length === 0 ? (
+    <Modal title={text.versionTitle(title, version)} onClose={onClose}>
+      {error ? <InlineMessage tone="error">{error}</InlineMessage> : loaded === null ? <Spinner /> : (
+        <div className="stack">
+          <div className="text-muted">
+            {text.versionLine(loaded.version, new Date(loaded.published_at).toLocaleString())}
+            {loaded.effective_from ? `, ${text.effectiveFrom(formatPlainDate(loaded.effective_from)).toLowerCase()}` : ""}
+          </div>
+          <PolicyBodyView body={loaded.body} />
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function HistoryDialog({ path, policy, onClose }: { path: string; policy: Policy; onClose: () => void }) {
+  const text = useStrings().policies;
+  const [viewing, setViewing] = useState<number | null>(null);
+  return (
+    <Modal title={`${text.history}: ${policy.title}`} onClose={onClose}>
+      {policy.versions.length === 0 ? (
         <div className="text-muted">{text.historyEmpty}</div>
       ) : (
         <table className="table" aria-label={text.history}>
           <thead>
-            <tr><th>{text.version}</th><th>{text.updated}</th><th>{text.effectiveFromLabel}</th><th>{text.changeNote}</th></tr>
+            <tr><th>{text.version}</th><th>{text.updated}</th><th>{text.effectiveFromLabel}</th><th>{text.changeNote}</th><th aria-label={text.body} /></tr>
           </thead>
           <tbody>
-            {versions.map((v) => (
+            {policy.versions.map((v) => (
               <tr key={v.version}>
                 <td>{v.version}</td>
                 <td>{new Date(v.published_at).toLocaleString()}</td>
                 <td>{v.effective_from ? formatPlainDate(v.effective_from) : ""}</td>
                 <td>{v.change_note || <span className="text-muted">{text.noteNone}</span>}</td>
+                <td><button type="button" className="btn btn-sm" aria-label={text.viewVersionAria(v.version)} onClick={() => setViewing(v.version)}>{text.viewVersion}</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {viewing !== null && <VersionTextDialog path={path} policyId={policy.id} version={viewing} title={policy.title} onClose={() => setViewing(null)} />}
     </Modal>
   );
 }
@@ -313,7 +345,7 @@ export function PoliciesPanel({ scope }: { scope: PolicyScope }) {
         />
       )}
       {acceptances && <PolicyAcceptancesDialog path={`${path}/${acceptances.id}`} title={acceptances.title} onClose={() => setAcceptances(null)} />}
-      {history && <HistoryDialog title={history.title} versions={history.versions} onClose={() => setHistory(null)} />}
+      {history && <HistoryDialog path={path} policy={history} onClose={() => setHistory(null)} />}
       {unpublishing && (
         <ConfirmDialog
           title={text.unpublishTitle(unpublishing.title)} message={text.unpublishBody} confirmLabel={text.unpublish}

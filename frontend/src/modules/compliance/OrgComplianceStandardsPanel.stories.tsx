@@ -41,6 +41,9 @@ const STATUS_ROWS: ProjectComplianceStatus[] = [
 function mockApis(rows: ProjectComplianceStatus[]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.includes("/project-compliance")) return rows;
+    if (path === `/api/v1/projects?organization_id=${ORG_ID}`) return [{ id: "proj-1", name: "Alpha Bridge" }, { id: "proj-3", name: "Gamma Pass" }];
+    if (path.includes("/versions")) return [{ id: "ver-9", standard_id: "std-1", version_number: 9, version_label: "v9.0", status: "active" }];
+    if (path.includes("/standards?")) return [{ id: "std-1", reference: "ISO-27001", name: "ISO 27001", is_withdrawn: false }];
     throw new Error(`unmocked GET: ${path}`);
   });
 }
@@ -254,5 +257,27 @@ export const OrganisationColumnAlignsWithLongNames: Story = {
     const header = table.getAllByRole("columnheader");
     const spanning = canvasElement.querySelector("td[colspan]") as HTMLElement;
     await expect(Number(spanning.getAttribute("colspan"))).toBe(header.length);
+  },
+};
+
+/** A Compliance Manager assigns a standard version to a project that has none, through the organisation route. */
+export const AssignsAStandardOnAProjectsBehalf: Story = {
+  decorators: [withRouter(DEFAULT_PATH)],
+  beforeEach: () => {
+    mockApis(STATUS_ROWS);
+    spyOn(api, "post").mockResolvedValue({});
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Assign standard" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Assign compliance standard" }));
+    await userEvent.selectOptions(await dialog.findByLabelText("Project"), "proj-3");
+    await userEvent.selectOptions(await dialog.findByLabelText("Standard"), "std-1");
+    await expect(await dialog.findByLabelText("Standard version")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Assign" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/orgs/${ORG_ID}/modules/compliance/projects/proj-3/project-compliance`,
+      { standard_id: "std-1", standard_version_id: "ver-9", target_compliance_date: null },
+    ));
   },
 };

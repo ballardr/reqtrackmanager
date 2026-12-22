@@ -557,8 +557,8 @@ def test_supersession_via_api(client, admin_token):
     assert any(r["direction"] == "incoming" and r["other_id"] == new_decision["id"] for r in relationships.json())
 
 
-def test_decision_requirement_and_decision_decision_links_via_api(client, admin_token):
-    _org, project, token = _setup(client, admin_token, "Decision API Links Co")
+def test_decision_requirement_and_decision_decision_links_use_the_shared_link_route(client, admin_token):
+    org, project, token = _setup(client, admin_token, "Decision API Links Co")
     decision_type_id = _first_decision_type_id(client, token, project["id"])
     decision_a = _create_decision(client, token, project["id"], decision_type_id)
     decision_b = _create_decision(client, token, project["id"], decision_type_id, title="Second decision")
@@ -569,34 +569,28 @@ def test_decision_requirement_and_decision_decision_links_via_api(client, admin_
         json={"name": "Must use durable storage", "component_id": component_id, "category_id": category_id},
         headers=auth_headers(token),
     ).json()
+    link_types = {
+        row["forward_name"]: row["id"]
+        for row in client.get(f"/api/v1/orgs/{org['id']}/link-types", headers=auth_headers(token)).json()
+    }
 
-    req_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/requirement-links",
-        json={"requirement_id": requirement["id"], "kind": "implements"}, headers=auth_headers(token),
-    )
-    assert req_link.status_code == 201, req_link.text
-    assert req_link.json()["display_name"] == "Implements"
-    assert req_link.json()["other_display_code"] == requirement["unique_code"]
+    def link(other_type: str, other_id: str, link_type: str, source: dict = decision_a):
+        return client.post(
+            f"/api/v1/projects/{project['id']}/artefacts/decision/{source['id']}/links",
+            json={"link_type_id": link_types[link_type], "direction": "outgoing", "other_type": other_type, "other_id": other_id},
+            headers=auth_headers(token),
+        )
 
-    duplicate_req_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/requirement-links",
-        json={"requirement_id": requirement["id"], "kind": "implements"}, headers=auth_headers(token),
-    )
-    assert duplicate_req_link.status_code == 409
+    assert link("requirement", requirement["id"], "Implements").status_code == 201
+    assert link("requirement", requirement["id"], "Implements").status_code == 409
+    assert link("decision", decision_b["id"], "Depends on").status_code == 201
+    assert link("decision", decision_a["id"], "Depends on").status_code == 400
 
-    dec_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/decision-links",
-        json={"target_decision_id": decision_b["id"], "kind": "depends_on"}, headers=auth_headers(token),
-    )
-    assert dec_link.status_code == 201, dec_link.text
-    assert dec_link.json()["display_name"] == "Depends on"
-    assert dec_link.json()["other_display_code"] == decision_b["unique_code"]
-
-    self_link = client.post(
-        f"{_base(project['id'])}/{decision_a['id']}/decision-links",
-        json={"target_decision_id": decision_a["id"], "kind": "depends_on"}, headers=auth_headers(token),
-    )
-    assert self_link.status_code == 409
+    relationships = client.get(f"{_base(project['id'])}/{decision_a['id']}/relationships", headers=auth_headers(token))
+    assert relationships.status_code == 200
+    by_name = {row["display_name"]: row for row in relationships.json()}
+    assert by_name["Implements"]["other_display_code"] == requirement["unique_code"]
+    assert by_name["Depends on"]["other_display_code"] == decision_b["unique_code"]
 
 
 # --- Comments and files -------------------------------------------------------

@@ -14,10 +14,8 @@ import type { OrgTypeRow } from "../../components/TypeVocabularyPanels";
 import type {
   Decision,
   DecisionComment,
-  DecisionDecisionLinkKind,
   DecisionFieldValues,
   DecisionLink,
-  DecisionRequirementLinkKind,
   DecisionStatus,
   DecisionTemplate,
   DecisionTemplateFieldValues,
@@ -135,22 +133,6 @@ export function listDecisionRelationships(projectId: string, decisionId: string)
 export function createSupersession(projectId: string, newDecisionId: string, oldDecisionId: string) {
   return api.post<DecisionLink>(`${projectBase(projectId)}/${newDecisionId}/supersessions`, {
     old_decision_id: oldDecisionId,
-  });
-}
-
-export function createDecisionRequirementLink(
-  projectId: string, decisionId: string, requirementId: string, kind: DecisionRequirementLinkKind
-) {
-  return api.post<DecisionLink>(`${projectBase(projectId)}/${decisionId}/requirement-links`, {
-    requirement_id: requirementId, kind,
-  });
-}
-
-export function createDecisionDecisionLink(
-  projectId: string, decisionId: string, targetDecisionId: string, kind: DecisionDecisionLinkKind
-) {
-  return api.post<DecisionLink>(`${projectBase(projectId)}/${decisionId}/decision-links`, {
-    target_decision_id: targetDecisionId, kind,
   });
 }
 

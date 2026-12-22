@@ -50,27 +50,35 @@ NO_SCREEN: dict[str, str] = {
     "POST /scim/v2/Users": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "PUT /scim/v2/Groups/{group_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "PUT /scim/v2/Users/{user_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
+    "GET /api/v1/orgs/{organization_id}/people/me": (
+        "The signed-in person's identifier and handle in an organisation, read by the agent tools; screens read the person from the session."
+    ),
+    "GET /api/v1/projects/{project_id}/configuration": (
+        "One read of a project's effective configuration for API and agent clients; each section is shown and edited on its own settings screen."
+    ),
+    "GET /api/v1/projects/{project_id}/files": (
+        "A plain list of a project's files for API clients; the Files screen reads the same files through the search route, with filters and paging."
+    ),
+    "GET /api/v1/projects/{project_id}/metrics": (
+        "The project overview counts for API clients; the overview screen reads the same counts through its dashboard metrics route."
+    ),
+    "GET /api/v1/projects/{project_id}/people": (
+        "The project's members and groups for the agent tools; screens read members and groups through their own routes and the principal picker."
+    ),
+    "GET /api/v1/projects/{project_id}/people/assignees": (
+        "The principals a record accepts as owner or assignee, read by the agent tools; screens offer the same choices through the principal picker."
+    ),
+    "GET /api/v1/projects/{project_id}/tags/records": (
+        "Records of any type with a tag, for API and agent clients; people find tagged records through each list's tag filter and the search."
+    ),
+    "GET /api/v1/system/modules": (
+        "The module registry for API and agent clients; the server Modules tab reads each module's state through the module defaults routes."
+    ),
 }
 """Core operations people never reach through a screen, each with its reason."""
-
-_UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "plication, then declared, removed or given a screen."
 
 INTERFACE_GAPS: dict[str, str] = {
     "DELETE /api/v1/auth/me/avatar": "A person cannot remove their profile picture yet.",
     "DELETE /api/v1/projects/{project_id}/actions/{action_id}/results": "A requirement's result for an action cannot be cleared on a screen yet.",
-    "GET /api/v1/orgs/{organization_id}/people/me": _UNCONFIRMED,
-    "GET /api/v1/orgs/{organization_id}/policies/{policy_id}/versions/{version}": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/change-requests/{cr_id}/activity": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/configuration": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/files": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/metrics": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/people": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/people/assignees": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/requirements/{requirement_id}/activity": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/stages/{stage_id}/usage": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/tags/records": _UNCONFIRMED,
-    "GET /api/v1/system/modules": _UNCONFIRMED,
-    "GET /api/v1/system/policies": _UNCONFIRMED,
-    "GET /api/v1/system/policies/{policy_id}/versions/{version}": _UNCONFIRMED,
 }
-"""Core operations whose screen is still to be built or whose reachability is still to be confirmed, each with a note."""
+"""Core operations whose screen is still to be built, each with a note."""

@@ -16,7 +16,6 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.service import DecisionDecisionLinkKind, DecisionRequirementLinkKind
 from app.schemas.file import FileAssetOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
@@ -192,16 +191,6 @@ class DecisionCommentOut(BaseModel):
 
 class DecisionSupersessionCreate(BaseModel):
     old_decision_id: UUID
-
-
-class DecisionRequirementLinkCreate(BaseModel):
-    requirement_id: UUID
-    kind: DecisionRequirementLinkKind
-
-
-class DecisionDecisionLinkCreate(BaseModel):
-    target_decision_id: UUID
-    kind: DecisionDecisionLinkKind
 
 
 class DecisionLinkOut(BaseModel):

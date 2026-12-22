@@ -18,12 +18,36 @@ installCleanupHook();
  * from a disposable organisation with every module on, and opens each address that needs no further record. A screen for
  * one record (`:requirementId`) is opened by the specification of its own feature. The public sign-in screens redirect a
  * signed-in person and are opened by their own specifications.
+ *
+ * The walk also records every API request the screens make and fails when one of them calls a read the report declares
+ * as made by API and agent clients only (`READS_FOR_CLIENTS`), so a declaration that a screen never calls the route is
+ * confirmed from the running application and not only from the static scan.
  */
 interface ReportedScreen {
   address: string;
   role: string;
   operations: number;
 }
+
+/** The reads the report declares Not for people because the screens read the same data through another route. */
+const READS_FOR_CLIENTS: RegExp[] = [
+  /\/orgs\/[^/]+\/people\/me$/,
+  /\/projects\/[^/]+\/configuration$/,
+  /\/projects\/[^/]+\/files$/,
+  /\/projects\/[^/]+\/metrics$/,
+  /\/projects\/[^/]+\/people$/,
+  /\/projects\/[^/]+\/people\/assignees$/,
+  /\/projects\/[^/]+\/tags\/records$/,
+  /\/system\/modules$/,
+  /\/modules\/decisions\/[^/]+\/relationships$/,
+  /\/modules\/(product_feedback|risk_management)\/scoring-scheme$/,
+  /\/modules\/workflow_capture\/steps$/,
+  /\/modules\/workflow_capture\/workflows\/[^/]+\/outline$/,
+  /\/modules\/traceability\/definition-status$/,
+  /\/projects\/[^/]+\/modules\/stakeholders\/(personas|stakeholders)\/[^/]+\/(relationships|groups)$/,
+  /\/modules\/risk_management\/risks\/[^/]+\/reviews\/[^/]+$/,
+  /\/modules\/traceability\/profiles\/[^/]+\/rules\/[^/]+$/,
+];
 
 const PUBLIC_ADDRESSES = new Set(["/login", "/forgot-password", "/reset-password", "/confirm-email", "/oidc-complete", "/signup"]);
 
@@ -43,13 +67,21 @@ function walkable(role: "server" | "other", ids: { orgId: string; projectId: str
   return [...addresses].sort();
 }
 
-/** Opens every address in turn and returns the failures: a server error while the screen loads, an uncaught error, or a redirect to the sign-in screen. */
+/**
+ * Opens every address in turn and returns the failures: a server error while the screen loads, an uncaught error, a
+ * redirect to the sign-in screen, or a request for a read declared to be made by API and agent clients only.
+ */
 async function openAll(page: Page, addresses: string[]): Promise<string[]> {
   const problems: string[] = [];
   let current = "";
   const onResponse = (response: Response) => {
-    if (response.url().includes("/api/") && response.status() >= 400) {
-      problems.push(`${current}: ${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
+    if (!response.url().includes("/api/")) return;
+    const path = new URL(response.url()).pathname;
+    if (response.status() >= 400) {
+      problems.push(`${current}: ${response.status()} ${response.request().method()} ${path}`);
+    }
+    if (response.request().method() === "GET" && READS_FOR_CLIENTS.some((pattern) => pattern.test(path))) {
+      problems.push(`${current}: a screen read ${path}, which is declared as read by API and agent clients only`);
     }
   };
   const onError = (error: Error) => problems.push(`${current}: page error: ${error.message}`);

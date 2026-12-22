@@ -3306,6 +3306,23 @@ export interface PolicyVersion {
   change_note: string;
 }
 
+/** What one stage holds and whether deleting it would be refused (`GET /projects/{id}/stages/{stage_id}/usage`). */
+export interface StagePreview {
+  stage_id: string;
+  requirements: number;
+  change_request_proposals: number;
+  component_tracks: number;
+  status_schedule_rows: number;
+  baselines: number;
+  can_delete: boolean;
+  delete_blocked_reason: string | null;
+}
+
+/** One published version with its text (`GET .../policies/{id}/versions/{version}`). */
+export interface PolicyVersionBody extends PolicyVersion {
+  body: PolicyBody;
+}
+
 /** A policy with its working copy and version history, as administrators see it. */
 export interface Policy extends PolicySummary {
   id: string;
