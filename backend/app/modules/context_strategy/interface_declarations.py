@@ -21,40 +21,4 @@ from __future__ import annotations
 NO_SCREEN: dict[str, str] = {}
 
 INTERFACE_GAPS: dict[str, str] = {
-    "POST /api/v1/orgs/{organization_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/context_strategy/strategies/{strategy_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/context_strategy/strategies/{strategy_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/guiding-principles/{guiding_principle_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/strategies/{strategy_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/context_strategy/strategies/{strategy_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
 }

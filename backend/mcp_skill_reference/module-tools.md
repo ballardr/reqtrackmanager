@@ -306,7 +306,7 @@ Rules and gotchas:
 - Edit a standard version's content while it is `draft`. Publishing (`compliance_publish_standard_version`) and retiring are deliberate steps: confirm with the user first.
 - `compliance_approve_requirement` and `compliance_reject_requirement` are approvals, gated by AI approval (see the main skill). Never call them unless the user asked for that specific requirement. `compliance_submit_requirement_for_approval` only queues a decision and is not gated.
 - Evidence can expire, so check `compliance_list_expiring_evidence` before reporting a project as compliant.
-- Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer the `archive_*` tools (a withdrawal), which can be undone with `unarchive_*`.
+- Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer ending a record: `withdraw_record` for evidence (undone with `reinstate_record`), and the `archive_*` tools for standards, requirement mappings and assignments (a withdrawal, undone with `unarchive_*`).
 - A standard `owner`, a review `owner` and a required action `assignee` are `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can be accountable; responses return the same shape plus `label`. A standard and a standard-level review take users and organisation groups only; project reviews and assessments also take that project's groups. `null` clears an optional one; a standard always has an owner.
 - Standard member/group role assignment, bulk import and evidence file upload are not available through MCP.
 - **Reports.** `run_report` for report `compliance.compliance-assessment` (a project's assessments with the evidence register, review history and mappings; optional `standard_id`, `standard_version_id`, `requirement_id`, `include_archived`) and `run_report` for report `compliance.compliance-roll-up` (each project's assigned standards, then non-compliant requirements, pending approvals and expiring evidence) read the same figures as the downloads. They are read-only. The roll-up needs the organisation Compliance Manager role. Use `run_report` for report `compliance.compliance-roll-up` for "what is outstanding across projects" before listing each project.
@@ -318,7 +318,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `compliance_evidence.action_link`: 2 typed tools
 - part `compliance_evidence.file`: 3 typed tools
 - part `compliance_evidence.requirement_link`: 2 typed tools
-- record `compliance_evidence`: 6 typed tools
+- record `compliance_evidence`: 4 typed tools
 - report `compliance.compliance-assessment`: 1 typed tool
 - report `compliance.compliance-roll-up`: 1 typed tool
 - setting `compliance.org_settings`: 1 typed tool
@@ -1094,15 +1094,15 @@ The tools are read-only project reports (the generated reference lists each tool
 
 Read and write tools (names start `architecture_`; the generated reference lists every parameter):
 - **Look up types first.** `list_element_types` and `list_connection_types` give the ids `create_element`, `update_element`, `create_connection` and `create_port` need. Connection types are a tree; a type's `default_protocol` fills a new connection's protocol when you leave `protocol` out.
-- **Elements:** `list_elements` (filter by `parent_id`, `roots_only`, `element_type_id`, `search`), `get_element` (with ports), `create_element` (`ports` creates them in the same call), `update_element`, `change_element_status`, `archive_element`, `delete_element`, and `create_port`, `update_port`, `delete_port`. `list_shared_elements` lists elements other owners share (read only).
-- **Connections:** `list_connections` (`element_id` for either end), `get_connection`, `create_connection` (source and target elements, optional ports), `update_connection`, `change_connection_status`, `archive_connection`, `delete_connection`, and `set_connection_realisations` (which outer connections an inner one realises; the list replaces the old one).
+- **Elements:** `list_elements` (filter by `parent_id`, `roots_only`, `element_type_id`, `search`), `get_element` (with ports), `create_element` (`ports` creates them in the same call), `update_element`, `change_element_status`, `delete_element`, and `create_port`, `update_port`, `delete_port`. `list_shared_elements` lists elements other owners share (read only).
+- **Connections:** `list_connections` (`element_id` for either end), `get_connection`, `create_connection` (source and target elements, optional ports), `update_connection`, `change_connection_status`, `delete_connection`, and `set_connection_realisations` (which outer connections an inner one realises; the list replaces the old one).
 - **Block diagrams:** `list_diagrams`, `get_diagram`, and `get_diagram_view` (the elements and lines shown), and `create_diagram` (a draft, empty or with `populate`). Positions, sizes and routes are drawn on the screen and are not set by a tool; to change what a diagram contains, edit its text (below) or the model.
-- **State machines:** `list_state_machine_diagrams`, `get_state_machine_model` (states, transitions and validation issues in one call), `get_state_machine_mermaid`, then `create_state_machine_diagram`, `add_state`, `add_transition`, `update_state`, `update_transition`, `delete_state`, `delete_transition`, and the diagram's `change_state_machine_status`, `archive_state_machine_diagram`, `delete_state_machine_diagram`. Build in this order: the diagram, its initial state, the other states, the transitions; a diagram cannot become `active` while validation reports an error (for example no initial state). Approving a diagram does not approve its parts: call `list_lifecycle_parts` (`record_type` `architecture_state_machine_diagram`, `action` `approve`) to see the element and connections that would follow, then pass `cascade_parts` to `change_state_machine_status`; a part the caller may not move stops the whole move. A block diagram's status moves are made on the screen, with the same parts.
+- **State machines:** `list_state_machine_diagrams`, `get_state_machine_model` (states, transitions and validation issues in one call), `get_state_machine_mermaid`, then `create_state_machine_diagram`, `add_state`, `add_transition`, `update_state`, `update_transition`, `delete_state`, `delete_transition`, and the diagram's `change_state_machine_status`, `delete_state_machine_diagram`. Build in this order: the diagram, its initial state, the other states, the transitions; a diagram cannot become `active` while validation reports an error (for example no initial state). Approving a diagram does not approve its parts: call `list_lifecycle_parts` (`record_type` `architecture_state_machine_diagram`, `action` `approve`) to see the element and connections that would follow, then pass `cascade_parts` to `change_state_machine_status`; a part the caller may not move stops the whole move. A block diagram's status moves are made on the screen, with the same parts.
 - **Diagram text** (both kinds): `get_diagram_text` / `get_state_machine_text` return the diagram as text with its `version`, `preview_*_text` checks an edited text and writes nothing, and `apply_*_text` applies it in one transaction through each record's own rules (a refused change applies nothing). Always start from the text just read and change it; a line states the whole record, so an optional attribute left out is emptied (layout attributes `via`, `bends` and `shape` are kept). Read the grammar in the preview tool's description. A preview answers the problems with a line and column, or the changes in order with removals flagged; show the person what it removes and pass `confirm_removals` only once they agree. On a block diagram, removing an element line only takes it off the diagram and removing a connection line changes nothing; on a state machine diagram removing a state, transition or note line deletes it. A `+` line creates a record and the answer's text carries the new codes. A 409 means the diagram changed first: read the text again and redo the edit.
 - **Links are core tools.** Allocate a requirement to an element, constrain a connection, or link a risk or decision with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no link tools of its own.
 - **Versions.** An update, a status change and every state or transition change quotes the `version` you last read (a state machine's change quotes the diagram's `version`, and the answer carries the new one). A 409 means someone else changed it first: read it again and retry.
 - **Status moves are server-defined** (`draft`, `under_review`, `active`, `withdrawn`, `rejected`, `abandoned`); there is no approval gate. An active record leaves use through `withdrawn` (with a reason), which can return to `active` or restart as a new `draft` copy; a working record is dropped through `abandoned` (with a reason) and restarts as the same `draft`. A move the server does not allow is refused with the reason.
-- **Prefer ending a record to deleting it.** `archive_*` withdraws or abandons it and is reversible; `delete_*` is permanent and removes the record's links, tags and places. An element with children or connections cannot be deleted.
+- **Prefer ending a record to deleting it.** `withdraw_record` or `abandon_record` (with `reinstate_record` and `restart_record` to go back) ends it and is reversible; `delete_*` is permanent and removes the record's links, tags and places. An element with children or connections cannot be deleted.
 - **Shared elements** (owned by another project or the organisation) read only, through a grant. An end you may not read is a locked placeholder; do not try to infer its name.
 
 Rules and gotchas:
@@ -1117,11 +1117,11 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `architecture_element.port`: 3 typed tools
 - part `architecture_state_machine_diagram.state`: 2 typed tools
 - part `architecture_state_machine_diagram.transition`: 3 typed tools
-- record `architecture_connection`: 7 typed tools
+- record `architecture_connection`: 5 typed tools
 - record `architecture_diagram`: 3 typed tools
-- record `architecture_element`: 7 typed tools
+- record `architecture_element`: 5 typed tools
 - record `architecture_state`: 3 typed tools
-- record `architecture_state_machine_diagram`: 7 typed tools
+- record `architecture_state_machine_diagram`: 5 typed tools
 - report `architecture.allocation-coverage`: 1 typed tool
 - report `architecture.boundary-coverage`: 1 typed tool
 - report `architecture.diagram`: 1 typed tool
@@ -1446,7 +1446,7 @@ Read and write tools (names start `workflow_capture_`):
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
 - **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links and comments are not copied, tags and places are); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow withdraws the replaced one (reason Superseded) unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
 - **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
-- **Prefer ending a workflow to deleting it.** `archive_workflow` withdraws an approved workflow (reason Retired) or abandons a working one (reason Other) and is reversible with `unarchive_workflow`. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
+- **Prefer ending a workflow to deleting it.** `withdraw_record` (an approved workflow) or `abandon_record` (a working one) ends it, and `reinstate_record` or `restart_record` brings it back. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
 
 Rules and gotchas:
 - Codes (`WFL-001`, `STP-001`) name records in conversation; read them from a tool, never invent one.
@@ -1464,7 +1464,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `workflow.stage`: 3 typed tools
 - part `workflow.step`: 2 typed tools
 - part `workflow.version`: 2 typed tools
-- record `workflow`: 10 typed tools
+- record `workflow`: 8 typed tools
 - record `workflow_step`: 4 typed tools
 - report `workflow_capture.pain-points-by-step`: 1 typed tool
 - report `workflow_capture.steps-without-requirement`: 1 typed tool

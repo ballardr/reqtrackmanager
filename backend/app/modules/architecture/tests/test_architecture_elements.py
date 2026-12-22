@@ -23,6 +23,7 @@ from app.modules.architecture.tests._helpers import (
     setup,
 )
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record, restore_record
 
 
 def test_an_element_is_created_with_a_numbered_name_and_every_other_field_empty_as_a_diagram_adds_it(client, admin_token):
@@ -214,7 +215,7 @@ def test_retiring_or_archiving_needs_the_children_finished_first(client, admin_t
 
     blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "withdrawn"}, headers=h)
     assert blocked.status_code == 409
-    assert client.post(f"{base}/elements/{parent['id']}/archive", headers=h).status_code == 409
+    assert end_record(client, f"{base}/elements/{parent['id']}", h).status_code == 409
 
     retired_child = client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "withdrawn"}, headers=h)
     assert retired_child.status_code == 200 and retired_child.json()["status"] == "withdrawn"
@@ -232,12 +233,28 @@ def test_archiving_hides_an_element_from_the_default_list_and_it_can_be_restored
     h = auth_headers(token)
     base = project_base(project["id"])
     element = make_element(client, token, project["id"], "To archive")
-    archived = client.post(f"{base}/elements/{element['id']}/archive", headers=h)
-    assert archived.status_code == 200 and archived.json()["is_ended"] is True
+    archived = end_record(client, f"{base}/elements/{element['id']}", h)
+    assert archived.status_code == 200 and archived.json()["kind"] == "abandoned"
     assert client.get(f"{base}/elements", headers=h).json() == []
     assert len(client.get(f"{base}/elements", params={"include_archived": "true"}, headers=h).json()) == 1
-    restored = client.post(f"{base}/elements/{element['id']}/unarchive", headers=h)
-    assert restored.status_code == 200 and restored.json()["is_ended"] is False
+    restored = restore_record(client, f"{base}/elements/{element['id']}", h)
+    assert restored.status_code == 200 and restored.json()["kind"] not in ("withdrawn", "abandoned")
+
+
+def test_a_child_is_restored_only_while_its_parent_is_in_use(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch element restore parent")
+    h = auth_headers(token)
+    base = project_base(project["id"])
+    parent = make_element(client, token, project["id"], "Parent", activate=True)
+    child = make_element(client, token, project["id"], "Child", parent_id=parent["id"], activate=True)
+    child_url, parent_url = f"{base}/elements/{child['id']}", f"{base}/elements/{parent['id']}"
+    assert end_record(client, child_url, h).status_code == 200
+    assert end_record(client, parent_url, h).status_code == 200
+
+    refused = restore_record(client, child_url, h)
+    assert refused.status_code == 409 and "parent" in refused.text.lower()
+    assert restore_record(client, parent_url, h).status_code == 200
+    assert restore_record(client, child_url, h).json()["state"] == "active"
 
 
 def test_an_element_with_children_or_a_connection_is_not_deleted_and_a_free_one_is(client, admin_token):
@@ -307,7 +324,7 @@ def test_another_projects_element_looks_absent_and_is_never_writable_through_thi
     assert client.get(f"{base}/elements/{element['id']}", headers=h).status_code == 200
     assert client.put(f"{base}/elements/{element['id']}", json={"version": 1, "name": "x"}, headers=h).status_code == 404
     assert client.delete(f"{base}/elements/{element['id']}", headers=h).status_code == 404
-    assert client.post(f"{base}/elements/{element['id']}/archive", headers=h).status_code == 404
+    assert end_record(client, f"{base}/elements/{element['id']}", h).status_code == 404
 
     with SessionLocal() as db:
         assert db.get(ArchitectureElement, uuid.UUID(element["id"])) is not None

@@ -16,6 +16,7 @@ from app.modules.product_feedback.tests._helpers import (
     transition,
 )
 from tests.conftest import auth_headers, create_org_user, login
+from tests.record_urls import end_record
 
 
 def test_an_inbox_request_is_owned_by_the_organisation_with_its_own_numbering(client, admin_token):
@@ -71,8 +72,8 @@ def test_an_inbox_request_runs_the_same_lifecycle_and_versioning(client, admin_t
     versions = client.get(f"{base}/requests/{request['id']}/versions", headers=auth_headers(token)).json()
     assert [v["status"] for v in versions] == ["new", "rejected"]
     dropped = create_inbox_request(client, token, org["id"])
-    archived = client.post(f"{base}/requests/{dropped['id']}/archive", headers=auth_headers(token))
-    assert archived.status_code == 200 and archived.json()["status"] == "abandoned"
+    archived = end_record(client, f"{base}/requests/{dropped['id']}", auth_headers(token))
+    assert archived.status_code == 200 and archived.json()["kind"] == "abandoned"
     assert [r["id"] for r in client.get(base + "/requests", headers=auth_headers(token)).json()] == [request["id"]]
 
 

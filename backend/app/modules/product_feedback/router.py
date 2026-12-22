@@ -210,28 +210,6 @@ def transition_org_request(
     return sh.transition_from_payload(db, holder, request, payload.status, payload.comment, current_user)
 
 
-@router.post("/requests/{request_id}/archive", response_model=RequestOut)
-def archive_org_request(
-    organization_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """Soft-archives an inbox request. Needs the organisation triager role."""
-    holder = _holder(db, organization_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=True)
-
-
-@router.post("/requests/{request_id}/unarchive", response_model=RequestOut)
-def unarchive_org_request(
-    organization_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """Restores an archived inbox request. Needs the organisation triager role."""
-    holder = _holder(db, organization_id)
-    request = _get(db, holder, request_id)
-    sh.require_request_manage(db, current_user, holder)
-    return sh.set_archived(db, holder, request, current_user, archived=False)
-
-
 @router.post("/requests/{request_id}/merge", response_model=RequestOut)
 def merge_org_request(
     organization_id: UUID, request_id: UUID, payload: RequestMergeRequest, current_user: User = Depends(_require_view),

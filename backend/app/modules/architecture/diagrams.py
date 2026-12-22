@@ -77,7 +77,6 @@ from app.modules.architecture.models import (
 from app.modules.architecture.records import (
     ElementOwner,
     RuleError,
-    _archive_or_restore,
     _check_version,
     _detail,
     _forget,
@@ -335,21 +334,6 @@ def change_diagram_status(
             db, actor, DIAGRAM_ARTEFACT_TYPE, diagram.id, withdrawal.RecordOwner(_project_organization(db, project_id), project_id),
             previous=previous, status=status,
         )
-    return diagram
-
-
-def set_diagram_archived(
-    db: Session, project_id: uuid.UUID, actor: User, diagram_id: uuid.UUID, archived: bool,
-) -> ArchitectureDiagram:
-    """Archives or restores a diagram through the standard end (`services.withdrawal`). The caller commits.
-
-    Raises:
-        RuleError: 404 if absent.
-    """
-    diagram = get_diagram(db, project_id, diagram_id, lock=True)
-    if (diagram.status in dropped_states(DIAGRAM_ARTEFACT_TYPE)) == archived:
-        return diagram
-    _archive_or_restore(db, actor, DIAGRAM_ARTEFACT_TYPE, diagram, archived)
     return diagram
 
 

@@ -92,12 +92,6 @@ INTERFACE_GAPS: dict[str, str] = {
     "POST /api/v1/projects/{project_id}/modules/compliance/evidence/{evidence_id}/action-links": (
         "Standard reviews, evidence and review links and version migration have no screen yet."
     ),
-    "POST /api/v1/projects/{project_id}/modules/compliance/evidence/{evidence_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/compliance/evidence/{evidence_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "POST /api/v1/projects/{project_id}/modules/compliance/project-compliance/{project_compliance_id}/migrate-version": (
         "Standard reviews, evidence and review links and version migration have no screen yet."
     ),

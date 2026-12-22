@@ -52,7 +52,6 @@ from app.modules.architecture.models import (
 )
 from app.modules.architecture.records import (
     RuleError,
-    _archive_or_restore,
     _check_version,
     _detail,
     _forget,
@@ -307,21 +306,6 @@ def change_state_machine_status(
             db, actor, STATE_MACHINE_ARTEFACT_TYPE, diagram.id,
             withdrawal.RecordOwner(project.organization_id, project.id), previous=previous, status=status,
         )
-    return diagram
-
-
-def set_state_machine_archived(
-    db: Session, project: Any, actor: User, diagram_id: uuid.UUID, archived: bool,
-) -> ArchitectureStateMachineDiagram:
-    """Archives or restores a diagram through the standard end (`services.withdrawal`). The caller commits.
-
-    Raises:
-        RuleError: 404 if absent.
-    """
-    diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
-    if (diagram.status in dropped_states(STATE_MACHINE_ARTEFACT_TYPE)) == archived:
-        return diagram
-    _archive_or_restore(db, actor, STATE_MACHINE_ARTEFACT_TYPE, diagram, archived)
     return diagram
 
 

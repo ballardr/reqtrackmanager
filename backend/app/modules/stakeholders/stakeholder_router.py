@@ -47,7 +47,6 @@ from app.modules.stakeholders.schemas import (
 from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     STAKEHOLDER_TYPES,
-    archive_record,
     delete_represents_link,
     get_current_stakeholder_version,
     grid_quadrant,
@@ -55,7 +54,6 @@ from app.modules.stakeholders.service import (
     list_representing_stakeholders,
     organization_stakeholders,
     suggest_cadence,
-    unarchive_record,
 )
 from app.schemas.file import FileAssetOut
 from app.schemas.project import MoveDirection
@@ -287,32 +285,6 @@ def erase_org_stakeholder(
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
     sh.erase_stakeholder_endpoint(db, stakeholder, current_user)
-
-
-@router.post("/stakeholders/{stakeholder_id}/archive", response_model=StakeholderOut)
-def archive_org_stakeholder(
-    organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    stakeholder = _get(db, organization_id, stakeholder_id)
-    _require_manage(db, current_user, organization_id)
-    archive_record(db, stakeholder, current_user)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return _out(db, stakeholder)
-
-
-@router.post("/stakeholders/{stakeholder_id}/unarchive", response_model=StakeholderOut)
-def unarchive_org_stakeholder(
-    organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    stakeholder = _get(db, organization_id, stakeholder_id)
-    _require_manage(db, current_user, organization_id)
-    unarchive_record(db, stakeholder, current_user)
-    log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return _out(db, stakeholder)
 
 
 @router.post("/stakeholders/{stakeholder_id}/activate", response_model=StakeholderOut)

@@ -28,6 +28,7 @@ from app.modules.workflow_capture.tests._helpers import (
     start_revision,
 )
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import comments_url
 
 _PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -113,7 +114,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     assert link(
         client, token, project["id"], "requirement", recorded, "workflow_step", first["id"], "Implements", org["id"],
     ).status_code == 201
-    assert client.post(f"{base}/steps/{first['id']}/comments", json={"body": "Why?"}, headers=headers).status_code == 201
+    assert client.post(comments_url(f"{base}/steps/{first['id']}"), json={"body": "Why?"}, headers=headers).status_code == 201
     tags = f"/api/v1/projects/{project['id']}/artefacts/workflow_step"
     assert client.post(f"{tags}/{first['id']}/tags", json={"name": "Internal"}, headers=headers).status_code == 201
 
@@ -135,7 +136,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
     # No link, comment or tag came with it.
     copied = _steps(copy)["Raise the order"]["id"]
     assert not _linked_from(client, token, project["id"], copied, recorded)
-    thread = client.get(f"{base}/steps/{copied}/comments", headers=headers)
+    thread = client.get(comments_url(f"{base}/steps/{copied}"), headers=headers)
     assert thread.status_code == 200, thread.text
     assert thread.json()["comments"] == []
     assert client.get(f"{tags}/{copied}/tags", headers=headers).json()["tags"] == []

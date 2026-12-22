@@ -27,6 +27,7 @@ from app.modules.product_feedback.tests._helpers import (
     setup,
 )
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SYSTEMS = ("Jira", "ServiceNow", "Zendesk", "Azure DevOps", "GitHub", "Other")
 CHANNELS = ("Engagement", "Support ticket", "Call", "Chat", "Conversation", "Email", "Survey", "Internal", "Other")
@@ -124,7 +125,7 @@ def test_only_a_triager_changes_references_after_creation_and_an_archived_reques
     user_id, triager = add_member(client, token, org["id"], project["id"], "refs.triager@example.com")
     grant_project_role(client, token, project["id"], user_id, "feedback_triager")
     assert client.post(_refs_url(project["id"], request["id"]), json=body, headers=auth_headers(triager)).status_code == 201
-    client.post(f"{project_base(project['id'])}/requests/{request['id']}/archive", headers=h)
+    end_record(client, f"{project_base(project['id'])}/requests/{request['id']}", h)
     assert client.post(_refs_url(project["id"], request["id"]), json=body, headers=h).status_code == 409
 
 
@@ -280,7 +281,7 @@ def test_a_channel_is_refused_for_a_stranger_a_foreign_channel_a_member_and_an_a
     assert _set_channel(client, token, pid, request["id"], [("stakeholder", ann["id"])], foreign).status_code == 409
     _, member = add_member(client, token, org["id"], pid, "channel.member@example.com")
     assert _set_channel(client, member, pid, request["id"], [("stakeholder", ann["id"])], call).status_code == 403
-    client.post(f"{project_base(pid)}/requests/{request['id']}/archive", headers=h)
+    end_record(client, f"{project_base(pid)}/requests/{request['id']}", h)
     assert _set_channel(client, token, pid, request["id"], [("stakeholder", ann["id"])], call).status_code == 409
 
 

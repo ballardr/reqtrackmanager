@@ -36,12 +36,9 @@ from app.modules.stakeholders.schemas import (
     PersonaVersionOut,
 )
 from app.modules.stakeholders.service import (
-    PERSONA_ARTEFACT_TYPE,
     PERSONA_TYPES,
-    archive_persona,
     get_current_persona_version,
     organization_personas,
-    unarchive_persona,
 )
 from app.schemas.file import FileAssetOut
 from app.schemas.project import MoveDirection
@@ -199,32 +196,6 @@ def list_org_persona_versions(
     organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     return versions_out(db, PersonaVersionOut, _get(db, organization_id, persona_id).versions, PERSONA_PRINCIPAL_FIELDS)
-
-
-@router.post("/personas/{persona_id}/archive", response_model=PersonaOut)
-def archive_org_persona(
-    organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    persona = _get(db, organization_id, persona_id)
-    _require_manage(db, current_user, organization_id)
-    archive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="archived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return sh.persona_to_out(db, persona, get_current_persona_version(db, persona.id))
-
-
-@router.post("/personas/{persona_id}/unarchive", response_model=PersonaOut)
-def unarchive_org_persona(
-    organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    persona = _get(db, organization_id, persona_id)
-    _require_manage(db, current_user, organization_id)
-    unarchive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="unarchived",
-              actor_id=current_user.id, organization_id=organization_id)
-    db.commit()
-    return sh.persona_to_out(db, persona, get_current_persona_version(db, persona.id))
 
 
 @router.post("/personas/{persona_id}/activate", response_model=PersonaOut)

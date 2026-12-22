@@ -19,6 +19,7 @@ from app.modules.architecture.tests._helpers import (
     setup,
 )
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import comments_url
 
 _COMMENT = "OwnerOnlyComment"
 _TAG = "owner-only-tag"
@@ -35,7 +36,7 @@ def _shared_world(client, admin_token):
     base = project_base(owner["id"])
     collection = make_collection(client, token, base, "Out", members=[element["id"]])
     grant(client, token, base, collection["id"], project_id=consumer["id"])
-    posted = client.post(f"{base}/elements/{element['id']}/comments", json={"body": _COMMENT}, headers=auth_headers(token))
+    posted = client.post(comments_url(f"{base}/elements/{element['id']}"), json={"body": _COMMENT}, headers=auth_headers(token))
     assert posted.status_code == 201, posted.text
     tagged = client.put(
         f"/api/v1/projects/{owner['id']}/artefacts/architecture_element/{element['id']}/tags", json={"tags": [_TAG]},
@@ -51,7 +52,7 @@ def test_a_project_granted_an_element_reads_none_of_what_the_owner_wrote_about_i
     own_view = client.get(f"{project_base(consumer['id'])}/elements/{element['id']}", headers=auth_headers(member))
     assert own_view.status_code == 200 and own_view.json()["shared"] is True
     record = f"/api/v1/projects/{consumer['id']}/artefacts/architecture_element/{element['id']}"
-    comment_route = f"{project_base(consumer['id'])}/elements/{element['id']}/comments"
+    comment_route = comments_url(f"{project_base(consumer['id'])}/elements/{element['id']}")
     for url in (
         f"{record}/comments", f"{record}/anchored-comments", f"{record}/tags", f"{record}/placements", f"{record}/activity",
         f"{record}/link-graph", comment_route, f"{project_base(consumer['id'])}/elements/{element['id']}/diagrams",
@@ -68,10 +69,13 @@ def test_a_project_granted_an_element_cannot_change_what_the_owner_holds_about_i
     record = f"/api/v1/projects/{consumer['id']}/artefacts/architecture_element/{element['id']}"
     for who in (member, architect):
         client.put(f"{record}/tags", json={"tags": ["intruder"]}, headers=auth_headers(who))
-        client.post(f"{project_base(consumer['id'])}/elements/{element['id']}/comments", json={"body": "intruder comment"}, headers=auth_headers(who))
+        client.post(
+            comments_url(f"{project_base(consumer['id'])}/elements/{element['id']}"),
+            json={"body": "intruder comment"}, headers=auth_headers(who),
+        )
     owner_tags = client.get(
         f"/api/v1/projects/{owner['id']}/artefacts/architecture_element/{element['id']}/tags", headers=auth_headers(token),
     )
-    owner_comments = client.get(f"{project_base(owner['id'])}/elements/{element['id']}/comments", headers=auth_headers(token))
+    owner_comments = client.get(comments_url(f"{project_base(owner['id'])}/elements/{element['id']}"), headers=auth_headers(token))
     assert "intruder" not in owner_tags.text, owner_tags.text
     assert "intruder" not in owner_comments.text, owner_comments.text

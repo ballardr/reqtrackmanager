@@ -806,14 +806,6 @@ export function updateEvidence(
   return api.patch(`${projectBase(projectId)}/evidence/${evidenceId}`, payload);
 }
 
-export function archiveEvidence(projectId: string, evidenceId: string): Promise<ComplianceEvidence> {
-  return api.post(`${projectBase(projectId)}/evidence/${evidenceId}/archive`);
-}
-
-export function unarchiveEvidence(projectId: string, evidenceId: string): Promise<ComplianceEvidence> {
-  return api.post(`${projectBase(projectId)}/evidence/${evidenceId}/unarchive`);
-}
-
 export function revalidateEvidence(
   projectId: string, evidenceId: string, payload: { new_expiry_date?: string | null; justification?: string }
 ): Promise<ComplianceEvidence> {

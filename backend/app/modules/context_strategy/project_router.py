@@ -73,7 +73,7 @@ from app.modules.context_strategy.edits import (
     resolve_usable_pain_point_type,
 )
 from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
-from app.modules.context_strategy.live import is_ended, live
+from app.modules.context_strategy.live import live
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleFile,
@@ -159,10 +159,6 @@ from app.modules.context_strategy.service import (
     accept_pain_point,
     approve_guiding_principle,
     approve_strategy,
-    archive_guiding_principle,
-    archive_open_question,
-    archive_pain_point,
-    archive_strategy,
     close_pain_point,
     create_guiding_principle_link,
     create_guiding_principle_supersession,
@@ -195,10 +191,6 @@ from app.modules.context_strategy.service import (
     submit_strategy_for_review,
     supersede_guiding_principle,
     supersede_strategy,
-    unarchive_guiding_principle,
-    unarchive_open_question,
-    unarchive_pain_point,
-    unarchive_strategy,
 )
 from app.modules.context_strategy.submission_policy import (
     can_submit_pain_point,
@@ -329,36 +321,6 @@ def list_project_strategy_versions(
 ):
     strategy = _get_strategy(db, project_id, strategy_id)
     return strategy_versions_out(strategy)
-
-
-@router.post("/strategies/{strategy_id}/archive", response_model=StrategyOut)
-def archive_project_strategy(
-    project_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    strategy = _get_strategy(db, project_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id)
-    if is_ended(db, strategy):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is already archived.")
-    archive_strategy(db, strategy, current_user)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/unarchive", response_model=StrategyOut)
-def unarchive_project_strategy(
-    project_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    strategy = _get_strategy(db, project_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id)
-    if not is_ended(db, strategy):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
-    unarchive_strategy(db, strategy, current_user)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
 
 # --- Lifecycle transitions ---------------------------------------------------
@@ -878,36 +840,6 @@ def update_project_pain_point(
     return pain_point_to_out(db, pain_point)
 
 
-@router.post("/pain-points/{pain_point_id}/archive", response_model=PainPointOut)
-def archive_project_pain_point(
-    project_id: UUID, pain_point_id: UUID,
-    current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    pain_point = _get_pain_point(db, project_id, pain_point_id)
-    require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if is_ended(db, pain_point):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Pain Point is already archived.")
-    archive_pain_point(db, pain_point, current_user)
-    db.commit()
-    return pain_point_to_out(db, pain_point)
-
-
-@router.post("/pain-points/{pain_point_id}/unarchive", response_model=PainPointOut)
-def unarchive_project_pain_point(
-    project_id: UUID, pain_point_id: UUID,
-    current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    pain_point = _get_pain_point(db, project_id, pain_point_id)
-    require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if not is_ended(db, pain_point):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Pain Point is not archived.")
-    unarchive_pain_point(db, pain_point, current_user)
-    db.commit()
-    return pain_point_to_out(db, pain_point)
-
-
 # --- Pain point scoring ---------------------------------------------
 
 
@@ -1371,44 +1303,6 @@ def list_project_guiding_principle_versions(
     return guiding_principle_versions_out(db, guiding_principle.versions)
 
 
-@router.post("/guiding-principles/{guiding_principle_id}/archive", response_model=GuidingPrincipleOut)
-def archive_project_guiding_principle(
-    project_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    guiding_principle = _get_guiding_principle(db, project_id, guiding_principle_id)
-    require_guiding_principle_manage_role(
-        db, current_user, _GP_SCOPE, organization_id=project.organization_id, project_id=project_id,
-    )
-    if is_ended(db, guiding_principle):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is already archived.")
-    archive_guiding_principle(db, guiding_principle, current_user)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/unarchive", response_model=GuidingPrincipleOut)
-def unarchive_project_guiding_principle(
-    project_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    guiding_principle = _get_guiding_principle(db, project_id, guiding_principle_id)
-    require_guiding_principle_manage_role(
-        db, current_user, _GP_SCOPE, organization_id=project.organization_id, project_id=project_id,
-    )
-    if not is_ended(db, guiding_principle):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
-    unarchive_guiding_principle(db, guiding_principle, current_user)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
 # --- Guiding Principle lifecycle transitions ----------------------------------
 
 
@@ -1760,36 +1654,6 @@ def update_project_open_question(
         evidence=payload.evidence, priority=payload.priority, owner=payload.owner, owner_explicitly_set=True,
         due_date=payload.due_date, due_date_explicitly_set=True,
     )
-    db.commit()
-    return open_question_to_out(db, open_question)
-
-
-@router.post("/open-questions/{open_question_id}/archive", response_model=OpenQuestionOut)
-def archive_project_open_question(
-    project_id: UUID, open_question_id: UUID,
-    current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    open_question = _get_open_question(db, project_id, open_question_id)
-    require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if is_ended(db, open_question):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Open Question is already archived.")
-    archive_open_question(db, open_question, current_user)
-    db.commit()
-    return open_question_to_out(db, open_question)
-
-
-@router.post("/open-questions/{open_question_id}/unarchive", response_model=OpenQuestionOut)
-def unarchive_project_open_question(
-    project_id: UUID, open_question_id: UUID,
-    current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
-):
-    project = project_or_404(db, project_id)
-    open_question = _get_open_question(db, project_id, open_question_id)
-    require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    if not is_ended(db, open_question):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Open Question is not archived.")
-    unarchive_open_question(db, open_question, current_user)
     db.commit()
     return open_question_to_out(db, open_question)
 

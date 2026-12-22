@@ -44,7 +44,6 @@ from app.modules.context_strategy.comments import (
     STRATEGY_COMMENTS,
 )
 from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
-from app.modules.context_strategy.live import is_ended
 from app.modules.context_strategy.models import (
     GuidingPrinciple,
     GuidingPrincipleFile,
@@ -87,8 +86,6 @@ from app.modules.context_strategy.service import (
     STRATEGY_ARTEFACT_TYPE,
     approve_guiding_principle,
     approve_strategy,
-    archive_guiding_principle,
-    archive_strategy,
     clean_type_definition,
     create_guiding_principle_link,
     create_guiding_principle_supersession,
@@ -111,8 +108,6 @@ from app.modules.context_strategy.service import (
     submit_strategy_for_review,
     supersede_guiding_principle,
     supersede_strategy,
-    unarchive_guiding_principle,
-    unarchive_strategy,
 )
 from app.modules.context_strategy.submission_policy import get_org_submission_policy, set_org_submission_policy
 from app.schemas.file import FileAssetOut
@@ -217,34 +212,6 @@ def list_org_strategy_versions(
 ):
     strategy = _get_strategy(db, organization_id, strategy_id)
     return strategy_versions_out(strategy)
-
-
-@router.post("/strategies/{strategy_id}/archive", response_model=StrategyOut)
-def archive_org_strategy(
-    organization_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if is_ended(db, strategy):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is already archived.")
-    archive_strategy(db, strategy, current_user)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
-
-
-@router.post("/strategies/{strategy_id}/unarchive", response_model=StrategyOut)
-def unarchive_org_strategy(
-    organization_id: UUID, strategy_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
-    if not is_ended(db, strategy):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
-    unarchive_strategy(db, strategy, current_user)
-    db.commit()
-    return strategy_to_out(strategy, get_current_version(db, strategy.id))
 
 
 # --- Lifecycle transitions ---------------------------------------------------
@@ -709,38 +676,6 @@ def list_org_guiding_principle_versions(
 ):
     guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
     return guiding_principle_versions_out(db, guiding_principle.versions)
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/archive", response_model=GuidingPrincipleOut)
-def archive_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if is_ended(db, guiding_principle):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is already archived.")
-    archive_guiding_principle(db, guiding_principle, current_user)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
-
-
-@router.post("/guiding-principles/{guiding_principle_id}/unarchive", response_model=GuidingPrincipleOut)
-def unarchive_org_guiding_principle(
-    organization_id: UUID, guiding_principle_id: UUID,
-    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
-):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
-    if not is_ended(db, guiding_principle):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
-    unarchive_guiding_principle(db, guiding_principle, current_user)
-    db.commit()
-    return guiding_principle_to_out(
-        db, guiding_principle, get_current_guiding_principle_version(db, guiding_principle.id)
-    )
 
 
 # --- Guiding Principle lifecycle transitions ----------------------------------

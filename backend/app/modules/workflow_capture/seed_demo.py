@@ -204,7 +204,10 @@ def seed_workflows(
     )
     tag_record(headers, project_id, "workflow_step", copy_step["id"], ["Fail point"])
     tag_record(headers, project_id, "workflow_step", children[1]["id"], ["Moment of truth"])
-    post(f"{base}/steps/{copy_step['id']}/comments", {"body": "Cards are the usual cause of a late report."})
+    post(
+        f"{BASE}/projects/{project_id}/artefacts/workflow_step/{copy_step['id']}/comments",
+        {"body": "Cards are the usual cause of a late report."},
+    )
     uploaded = web.post(
         f"{base}/workflows/{current['id']}/files",
         files={"file": ("workshop-notes.txt", b"Notes from the field team workshop.", "text/plain")}, headers=headers,

@@ -12,6 +12,7 @@ import io
 from app.modules.risk_management.tests._helpers import add_member, create_risk, levels, project_base, setup
 from app.modules.risk_management.tests.test_risk_lifecycle import _move, _score, _score_and_create, _walk
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 RISK = "risk"
 
@@ -175,6 +176,6 @@ def test_the_registers_filters_reach_the_export(client, admin_token):
     assert len(_rows(_export(client, token, project, untreated="true"))) == 2
     assert _rows(_export(client, token, project, status="completed")) == []
     assert _export(client, token, project, nonsense="1").status_code == 422
-    client.post(f"{project_base(project['id'])}/risks/{kept['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{project_base(project['id'])}/risks/{kept['id']}", auth_headers(token))
     assert len(_rows(_export(client, token, project))) == 1
     assert len(_rows(_export(client, token, project, include_archived="true"))) == 2

@@ -351,25 +351,6 @@ def archive(
     return workflow
 
 
-def unarchive(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int) -> Workflow:
-    """Restores a withdrawn or abandoned workflow through `services.withdrawal.unarchive_record`: a withdrawn one is reinstated
-    inside the reinstate window and an abandoned one returns to Draft. The caller commits.
-
-    Raises:
-        RuleError: 404 if absent; 409 for a stale `row_version` or a workflow that is not withdrawn or abandoned.
-        HTTPException: 403 when the person may not manage workflows.
-    """
-    from app.services import withdrawal
-
-    workflow = _locked(db, owner, workflow_id, row_version)
-    if workflow.status not in (_WITHDRAWN, _ABANDONED):
-        raise RuleError("This workflow is not withdrawn or abandoned.", 409)
-    require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
-    withdrawal.unarchive_record(db, actor, WORKFLOW_ARTEFACT_TYPE, workflow.id)
-    db.flush()
-    return workflow
-
-
 def save_version(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, comment: str) -> uuid.UUID:
     """Keeps a copy of the workflow as it stands and returns its id. The caller commits.
 

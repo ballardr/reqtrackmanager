@@ -22,6 +22,7 @@ from app.modules.architecture.tests._helpers import (
     setup,
 )
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record
 
 
 def _diagrams(client, token, project_id, kind, record_id, expect=200):
@@ -79,7 +80,7 @@ def test_an_archived_diagram_is_not_listed(client, admin_token):
     machine = make_machine(client, token, pid, element["id"], "Old modes")
     assert len(_diagrams(client, token, pid, "elements", element["id"])) == 2
     for path in (f"diagrams/{diagram['id']}", f"state-machine-diagrams/{machine['id']}"):
-        assert client.post(f"{project_base(pid)}/{path}/archive", headers=auth_headers(token)).status_code == 200
+        assert end_record(client, f"{project_base(pid)}/{path}", auth_headers(token)).status_code == 200
     assert _diagrams(client, token, pid, "elements", element["id"]) == []
 
 

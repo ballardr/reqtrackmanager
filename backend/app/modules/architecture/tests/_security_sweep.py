@@ -15,8 +15,6 @@ from tests.conftest import auth_headers
 
 MODULE = "/modules/architecture"
 WRITES = {"POST", "PUT", "PATCH", "DELETE"}
-#: Routes any project member may call by design (a comment needs only the right to read the record).
-MEMBER_WRITES = re.compile(r"/(elements|connections|diagrams|state-machine-diagrams)/\{record_id\}/comments$")
 _UUID = "00000000-0000-4000-8000-000000000001"
 
 

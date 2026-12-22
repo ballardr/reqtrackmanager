@@ -644,6 +644,8 @@ def change_element_status(
     require_lifecycle_move(db, owner.project_id, ELEMENT_ARTEFACT_TYPE, element.id, element.status, status)
     if status.value in INACTIVE_STATUSES:
         _require_children_finished(db, element, "withdraw" if status is RecordStatus.WITHDRAWN else "reject")
+    elif via_withdrawal and element.status in INACTIVE_STATUSES:
+        _require_parent_in_use(db, element)
     previous = element.status
     _touch(element, status=status.value)
     db.flush()
@@ -656,6 +658,15 @@ def change_element_status(
     return element
 
 
+def _require_parent_in_use(db: Session, element: ArchitectureElement) -> None:
+    """Raises 409 when `element` is being brought back into use while its parent is still withdrawn, abandoned or rejected."""
+    if element.parent_id is None:
+        return
+    parent = db.get(ArchitectureElement, element.parent_id)
+    if parent is not None and parent.status in INACTIVE_STATUSES:
+        raise RuleError("Restore the parent element first.", 409)
+
+
 def _require_children_finished(db: Session, element: ArchitectureElement, verb: str) -> None:
     """Raises 409 when a child of `element` is still in use (not withdrawn, abandoned or rejected)."""
     open_children = db.scalar(
@@ -666,50 +677,6 @@ def _require_children_finished(db: Session, element: ArchitectureElement, verb: 
     )
     if open_children:
         raise RuleError(f"This element still has {open_children} child element(s) in use; withdraw or reject them first to {verb} it.", 409)
-
-
-def set_element_archived(
-    db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID, archived: bool,
-) -> ArchitectureElement:
-    """Archives or restores an element through the standard end: an element in use is withdrawn with the reason Retired, one
-    not yet in force is abandoned, and restoring reinstates it inside the window (`services.withdrawal`). Ending needs every
-    child withdrawn, abandoned or rejected, and restoring needs the parent to be in use. The caller commits.
-
-    Raises:
-        RuleError: 404 if absent; 409 if ending with children in use or the parent is ended on restore.
-    """
-    element = get_element(db, owner, element_id, lock=True)
-    ended = element.status in dropped_states(ELEMENT_ARTEFACT_TYPE)
-    if ended == archived:
-        return element
-    if archived:
-        _require_children_finished(db, element, "end")
-    elif element.parent_id is not None:
-        parent = db.get(ArchitectureElement, element.parent_id)
-        if parent is not None and parent.status in dropped_states(ELEMENT_ARTEFACT_TYPE):
-            raise RuleError("Restore the parent element first.", 409)
-    _archive_or_restore(db, actor, ELEMENT_ARTEFACT_TYPE, element, archived)
-    return element
-
-
-def _archive_or_restore(
-    db: Session, actor: User, artefact_type: str,
-    record: ArchitectureElement | ArchitectureConnection | ArchitectureDiagram | ArchitectureStateMachineDiagram,
-    archived: bool,
-) -> None:
-    """Ends or restores a record through `services.withdrawal` (the end writes its own overlay and audit event).
-
-    Raises:
-        RuleError: 409 with the withdrawal's message when the person may not end it or the type refuses the move.
-    """
-    try:
-        if archived:
-            withdrawal.archive_record(db, actor, artefact_type, record.id)
-        else:
-            withdrawal.unarchive_record(db, actor, artefact_type, record.id)
-    except HTTPException as exc:
-        raise RuleError(str(exc.detail), exc.status_code) from exc
-    db.flush()
 
 
 def delete_element(db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID) -> None:
@@ -951,6 +918,15 @@ def update_connection(
     return connection
 
 
+def _require_ends_in_use(db: Session, connection: ArchitectureConnection) -> None:
+    """Raises 409 when a connection is being brought back into use while an end element is withdrawn, abandoned or rejected."""
+    if db.scalar(select(func.count()).select_from(ArchitectureElement).where(
+        ArchitectureElement.id.in_((connection.source_element_id, connection.target_element_id)),
+        ArchitectureElement.status.in_(sorted(INACTIVE_STATUSES)),
+    )):
+        raise RuleError("An end of this connection is withdrawn or abandoned; restore it first.", 409)
+
+
 def change_connection_status(
     db: Session, project: Project, actor: User, connection_id: uuid.UUID, version: int, status: RecordStatus,
     *, via_withdrawal: bool = False,
@@ -967,6 +943,8 @@ def change_connection_status(
     if refusal:
         raise RuleError(refusal, 409)
     require_lifecycle_move(db, project.id, CONNECTION_ARTEFACT_TYPE, connection.id, connection.status, status)
+    if via_withdrawal and connection.status in INACTIVE_STATUSES and status.value not in INACTIVE_STATUSES:
+        _require_ends_in_use(db, connection)
     previous = connection.status
     _touch(connection, status=status.value)
     db.flush()
@@ -976,27 +954,6 @@ def change_connection_status(
             db, actor, CONNECTION_ARTEFACT_TYPE, connection.id,
             withdrawal.RecordOwner(project.organization_id, project.id), previous=previous, status=status,
         )
-    return connection
-
-
-def set_connection_archived(
-    db: Session, project: Project, actor: User, connection_id: uuid.UUID, archived: bool,
-) -> ArchitectureConnection:
-    """Archives or restores a connection through the standard end. Restoring needs both ends to be in use. The caller commits.
-
-    Raises:
-        RuleError: 404 if absent; 409 if an end is withdrawn or abandoned on restore.
-    """
-    connection = get_connection(db, project.id, connection_id, lock=True)
-    ended = connection.status in dropped_states(CONNECTION_ARTEFACT_TYPE)
-    if ended == archived:
-        return connection
-    if not archived and db.scalar(select(func.count()).select_from(ArchitectureElement).where(
-        ArchitectureElement.id.in_((connection.source_element_id, connection.target_element_id)),
-        ArchitectureElement.status.in_(sorted(dropped_states(ELEMENT_ARTEFACT_TYPE))),
-    )):
-        raise RuleError("An end of this connection is withdrawn or abandoned; restore it first.", 409)
-    _archive_or_restore(db, actor, CONNECTION_ARTEFACT_TYPE, connection, archived)
     return connection
 
 

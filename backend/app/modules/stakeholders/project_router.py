@@ -44,14 +44,12 @@ from app.modules.stakeholders.schemas import (
 from app.modules.stakeholders.service import (
     PERSONA_ARTEFACT_TYPE,
     PERSONA_TYPES,
-    archive_persona,
     clear_project_persona_visibility,
     clear_project_persona_weight,
     get_current_persona_version,
     project_personas,
     set_project_persona_visibility,
     set_project_persona_weight,
-    unarchive_persona,
 )
 from app.schemas.file import FileAssetOut
 from app.schemas.type_vocabulary import (
@@ -262,34 +260,6 @@ def list_project_persona_versions(
     return versions_out(
         db, PersonaVersionOut, _get_visible(db, _project(db, project_id), persona_id).versions, PERSONA_PRINCIPAL_FIELDS,
     )
-
-
-@router.post("/personas/{persona_id}/archive", response_model=PersonaOut)
-def archive_project_persona(
-    project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    persona = _get(db, project_id, persona_id)
-    _require_manage(db, current_user, project)
-    archive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, persona, project_id)
-
-
-@router.post("/personas/{persona_id}/unarchive", response_model=PersonaOut)
-def unarchive_project_persona(
-    project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    project = _project(db, project_id)
-    persona = _get(db, project_id, persona_id)
-    _require_manage(db, current_user, project)
-    unarchive_persona(db, persona, current_user)
-    log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="unarchived",
-              actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    return _out(db, persona, project_id)
 
 
 @router.post("/personas/{persona_id}/activate", response_model=PersonaOut)

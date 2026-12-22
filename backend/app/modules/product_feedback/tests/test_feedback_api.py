@@ -17,6 +17,7 @@ from app.modules.product_feedback.tests._helpers import (
     user_ref,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record, restore_record
 
 
 def _get(client, token, project_id, request_id) -> dict:
@@ -160,13 +161,13 @@ def test_archiving_hides_a_request_from_the_list_and_blocks_status_changes(clien
     _, project, token = setup(client, admin_token, "Feedback Archive Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
-    resp = client.post(f"{base}/requests/{request['id']}/archive", headers=auth_headers(token))
-    assert resp.status_code == 200 and resp.json()["is_ended"] is True
+    resp = end_record(client, f"{base}/requests/{request['id']}", auth_headers(token))
+    assert resp.status_code == 200 and resp.json()["kind"] in ("withdrawn", "abandoned")
     assert client.get(base + "/requests", headers=auth_headers(token)).json() == []
     assert len(client.get(base + "/requests", params={"include_archived": "true"}, headers=auth_headers(token)).json()) == 1
     assert transition(client, token, base, request["id"], "under_review").status_code == 409
-    resp = client.post(f"{base}/requests/{request['id']}/unarchive", headers=auth_headers(token))
-    assert resp.json()["is_ended"] is False
+    resp = restore_record(client, f"{base}/requests/{request['id']}", auth_headers(token))
+    assert resp.json()["kind"] not in ("withdrawn", "abandoned")
     assert transition(client, token, base, request["id"], "under_review").status_code == 200
 
 
@@ -203,7 +204,7 @@ def test_a_member_submits_and_comments_but_only_a_triager_edits_and_moves(client
     assert client.get(path, headers=auth_headers(member)).status_code == 200
     assert client.put(path, json={"title": "Hijack"}, headers=auth_headers(member)).status_code == 403
     assert transition(client, member, base, request["id"], "under_review").status_code == 403
-    assert client.post(f"{path}/archive", headers=auth_headers(member)).status_code == 403
+    assert end_record(client, path, auth_headers(member)).status_code == 403
     assert client.post(f"{path}/comments", json={"body": "Me too"}, headers=auth_headers(member)).status_code == 201
 
     assert client.put(path, json={"title": "Reworded"}, headers=auth_headers(triager)).status_code == 200
@@ -272,8 +273,8 @@ def test_every_mutation_is_audit_logged_against_the_request(client, admin_token)
     path = f"{base}/requests/{request['id']}"
     client.put(path, json={"description": "Changed."}, headers=h)
     transition(client, token, base, request["id"], "under_review", "Looking.")
-    client.post(f"{path}/archive", headers=h)
-    client.post(f"{path}/unarchive", headers=h)
+    end_record(client, path, h)
+    restore_record(client, path, h)
     client.post(f"{path}/comments", json={"body": "Hello"}, headers=h)
     with SessionLocal() as db:
         events = list(db.scalars(
@@ -281,7 +282,7 @@ def test_every_mutation_is_audit_logged_against_the_request(client, admin_token)
             .order_by(AuditEvent.created_at)
         ))
     assert [e.action for e in events] == [
-        "created", "updated", "status_changed", "abandoned", "archived", "restarted", "unarchived", "comment_added",
+        "created", "updated", "status_changed", "abandoned", "restarted", "comment_added",
     ]
     assert all(str(e.project_id) == project["id"] for e in events)
     assert events[2].detail == {"from": "new", "to": "under_review", "comment": "Looking."}

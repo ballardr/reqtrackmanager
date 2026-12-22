@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 CS = "context_strategy"
 SH = "stakeholders"
@@ -397,7 +398,7 @@ def test_list_uses_project_default_model_and_respects_archive(client, admin_toke
     levels = _levels(client, token, pid)
     scored, archived = _pain_point(client, token, pid), _pain_point(client, token, pid, title="Old")
     _put(client, token, pid, scored["id"], [_entry(levels, severity="Blocker", frequency="Constant", confidence="High")])
-    assert client.post(f"{_cs(pid)}/pain-points/{archived['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{_cs(pid)}/pain-points/{archived['id']}", auth_headers(token)).status_code == 200
 
     default = client.get(_cs(pid) + "/pain-point-scores", headers=auth_headers(token)).json()
     assert default["model_key"] == "sxfxc" and default["model_source"] == "system"

@@ -1,8 +1,8 @@
 """
 Module: modules.compliance.project_router.evidence
 
-A project's supporting evidence: CRUD, archive and unarchive, revalidate (with the invalidation of approvals it
-supported, `_invalidate_approvals_supported_by_evidence`, local to this file), links to a requirement or required-action
+A project's supporting evidence: CRUD, revalidate (with the invalidation of approvals it
+supported, `evidence_changes.invalidate_approvals_supported_by_evidence`), links to a requirement or required-action
 assessment, and file attachment (upload or link an existing organisation resource).
 
 `create_evidence` and `update_evidence` use the Fine-Grained Access Control organisation and project axis:
@@ -22,6 +22,7 @@ from app.database import get_db
 from app.deps import get_current_user_or_module_frame
 from app.models.file import FileAsset
 from app.models.user import User
+from app.modules.compliance.evidence_changes import invalidate_approvals_supported_by_evidence
 from app.modules.compliance.evidence_edits import EDITABLE_FIELDS, stage_evidence, stage_evidence_update
 from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
@@ -35,7 +36,6 @@ from app.modules.compliance.project_router._shared import (
     _get_assessment_for_project_or_404,
     _get_evidence_or_404,
     _get_pcr_for_project_or_404,
-    _notify_approval_invalidated,
     _require_officer,
     _require_view,
 )
@@ -52,13 +52,10 @@ from app.modules.compliance.service import (
     COMPLIANCE_EVIDENCE_MANAGE_PERMISSION,
     build_evidence_out,
     build_evidence_outs,
-    find_pcrs_linked_to_evidence,
-    invalidate_approval_if_in_flight,
     list_expiring_or_expired_evidence,
 )
-from app.modules.registry import dropped_states
 from app.schemas.file import FileAssetOut, LinkResourceRequest
-from app.services import relationships, withdrawal
+from app.services import relationships
 from app.services.audit import log_event
 from app.services.files import delete_file, upload_file
 from app.services.lookups import project_or_404
@@ -95,35 +92,6 @@ def _require_evidence_manage(
             if perm_exc.status_code != status.HTTP_403_FORBIDDEN:
                 raise
             raise officer_exc from perm_exc
-
-
-def _invalidate_approvals_supported_by_evidence(
-    db: Session, project_id: UUID, evidence: ComplianceEvidence, actor_id: UUID, *, reason: str
-) -> None:
-    """Applies §12, §16 and §27's evidence-side invalidation: for every `ProjectComplianceRequirement` this evidence
-    supports (directly or through a required-action assessment, `service.find_pcrs_linked_to_evidence`), downgrades an
-    in-flight or decided approval to `REQUIRES_REASSESSMENT` (`service.invalidate_approval_if_in_flight`) and logs the
-    transition on that requirement's history. Called by `archive_evidence` and `revalidate_evidence`; a no-op when the
-    evidence supports nothing or the linked rows are not `PENDING_APPROVAL` or `APPROVED`. `actor_id` is the user whose
-    evidence change triggered it (a passive-expiry sweep logs `actor_id=None`).
-
-    Does not commit; the caller commits in its own transaction.
-    """
-    for pcr in find_pcrs_linked_to_evidence(db, evidence_id=evidence.id):
-        previous_approval_state = invalidate_approval_if_in_flight(pcr)
-        if previous_approval_state is None:
-            continue
-        log_event(
-            db, entity_type="project_compliance_requirement", entity_id=pcr.id, action="approval_invalidated",
-            actor_id=actor_id, project_id=project_id,
-            detail={
-                "reason": reason, "evidence_id": str(evidence.id),
-                "previous_approval_state": previous_approval_state.value,
-                "new_approval_state": pcr.approval_state.value,
-            },
-        )
-        _notify_approval_invalidated(db, project_id, pcr, actor_id=actor_id)
-
 
 @router.post("/evidence", response_model=ComplianceEvidenceOut, status_code=status.HTTP_201_CREATED)
 def create_evidence(
@@ -225,38 +193,6 @@ def update_evidence(
     return build_evidence_out(db, evidence)
 
 
-@router.post("/evidence/{evidence_id}/archive", response_model=ComplianceEvidenceOut)
-def archive_evidence(
-    project_id: UUID, evidence_id: UUID,
-    current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
-):
-    """Withdraws evidence (§13's "Whether it remains applicable") through `services.withdrawal`, with the reason Retired:
-    retained (not deleted) since other assessments' own audit trail (§16) may still reference it via a link row."""
-    evidence = _get_evidence_or_404(db, project_id, evidence_id)
-    if evidence.status in dropped_states(ARTEFACT_TYPE_EVIDENCE):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is already withdrawn.")
-    withdrawal.archive_record(db, current_user, ARTEFACT_TYPE_EVIDENCE, evidence.id)
-    _invalidate_approvals_supported_by_evidence(db, project_id, evidence, current_user.id, reason="evidence_archived")
-    db.commit()
-    db.refresh(evidence)
-    return build_evidence_out(db, evidence)
-
-
-@router.post("/evidence/{evidence_id}/unarchive", response_model=ComplianceEvidenceOut)
-def unarchive_evidence(
-    project_id: UUID, evidence_id: UUID,
-    current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
-):
-    """Reverses `archive_evidence` through `services.withdrawal`, to correct a mistake."""
-    evidence = _get_evidence_or_404(db, project_id, evidence_id)
-    if evidence.status not in dropped_states(ARTEFACT_TYPE_EVIDENCE):
-        raise HTTPException(status.HTTP_409_CONFLICT, "This evidence is not withdrawn.")
-    withdrawal.unarchive_record(db, current_user, ARTEFACT_TYPE_EVIDENCE, evidence.id)
-    db.commit()
-    db.refresh(evidence)
-    return build_evidence_out(db, evidence)
-
-
 @router.post("/evidence/{evidence_id}/revalidate", response_model=ComplianceEvidenceOut)
 def revalidate_evidence(
     project_id: UUID, evidence_id: UUID, payload: ComplianceEvidenceRevalidateRequest,
@@ -287,7 +223,7 @@ def revalidate_evidence(
             "justification": payload.justification,
         },
     )
-    _invalidate_approvals_supported_by_evidence(db, project_id, evidence, current_user.id, reason="evidence_revalidated")
+    invalidate_approvals_supported_by_evidence(db, project_id, evidence, current_user.id, reason="evidence_revalidated")
     db.commit()
     db.refresh(evidence)
     return build_evidence_out(db, evidence)

@@ -99,9 +99,6 @@ INTERFACE_GAPS: dict[str, str] = {
     "PATCH /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments/{comment_id}": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
     ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
     ),
@@ -110,12 +107,6 @@ INTERFACE_GAPS: dict[str, str] = {
     ),
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/files": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
     ),
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/comments": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
@@ -126,29 +117,8 @@ INTERFACE_GAPS: dict[str, str] = {
     "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/files": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
     ),
-    "POST /api/v1/orgs/{organization_id}/modules/stakeholders/stakeholders/{stakeholder_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/needs/{need_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/needs/{need_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/personas/{persona_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "POST /api/v1/projects/{project_id}/modules/stakeholders/personas/{persona_id}/relationships": _UNCONFIRMED,
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/personas/{persona_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "POST /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/relationships": _UNCONFIRMED,
-    "POST /api/v1/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "PUT /api/v1/orgs/{organization_id}/modules/stakeholders/personas/{persona_id}/comments/{comment_id}/reaction": (
         "The organisation tier of Personas and Stakeholders has no screen yet."
     ),

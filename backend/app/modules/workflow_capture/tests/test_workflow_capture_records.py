@@ -29,6 +29,7 @@ from app.modules.workflow_capture.tests._helpers import (
     setup,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.record_urls import comments_url
 
 
 def test_a_workflow_gets_a_code_and_starts_as_a_current_draft(client, admin_token):
@@ -141,7 +142,7 @@ def test_a_step_with_a_link_or_comment_is_deleted_only_on_request_and_its_code_i
     made_requirement = requirement(client, token, project["id"])
     made = link(client, token, project["id"], "requirement", made_requirement, "workflow_step", first["id"], "Implements", org["id"])
     assert made.status_code == 201, made.text
-    comment = client.post(f"{base}/steps/{second['id']}/comments", json={"body": "Why twice?"}, headers=headers)
+    comment = client.post(comments_url(f"{base}/steps/{second['id']}"), json={"body": "Why twice?"}, headers=headers)
     assert comment.status_code == 201, comment.text
 
     for step in (first, second):
@@ -380,7 +381,7 @@ def test_a_comment_on_an_organisation_workflow_is_moderated_only_with_organisati
 
     def commented(workflow_id: str) -> str:
         made = client.post(
-            f"{base}/workflows/{workflow_id}/comments", json={"body": "From the administrator"}, headers=auth_headers(token),
+            comments_url(f"{base}/workflows/{workflow_id}"), json={"body": "From the administrator"}, headers=auth_headers(token),
         )
         assert made.status_code == 201, made.text
         return made.json()["comments"][-1]["id"]
@@ -393,7 +394,7 @@ def test_a_comment_on_an_organisation_workflow_is_moderated_only_with_organisati
     # Rights held in the project the organisation workflow is opened from do not moderate its shared thread.
     assert delete(company["id"], shared, member) == 403
     assert delete(company["id"], shared, manager) == 403
-    thread = client.get(f"{base}/workflows/{company['id']}/comments", headers=auth_headers(member)).json()
+    thread = client.get(comments_url(f"{base}/workflows/{company['id']}"), headers=auth_headers(member)).json()
     assert thread["can_manage"] is False and thread["comments"][0]["can_delete"] is False
     # On the project's own workflow the same rights do.
     assert delete(own["id"], commented(own["id"]), member) == 200

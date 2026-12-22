@@ -24,6 +24,7 @@ from app.modules.architecture.tests._helpers import (
     sound_machine,
 )
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import comments_url
 
 
 def _get(client, token, project_id, path, **params):
@@ -101,7 +102,7 @@ def test_the_file_carries_no_comments_no_authors_and_no_requirement_links_or_gra
     _org, project, token = setup(client, admin_token, "Interchange leaves out")
     parent, _child, _outside, _link, _diagram, _machine = _scene(client, token, project["id"])
     resp = client.post(
-        f"{project_base(project['id'])}/elements/{parent['id']}/comments", json={"body": "Secret discussion"}, headers=auth_headers(token),
+        comments_url(f"{project_base(project['id'])}/elements/{parent['id']}"), json={"body": "Secret discussion"}, headers=auth_headers(token),
     )
     group = client.post(f"/api/v1/projects/{project['id']}/groups", json={"name": "Owners"}, headers=auth_headers(token)).json()
     owned = client.put(

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.modules.workflow_capture.comments import add_comment_routes
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
 from app.modules.workflow_capture.drawing_routes import add_drawing_routes
 from app.modules.workflow_capture.record_routes import (
@@ -36,7 +35,6 @@ add_record_routes(router, project_context)
 add_drawing_routes(router, project_context)
 add_publish_routes(router)
 add_project_link_routes(router)
-add_comment_routes(router)
 add_project_settings_routes(router)
 add_project_type_routes(router)
 router.include_router(REPORT_ROUTERS.project)

@@ -26,6 +26,7 @@ from tests.conftest import (
     create_project,
     login,
 )
+from tests.record_urls import end_record
 
 MODULE_KEY = "decisions"
 SLUGS = ("decision-register", "approval-ageing", "decision-log", "rationale-coverage")
@@ -150,7 +151,7 @@ def test_d1_filters_by_status_type_dates_and_archive(client, admin_token):
     jan = _approved(client, token, project["id"], "January call", decision_date="2026-01-15")
     _decision(client, token, project["id"], "March call", type_name="Strategy", decision_date="2026-03-15")
     archived = _decision(client, token, project["id"], "Dropped idea")
-    assert client.post(f"{_base(project['id'])}/{archived['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{_base(project['id'])}/{archived['id']}", auth_headers(token)).status_code == 200
 
     def titles(**params):
         return _col(_section(_report(client, token, project["id"], "decision-register", **params), "register"), "Title")

@@ -27,6 +27,7 @@ from app.modules.product_feedback.tests._helpers import (
 )
 from app.services import tags as tag_service
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record
 
 TYPE = "enhancement_request"
 
@@ -219,6 +220,6 @@ def test_a_project_request_cannot_be_moved_again(client, admin_token):
 def test_an_archived_request_keeps_its_archived_state_through_the_move(client, admin_token):
     org, project, token = setup(client, admin_token, "Triage Archived Co")
     inbox = create_inbox_request(client, token, org["id"])
-    client.post(f"{org_base(org['id'])}/requests/{inbox['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{org_base(org['id'])}/requests/{inbox['id']}", auth_headers(token))
     moved = move(client, token, org["id"], inbox["id"], project["id"]).json()
     assert moved["is_ended"] is True and moved["scope"] == "project"

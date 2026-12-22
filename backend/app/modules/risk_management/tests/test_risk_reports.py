@@ -32,6 +32,7 @@ from app.modules.risk_management.tests._helpers import (
 )
 from app.services.report_model import TONE_FILL
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SLUGS = ("risk-register", "risk-exposure", "treatment-coverage", "review-schedule")
 
@@ -124,9 +125,7 @@ def test_rk1_filters_by_status_type_and_archive(client, admin_token):
     _move(client, token, project["id"], safety["id"], "assessed")
     create_risk(client, token, project["id"], title="Cost one", risk_type_id=types["Cost"])
     dropped = create_risk(client, token, project["id"], title="Dropped")
-    assert client.post(
-        f"{project_base(project['id'])}/risks/{dropped['id']}/archive", headers=auth_headers(token),
-    ).status_code == 200
+    assert end_record(client, f"{project_base(project['id'])}/risks/{dropped['id']}", auth_headers(token)).status_code == 200
 
     def titles(**params):
         return sorted(_col(_section(_report(client, token, project["id"], "risk-register", **params), "register"), "Title"))

@@ -40,6 +40,7 @@ from app.modules.product_feedback.tests._helpers import (
 from app.modules.registry import build_mcp_tool_manifest
 from app.services.report_framework import ReportContext
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SLUGS = ("demand-ranking", "unlinked-requests", "close-the-loop", "triage-ageing", "problem-demand")
 
@@ -157,7 +158,7 @@ def test_f1_leaves_out_archived_requests_and_merged_duplicates(client, admin_tok
     archived = create_request(client, token, pid, title="Archived")
     _ask(client, token, org, pid, duplicate, "Ann")
     assert client.post(f"{base}/requests/{duplicate['id']}/merge", json={"canonical_id": canonical["id"]}, headers=h).status_code == 200
-    assert client.post(f"{base}/requests/{archived['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/requests/{archived['id']}", h).status_code == 200
 
     ranking = _section(_report(client, token, pid, "demand-ranking"), "ranking")
     assert _col(ranking, "Request") == ["Canonical"]

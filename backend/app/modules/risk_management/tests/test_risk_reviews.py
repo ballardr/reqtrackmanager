@@ -42,6 +42,7 @@ from app.modules.risk_management.tests._helpers import (
 from app.services import review_engine
 from tests.conftest import auth_headers, create_project
 from tests.db_helpers import audit_detail
+from tests.record_urls import end_record
 
 
 def _url(project_id, risk_id) -> str:
@@ -170,7 +171,7 @@ def test_archived_and_closed_risks_are_not_reviewed(client, admin_token):
     assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "abandoned"},
                        headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"])
-    assert client.post(_url(project["id"], archived["id"]) + "/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, _url(project["id"], archived["id"]), auth_headers(token)).status_code == 200
 
     assert _review(client, token, project["id"], closed["id"]).status_code == 409
     assert _review(client, token, project["id"], archived["id"]).status_code == 409
@@ -295,7 +296,7 @@ def test_the_sweep_skips_closed_archived_and_module_disabled_risks(client, admin
         assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": status},
                            headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"], owner=user_ref(owner_id), review_date=_tomorrow_plus(-1))
-    assert client.post(_url(project["id"], archived["id"]) + "/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, _url(project["id"], archived["id"]), auth_headers(token)).status_code == 200
 
     _sweep()
     assert _notifications(client, owner_token, REVIEW_OVERDUE_TYPE) == []

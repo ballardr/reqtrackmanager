@@ -415,28 +415,6 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         db.commit()
         return detail(db, ctx, workflow_id)
 
-    @router.post("/workflows/{workflow_id}/archive", response_model=WorkflowDetailOut)
-    def archive_workflow(
-        workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context),
-        db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
-    ):
-        """Archives a workflow: an Approved one is withdrawn with the reason Retired, any other is abandoned. 409
-        when something calls it or `row_version` is stale."""
-        as_http(lambda: transitions.archive(
-            db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version, via="mcp" if channel == "mcp" else None,
-        ))
-        db.commit()
-        return detail(db, ctx, workflow_id)
-
-    @router.post("/workflows/{workflow_id}/unarchive", response_model=WorkflowDetailOut)
-    def unarchive_workflow(
-        workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context), db: Session = Depends(get_db),
-    ):
-        """Restores a withdrawn or abandoned workflow (reinstating a withdrawn one inside the window)."""
-        as_http(lambda: transitions.unarchive(db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version))
-        db.commit()
-        return detail(db, ctx, workflow_id)
-
     @router.get("/workflows/{workflow_id}/versions", response_model=list[VersionOut])
     def list_versions(workflow_id: uuid.UUID, ctx: Context = Depends(context), db: Session = Depends(get_db)):
         """The kept versions of one of the owner's workflows, newest first."""

@@ -25,6 +25,7 @@ from app.modules.product_feedback.tests._helpers import (
     transition,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 
 def _export(client, token, url) -> bytes:
@@ -59,7 +60,7 @@ def test_a_project_round_trips_its_requests_policy_and_evidence_numbered_afresh(
     client.post(f"{base}/requests/{kept['id']}/comments", json={"body": "Not carried"}, headers=h)
     client.post(f"{base}/requests/{kept['id']}/files", files={"file": ("e.txt", b"evidence", "text/plain")}, headers=h)
     archived = create_request(client, token, project["id"], title="Archived")
-    client.post(f"{base}/requests/{archived['id']}/archive", headers=h)
+    end_record(client, f"{base}/requests/{archived['id']}", h)
     client.put(base + "/settings", json={"submission_policy": "triagers", "request_page_sections": ["demand", "details"]}, headers=h)
 
     imported = _import_project(client, token, org["id"], _export(client, token, f"/api/v1/projects/{project['id']}/export"), "Restored")

@@ -298,18 +298,6 @@ def _element_writes() -> list[McpToolDefinition]:
             [_ELEMENT, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
         _tool(
-            "archive_element",
-            "Ends an element: an active one is withdrawn (reason Retired) and a working one abandoned (reason Other); "
-            "every child must already be ended.",
-            "POST",
-            "/elements/{element_id}/archive",
-            [_ELEMENT],
-        ),
-        _tool(
-            "unarchive_element", "Reinstates a withdrawn element or restarts an abandoned one.", "POST",
-            "/elements/{element_id}/unarchive", [_ELEMENT],
-        ),
-        _tool(
             "delete_element",
             "Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. "
             "Withdraw or abandon it instead when it may be needed again.",
@@ -371,15 +359,6 @@ def _connection_writes() -> list[McpToolDefinition]:
             [_CONNECTION, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
         _tool(
-            "archive_connection",
-            "Ends a connection: an active one is withdrawn (reason Retired) and a working one abandoned (reason Other).",
-            "POST", "/connections/{connection_id}/archive", [_CONNECTION],
-        ),
-        _tool(
-            "unarchive_connection", "Reinstates a withdrawn connection or restarts an abandoned one.", "POST",
-            "/connections/{connection_id}/unarchive", [_CONNECTION],
-        ),
-        _tool(
             "delete_connection",
             "Permanently deletes a connection with its links. Withdraw or abandon it instead when it may be needed again.",
             "DELETE",
@@ -433,20 +412,6 @@ def _state_machine_writes() -> list[McpToolDefinition]:
                 _MACHINE, _VERSION, _body("status", "string", _STATUSES, required=True),
                 _body("cascade_parts", "boolean", "True to approve the diagram's parts with it (only for a move to `active`)."),
             ],
-        ),
-        _tool(
-            "archive_state_machine_diagram",
-            "Ends a state machine diagram: an approved one is withdrawn (reason Retired) and a working one abandoned (reason Other).",
-            "POST",
-            "/state-machine-diagrams/{diagram_id}/archive",
-            [_MACHINE],
-        ),
-        _tool(
-            "unarchive_state_machine_diagram",
-            "Reinstates a withdrawn state machine diagram or restarts an abandoned one.",
-            "POST",
-            "/state-machine-diagrams/{diagram_id}/unarchive",
-            [_MACHINE],
         ),
         _tool(
             "delete_state_machine_diagram",

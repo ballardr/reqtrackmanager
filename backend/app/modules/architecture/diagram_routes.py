@@ -276,30 +276,6 @@ def add_diagram_routes(router: APIRouter) -> None:
         db.commit()
         return out(db, diagram, current_user, project_id)
 
-    @router.post("/diagrams/{diagram_id}/archive", response_model=DiagramOut)
-    def archive_diagram(
-        project_id: uuid.UUID, diagram_id: uuid.UUID,
-        current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
-    ):
-        """Archives a diagram."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
-        diagram = as_http(lambda: diagrams.set_diagram_archived(db, project_id, current_user, diagram_id, True))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/diagrams/{diagram_id}/unarchive", response_model=DiagramOut)
-    def unarchive_diagram(
-        project_id: uuid.UUID, diagram_id: uuid.UUID,
-        current_user: User = Depends(view_diagrams), db: Session = Depends(get_db),
-    ):
-        """Restores an archived diagram."""
-        project = project_or_404(db, project_id)
-        require_architect(db, current_user, project, DIAGRAM_MANAGE_PERMISSION)
-        diagram = as_http(lambda: diagrams.set_diagram_archived(db, project_id, current_user, diagram_id, False))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
     @router.delete("/diagrams/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_diagram(
         project_id: uuid.UUID, diagram_id: uuid.UUID,

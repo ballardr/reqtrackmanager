@@ -32,6 +32,7 @@ from app.modules.architecture.tests._helpers import (
 from app.modules.registry import get_artefact_summaries_in_project
 from tests.conftest import auth_headers, create_project
 from tests.link_world import World
+from tests.record_urls import comments_url, end_record
 
 MACHINE = "architecture_state_machine_diagram"
 STATE = "architecture_state"
@@ -388,7 +389,7 @@ def test_the_lists_filter_and_the_states_list_spans_diagrams(client, admin_token
     assert [s["name"] for s in _states(client, token, project["id"], state_machine_diagram_id=two["id"])] == ["Closed"]
     # Archiving takes a diagram, and so its states, out of the default lists.
     base = project_base(project["id"])
-    assert client.post(f"{base}/state-machine-diagrams/{two['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{base}/state-machine-diagrams/{two['id']}", auth_headers(token)).status_code == 200
     assert [m["name"] for m in _machines(client, token, project["id"])] == ["Pump modes"]
     assert [s["name"] for s in _states(client, token, project["id"])] == ["Start", "Running", "Stop"]
     assert len(_states(client, token, project["id"], include_archived="true")) == 4
@@ -401,7 +402,7 @@ def test_a_diagram_and_a_state_are_found_by_the_global_search_and_comment_text_i
     add_state(client, token, project["id"], machine["id"], "Quench", entry_action="open_valve()", activity="monitor_temp()")
     base = project_base(project["id"])
     assert client.post(
-        f"{base}/state-machine-diagrams/{machine['id']}/comments", json={"body": "zebrafish remark"}, headers=auth_headers(token),
+        comments_url(f"{base}/state-machine-diagrams/{machine['id']}"), json={"body": "zebrafish remark"}, headers=auth_headers(token),
     ).status_code == 201
 
     def hits(text: str, fields: list[str]) -> list[tuple[str, str]]:
@@ -444,10 +445,12 @@ def test_another_project_s_ids_look_absent(client, admin_token):
     base = project_base(other["id"])
     for path in (
         f"/state-machine-diagrams/{machine['id']}", f"/state-machine-diagrams/{machine['id']}/model",
-        f"/state-machine-diagrams/{machine['id']}/comments", f"/states/{states['Start']['id']}",
+        f"/states/{states['Start']['id']}",
         f"/state-machine-diagrams/{machine['id']}/svg", f"/state-machine-diagrams/{machine['id']}/mermaid",
     ):
         assert client.get(f"{base}{path}", headers=auth_headers(token)).status_code == 404, path
+    comments = comments_url(f"{base}/state-machine-diagrams/{machine['id']}")
+    assert client.get(comments, headers=auth_headers(token)).status_code == 404
     assert _machines(client, token, other["id"]) == [] and _states(client, token, other["id"]) == []
 
 
@@ -467,11 +470,13 @@ def test_a_diagram_of_a_hidden_shared_element_answers_404_on_every_read_path(cli
     assert client.delete(f"{owner_base}/collections/{collection['id']}/grants/{given['id']}", headers=auth_headers(token)).status_code == 204
     for path in (
         f"/state-machine-diagrams/{machine['id']}", f"/state-machine-diagrams/{machine['id']}/model",
-        f"/state-machine-diagrams/{machine['id']}/comments", f"/states/{states['Running']['id']}",
+        f"/states/{states['Running']['id']}",
         f"/states/{states['Running']['id']}/impact",
         f"/state-machine-diagrams/{machine['id']}/svg", f"/state-machine-diagrams/{machine['id']}/mermaid",
     ):
         assert client.get(f"{base}{path}", headers=auth_headers(architect)).status_code == 404, path
+    comments = comments_url(f"{base}/state-machine-diagrams/{machine['id']}")
+    assert client.get(comments, headers=auth_headers(architect)).status_code == 404
     version = 1
     writes = [
         client.put(f"{base}/state-machine-diagrams/{machine['id']}", json={"version": version, "name": "Leak"}, headers=auth_headers(architect)),

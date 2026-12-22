@@ -35,6 +35,7 @@ from app.modules.architecture.tests._helpers import (
 from app.modules.registry import get_artefact_summaries_in_project
 from app.services.record_tables import creatable_record_types
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record, restore_record
 
 
 def _put(client, token, project_id, diagram, path, body, expect=200):
@@ -130,10 +131,10 @@ def test_status_archive_and_delete(client, admin_token):
     active = client.post(f"{base}/diagrams/{diagram['id']}/status", json={"version": 1, "status": "active"}, headers=h)
     assert active.status_code == 200 and active.json()["status"] == "active"
     assert client.post(f"{base}/diagrams/{diagram['id']}/status", json={"version": 2, "status": "active"}, headers=h).status_code == 409
-    assert client.post(f"{base}/diagrams/{diagram['id']}/archive", headers=h).json()["is_ended"] is True
+    assert end_record(client, f"{base}/diagrams/{diagram['id']}", h).json()["kind"] in ("withdrawn", "abandoned")
     assert client.get(f"{base}/diagrams", headers=h).json() == []
     assert len(client.get(f"{base}/diagrams", params={"include_archived": "true"}, headers=h).json()) == 1
-    assert client.post(f"{base}/diagrams/{diagram['id']}/unarchive", headers=h).json()["is_ended"] is False
+    assert restore_record(client, f"{base}/diagrams/{diagram['id']}", h).json()["state"] == "active"
     assert client.delete(f"{base}/diagrams/{diagram['id']}", headers=h).status_code == 204
     assert client.get(f"{base}/diagrams/{diagram['id']}", headers=h).status_code == 404
 
@@ -194,7 +195,7 @@ def test_a_layout_is_refused_when_stale_repeated_or_naming_an_unavailable_elemen
     other = create_project(client, token, org["id"], "Arch diagram layout rules other")
     a = make_element(client, token, project["id"], "Gateway")
     archived = make_element(client, token, project["id"], "Old")
-    client.post(f"{project_base(project['id'])}/elements/{archived['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{project_base(project['id'])}/elements/{archived['id']}", auth_headers(token))
     foreign = make_element(client, token, other["id"], "Foreign")
     diagram = make_diagram(client, token, project["id"], "Context")
     architect = make_architect(client, token, org["id"], project["id"], "arch.diagram.layoutrules@example.com")

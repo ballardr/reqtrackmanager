@@ -21,6 +21,7 @@ from app.modules.decisions.models import Decision
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 from tests.db_helpers import must_get
+from tests.record_urls import end_record, restore_record
 
 MODULE_KEY = "decisions"
 
@@ -162,18 +163,18 @@ def test_create_get_list_update_and_lock_after_approval(client, admin_token):
     locked_update = client.put(f"{_base(project['id'])}/{created['id']}", json=update_payload, headers=auth_headers(token))
     assert locked_update.status_code == 409
 
-    archived = client.post(f"{_base(project['id'])}/{created['id']}/archive", headers=auth_headers(token))
+    archived = end_record(client, f"{_base(project['id'])}/{created['id']}", auth_headers(token))
     assert archived.status_code == 200
-    assert archived.json()["status"] == "withdrawn"
+    assert archived.json()["kind"] == "withdrawn"
 
     default_listing = client.get(_base(project["id"]), headers=auth_headers(token))
     assert all(d["id"] != created["id"] for d in default_listing.json())
     with_archived = client.get(_base(project["id"]), params={"include_archived": True}, headers=auth_headers(token))
     assert any(d["id"] == created["id"] for d in with_archived.json())
 
-    unarchived = client.post(f"{_base(project['id'])}/{created['id']}/unarchive", headers=auth_headers(token))
+    unarchived = restore_record(client, f"{_base(project['id'])}/{created['id']}", auth_headers(token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["status"] == "approved"
+    assert unarchived.json()["kind"] not in ("withdrawn", "abandoned")
 
 
 def test_creating_a_decision_404s_when_the_module_is_disabled(client, admin_token):

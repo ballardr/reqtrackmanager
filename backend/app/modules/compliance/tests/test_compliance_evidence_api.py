@@ -22,6 +22,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _setup_published_standard_with_tree,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.record_urls import end_record, restore_record
 
 TODAY = datetime.now(UTC).date()
 
@@ -184,26 +185,18 @@ def test_archive_and_unarchive_evidence(client, admin_token, org_id):
     project, _a, _p, _aa = _setup_project_with_assessment(client, admin_token, org_id)
     evidence = _create_evidence(client, admin_token, project["id"])
 
-    archived = client.post(
-        f"{_project_base(project['id'])}/evidence/{evidence['id']}/archive", headers=auth_headers(admin_token)
-    )
+    archived = end_record(client, f"{_project_base(project['id'])}/evidence/{evidence['id']}", auth_headers(admin_token))
     assert archived.status_code == 200, archived.text
-    assert archived.json()["is_ended"] is True
+    assert archived.json()["kind"] in ("withdrawn", "abandoned")
 
-    double_archive = client.post(
-        f"{_project_base(project['id'])}/evidence/{evidence['id']}/archive", headers=auth_headers(admin_token)
-    )
-    assert double_archive.status_code == 409
+    double_archive = end_record(client, f"{_project_base(project['id'])}/evidence/{evidence['id']}", auth_headers(admin_token))
+    assert double_archive.status_code == 200 and double_archive.json()["kind"] == archived.json()["kind"]
 
-    unarchived = client.post(
-        f"{_project_base(project['id'])}/evidence/{evidence['id']}/unarchive", headers=auth_headers(admin_token)
-    )
+    unarchived = restore_record(client, f"{_project_base(project['id'])}/evidence/{evidence['id']}", auth_headers(admin_token))
     assert unarchived.status_code == 200
-    assert unarchived.json()["is_ended"] is False
+    assert unarchived.json()["kind"] not in ("withdrawn", "abandoned")
 
-    double_unarchive = client.post(
-        f"{_project_base(project['id'])}/evidence/{evidence['id']}/unarchive", headers=auth_headers(admin_token)
-    )
+    double_unarchive = restore_record(client, f"{_project_base(project['id'])}/evidence/{evidence['id']}", auth_headers(admin_token))
     assert double_unarchive.status_code == 409
 
 
@@ -266,9 +259,7 @@ def test_validity_states_and_expiring_evidence_listing(client, admin_token, org_
         client, admin_token, project["id"], title="Archived but expired",
         expiry_date=(TODAY - timedelta(days=5)).isoformat(),
     )
-    client.post(
-        f"{_project_base(project['id'])}/evidence/{archived_expired['id']}/archive", headers=auth_headers(admin_token)
-    )
+    end_record(client, f"{_project_base(project['id'])}/evidence/{archived_expired['id']}", auth_headers(admin_token))
 
     all_evidence = {
         e["id"]: e["validity_state"]

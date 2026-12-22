@@ -69,7 +69,7 @@ from app.schemas.type_vocabulary import (
     RestoreTypesOut,
     RestoreTypesRequest,
 )
-from app.services import approval_separation, review_engine, scoring, withdrawal
+from app.services import approval_separation, review_engine, scoring
 from app.services.audit import log_event
 from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
@@ -310,28 +310,6 @@ def transition(
         db, _get(db, project_id, risk_id), payload.status, payload.comment, current_user, project,
         via_mcp=channel == "mcp" and payload.status == RiskStatus.ACCEPTED,
     )
-
-
-@router.post("/risks/{risk_id}/archive", response_model=RiskOut)
-def archive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The released archive call: an Accepted risk is withdrawn, one in a working state is abandoned. Needs the Risk Manager role."""
-    project = _project(db, project_id)
-    risk = _get(db, project_id, risk_id)
-    sh.require_risk_manage(db, current_user, project)
-    withdrawal.archive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
-    db.commit()
-    return sh.current_risk_out(db, risk, project)
-
-
-@router.post("/risks/{risk_id}/unarchive", response_model=RiskOut)
-def unarchive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The released unarchive call: a withdrawn risk is reinstated inside the window, otherwise started again."""
-    project = _project(db, project_id)
-    risk = _get(db, project_id, risk_id)
-    sh.require_risk_manage(db, current_user, project)
-    withdrawal.unarchive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
-    db.commit()
-    return sh.current_risk_out(db, risk, project)
 
 
 # --- Treatment links and their assessment ------------------------------------

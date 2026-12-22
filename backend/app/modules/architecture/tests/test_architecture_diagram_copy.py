@@ -32,6 +32,7 @@ from app.modules.architecture.tests._helpers import (
     view,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 DIAGRAM = "architecture_diagram"
 MACHINE = "architecture_state_machine_diagram"
@@ -156,7 +157,7 @@ def test_a_diagram_copy_leaves_out_an_element_the_caller_cannot_place_and_what_n
         "notes": [{"text": "At Bravo", "leaders": [{"kind": "element", "element_id": b["id"]}]}],
         "anchors": [{"source_element_id": a["id"], "target_element_id": b["id"], "source_point": "right"}],
     })
-    archived = client.post(f"{project_base(p)}/elements/{b['id']}/archive", headers=auth_headers(token))
+    archived = end_record(client, f"{project_base(p)}/elements/{b['id']}", auth_headers(token))
     assert archived.status_code == 200, archived.text
     copied = _copy(client, token, p, DIAGRAM, source["unique_code"])
     assert copied.status_code == 201, copied.text
@@ -171,7 +172,7 @@ def test_a_diagram_whose_scope_the_caller_cannot_use_is_not_copied(client, admin
     p = project["id"]
     scope = make_element(client, token, p, "Scope")
     source = make_diagram(client, token, p, "Inside", scope_element_id=scope["id"])
-    assert client.post(f"{project_base(p)}/elements/{scope['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{project_base(p)}/elements/{scope['id']}", auth_headers(token)).status_code == 200
     resp = _copy(client, token, p, DIAGRAM, source["unique_code"])
     assert resp.status_code == 400, resp.text
     assert len(client.get(f"{project_base(p)}/diagrams", headers=auth_headers(token)).json()) == 1

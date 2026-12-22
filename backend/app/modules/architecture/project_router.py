@@ -28,7 +28,6 @@ from app.modules.architecture import symbol_routes, vocabulary_routes
 from app.modules.architecture.allocation_routes import add_allocation_routes
 from app.modules.architecture.baseline_routes import add_baseline_routes
 from app.modules.architecture.collection_routes import add_project_collection_routes
-from app.modules.architecture.comments import add_comment_routes
 from app.modules.architecture.diagram_routes import add_diagram_routes
 from app.modules.architecture.diagram_text_routes import add_diagram_text_routes
 from app.modules.architecture.folder_routes import add_project_folder_routes
@@ -108,7 +107,6 @@ add_diagram_routes(router)
 add_state_machine_routes(router)
 add_diagram_text_routes(router)
 add_mermaid_import_routes(router)
-add_comment_routes(router)
 add_allocation_routes(router)
 add_baseline_routes(router)
 add_interchange_routes(router)

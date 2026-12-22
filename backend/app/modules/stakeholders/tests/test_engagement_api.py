@@ -56,6 +56,7 @@ from tests.conftest import (
     create_project_group,
 )
 from tests.db_helpers import must_get, registered_module
+from tests.record_urls import end_record
 
 TODAY = datetime.now(UTC).date()
 
@@ -434,7 +435,7 @@ def test_audience_group_expands_to_a_snapshot_of_current_members(client, admin_t
     _add_to_group(client, token, pid, acme["id"], ann["id"])
     _add_to_group(client, token, pid, finance["id"], ben["id"])  # in a child group, so transitively in Acme
     _add_to_group(client, token, pid, acme["id"], gone["id"])
-    assert client.post(f"{_project_base(pid)}/stakeholders/{gone['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{_project_base(pid)}/stakeholders/{gone['id']}", h).status_code == 200
 
     engagement = _create(client, token, pid, stakeholder_ids=[ann["id"]])  # Ann is already in
     url = f"{_engagements(pid)}/{engagement['id']}/audiences"

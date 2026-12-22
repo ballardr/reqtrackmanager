@@ -30,6 +30,7 @@ from app.modules.architecture.tests._helpers import (
     view,
 )
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record
 
 
 def model(client, token, project_id, diagram_id, *, expect=200) -> dict:
@@ -251,9 +252,7 @@ def test_each_readable_element_lists_the_state_machine_diagrams_that_describe_it
     first = make_machine(client, token, pid, described["id"], "Modes")
     second = make_machine(client, token, pid, described["id"], "Faults")
     gone = make_machine(client, token, pid, described["id"], "Old")
-    assert client.post(
-        f"{project_base(pid)}/state-machine-diagrams/{gone['id']}/archive", headers=auth_headers(token),
-    ).status_code == 200
+    assert end_record(client, f"{project_base(pid)}/state-machine-diagrams/{gone['id']}", auth_headers(token)).status_code == 200
     diagram = place_all(client, token, pid, make_diagram(client, token, pid, "Context"), described["id"], plain["id"])
 
     elements = _by_id(model(client, token, pid, diagram["id"]))
@@ -344,7 +343,7 @@ def test_each_readable_element_lists_the_open_block_diagrams_of_its_inside(clien
     first = make_diagram(client, token, pid, "Platform internals", scope_element_id=outer["id"])
     second = make_diagram(client, token, pid, "Platform deployment", scope_element_id=outer["id"])
     gone = make_diagram(client, token, pid, "Old internals", scope_element_id=outer["id"])
-    assert client.post(f"{project_base(pid)}/diagrams/{gone['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{project_base(pid)}/diagrams/{gone['id']}", auth_headers(token)).status_code == 200
     context = place_all(client, token, pid, make_diagram(client, token, pid, "Context"), outer["id"], plain["id"])
 
     elements = _by_id(model(client, token, pid, context["id"]))

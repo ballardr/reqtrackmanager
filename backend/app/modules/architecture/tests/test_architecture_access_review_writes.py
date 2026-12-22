@@ -292,13 +292,7 @@ def test_the_core_routes_for_links_tags_comments_and_places_refuse_a_foreign_rec
             assert resp.status_code in _REFUSED, f"{link_type} -> {resp.status_code} {resp.text[:200]}"
         for artefact_type, key in (("architecture_element", "element"), ("architecture_connection", "connection"),
                                    ("architecture_diagram", "diagram")):
-            _refused(client, world, "POST", f"{base_comments(world, artefact_type, ids[key])}", {"body": "hi"})
-
-
-def base_comments(world: World, artefact_type: str, record_id: str) -> str:
-    """The module's own comment route of a record, named through the project of the caller."""
-    kind = {"architecture_element": "elements", "architecture_connection": "connections", "architecture_diagram": "diagrams"}[artefact_type]
-    return f"{_base(world)}/{kind}/{record_id}/comments"
+            _refused(client, world, "POST", f"{project}/artefacts/{artefact_type}/{ids[key]}/comments", {"body": "hi"})
 
 
 def test_no_list_export_or_search_of_project_1_carries_another_projects_records(client, world):

@@ -22,6 +22,7 @@ from app.modules.product_feedback import export as bundle_export
 from app.modules.product_feedback._shared import REQUEST_MANAGE_PERMISSION
 from app.modules.product_feedback.configuration import CONFIGURATION_SECTIONS
 from app.modules.product_feedback.demand import REQUESTED_BY_SEED
+from app.modules.product_feedback.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.product_feedback.lifecycles import LIFECYCLES
 from app.modules.product_feedback.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.product_feedback.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
@@ -48,7 +49,6 @@ from app.modules.product_feedback.service import (
 from app.modules.product_feedback.summaries import REQUEST_SUMMARY_PROVIDER
 from app.modules.product_feedback.vocabularies import seed_org_defaults
 from app.modules.product_feedback.vocabulary_routes import LIST_ADMIN_ROLE_KEY
-from app.modules.product_feedback.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ModuleDefinition,
     ModuleFrontendManifest,

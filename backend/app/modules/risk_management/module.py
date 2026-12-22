@@ -19,7 +19,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.enums import LinkFlow
-from app.modules.risk_management.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ArtefactChange,
     LinkTypeSeed,
@@ -39,6 +38,7 @@ from app.modules.risk_management._shared import RISK_ACCEPT_PERMISSION, RISK_MAN
 from app.modules.risk_management.alerts import NOTIFICATION_TYPES
 from app.modules.risk_management.configuration import CONFIGURATION_SECTIONS
 from app.modules.risk_management.health import HEALTH_PROVIDERS
+from app.modules.risk_management.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.risk_management.lifecycles import LIFECYCLES
 from app.modules.risk_management.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.risk_management.mcp_families import MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES

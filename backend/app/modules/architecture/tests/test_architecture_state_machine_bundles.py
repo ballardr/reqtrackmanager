@@ -24,6 +24,7 @@ from app.modules.architecture.tests._helpers import (
 )
 from tests.conftest import auth_headers
 from tests.link_world import World
+from tests.record_urls import comments_url
 
 SECTION = "architecture_state_machine_diagrams"
 MACHINE = "architecture_state_machine_diagram"
@@ -105,7 +106,7 @@ def test_a_state_machine_diagram_round_trips_with_states_transitions_tags_and_a_
     assert [t["source_point"] for t in model["transitions"]] == [None, None, "top", None]
     assert machine_model(client, token, project["id"], machine["id"])["validation"] == model["validation"]
     thread = client.get(
-        f"{project_base(imported['id'])}/state-machine-diagrams/{copies[0]['id']}/comments", headers=auth_headers(token),
+        comments_url(f"{project_base(imported['id'])}/state-machine-diagrams/{copies[0]['id']}"), headers=auth_headers(token),
     ).json()
     pins = thread["pins"]
     cruise = next(s for s in model["states"] if s["name"] == "Cruise")

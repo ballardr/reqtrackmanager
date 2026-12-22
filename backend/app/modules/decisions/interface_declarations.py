@@ -24,13 +24,7 @@ _UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "p
 
 INTERFACE_GAPS: dict[str, str] = {
     "GET /api/v1/projects/{project_id}/modules/decisions/{decision_id}/relationships": _UNCONFIRMED,
-    "POST /api/v1/projects/{project_id}/modules/decisions/{decision_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
     "POST /api/v1/projects/{project_id}/modules/decisions/{decision_id}/decision-links": _UNCONFIRMED,
     "POST /api/v1/projects/{project_id}/modules/decisions/{decision_id}/propose": _UNCONFIRMED,
     "POST /api/v1/projects/{project_id}/modules/decisions/{decision_id}/requirement-links": _UNCONFIRMED,
-    "POST /api/v1/projects/{project_id}/modules/decisions/{decision_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
 }

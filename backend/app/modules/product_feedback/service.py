@@ -292,25 +292,6 @@ def has_active_merge(db: Session, duplicate_id: uuid.UUID) -> bool:
     ).limit(1)) is not None
 
 
-def archive_request(db: Session, request: EnhancementRequest, actor: User) -> None:
-    """Archives a request: it is withdrawn (an Accepted one) or abandoned (any other) with the reason Other
-    (`services.withdrawal.archive_record`).
-
-    Raises:
-        HTTPException: From the withdrawal when the person may not end the request.
-    """
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, REQUEST_ARTEFACT_TYPE, request.id)
-
-
-def unarchive_request(db: Session, request: EnhancementRequest, actor: User) -> None:
-    """Reverses `archive_request`: the request is reinstated or restarted (`services.withdrawal.unarchive_record`)."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, REQUEST_ARTEFACT_TYPE, request.id)
-
-
 def list_project_requests(db: Session, project_id: uuid.UUID, *, include_archived: bool = False) -> list[EnhancementRequest]:
     """The project's own requests in identifier order (oldest first); ended ones only when asked."""
     query = select(EnhancementRequest).where(EnhancementRequest.project_id == project_id)

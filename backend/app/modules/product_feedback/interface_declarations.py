@@ -25,16 +25,4 @@ _UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "p
 INTERFACE_GAPS: dict[str, str] = {
     "GET /api/v1/orgs/{organization_id}/modules/product_feedback/scoring-scheme": _UNCONFIRMED,
     "GET /api/v1/projects/{project_id}/modules/product_feedback/scoring-scheme": _UNCONFIRMED,
-    "POST /api/v1/orgs/{organization_id}/modules/product_feedback/requests/{request_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/product_feedback/requests/{request_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/product_feedback/requests/{request_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/product_feedback/requests/{request_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
 }

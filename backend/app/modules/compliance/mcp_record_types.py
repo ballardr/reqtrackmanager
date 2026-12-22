@@ -21,7 +21,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         list_tool="list_evidence",
         create_tool="create_evidence",
         update_tool="update_evidence",
-        moves={"archive": "archive_evidence", "unarchive": "unarchive_evidence", "revalidate": "revalidate_evidence"},
+        moves={"revalidate": "revalidate_evidence"},
         retire_typed_tools=True,
     ),
 }

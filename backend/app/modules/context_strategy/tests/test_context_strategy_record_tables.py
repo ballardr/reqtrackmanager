@@ -28,6 +28,7 @@ from app.modules.context_strategy.tests.test_context_strategy_relationships_api 
     _setup,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 STRATEGY, GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = (
     "strategy", "guiding_principle", "pain_point", "open_question",
@@ -307,7 +308,7 @@ def test_an_organisation_strategy_is_not_in_the_project_table(world):
 def test_the_archived_filter_widens_the_export_and_an_unknown_filter_is_refused(world):
     client, _, project, token = world
     kept, archived = _create_pain_point(client, token, project["id"]), _create_pain_point(client, token, project["id"])
-    assert client.post(f"{_module(project, PAIN_POINT)}/{archived['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{_module(project, PAIN_POINT)}/{archived['id']}", auth_headers(token)).status_code == 200
     assert [r["code"] for r in _rows(_export(client, token, project, PAIN_POINT))] == [kept["unique_code"]]
     assert len(_rows(_export(client, token, project, PAIN_POINT, include_archived="true"))) == 2
     assert _export(client, token, project, PAIN_POINT, nonsense="1").status_code == 422

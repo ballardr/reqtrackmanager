@@ -18,6 +18,7 @@ from app.modules.architecture.tests._helpers import (
 )
 from app.modules.registry import get_artefact_summaries_in_project
 from tests.conftest import auth_headers, create_project
+from tests.record_urls import end_record, restore_record
 
 
 def _two(client, token, project_id):
@@ -87,7 +88,7 @@ def test_a_port_must_belong_to_its_end_and_an_archived_end_is_refused(client, ad
     a, b = _two(client, token, project["id"])
     make_connection(client, token, project["id"], a["id"], b["id"], source_port_id=b["ports"][0]["id"], expect=400)
     make_connection(client, token, project["id"], a["id"], b["id"], target_port_id=a["ports"][0]["id"], expect=400)
-    client.post(f"{project_base(project['id'])}/elements/{b['id']}/archive", headers=h)
+    end_record(client, f"{project_base(project['id'])}/elements/{b['id']}", h)
     make_connection(client, token, project["id"], a["id"], b["id"], expect=400)
 
 
@@ -157,12 +158,12 @@ def test_status_archive_and_delete_rules(client, admin_token):
     assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 1, "status": "withdrawn"}, headers=h).status_code == 409
     assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 2, "status": "active"}, headers=h).status_code == 409
 
-    assert client.post(f"{base}/connections/{made['id']}/archive", headers=h).json()["is_ended"] is True
+    assert end_record(client, f"{base}/connections/{made['id']}", h).json()["kind"] in ("withdrawn", "abandoned")
     assert client.get(f"{base}/connections", headers=h).json() == []
-    client.post(f"{base}/elements/{a['id']}/archive", headers=h)
-    assert client.post(f"{base}/connections/{made['id']}/unarchive", headers=h).status_code == 409
-    client.post(f"{base}/elements/{a['id']}/unarchive", headers=h)
-    assert client.post(f"{base}/connections/{made['id']}/unarchive", headers=h).json()["is_ended"] is False
+    end_record(client, f"{base}/elements/{a['id']}", h)
+    assert restore_record(client, f"{base}/connections/{made['id']}", h).status_code == 409
+    restore_record(client, f"{base}/elements/{a['id']}", h)
+    assert restore_record(client, f"{base}/connections/{made['id']}", h).json()["state"] == "active"
     assert client.delete(f"{base}/connections/{made['id']}", headers=h).status_code == 204
     assert client.get(f"{base}/connections/{made['id']}", headers=h).status_code == 404
 

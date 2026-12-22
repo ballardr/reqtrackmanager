@@ -27,6 +27,7 @@ from app.modules.context_strategy._shared import PAIN_POINT_DECIDE_PERMISSION as
 from app.modules.context_strategy._shared import STRATEGY_APPROVE_PERMISSION as _STRATEGY_APPROVE_PERMISSION
 from app.modules.context_strategy.configuration import CONFIGURATION_SECTIONS
 from app.modules.context_strategy.health import HEALTH_PROVIDERS
+from app.modules.context_strategy.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.context_strategy.lifecycles import LIFECYCLES
 from app.modules.context_strategy.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.context_strategy.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
@@ -63,7 +64,6 @@ from app.modules.context_strategy.service import (
     STRATEGY_CODE_PREFIX,
 )
 from app.modules.context_strategy.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
-from app.modules.context_strategy.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     McpToolDefinition,
     ModuleDefinition,

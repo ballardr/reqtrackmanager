@@ -87,13 +87,11 @@ from app.modules.product_feedback.service import (
     REQUEST_SUBCOMPONENT_KEY,
     RecordOwner,
     apply_new_version,
-    archive_request,
     create_request,
     get_current_version,
     get_submission_policy,
     has_active_merge,
     transition_request,
-    unarchive_request,
     validate_levels,
     version_levels,
 )
@@ -578,19 +576,6 @@ def transition_from_payload(
     if comment.strip():
         detail["comment"] = comment.strip()
     audit_request(db, holder, request, "status_changed", actor, detail)
-    db.commit()
-    return current_request_out(db, request)
-
-
-def set_archived(
-    db: Session, holder: RecordOwner, request: EnhancementRequest, actor: User, *, archived: bool,
-) -> RequestOut:
-    """Archives or unarchives a request (the caller has checked the actor may), audit-logs and commits."""
-    if archived:
-        archive_request(db, request, actor)
-    else:
-        unarchive_request(db, request, actor)
-    audit_request(db, holder, request, "archived" if archived else "unarchived", actor)
     db.commit()
     return current_request_out(db, request)
 

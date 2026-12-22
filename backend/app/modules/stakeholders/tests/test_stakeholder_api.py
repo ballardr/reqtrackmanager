@@ -42,6 +42,7 @@ from app.services.files import get_storage_backend
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
 from tests.db_helpers import must_get
+from tests.record_urls import end_record, restore_record
 
 _PAYLOAD = {
     "name": "Pat Regulator",
@@ -164,10 +165,10 @@ def test_archive_hides_from_default_list(client, admin_token):
     _, project, token = _setup(client, admin_token, "Stakeholder Archive Co")
     stakeholder = _create_project_stakeholder(client, token, project["id"])
     base = f"{_project_base(project['id'])}/stakeholders"
-    assert client.post(f"{base}/{stakeholder['id']}/archive", headers=auth_headers(token)).json()["status"] == "abandoned"
+    assert end_record(client, f"{base}/{stakeholder['id']}", auth_headers(token)).json()["state"] == "abandoned"
     assert client.get(base, headers=auth_headers(token)).json() == []
     assert len(client.get(base + "?include_archived=true", headers=auth_headers(token)).json()) == 1
-    assert client.post(f"{base}/{stakeholder['id']}/unarchive", headers=auth_headers(token)).json()["status"] == "draft"
+    assert restore_record(client, f"{base}/{stakeholder['id']}", auth_headers(token)).json()["state"] == "draft"
 
 
 def test_lifecycle_transitions_and_illegal_409(client, admin_token):
@@ -348,7 +349,7 @@ def test_create_from_user_allows_a_new_record_after_archiving(client, admin_toke
     user_id = create_org_user(client, token, org["id"], "again@from-user.example.com")
     base = _project_base(project["id"]) + "/stakeholders"
     first = client.post(base + "/from-user", json={"user_id": user_id}, headers=h).json()
-    client.post(f"{base}/{first['id']}/archive", headers=h)
+    end_record(client, f"{base}/{first['id']}", h)
     assert client.post(base + "/from-user", json={"user_id": user_id}, headers=h).status_code == 201
 
 
@@ -548,7 +549,7 @@ def test_plain_member_can_view_but_not_change(client, admin_token):
     assert client.post(base + "/stakeholders/from-user", json={"user_id": str(uuid.uuid4())}, headers=h).status_code == 403
     assert client.put(f"{base}/stakeholders/{sid}", json={"priorities": "x"}, headers=h).status_code == 403
     assert client.post(f"{base}/stakeholders/{sid}/retire", headers=h).status_code == 403
-    assert client.post(f"{base}/stakeholders/{sid}/archive", headers=h).status_code == 403
+    assert end_record(client, f"{base}/stakeholders/{sid}", h).status_code == 403
     assert client.post(f"{base}/stakeholders/{sid}/personas", json={"persona_id": str(uuid.uuid4())}, headers=h).status_code in (403, 404)
     assert client.post(base + "/stakeholder-types", json={"name": "Nope"}, headers=h).status_code == 403
     assert client.post(f"{base}/stakeholders/{sid}/comments", json={"body": "hi"}, headers=h).status_code == 201
@@ -737,8 +738,8 @@ def test_every_mutating_action_is_audit_logged_without_personal_data(client, adm
     client.put(sid, json={"priorities": "x"}, headers=h)
     client.post(sid + "/activate", headers=h)
     client.post(sid + "/retire", headers=h)
-    client.post(sid + "/archive", headers=h)
-    client.post(sid + "/unarchive", headers=h)
+    end_record(client, sid, h)
+    restore_record(client, sid, h)
     client.post(sid + "/personas", json={"persona_id": persona["id"]}, headers=h)
     client.delete(f"{sid}/personas/{persona['id']}", headers=h)
     comment = client.post(sid + "/comments", json={"body": "a"}, headers=h).json()
@@ -763,7 +764,7 @@ def test_every_mutating_action_is_audit_logged_without_personal_data(client, adm
             )
         }
     assert {e.action for e in events} >= {
-        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "represents_added",
+        "created", "updated", "activated", "withdrawn", "represents_added",
         "represents_removed", "comment_added", "comment_edited", "comment_file_attached", "comment_file_removed",
         "file_attached", "file_unlinked",
     }

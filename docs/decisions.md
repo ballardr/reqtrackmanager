@@ -27629,3 +27629,35 @@ A past instant in UTC (the last activity, the reminder, the abandon) compared wi
 **Correction recorded.** The plan said a released route is never removed for lacking a screen; that was stronger than any rule in `CLAUDE.md`, which permits retiring a shipped route with a stated reason. The plan wording is corrected.
 
 **Tests.** `backend/tests/test_interface_coverage.py` (fixture frontend with a reachable, an exempt, a known-gap, an undeclared-gap and a stale item; the matching rules; the repository check at zero) and the Playwright walk.
+
+## Platform review, December 2026 (second review): Phase 15b, superseded archive and comment routes retired (2026-12-22)
+
+**Decided by: User** (retire them all, Phase 15 triage). **Agent** (where each module rule moved, the test migration, the guard).
+
+**Retired: 58 operations**, counted from the declarations the report grouped as "48" (the report groups an archive and an unarchive route of one record in one row).
+
+| Module | Retired |
+| --- | --- |
+| Architecture (18) | archive and unarchive of elements (project and organisation), connections, diagrams and state machine diagrams; `GET` and `POST .../{kind}/{id}/comments` for elements, connections, diagrams and state machine diagrams |
+| Compliance (2) | evidence archive and unarchive |
+| Context & Strategy (12) | archive and unarchive of strategies and guiding principles (project and organisation), pain points and open questions |
+| Decisions (2), Risk Management (2) | archive and unarchive of decisions and risks |
+| Product Feedback (4) | archive and unarchive of requests (project and organisation) |
+| Stakeholders (10) | archive and unarchive of personas (project and organisation), stakeholders (project and organisation) and needs |
+| Workflow Capture (8) | archive and unarchive of workflows (project and organisation); `GET` and `POST .../comments` of workflows and steps |
+
+Every one of them was a thin wrapper over `services.withdrawal.archive_record` / `unarchive_record` or the shared comment routes, which serve every registered type through `/artefacts/{type}/{id}/archive`, `abandon`, `withdraw`, `reinstate`, `restart` and `/comments`. The Compliance standard, requirement mapping and project assignment archive routes (Phase 15c) and the Traceability exception route stay: they are not governed records covered by the shared routes. `test_end_routes_are_shared.py` fails a new module route that ends or restores a record, and a module comment route for Architecture and Workflow Capture.
+
+**Correction to the triage evidence.** The Phase 15 note said no screen, client function or test called the routes. No screen or MCP client called them, but about 80 call sites in 45 backend test files used them as the short way to end a record. They now go through `tests/record_urls.py` (`end_record`, `restore_record`, `comments_url`), which maps a record's module address to the shared route. Tests that asserted the old routes' response shape (`is_ended`, the record's `status`) assert the end-state answer (`kind`, `state`); audit assertions name the shared moves' events (`abandoned`, `restarted`) instead of the retired routes' extra `archived` and `unarchived` events.
+
+**Rules that lived only in a retired route, moved so they hold on every path (identify, verify, remediate).**
+- *Identify:* three module rules were enforced by the retired routes and not by the shared moves the screens use: an element is brought back only while its parent is in use, a connection only while both its ends are, and ending a piece of evidence invalidates the compliance approvals resting on it. A screen's Withdraw therefore already skipped the evidence rule.
+- *Remediate:* the first two moved into `change_element_status` and `change_connection_status` for a restore through the shared move (`via_withdrawal`); a status route reopening a Rejected child keeps its existing behaviour (an existing test pins it). The third is `modules/compliance/evidence_changes.py`, called from the module's `on_artefact_changed` hook when evidence is withdrawn and by the revalidate route. 
+- *Verify:* a restore of a child under an ended parent and of a connection under an ended end returns 409 (`test_a_child_is_restored_only_while_its_parent_is_in_use`, `test_status_archive_and_delete_rules`); ending linked evidence downgrades an approved requirement (`test_archiving_linked_evidence_invalidates_an_approved_requirement`, now through the shared route).
+- **Decided by: Agent.** The retired Workflow archive discarded a pending revision before withdrawing. The shared Withdraw and Abandon refuse a workflow with a pending revision ("discard the revision first"), which is what the screen has always done, so the shared rule stands.
+
+**MCP.** Ten module tools that called an archive route are removed (`architecture_archive_element`, `unarchive_element`, `archive_connection`, `unarchive_connection`, `archive_state_machine_diagram`, `unarchive_state_machine_diagram`, `compliance_archive_evidence`, `unarchive_evidence`, `workflow_capture_archive_workflow`, `unarchive_workflow`) with their record-type `moves`. The core tools `withdraw_record`, `abandon_record`, `archive_record`, `reinstate_record` and `restart_record` take the record type, so they reach the same records; the module guidance and `docs/mcp-server.md` name them and `backend/mcp_skill_reference/module-tools.md` is regenerated. A fresh AI session exercises them in the MCP verification phase.
+
+**Found on the way and fixed.** Eight `module.py` files had import-order findings (`ruff` I001) from the previous phase; fixed. Two client functions in `frontend/src/modules/compliance/api.ts` called the retired evidence routes and nothing used them; removed.
+
+**Tests.** Seven module suites (1,841 passed before the stale assertions were corrected, then every failing file re-run and passing), the Architecture and Compliance suites with the guard, MCP skill reference, interface coverage, comment style and documentation link tests (1,609 passed, 1 skipped); `ruff`, `mypy` (no findings), `check_comment_style.py`, `check_doc_links.py`, `check_module_ownership.py` and `interface_coverage.py --check` (0 findings) are clean. The shared Restart refuses a record that is not ended with 409 before the permission check, so the Risk member test no longer lists Restart (Archive covers the same gate). Frontend: no screen changed, so no Storybook or Playwright change. No migration changed.

@@ -303,7 +303,7 @@ The first three, plus both Phase 11 tools, take `organization_id` as a required 
 | Requirement assessment | `compliance_update_requirement_applicability`, `compliance_update_requirement_assessment`, `compliance_submit_requirement_for_approval` |
 | Approval (gated — see below) | `compliance_approve_requirement`, `compliance_reject_requirement` |
 | Required action assessments | `compliance_update_required_action_assessment`, `compliance_complete_required_action_assessment`, `compliance_uncomplete_required_action_assessment` |
-| Evidence | `compliance_create_evidence`, `compliance_update_evidence`, `compliance_archive_evidence`, `compliance_unarchive_evidence`, `compliance_revalidate_evidence`, `compliance_link_evidence_to_requirement`, `compliance_unlink_evidence_from_requirement`, `compliance_link_evidence_to_action_assessment`, `compliance_unlink_evidence_from_action_assessment`, `compliance_link_evidence_file`, `compliance_unlink_evidence_file` |
+| Evidence | `compliance_create_evidence`, `compliance_update_evidence`, `compliance_revalidate_evidence`, `compliance_link_evidence_to_requirement`, `compliance_unlink_evidence_from_requirement`, `compliance_link_evidence_to_action_assessment`, `compliance_unlink_evidence_from_action_assessment`, `compliance_link_evidence_file`, `compliance_unlink_evidence_file` |
 | Reviews | `compliance_create_standard_review`, `compliance_update_standard_review`, `compliance_delete_standard_review`, `compliance_complete_standard_review`, `compliance_create_project_review`, `compliance_update_project_review`, `compliance_delete_project_review`, `compliance_complete_project_review`, `compliance_link_review_evidence`, `compliance_unlink_review_evidence` |
 
 **Three things stay off the tool surface even now:**

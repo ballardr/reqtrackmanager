@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-33 / 47 phases complete. Next: Phase 15b.
+34 / 47 phases complete. Next: Phase 15c.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@
 | 13a | Approving a diagram approves its parts | 20 | [x] |
 | 14 | Stale record reminders and automatic abandon | 19 | [x] |
 | 15 | Interface coverage report and gaps closed | 21 | [x] |
-| 15b | Interface gaps: retire the 48 superseded archive, unarchive and per-module comment routes | 21 | [ ] |
+| 15b | Interface gaps: retire the 48 superseded archive, unarchive and per-module comment routes | 21 | [x] |
 | 15c | Interface gaps: Compliance standard reviews, evidence and review links, version migration | 21 | [ ] |
 | 15d | Interface gaps: confirm the 24 remaining reads in the running application | 21 | [ ] |
 | 15e | Interface gaps: Stakeholders and Personas organisation tier | 21 | [ ] |
@@ -501,6 +501,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** an MCP tool or an API client still calls one; a stored link or bundle depends on its response shape; a removed route leaves a stale entry in the generated MCP reference or docs.
 - **Outcome:** the 10 MCP tools that call an archive route (Architecture elements, connections and state machines; Compliance evidence; Workflows) call the Abandon and Withdraw routes first; the 48 routes, their schemas, tests and docs are then removed; the declarations for them are deleted; the reason is recorded in `docs/decisions.md`; the MCP skill and generated references are regenerated.
 - **Tests:** the MCP tools complete the same tasks on the new routes; `interface_coverage.py --check` stays at zero; the backend suites of the touched modules pass.
+- **Done 2026-12-22:** see `docs/decisions.md` ("Phase 15b, superseded archive and comment routes retired"). 58 operations removed (the 48 declarations counted an archive and unarchive pair once), with 10 MCP tools, the declarations, dead service wrappers and a frontend client pair; three module rules moved into the shared moves (`on_artefact_changed` for Compliance evidence, parent and end checks for Architecture). About 80 test call sites in 45 files moved to `tests/record_urls.py`; `test_end_routes_are_shared.py` guards against a new module route. The fresh-AI MCP check runs in Phase 20.
 
 ### Phase 15c. Interface gaps: Compliance standard reviews, links and version migration (item 21)
 

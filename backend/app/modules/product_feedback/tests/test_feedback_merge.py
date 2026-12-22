@@ -27,6 +27,7 @@ from app.modules.product_feedback.tests._helpers import (
     transition,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import end_record
 
 
 def _merge(client, token, base, duplicate_id, canonical_id, note=""):
@@ -119,7 +120,7 @@ def test_the_merge_rules_keep_it_one_level_deep(client, admin_token):
     assert _merge(client, token, base, rejected["id"], c["id"]).status_code == 409
 
     archived = create_request(client, token, pid, title="Archived")
-    client.post(f"{base}/requests/{archived['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{base}/requests/{archived['id']}", auth_headers(token))
     assert _merge(client, token, base, archived["id"], c["id"]).status_code == 409
     assert _merge(client, token, base, c["id"], archived["id"]).status_code == 409
 

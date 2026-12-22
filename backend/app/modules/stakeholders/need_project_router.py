@@ -43,14 +43,11 @@ from app.modules.stakeholders.service import (
     NEED_ARTEFACT_TYPE,
     PERSONA_ARTEFACT_TYPE,
     STAKEHOLDER_ARTEFACT_TYPE,
-    archive_record,
     get_current_need_version,
     list_holder_needs,
     list_project_needs,
-    unarchive_record,
 )
 from app.schemas.file import FileAssetOut
-from app.services.audit import log_event
 from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
@@ -131,30 +128,6 @@ def list_need_versions(
 ):
     _project(db, project_id)
     return versions_out(db, NeedVersionOut, _get(db, project_id, need_id).versions, NEED_PRINCIPAL_FIELDS)
-
-
-@router.post("/needs/{need_id}/archive", response_model=NeedOut)
-def archive_need(project_id: UUID, need_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    project = _project(db, project_id)
-    need = _get(db, project_id, need_id)
-    nd.require_need_manage(db, current_user, project)
-    archive_record(db, need, current_user)
-    log_event(db, entity_type=NEED_ARTEFACT_TYPE, entity_id=need.id, action="archived", actor_id=current_user.id,
-              project_id=project_id)
-    db.commit()
-    return _out(db, need)
-
-
-@router.post("/needs/{need_id}/unarchive", response_model=NeedOut)
-def unarchive_need(project_id: UUID, need_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    project = _project(db, project_id)
-    need = _get(db, project_id, need_id)
-    nd.require_need_manage(db, current_user, project)
-    unarchive_record(db, need, current_user)
-    log_event(db, entity_type=NEED_ARTEFACT_TYPE, entity_id=need.id, action="unarchived", actor_id=current_user.id,
-              project_id=project_id)
-    db.commit()
-    return _out(db, need)
 
 
 @router.post("/needs/{need_id}/activate", response_model=NeedOut)

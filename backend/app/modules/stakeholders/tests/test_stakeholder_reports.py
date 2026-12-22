@@ -37,6 +37,7 @@ from app.modules.stakeholders.tests.test_stakeholder_api import (
     _levels,
 )
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 SLUGS = (
     "power-interest-grid", "persona-validation", "need-coverage", "engagement-staleness", "engagement-yield",
@@ -163,7 +164,7 @@ def test_s1_leaves_out_retired_archived_and_hidden_stakeholders(client, admin_to
     shared = _create_org_stakeholder(client, token, org["id"], name="Hidden shared")
     assert client.post(f"{base}/stakeholders/{retired['id']}/activate", headers=h).status_code == 200
     assert client.post(f"{base}/stakeholders/{retired['id']}/retire", json={"comment": ""}, headers=h).status_code == 200
-    assert client.post(f"{base}/stakeholders/{archived['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/stakeholders/{archived['id']}", h).status_code == 200
     visible = _report(client, token, pid, "power-interest-grid")
     assert sorted(_col(_section(visible, "unscored"), "Stakeholder")) == ["Hidden shared"]
     assert client.put(f"{base}/stakeholders/{shared['id']}/visibility", json={"hidden": True}, headers=h).status_code == 200

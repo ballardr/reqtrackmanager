@@ -26,8 +26,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "start_revision": "start_revision",
             "publish": "publish_workflow",
             "supersede": "supersede_workflow",
-            "archive": "archive_workflow",
-            "unarchive": "unarchive_workflow",
         },
         retire_typed_tools=True,
     ),

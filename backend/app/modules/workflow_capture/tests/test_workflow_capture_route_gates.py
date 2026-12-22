@@ -29,8 +29,6 @@ REFUSED = {401, 403, 404}
 
 # Mutating routes a plain member of a project may call, each with the reason. Every other mutating route refuses them.
 MEMBER_MAY_MUTATE: dict[tuple[str, str], str] = {
-    ("POST", f"{PROJECT_PREFIX}/workflows/{{record_id}}/comments"): "Any member who can see a workflow may comment on it.",
-    ("POST", f"{PROJECT_PREFIX}/steps/{{record_id}}/comments"): "Any member who can see a step may comment on it.",
 }
 
 

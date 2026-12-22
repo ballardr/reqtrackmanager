@@ -26,6 +26,7 @@ from app.modules.decisions.service import (
 )
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 from tests.db_helpers import must_get, must_scalar
+from tests.record_urls import end_record
 
 MODULE_KEY = "decisions"
 
@@ -87,7 +88,7 @@ def test_project_export_import_round_trips_decisions(client, admin_token):
     })
     assert client.post(f"{base}/{second['id']}/submit-for-review", headers=h).status_code == 200
     dropped = _post(client, token, base, {"title": "Drop it", "decision_statement": "No.", "decision_type_id": types["Design"]})
-    assert client.post(f"{base}/{dropped['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/{dropped['id']}", h).status_code == 200
     component_id, category_id = create_component_and_category(client, token, project["id"])
     requirement = _post(client, token, f"/api/v1/projects/{project['id']}/requirements", {
         "name": "Persistence", "component_id": component_id, "category_id": category_id,

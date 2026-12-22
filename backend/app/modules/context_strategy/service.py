@@ -241,22 +241,6 @@ def apply_new_version(
     return new_version
 
 
-def archive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
-    """Archives a Strategy through the standard end (`services.withdrawal.archive_record`): an active one is withdrawn with
-    the reason Retired and any other is abandoned."""
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id)
-
-
-def unarchive_strategy(db: Session, strategy: Strategy, actor: User) -> None:
-    """Reverses `archive_strategy`: a Strategy withdrawn by archiving is reinstated inside the window and an abandoned one
-    returns to Draft."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, STRATEGY_ARTEFACT_TYPE, strategy.id)
-
-
 # --- Lifecycle transitions --------------------------------------------------
 
 # Legal `StrategyStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` can return to `DRAFT`, `ACTIVE` can
@@ -885,22 +869,6 @@ def update_pain_point(
     return pain_point
 
 
-def archive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> None:
-    """Archives a Pain Point through the standard end (`services.withdrawal.archive_record`): an accepted one is withdrawn
-    with the reason Retired and any other is abandoned."""
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
-
-
-def unarchive_pain_point(db: Session, pain_point: PainPoint, actor: User) -> None:
-    """Reverses `archive_pain_point`: a Pain Point withdrawn by archiving is reinstated inside the window and an abandoned
-    one returns to Under review."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, PAIN_POINT_ARTEFACT_TYPE, pain_point.id)
-
-
 # --- Pain Point lifecycle (branching) ----------------------------------------
 
 # Legal `PainPointStatus` transitions: `Under review -> {Rejected | Accepted -> Completed}`; only `UNDER_REVIEW` branches. An
@@ -1163,20 +1131,6 @@ def apply_guiding_principle_new_version(
     return new_version
 
 
-def archive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple, actor: User) -> None:
-    """Archives a Guiding Principle through the standard end — as `archive_strategy`."""
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id)
-
-
-def unarchive_guiding_principle(db: Session, guiding_principle: GuidingPrinciple, actor: User) -> None:
-    """Reverses `archive_guiding_principle` — as `unarchive_strategy`."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, GUIDING_PRINCIPLE_ARTEFACT_TYPE, guiding_principle.id)
-
-
 # Legal `GuidingPrincipleStatus` transitions: `Draft -> Under review -> Active`; `UNDER_REVIEW` returns to `DRAFT`, `ACTIVE`
 # can be `WITHDRAWN` and a Principle not yet in force can be `ABANDONED`.
 _GP_ALLOWED_TRANSITIONS: dict[GuidingPrincipleStatus, frozenset[GuidingPrincipleStatus]] = {
@@ -1386,21 +1340,6 @@ def update_open_question(
         open_question.due_date = due_date
     db.flush()
     return open_question
-
-
-def archive_open_question(db: Session, open_question: OpenQuestion, actor: User) -> None:
-    """Archives an Open Question through the standard end (`services.withdrawal.archive_record`): a question still open or
-    being investigated is abandoned."""
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, OPEN_QUESTION_ARTEFACT_TYPE, open_question.id)
-
-
-def unarchive_open_question(db: Session, open_question: OpenQuestion, actor: User) -> None:
-    """Reverses `archive_open_question`: an abandoned question returns to Open."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, OPEN_QUESTION_ARTEFACT_TYPE, open_question.id)
 
 
 # --- Open Question lifecycle (branching) --------------------------------------

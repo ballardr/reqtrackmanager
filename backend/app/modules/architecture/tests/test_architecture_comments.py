@@ -1,6 +1,6 @@
 """Tests for record comments on the architecture types (the generic comments API, `routers.record_comments`): ordinary
 comments, pinned threads on a diagram (free spot, box, line), replies, resolve and reopen, edit and delete rights, anchor
-validation, isolation between records and organisations, the module's own `/comments` routes and the audit events (ids,
+validation, isolation between records and organisations and the audit events (ids,
 never text). Every test builds its own organisation."""
 
 from __future__ import annotations
@@ -194,18 +194,6 @@ def test_an_unknown_type_and_a_type_with_its_own_comments_answer_404(client, adm
     for artefact_type in ("nonsense", "requirement", "architecture_symbol"):
         resp = client.get(f"/api/v1/projects/{p}/artefacts/{artefact_type}/{a['id']}/comments", headers=auth_headers(token))
         assert resp.status_code == 404, artefact_type
-
-
-def test_the_modules_own_routes_read_and_write_the_same_thread(client, admin_token):
-    _org, p, token, a, _b, _link, diagram, base = _world(client, admin_token, "Arch cmt routes")
-    own = f"{project_base(p)}/diagrams/{diagram['id']}/comments"
-    resp = client.post(own, json={"body": "Via the module path"}, headers=auth_headers(token))
-    assert resp.status_code == 201, resp.text
-    assert [c["body"] for c in _get(client, token, base)["comments"]] == ["Via the module path"]
-    assert [c["body"] for c in client.get(own, headers=auth_headers(token)).json()["comments"]] == ["Via the module path"]
-    element_own = f"{project_base(p)}/elements/{a['id']}/comments"
-    assert client.post(element_own, json={"body": "On a box"}, headers=auth_headers(token)).status_code == 201
-    assert client.get(f"{project_base(p)}/connections/{a['id']}/comments", headers=auth_headers(token)).status_code == 404
 
 
 def test_every_mutation_is_audited_by_id_and_never_by_text(client, admin_token):

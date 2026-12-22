@@ -59,6 +59,7 @@ from app.modules.architecture.diagram_copy import (
     create_diagram_copy,
     create_state_machine_copy,
 )
+from app.modules.architecture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.architecture.lifecycle_parts import LIFECYCLE_PARTS
 from app.modules.architecture.lifecycles import LIFECYCLES
 from app.modules.architecture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
@@ -113,7 +114,6 @@ from app.modules.architecture.summaries import (
     STATE_MACHINE_SUMMARY_PROVIDER,
     STATE_SUMMARY_PROVIDER,
 )
-from app.modules.architecture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     LinkTypeSeed,
     ModuleDefinition,

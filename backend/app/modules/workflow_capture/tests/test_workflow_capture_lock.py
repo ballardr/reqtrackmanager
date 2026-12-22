@@ -23,6 +23,7 @@ from app.modules.workflow_capture.tests._helpers import (
     start_revision,
 )
 from tests.conftest import auth_headers
+from tests.record_urls import comments_url
 
 _PREFIX = "/api/v1/projects/{project_id}/modules/workflow_capture"
 _LOCK_MESSAGE = "Start a revision to change it"
@@ -71,12 +72,8 @@ OPEN: dict[tuple[str, str], str] = {
     ("PUT", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",
     ("DELETE", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",
     ("POST", "/workflow-types/restore"): "the project's type list, not a workflow",
-    ("POST", "/steps/{record_id}/comments"): "comments are not content",
-    ("POST", "/workflows/{record_id}/comments"): "comments are not content",
     ("POST", "/workflows"): "creates another workflow",
     ("POST", "/workflows/copy"): "creates another workflow and reads the source",
-    ("POST", "/workflows/{workflow_id}/archive"): "a flag and a withdrawal that Archive records; an approved workflow is never edited",
-    ("POST", "/workflows/{workflow_id}/unarchive"): "clears the flag and reinstates inside the window",
     ("POST", "/workflows/{workflow_id}/supersede"): "a link to another workflow, not content; it archives the replaced one",
     ("DELETE", "/workflows/{workflow_id}/supersede/{replaced_workflow_id}"): "removes a link, not content",
     ("POST", "/workflows/{workflow_id}/addresses"): "a link to a record, not content",
@@ -195,7 +192,7 @@ def test_what_stays_open_on_an_approved_workflow_stays_open(client, admin_token)
     base = project_base(project["id"])
     headers = auth_headers(token)
     ids = _approved_with_everything(client, token, base, org["id"], project["id"])
-    comment = client.post(f"{base}/workflows/{ids['workflow_id']}/comments", json={"body": "Looks right."}, headers=headers)
+    comment = client.post(comments_url(f"{base}/workflows/{ids['workflow_id']}"), json={"body": "Looks right."}, headers=headers)
     assert comment.status_code in (200, 201), comment.text
     attached = client.post(
         f"{base}/workflows/{ids['workflow_id']}/files", files={"file": ("a.txt", b"a", "text/plain")}, headers=headers,

@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2141 | 1967 | 41 | 133 | 0 |
+| Operations | 2083 | 1967 | 41 | 75 | 0 |
 | Settings fields | 328 | 328 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 44 | 44 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 1967 reachable operations: exact 1657, literal 93, catalogue 58, dynamic 105, suffix 54. 1434 of 1461 frontend files are loadable from `main.tsx`; 1942 of 1958 API calls are live.
+Match tiers of the 1967 reachable operations: exact 1657, literal 93, catalogue 58, dynamic 105, suffix 54. 1434 of 1461 frontend files are loadable from `main.tsx`; 1942 of 1956 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -39,16 +39,16 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 
 | Module | Operations | Reachable | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| architecture | 206 | 186 | 0 | 20 | 0 |
-| compliance | 126 | 100 | 11 | 15 | 0 |
-| context_strategy | 157 | 145 | 0 | 12 | 0 |
+| architecture | 188 | 186 | 0 | 2 | 0 |
+| compliance | 124 | 100 | 11 | 13 | 0 |
+| context_strategy | 145 | 145 | 0 | 0 | 0 |
 | core | 1055 | 1011 | 23 | 21 | 0 |
-| decisions | 27 | 21 | 0 | 6 | 0 |
-| product_feedback | 62 | 56 | 0 | 6 | 0 |
-| risk_management | 34 | 30 | 0 | 4 | 0 |
-| stakeholders | 221 | 178 | 7 | 36 | 0 |
+| decisions | 25 | 21 | 0 | 4 | 0 |
+| product_feedback | 58 | 56 | 0 | 2 | 0 |
+| risk_management | 32 | 30 | 0 | 2 | 0 |
+| stakeholders | 211 | 178 | 7 | 26 | 0 |
 | traceability | 126 | 124 | 0 | 2 | 0 |
-| workflow_capture | 127 | 116 | 0 | 11 | 0 |
+| workflow_capture | 119 | 116 | 0 | 3 | 0 |
 
 ## Gaps (undeclared)
 
@@ -58,46 +58,18 @@ None.
 
 | Family | Operations | Verdict detail |
 | --- | --- | --- |
-| `architecture: /orgs/*/modules/architecture/elements/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /orgs/*/modules/architecture/elements/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/connections/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/connections/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/connections/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/diagrams/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/diagrams/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements` (POST) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
 | `architecture: /projects/*/modules/architecture/diagrams/{}/placements/{}` (DELETE) | 1 | An element cannot be added to or removed from a diagram through a form control yet. |
-| `architecture: /projects/*/modules/architecture/diagrams/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/elements/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/elements/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/elements/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/state-machine-diagrams/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/state-machine-diagrams/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
-| `architecture: /projects/*/modules/architecture/state-machine-diagrams/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `compliance: /orgs/*/modules/compliance/projects/*/project-compliance` (POST) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `compliance: /orgs/*/modules/compliance/standards/{}/reviews` (GET, POST) | 2 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /orgs/*/modules/compliance/standards/{}/reviews/{}` (DELETE, GET, PATCH) | 3 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /orgs/*/modules/compliance/standards/{}/reviews/{}/complete` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /projects/*/modules/compliance/evidence/{}/action-links` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /projects/*/modules/compliance/evidence/{}/action-links/{}` (DELETE) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `compliance: /projects/*/modules/compliance/evidence/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `compliance: /projects/*/modules/compliance/evidence/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `compliance: /projects/*/modules/compliance/project-compliance/{}/migrate-version` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /projects/*/modules/compliance/reviews/{}` (GET) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /projects/*/modules/compliance/reviews/{}/evidence-links` (POST) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
 | `compliance: /projects/*/modules/compliance/reviews/{}/evidence-links/{}` (DELETE) | 1 | Standard reviews, evidence and review links and version migration have no screen yet. |
-| `context_strategy: /orgs/*/modules/context_strategy/guiding-principles/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /orgs/*/modules/context_strategy/guiding-principles/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /orgs/*/modules/context_strategy/strategies/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /orgs/*/modules/context_strategy/strategies/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/guiding-principles/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/guiding-principles/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/open-questions/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/open-questions/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/pain-points/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/pain-points/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/strategies/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `context_strategy: /projects/*/modules/context_strategy/strategies/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `core: /auth/me/avatar` (DELETE) | 1 | A person cannot remove their profile picture yet. |
 | `core: /orgs/*/modules/stakeholders/personas/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `core: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/reaction` (DELETE, PUT) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
@@ -117,32 +89,21 @@ None.
 | `core: /system/modules` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `core: /system/policies` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `core: /system/policies/{}/versions/{}` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `decisions: /projects/*/modules/decisions/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `decisions: /projects/*/modules/decisions/{}/decision-links` (POST) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `decisions: /projects/*/modules/decisions/{}/propose` (POST) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `decisions: /projects/*/modules/decisions/{}/relationships` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `decisions: /projects/*/modules/decisions/{}/requirement-links` (POST) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `decisions: /projects/*/modules/decisions/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `product_feedback: /orgs/*/modules/product_feedback/requests/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `product_feedback: /orgs/*/modules/product_feedback/requests/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `product_feedback: /orgs/*/modules/product_feedback/scoring-scheme` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `product_feedback: /projects/*/modules/product_feedback/requests/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `product_feedback: /projects/*/modules/product_feedback/requests/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `product_feedback: /projects/*/modules/product_feedback/scoring-scheme` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `risk_management: /projects/*/modules/risk_management/risks/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `risk_management: /projects/*/modules/risk_management/risks/{}/reviews/{}` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `risk_management: /projects/*/modules/risk_management/risks/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `risk_management: /projects/*/modules/risk_management/scoring-scheme` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}` (DELETE, PATCH) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}/files` (POST) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/comments/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/files` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/personas/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /orgs/*/modules/stakeholders/personas/{}/versions` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}` (DELETE, PATCH) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/comments/{}/files` (POST) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
@@ -150,28 +111,15 @@ None.
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/files` (GET, POST) | 2 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/files/{}` (DELETE) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/groups` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /orgs/*/modules/stakeholders/stakeholders/{}/versions` (GET) | 1 | The organisation tier of Personas and Stakeholders has no screen yet. |
-| `stakeholders: /projects/*/modules/stakeholders/needs/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `stakeholders: /projects/*/modules/stakeholders/needs/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `stakeholders: /projects/*/modules/stakeholders/personas/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /projects/*/modules/stakeholders/personas/{}/relationships` (GET, POST) | 2 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `stakeholders: /projects/*/modules/stakeholders/personas/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/groups` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/relationships` (GET, POST) | 2 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `stakeholders: /projects/*/modules/stakeholders/stakeholders/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `traceability: /orgs/*/modules/traceability/profiles/{}/rules/{}` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `traceability: /projects/*/modules/traceability/definition-status` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
 | `workflow_capture: /orgs/*/modules/workflow_capture/steps` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `workflow_capture: /orgs/*/modules/workflow_capture/workflows/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 | `workflow_capture: /orgs/*/modules/workflow_capture/workflows/{}/outline` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `workflow_capture: /orgs/*/modules/workflow_capture/workflows/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `workflow_capture: /projects/*/modules/workflow_capture/steps/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
-| `workflow_capture: /projects/*/modules/workflow_capture/workflows/{}/archive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
-| `workflow_capture: /projects/*/modules/workflow_capture/workflows/{}/comments` (GET, POST) | 2 | Superseded by the shared record comment routes; no screen, test or client calls it. To be removed. |
 | `workflow_capture: /projects/*/modules/workflow_capture/workflows/{}/outline` (GET) | 1 | Reachability is unconfirmed: to be checked in the running application, then declared, removed or given a screen. |
-| `workflow_capture: /projects/*/modules/workflow_capture/workflows/{}/unarchive` (POST) | 1 | Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed. |
 
 ## Not for people
 

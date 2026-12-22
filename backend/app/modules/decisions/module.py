@@ -24,6 +24,7 @@ from app.modules.decisions import activity_links as _activity_links
 from app.modules.decisions import export as bundle_export
 from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
+from app.modules.decisions.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.decisions.lifecycles import LIFECYCLES
 from app.modules.decisions.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.decisions.mcp_families import MCP_PARTS, MCP_VOCABULARIES
@@ -45,7 +46,6 @@ from app.modules.decisions.service import (
     DECISION_TEMPLATE_PACKS,
     LINK_TYPE_SEEDS,
 )
-from app.modules.decisions.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ArtefactSummary,
     ArtefactSummaryProvider,

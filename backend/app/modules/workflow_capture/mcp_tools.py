@@ -440,8 +440,8 @@ def _process() -> list[McpToolDefinition]:
     return [
         _tool(
             "transition_workflow",
-            "Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To archive a "
-            "workflow use `workflow_capture_archive_workflow`. "
+            "Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To withdraw or "
+            "abandon a workflow use `withdraw_record` or `abandon_record`. "
             "Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip "
             "the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and "
             "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also withdraws the "
@@ -456,17 +456,6 @@ def _process() -> list[McpToolDefinition]:
             "Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps "
             "being served until the revision is approved. Refused (409) for a workflow that is not approved.",
             "POST", "/workflows/{workflow_id}/start-revision", [_WORKFLOW, _ROW_VERSION],
-        ),
-        _tool(
-            "archive_workflow",
-            "Archives a workflow so the default lists, pickers and reports leave it out. An approved workflow is withdrawn "
-            "with the reason Archived; any other only gets the archive flag. Refused (409) while another workflow calls it.",
-            "POST", "/workflows/{workflow_id}/archive", [_WORKFLOW, _ROW_VERSION],
-        ),
-        _tool(
-            "unarchive_workflow",
-            "Restores an archived workflow. One withdrawn by archiving is reinstated, inside the reinstate window.",
-            "POST", "/workflows/{workflow_id}/unarchive", [_WORKFLOW, _ROW_VERSION],
         ),
         _tool(
             "save_version", "Keeps a version of the workflow as it stands.", "POST", "/workflows/{workflow_id}/versions",

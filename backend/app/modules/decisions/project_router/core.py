@@ -25,7 +25,6 @@ from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _is_locked, _require_edit_role, _require_view
 from app.modules.decisions.schemas import DecisionCreate, DecisionOut, DecisionUpdate
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
-from app.services import withdrawal
 from app.services.lookups import project_or_404
 from app.services.principals import label_of, principal_labels, principal_ref
 from app.services.project_scope import ProjectScope
@@ -151,33 +150,3 @@ def update_decision(
     db.refresh(decision)
     return _decision_to_out(db, decision)
 
-
-@router.post("/{decision_id}/archive", response_model=DecisionOut)
-def archive_decision(
-    project_id: UUID, decision_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """The released archive call: an Approved Decision is withdrawn (reason Retired), a Decision in a working state is
-    abandoned, an ended one is left as it is (`services.withdrawal.archive_record`). Not blocked by the content lock."""
-    project = project_or_404(db, project_id)
-    decision = _get_decision_in_project(db, project_id, decision_id)
-    _require_edit_role(db, current_user, project)
-    withdrawal.archive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
-    db.commit()
-    db.refresh(decision)
-    return _decision_to_out(db, decision)
-
-
-@router.post("/{decision_id}/unarchive", response_model=DecisionOut)
-def unarchive_decision(
-    project_id: UUID, decision_id: UUID,
-    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
-):
-    """The released unarchive call: a Withdrawn Decision is reinstated inside the window, otherwise started again."""
-    project = project_or_404(db, project_id)
-    decision = _get_decision_in_project(db, project_id, decision_id)
-    _require_edit_role(db, current_user, project)
-    withdrawal.unarchive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
-    db.commit()
-    db.refresh(decision)
-    return _decision_to_out(db, decision)

@@ -34,7 +34,6 @@ from fastapi import APIRouter
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.stakeholders.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     McpToolDefinition,
     ModuleDefinition,
@@ -65,6 +64,7 @@ from app.modules.stakeholders.engagements import (
     RESEARCH_SUBCOMPONENT,
 )
 from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE, GROUP_CODE_PREFIX
+from app.modules.stakeholders.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.stakeholders.lifecycles import LIFECYCLES
 from app.modules.stakeholders.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.stakeholders.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES

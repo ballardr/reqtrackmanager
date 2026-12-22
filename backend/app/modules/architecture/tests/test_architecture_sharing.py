@@ -37,6 +37,7 @@ from tests.conftest import (
     create_project_group,
     login,
 )
+from tests.record_urls import end_record
 
 
 def _world(client, admin_token, name):
@@ -226,7 +227,7 @@ def test_a_recipient_may_connect_to_a_shared_element_but_never_change_it(client,
     mine_base = project_base(consumer["id"])
     h = auth_headers(architect)
     assert client.put(f"{mine_base}/elements/{shared['id']}", json={"version": 1, "name": "x"}, headers=h).status_code == 404
-    assert client.post(f"{mine_base}/elements/{shared['id']}/archive", headers=h).status_code == 404
+    assert end_record(client, f"{mine_base}/elements/{shared['id']}", h).status_code == 404
     assert client.delete(f"{mine_base}/elements/{shared['id']}", headers=h).status_code == 404
     assert client.post(f"{mine_base}/elements/{shared['id']}/ports", json={"name": "p"}, headers=h).status_code == 404
     stolen = client.post(

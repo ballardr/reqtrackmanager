@@ -32,6 +32,7 @@ from app.modules.stakeholders.tests.test_persona_api import (
 from app.modules.stakeholders.tests.test_stakeholder_api import _create_org_stakeholder, _create_project_stakeholder
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_org_user, create_project
+from tests.record_urls import end_record, restore_record
 
 _PAYLOAD = {
     "name": "Diagnose faults quickly",
@@ -93,10 +94,10 @@ def test_lifecycle_and_archive(client, admin_token):
     assert client.post(url + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(url + "/activate", headers=h).json()["status"] == "active"
 
-    assert client.post(url + "/archive", headers=h).json()["status"] == "withdrawn"
+    assert end_record(client, url, h).json()["state"] == "withdrawn"
     assert client.get(_needs(project["id"]), headers=h).json() == []
     assert len(client.get(_needs(project["id"]) + "?include_archived=true", headers=h).json()) == 1
-    assert client.post(url + "/unarchive", headers=h).json()["status"] == "active"
+    assert restore_record(client, url, h).json()["state"] == "active"
 
 
 # --- "Has need" --------------------------------------------------------------
@@ -218,7 +219,8 @@ def test_owner_role_gates_writes_and_members_can_read(client, admin_token):
     assert client.get(url, headers=h).status_code == 200
     assert client.post(_needs(project["id"]), json=_PAYLOAD, headers=h).status_code == 403
     for method, path, body in (
-        ("put", url, {"name": "x"}), ("post", url + "/activate", None), ("post", url + "/archive", None),
+        ("put", url, {"name": "x"}), ("post", url + "/activate", None),
+        ("post", f"/api/v1/projects/{project['id']}/artefacts/stakeholder_need/{need['id']}/archive", {}),
         ("post", url + "/holders", {"kind": "persona", "id": str(uuid.uuid4())}),
         ("post", url + "/requirements", {"requirement_id": str(uuid.uuid4())}),
     ):
@@ -327,8 +329,8 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     client.put(url, json={"rationale": "x"}, headers=h)
     client.post(url + "/activate", headers=h)
     client.post(url + "/retire", headers=h)
-    client.post(url + "/archive", headers=h)
-    client.post(url + "/unarchive", headers=h)
+    end_record(client, url, h)
+    restore_record(client, url, h)
     client.post(url + "/holders", json={"kind": "persona", "id": persona["id"]}, headers=h)
     client.delete(f"{url}/holders/persona/{persona['id']}", headers=h)
     client.post(url + "/requirements", json={"requirement_id": requirement["id"]}, headers=h)
@@ -338,7 +340,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     with SessionLocal() as db:
         actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == need["id"]))}
     assert actions >= {
-        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "holder_added", "holder_removed",
+        "created", "updated", "activated", "withdrawn", "holder_added", "holder_removed",
         "requirement_linked", "requirement_unlinked", "comment_added", "comment_edited",
     }
 

@@ -36,6 +36,7 @@ from app.modules.risk_management.tests._helpers import (
 )
 from tests.conftest import auth_headers, create_org_user, create_project
 from tests.db_helpers import audit_detail
+from tests.record_urls import end_record
 
 
 def _treatments(client, token, project_id, risk_id) -> dict:
@@ -266,7 +267,7 @@ def test_an_archived_risk_cannot_be_assessed(client, admin_token):
     org, project, token = setup(client, admin_token, "Risk Treat Archived Co")
     risk = create_risk(client, token, project["id"])
     link_id, _ = mitigate_with_requirement(client, token, org, project, risk["id"])
-    client.post(f"{project_base(project['id'])}/risks/{risk['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{project_base(project['id'])}/risks/{risk['id']}", auth_headers(token))
     assert assess(client, token, project["id"], risk["id"], link_id).status_code == 409
 
 

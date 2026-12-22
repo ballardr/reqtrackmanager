@@ -31,6 +31,7 @@ from app.modules.product_feedback.tests._helpers import (
 )
 from app.modules.registry import get_all_link_type_seeds
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 
 def _world(client, admin_token, name: str):
@@ -155,7 +156,7 @@ def test_a_declined_request_has_a_loop_too_and_an_abandoned_one_is_left_out_and_
 
     dropped = create_request(client, token, pid, title="Dropped")
     assert add_requester(client, token, org["id"], pid, dropped["id"], "stakeholder", ann["id"]).status_code == 201
-    assert client.post(f"{base}/requests/{dropped['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/requests/{dropped['id']}", h).status_code == 200
     rows = client.get(base + "/close-the-loop", headers=h).json()
     assert [row["request"]["id"] if isinstance(row["request"], dict) else row["request"] for row in rows] == [request["id"]]
     assert mark_informed(client, token, pid, dropped["id"], [("stakeholder", ann["id"])]).status_code == 409

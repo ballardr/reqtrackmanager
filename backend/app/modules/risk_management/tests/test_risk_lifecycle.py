@@ -34,6 +34,7 @@ from app.modules.risk_management.tests._helpers import (
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
 from tests.db_helpers import audit_detail
+from tests.record_urls import end_record, restore_record
 from tests.test_ai_approvals_via_mcp import _mcp_headers, _set_org_ai_approvals, _set_project_ai_approvals
 
 
@@ -392,10 +393,10 @@ def risk_value(client, token, project, risk, field):
 def test_an_ended_risk_cannot_change_status(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Life Archived Co")
     risk = _score_and_create(client, token, project)
-    client.post(_url(project["id"], risk["id"]) + "/archive", headers=auth_headers(token))
+    end_record(client, _url(project["id"], risk["id"]), auth_headers(token))
     resp = _move(client, token, project["id"], risk["id"], "assessed")
     assert resp.status_code == 409 and "Abandoned" in resp.text
-    client.post(_url(project["id"], risk["id"]) + "/unarchive", headers=auth_headers(token))
+    restore_record(client, _url(project["id"], risk["id"]), auth_headers(token))
     assert _move(client, token, project["id"], risk["id"], "assessed").status_code == 200
 
 

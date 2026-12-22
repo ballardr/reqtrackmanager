@@ -70,7 +70,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.enums import OrgRole, ProjectRole
-from app.modules.traceability.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     ModuleDefinition,
     ModuleFrontendManifest,
@@ -154,6 +153,7 @@ from app.modules.traceability._shared import (
     TRACEABILITY_RULES,
 )
 from app.modules.traceability.configuration import CONFIGURATION_SECTIONS
+from app.modules.traceability.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.traceability.mcp_families import MCP_KEPT_TYPED, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.traceability.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.traceability.mcp_tools import build_mcp_tools

@@ -32,6 +32,7 @@ from app.modules.architecture.tests._helpers import (
 )
 from app.modules.registry import BaselineSnapshotContext
 from tests.conftest import auth_headers, create_component_and_category, create_project
+from tests.record_urls import comments_url, end_record
 from tests.stage_helpers import move_stage
 
 ELEMENT = "architecture_element"
@@ -79,7 +80,10 @@ def _by_type(comparison) -> dict[str, dict]:
 def test_a_manual_baseline_captures_every_architecture_record_as_it_stands(client, admin_token):
     _org, project, token = setup(client, admin_token, "Arch baseline snapshot")
     gateway, _cloud, _link, _diagram, _machine = _scene(client, token, project["id"])
-    client.post(f"{project_base(project['id'])}/elements/{gateway['id']}/comments", json={"body": "Private discussion"}, headers=auth_headers(token))
+    client.post(
+        comments_url(f"{project_base(project['id'])}/elements/{gateway['id']}"),
+        json={"body": "Private discussion"}, headers=auth_headers(token),
+    )
 
     baseline = _take(client, token, project["id"], "Before review", types=ARCHITECTURE_TYPES)
     assert baseline["kind"] == "manual"
@@ -113,7 +117,7 @@ def test_an_archived_record_is_not_captured(client, admin_token):
     _org, project, token = setup(client, admin_token, "Arch baseline archived")
     keep = make_element(client, token, project["id"], "Keep", type_name="Service")
     drop = make_element(client, token, project["id"], "Drop", type_name="Service")
-    archived = client.post(f"{project_base(project['id'])}/elements/{drop['id']}/archive", headers=auth_headers(token))
+    archived = end_record(client, f"{project_base(project['id'])}/elements/{drop['id']}", auth_headers(token))
     assert archived.status_code == 200, archived.text
 
     baseline = _take(client, token, project["id"], types=[ELEMENT])
@@ -152,7 +156,7 @@ def test_each_providers_ids_are_the_records_its_snapshot_captures(client, admin_
     _org, project, token = setup(client, admin_token, "Arch baseline ids")
     _scene(client, token, project["id"])
     drop = make_element(client, token, project["id"], "Drop", type_name="Service")
-    assert client.post(f"{project_base(project['id'])}/elements/{drop['id']}/archive", headers=auth_headers(token)).status_code == 200
+    assert end_record(client, f"{project_base(project['id'])}/elements/{drop['id']}", auth_headers(token)).status_code == 200
 
     with SessionLocal() as db:
         db_project = db.get(Project, uuid.UUID(project["id"]))
@@ -229,7 +233,7 @@ def test_a_baseline_compares_with_the_live_model(client, admin_token):
 
     put_element(client, token, project["id"], gateway, name="Edge gateway", description="Terminates clients")
     added = make_element(client, token, project["id"], "Cache", type_name="Service")
-    client.post(f"{project_base(project['id'])}/elements/{cloud['id']}/archive", headers=auth_headers(token))
+    end_record(client, f"{project_base(project['id'])}/elements/{cloud['id']}", auth_headers(token))
 
     result = _compare(client, token, project["id"], baseline["id"])
     assert result["against"] == "live" and result["against_label"] == "Live model" and result["baseline_label"] == "Baseline"
@@ -271,7 +275,7 @@ def test_a_baseline_outlives_its_records(client, admin_token):
     _org, project, token = setup(client, admin_token, "Arch baseline outlives")
     gateway, _cloud, _link, _diagram, _machine = _scene(client, token, project["id"])
     baseline = _take(client, token, project["id"], types=ARCHITECTURE_TYPES)
-    removed = client.post(f"{project_base(project['id'])}/elements/{gateway['id']}/archive", headers=auth_headers(token))
+    removed = end_record(client, f"{project_base(project['id'])}/elements/{gateway['id']}", auth_headers(token))
     assert removed.status_code == 200, removed.text
 
     records = _view(client, token, project["id"], baseline["id"])["records"]

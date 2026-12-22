@@ -25,30 +25,6 @@ _UNCONFIRMED = "Reachability is unconfirmed: to be checked in the running ap" "p
 INTERFACE_GAPS: dict[str, str] = {
     "GET /api/v1/orgs/{organization_id}/modules/workflow_capture/steps": _UNCONFIRMED,
     "GET /api/v1/orgs/{organization_id}/modules/workflow_capture/workflows/{workflow_id}/outline": _UNCONFIRMED,
-    "GET /api/v1/projects/{project_id}/modules/workflow_capture/steps/{record_id}/comments": (
-        "Superseded by the shared record comment routes; no screen, test or client calls it. To be removed."
-    ),
-    "GET /api/v1/projects/{project_id}/modules/workflow_capture/workflows/{record_id}/comments": (
-        "Superseded by the shared record comment routes; no screen, test or client calls it. To be removed."
-    ),
     "GET /api/v1/projects/{project_id}/modules/workflow_capture/workflows/{workflow_id}/outline": _UNCONFIRMED,
     "PATCH /api/v1/orgs/{organization_id}/modules/workflow_capture/workflow-types/{type_id}": "A workflow type cannot be edited on a screen yet.",
-    "POST /api/v1/orgs/{organization_id}/modules/workflow_capture/workflows/{workflow_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/orgs/{organization_id}/modules/workflow_capture/workflows/{workflow_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/workflow_capture/steps/{record_id}/comments": (
-        "Superseded by the shared record comment routes; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/workflow_capture/workflows/{record_id}/comments": (
-        "Superseded by the shared record comment routes; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/workflow_capture/workflows/{workflow_id}/archive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
-    "POST /api/v1/projects/{project_id}/modules/workflow_capture/workflows/{workflow_id}/unarchive": (
-        "Superseded by Abandon and Withdraw; no screen, test or client calls it. To be removed."
-    ),
 }

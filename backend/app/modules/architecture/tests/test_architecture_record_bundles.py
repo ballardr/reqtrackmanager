@@ -23,6 +23,7 @@ from app.modules.architecture.tests._helpers import (
 )
 from app.services import relationships
 from tests.conftest import auth_headers, create_component_and_category
+from tests.record_urls import end_record
 
 ELEMENT = "architecture_element"
 CONNECTION = "architecture_connection"
@@ -67,7 +68,7 @@ def test_elements_connections_tags_places_and_links_round_trip_and_are_numbered_
     )
     local = client.post(f"{base}/elements", json={"name": "Local", "element_type_id": own_type["id"], "parent_id": board["id"]}, headers=h).json()
     gone = make_element(client, token, project["id"], "Old unit")
-    client.post(f"{base}/elements/{gone['id']}/archive", headers=h)
+    end_record(client, f"{base}/elements/{gone['id']}", h)
     connection = make_connection(
         client, token, project["id"], board["id"], local["id"], name="Bus", protocol="9600 baud", type_name="SPI",
         source_port_id=board["ports"][0]["id"], activate=True,

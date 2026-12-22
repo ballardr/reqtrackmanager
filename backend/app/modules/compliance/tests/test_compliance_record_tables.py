@@ -21,6 +21,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _setup_published_standard_with_tree,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 EVIDENCE, ASSESSMENT, ACTION, REQUIREMENT = (
     "compliance_evidence", "project_compliance_requirement", "compliance_required_action_assessment", "compliance_requirement",
@@ -148,7 +149,7 @@ def test_the_evidence_lists_filters_reach_the_export(client, admin_token, org_id
     other = _evidence(client, admin_token, project["id"], title="Other cert")
     assert [r["code"] for r in _rows(_export(client, admin_token, project["id"], EVIDENCE, validity="expiring_soon"))] == [expiring["unique_code"]]
     assert [r["code"] for r in _rows(_export(client, admin_token, project["id"], EVIDENCE, search="other"))] == [other["unique_code"]]
-    client.post(f"{_project_base(project['id'])}/evidence/{other['id']}/archive", headers=auth_headers(admin_token))
+    end_record(client, f"{_project_base(project['id'])}/evidence/{other['id']}", auth_headers(admin_token))
     assert len(_rows(_export(client, admin_token, project["id"], EVIDENCE))) == 1
     assert len(_rows(_export(client, admin_token, project["id"], EVIDENCE, include_archived="true"))) == 2
     assert _export(client, admin_token, project["id"], EVIDENCE, nonsense="1").status_code == 422

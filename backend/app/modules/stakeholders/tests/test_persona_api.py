@@ -16,6 +16,7 @@ from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, U
 from app.modules.registry import get_scoring_targets
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.record_urls import end_record, restore_record
 
 MODULE_KEY = "stakeholders"
 
@@ -166,10 +167,10 @@ def test_archive_hides_from_default_list(client, admin_token):
     _, project, token = _setup(client, admin_token, "Persona Archive Co")
     persona = _create_project_persona(client, token, project["id"])
     base = f"{_project_base(project['id'])}/personas"
-    assert client.post(f"{base}/{persona['id']}/archive", headers=auth_headers(token)).json()["status"] == "abandoned"
+    assert end_record(client, f"{base}/{persona['id']}", auth_headers(token)).json()["state"] == "abandoned"
     assert client.get(base, headers=auth_headers(token)).json() == []
     assert len(client.get(base + "?include_archived=true", headers=auth_headers(token)).json()) == 1
-    assert client.post(f"{base}/{persona['id']}/unarchive", headers=auth_headers(token)).json()["status"] == "draft"
+    assert restore_record(client, f"{base}/{persona['id']}", auth_headers(token)).json()["state"] == "draft"
 
 
 # --- Lifecycle ---------------------------------------------------------------
@@ -466,7 +467,7 @@ def test_scoring_target_provider_lists_active_personas_with_weights(client, admi
     client.post(f"{_org_base(org['id'])}/personas/{active['id']}/activate", headers=h)
     _create_project_persona(client, token, project["id"], name="Draft one")
     archived = _create_project_persona(client, token, project["id"], name="Archived one")
-    client.post(f"{_project_base(project['id'])}/personas/{archived['id']}/archive", headers=h)
+    end_record(client, f"{_project_base(project['id'])}/personas/{archived['id']}", h)
     client.put(f"{_project_base(project['id'])}/personas/{active['id']}/weight", json={"weight": 4.0}, headers=h)
 
     with SessionLocal() as db:
@@ -520,8 +521,8 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     client.put(pid, json={"goals": "x"}, headers=h)
     client.post(pid + "/activate", headers=h)
     client.post(pid + "/retire", headers=h)
-    client.post(pid + "/archive", headers=h)
-    client.post(pid + "/unarchive", headers=h)
+    end_record(client, pid, h)
+    restore_record(client, pid, h)
     client.put(pid + "/weight", json={"weight": 2}, headers=h)
     client.delete(pid + "/weight", headers=h)
     comment = client.post(pid + "/comments", json={"body": "a"}, headers=h).json()
@@ -546,7 +547,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
             for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type.in_(["project_persona_type", "persona_type_definition"])))
         }
     assert persona_actions >= {
-        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "weight_override_set",
+        "created", "updated", "activated", "withdrawn", "weight_override_set",
         "weight_override_cleared", "comment_added", "comment_edited", "comment_file_attached", "comment_file_removed",
         "file_attached", "file_unlinked",
     }

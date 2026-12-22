@@ -37,7 +37,6 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import LinkFlow
 from app.models.project import Project
-from app.modules.workflow_capture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
     LinkTypeSeed,
     ModuleDefinition,
@@ -87,6 +86,7 @@ from app.modules.workflow_capture.constants import (
 )
 from app.modules.workflow_capture.copying import copy_workflow_parts, create_workflow_copy
 from app.modules.workflow_capture.health import HEALTH_PROVIDERS
+from app.modules.workflow_capture.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.workflow_capture.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES

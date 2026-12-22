@@ -31,6 +31,7 @@ from app.modules.risk_management.tests._helpers import (
 )
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project
+from tests.record_urls import end_record, restore_record
 
 
 def _risks(project_id) -> str:
@@ -144,10 +145,10 @@ def test_archive_and_unarchive(client, admin_token):
     h = auth_headers(token)
     risk = create_risk(client, token, project["id"])
     url = f"{_risks(project['id'])}/{risk['id']}"
-    assert client.post(url + "/archive", headers=h).json()["status"] == "abandoned"
+    assert end_record(client, url, h).json()["state"] == "abandoned"
     assert client.get(_risks(project["id"]), headers=h).json() == []
     assert len(client.get(_risks(project["id"]) + "?include_archived=true", headers=h).json()) == 1
-    assert client.post(url + "/unarchive", headers=h).json()["status"] == "identified"
+    assert restore_record(client, url, h).json()["state"] == "identified"
     assert len(client.get(_risks(project["id"]), headers=h).json()) == 1
 
 
@@ -289,7 +290,8 @@ def test_any_member_proposes_but_only_a_manager_edits(client, admin_token):
 
     type_id = client.get(project_base(project["id"]) + "/risk-types", headers=h).json()[0]["id"]
     for method, path, body in (
-        ("put", url, {"title": "x"}), ("post", url + "/archive", None), ("post", url + "/unarchive", None),
+        ("put", url, {"title": "x"}),
+        ("post", f"/api/v1/projects/{project['id']}/artefacts/risk/{risk['id']}/archive", {}),
         ("post", project_base(project["id"]) + "/risk-types", {"name": "Local"}),
         ("put", f"{project_base(project['id'])}/risk-types/{type_id}", {"name": "Renamed"}),
         ("delete", f"{project_base(project['id'])}/risk-types/{uuid.uuid4()}", None),
@@ -388,8 +390,8 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     risk = create_risk(client, token, project["id"])
     url = f"{_risks(project['id'])}/{risk['id']}"
     client.put(url, json={"cause": "x"}, headers=h)
-    client.post(url + "/archive", headers=h)
-    client.post(url + "/unarchive", headers=h)
+    end_record(client, url, h)
+    restore_record(client, url, h)
     comment = client.post(url + "/comments", json={"body": "a"}, headers=h).json()
     client.patch(f"{url}/comments/{comment['id']}", json={"body": "b"}, headers=h)
     local = client.post(project_base(project["id"]) + "/risk-types", json={"name": "Audited"}, headers=h).json()

@@ -64,6 +64,7 @@ from sqlalchemy.orm import Session
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
 from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
 from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
+from app.modules.compliance.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.compliance.lifecycles import LIFECYCLES, NOT_ABANDONABLE
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.compliance.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
@@ -111,8 +112,8 @@ from app.modules.compliance.service import (
     COMPLIANCE_STANDARD_CONTENT_MANAGE_PERMISSION,
 )
 from app.modules.compliance.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
-from app.modules.compliance.interface_declarations import INTERFACE_GAPS, NO_SCREEN
 from app.modules.registry import (
+    ArtefactChange,
     EntityScopeDefinition,
     McpToolDefinition,
     ModuleDefinition,
@@ -226,6 +227,14 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     from app.modules.compliance.service import resolve_evidence_file_project_id
 
     return resolve_evidence_file_project_id(db, file_id)
+
+
+def _on_artefact_changed(db: Session, change: ArtefactChange) -> None:
+    """`ModuleDefinition.on_artefact_changed`: invalidates the approvals resting on a withdrawn piece of evidence; imported
+    lazily like `get_router`."""
+    from app.modules.compliance.evidence_changes import on_artefact_changed
+
+    on_artefact_changed(db, change)
 
 
 def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
@@ -491,6 +500,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     },
     resolve_file_owner_project_id=resolve_file_owner_project_id,
+    on_artefact_changed=_on_artefact_changed,
     on_org_created=_seed_org_defaults,
     project_nav_visible=_project_nav_visible,
     on_project_created=_reconcile_new_project,
@@ -1612,26 +1622,6 @@ MODULE_DEFINITION = ModuleDefinition(
                  "description": "The body that issued this evidence."},
                 {"name": "issued_date", "type": "string", "required": False, "in": "body", "description": "ISO date this evidence was issued."},
                 {"name": "notes", "type": "string", "required": False, "in": "body", "description": "Free-text notes."},
-            ],
-        ),
-        McpToolDefinition(
-            name="archive_evidence",
-            description="Archives a piece of evidence.",
-            method="POST",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/evidence/{{evidence_id}}/archive",
-            params=[
-                {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
-                {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to archive."},
-            ],
-        ),
-        McpToolDefinition(
-            name="unarchive_evidence",
-            description="Unarchives a previously archived piece of evidence.",
-            method="POST",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/evidence/{{evidence_id}}/unarchive",
-            params=[
-                {"name": "project_id", "type": "uuid", "required": True, "in": "path", "description": "The project."},
-                {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unarchive."},
             ],
         ),
         McpToolDefinition(

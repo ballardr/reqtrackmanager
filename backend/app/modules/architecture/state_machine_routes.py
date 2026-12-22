@@ -219,22 +219,6 @@ def add_state_machine_routes(router: APIRouter) -> None:
         db.commit()
         return out(db, diagram, current_user, project_id)
 
-    @router.post("/state-machine-diagrams/{diagram_id}/archive", response_model=StateMachineDiagramOut)
-    def archive(project_id: uuid.UUID, diagram_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
-        """Archives a state machine diagram."""
-        project = manage(db, current_user, project_id)
-        diagram = as_http(lambda: machines.set_state_machine_archived(db, project, current_user, diagram_id, True))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
-    @router.post("/state-machine-diagrams/{diagram_id}/unarchive", response_model=StateMachineDiagramOut)
-    def unarchive(project_id: uuid.UUID, diagram_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
-        """Restores an archived state machine diagram."""
-        project = manage(db, current_user, project_id)
-        diagram = as_http(lambda: machines.set_state_machine_archived(db, project, current_user, diagram_id, False))
-        db.commit()
-        return out(db, diagram, current_user, project_id)
-
     @router.delete("/state-machine-diagrams/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_state_machine(project_id: uuid.UUID, diagram_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
         """Deletes a diagram with its states and transitions; the element it describes is untouched."""

@@ -243,32 +243,6 @@ def _record_type(record: Persona | Stakeholder | StakeholderNeed) -> str:
     return STAKEHOLDER_ARTEFACT_TYPE if isinstance(record, Stakeholder) else NEED_ARTEFACT_TYPE
 
 
-def archive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """The released archive call: an Active record is withdrawn (Retired), a Draft one abandoned, an ended one left as it is.
-
-    Raises:
-        HTTPException: 403 or 409 from the move when the person may not end it or the project's lifecycle refuses.
-    """
-    from app.services import withdrawal
-
-    withdrawal.archive_record(db, actor, _record_type(record), record.id)
-
-
-def unarchive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """The released unarchive call: a withdrawn record is reinstated inside the window, otherwise started again.
-
-    Raises:
-        HTTPException: 403 or 409 from the move when the person may not or the window has closed.
-    """
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, _record_type(record), record.id)
-
-
-archive_persona = archive_record
-unarchive_persona = unarchive_record
-
-
 def transition_persona(
     db: Session, persona: Persona, current_version: PersonaVersion, new_status: PersonaStatus, actor: User,
     *, action: str, comment: str | None = None,

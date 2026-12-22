@@ -25,6 +25,7 @@ from app.modules.compliance.tests.test_project_compliance_api import (
     _setup_published_standard_with_tree,
 )
 from tests.conftest import auth_headers, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 
 def _setup_assessed_pcr(client, admin_token, org_id, *, project_name="Approval Project", status="compliant", tree=None):
@@ -210,9 +211,7 @@ def test_archiving_linked_evidence_invalidates_an_approved_requirement(client, a
         _pcr_path(project["id"], assignment["id"], pcr_id, "/approve"), json={}, headers=auth_headers(admin_token)
     )
 
-    archived = client.post(
-        f"{_project_base(project['id'])}/evidence/{evidence['id']}/archive", headers=auth_headers(admin_token)
-    )
+    archived = end_record(client, f"{_project_base(project['id'])}/evidence/{evidence['id']}", auth_headers(admin_token))
     assert archived.status_code == 200, archived.text
 
     pcr = client.get(_pcr_path(project["id"], assignment["id"], pcr_id), headers=auth_headers(admin_token)).json()
