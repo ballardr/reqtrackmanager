@@ -43,7 +43,7 @@ The checks of P1, P2 and G4 were too strict or read the wrong list; they were co
 | 9 | A refused removal said to propose a change request, which cannot remove or confirm a link. | M5 | Message fixed. 16c: the row menu offers Request removal and Request confirmation, sent to the Link holders. |
 | 10 | An approval refusal is a toast naming the rule and a count but not the blocking records. | M1, A1 | Fixed in 16d: a notice that stays on the page lists the records in the way, with links (records the person may not open are counted, not named). |
 | 11 | Governance settings are spread over Project admin (Profiles, Own profiles, Approval, Review, Link review, Baseline policy, Configuration requirements, Traceability rules, Health) and Lifecycles; profile rows in the project list are not links; End reasons sit in a collapsed section under Projects. | P4, P5, G2, G4 | Fixed in 16e: **Governance overview** is the first page of the group, one table of every setting with its source, lock and who can change it; each row opens the setting; a profile pill opens a read-only view of the profile; End reasons have a row. |
-| 12 | A rule condition on Status takes typed text; the allowed values are not offered. | P2 | 16f. |
+| 12 | A rule condition on Status takes typed text; the allowed values are not offered. | P2 | Fixed in 16f: the value is chosen by label from the record type's states, and "is one of" offers them as a list to tick. |
 | 13 | A read-only member opens the record actions menu and finds only Subscribe, with no reason given. | M1 | Noted; the lifecycle track already shows the padlock and reason. |
 
 ## Review against the fixed questions

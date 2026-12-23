@@ -18,13 +18,15 @@
  */
 import { Plus, Trash2 } from "lucide-react";
 
+import { FieldCaption } from "../../components/FieldHelp";
 import { CheckboxField, TextField } from "../../components/FormFields";
 import { FormGrid } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
 import { LinkProjectsField, LinkTypesField, TargetConditionFields, TargetsField } from "./LinkChoiceFields";
-import { countParts, newCondition, newGroup, newLink } from "./ruleTree";
+import { conditionChoices, countParts, newCondition, newGroup, newLink } from "./ruleTree";
 import {
   LINK_DIRECTION_LABEL,
   OPERATOR_LABEL,
@@ -62,10 +64,12 @@ function ConditionFields({
   const fields = options.fields.filter((f) => f.artefact_types.length === 0 || f.artefact_types.includes(sourceType));
   const field = fields.find((f) => f.key === condition.field);
   const operator = condition.operator ?? "equals";
-  // The sub-types are the source type's own; every other property carries its choices, if it has a closed set.
-  const choices = condition.field === "subtype"
-    ? options.types.find((t) => t.artefact_type === sourceType)?.subtypes ?? []
-    : field?.options ?? [];
+  const choices = conditionChoices(options, field, sourceType);
+  // A stored value outside the closed set (typed before the set was offered) stays chosen, so editing never blanks it.
+  const withStored = (stored: string[]) => [
+    ...choices, ...stored.filter((value) => value !== "" && !choices.some((c) => c.value === value)).map((value) => ({ value, label: value })),
+  ];
+  const chosenValues = Array.isArray(condition.value) ? condition.value.map(String) : [];
   const number = field?.value_kind === "number";
   const parsed = (text: string) => (number ? whole(text) ?? "" : text);
 
@@ -85,7 +89,18 @@ function ConditionFields({
         })}
       />
       {!VALUELESS_OPERATORS.includes(operator) && (
-        operator === "in" ? (
+        operator === "in" && choices.length > 0 ? (
+          <div className="stack" style={{ gap: "var(--space-1)" }}>
+            <FieldCaption label="Values" help={RULE_HELP.conditionValues} required />
+            <MultiSelectDropdown
+              triggerLabel={`${name}: values`} emptyLabel="Choose values" filterable summaryMaxLength={60}
+              options={withStored(chosenValues).map(({ value, label }) => ({
+                value, label, checked: chosenValues.includes(value), optionLabel: label,
+                onToggle: () => set({ ...condition, value: chosenValues.includes(value) ? chosenValues.filter((v) => v !== value) : [...chosenValues, value] }),
+              }))}
+            />
+          </div>
+        ) : operator === "in" ? (
           <TextField
             required label="Values" ariaLabel={`${name}: values`} help={RULE_HELP.conditionValues}
             value={Array.isArray(condition.value) ? condition.value.join(",") : ""}
@@ -97,7 +112,7 @@ function ConditionFields({
         ) : choices.length > 0 ? (
           <LabeledSelect
             required label="Value" ariaLabel={`${name}: value`} helpNotNeeded value={String(condition.value ?? "")}
-            options={choices.map((choice) => ({ value: choice, label: choice }))}
+            options={withStored([String(condition.value ?? "")]).map(({ value, label }) => ({ value, label }))}
             onChange={(value) => set({ ...condition, value })}
           />
         ) : (

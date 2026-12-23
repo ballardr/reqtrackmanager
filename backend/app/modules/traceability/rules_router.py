@@ -31,6 +31,7 @@ Dependencies: `modules.traceability.rules` (service), `services.rbac` (gates).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any, Literal
 from uuid import UUID
 
@@ -44,6 +45,7 @@ from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules import registry
+from app.modules.seams import RuleConditionChoice
 from app.modules.traceability import (
     cross_project,
     exception_cover,
@@ -75,6 +77,7 @@ from app.modules.traceability.rule_schemas import (
     ProjectRulesOut,
     RecordStatusOut,
     RecordStatusSummaryOut,
+    RuleChoiceOut,
     RuleCreate,
     RuleEvaluationOut,
     RuleExceptionOut,
@@ -193,6 +196,14 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
 # --- editor options --------------------------------------------------------------------------------
 
 
+def _choices(offered: Sequence[str | RuleConditionChoice]) -> list[RuleChoiceOut]:
+    """A property's offered values as value and label (a plain string is both)."""
+    return [
+        RuleChoiceOut(value=c.value, label=c.label) if isinstance(c, RuleConditionChoice) else RuleChoiceOut(value=c, label=c)
+        for c in offered
+    ]
+
+
 def options_for(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
     """What the editor may offer a rule of this owner."""
     registered = registry.get_linkable_artefact_types()
@@ -215,10 +226,19 @@ def options_for(db: Session, organization_id: UUID, project: Project | None) -> 
     fields = []
     for key, (_module, f) in sorted(registry.get_rule_condition_fields().items()):
         operators = rule_tree.NUMBER_OPERATORS if f.value_kind == "number" else rule_tree.TEXT_OPERATORS
-        choices = f.options(db, project_id, "") if f.options is not None and project_id is not None and key != rule_fields.SUBTYPE else None
+        choices: list[RuleChoiceOut] | None = None
+        by_type: dict[str, list[RuleChoiceOut]] = {}
+        if f.options is not None and key != rule_fields.SUBTYPE:
+            if f.options_per_type:
+                for t in sorted(registered):
+                    offered = _choices(f.options(db, project_id, t))
+                    if offered:
+                        by_type[t] = offered
+            elif project_id is not None:
+                choices = _choices(f.options(db, project_id, ""))
         fields.append(RuleFieldOptionOut(
             key=key, label=f.label, value_kind=f.value_kind, operators=list(operators), artefact_types=list(f.artefact_types),
-            options=None if choices is None else list(choices),
+            options=choices, options_by_type=by_type,
         ))
     link_type_ids = rules.link_type_ids_for(db, organization_id, project)
     link_types = (

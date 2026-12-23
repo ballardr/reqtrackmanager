@@ -34,6 +34,13 @@ test.describe("Governance overview", () => {
         data: { applies_to_stage: true, applies_to_manual: false, checks: ["traceability:required_approvals"], required_fields: [] },
       });
       expect(baseline.ok(), await baseline.text()).toBeTruthy();
+      const configuration = await page.request.put(`${profiles}/${profile.id}/configuration`, {
+        headers: adminHeaders,
+        data: {
+          rows: [{ kind: "setting", key: "core:terminology", sub_component: null, level: "required", enforcement: "lock", value: { stage: "Horizon" } }],
+        },
+      });
+      expect(configuration.ok(), await configuration.text()).toBeTruthy();
     });
 
     await test.step("the Governance group opens on the overview", async () => {

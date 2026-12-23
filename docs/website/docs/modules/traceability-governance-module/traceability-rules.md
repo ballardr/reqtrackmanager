@@ -39,6 +39,8 @@ Traceability computes and shows status. A rule refuses in two places only: a [ba
 
 Each condition compares a property of the record with a value. Every record type offers **sub-type**, **component**, **category**, **tag** and **status**; a requirement also offers the **rank** of its [requirement type](../../core-features/requirements-management.md#requirement-types). A component, category or tag is matched by name, so a profile's rule works in every project that uses the name. **Negate** reverses a condition.
 
+Where a property has a fixed set of values, the value is chosen from it and not typed: a **status** is chosen by its label from the states of the rule's record type (for example Under review), and **is one of** offers the same states as a list to tick. A property with no fixed set, such as a tag, takes typed text.
+
 ### Requires
 
 Each link requirement says:

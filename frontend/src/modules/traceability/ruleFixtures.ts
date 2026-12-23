@@ -26,9 +26,18 @@ export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOpti
       { artefact_type: "requirement_action", label: "Action", subtypes: [], can_be_source: true, available: true },
     ],
     fields: [
-      { key: "subtype", label: "Sub-type", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null },
-      { key: "component", label: "Component", value_kind: "text", operators: ["equals", "in"], artefact_types: [], options: ["Software", "Hardware"] },
-      { key: "requirement_type_rank", label: "Requirement type rank", value_kind: "number", operators: ["equals", "less_than"], artefact_types: ["requirement"], options: null },
+      { key: "subtype", label: "Sub-type", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null, options_by_type: {} },
+      { key: "component", label: "Component", value_kind: "text", operators: ["equals", "in"], artefact_types: [], options: [{ value: "Software", label: "Software" }, { value: "Hardware", label: "Hardware" }], options_by_type: {} },
+      {
+        key: "status", label: "Status", value_kind: "text", operators: ["equals", "not_equals", "in", "is_set", "is_not_set"], artefact_types: [], options: null,
+        options_by_type: {
+          requirement: [
+            { value: "draft", label: "Draft" }, { value: "under_review", label: "Under review" }, { value: "approved", label: "Approved" },
+            { value: "withdrawn", label: "Withdrawn" },
+          ],
+        },
+      },
+      { key: "requirement_type_rank", label: "Requirement type rank", value_kind: "number", operators: ["equals", "less_than"], artefact_types: ["requirement"], options: null, options_by_type: {} },
     ],
     link_types: [{ id: "lt-1", forward_name: "Derives from", reverse_name: "Is source of" }],
     levels: ["informational", "warning", "required"],

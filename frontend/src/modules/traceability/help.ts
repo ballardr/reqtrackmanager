@@ -281,7 +281,7 @@ export const RULE_HELP = {
     "Off: the link is created and the rule reports the record as unmet at baselines and approvals.",
   ].join("\n"),
   conditionField: "The property of the record the condition tests.",
-  conditionValues: "The accepted values, separated by commas.",
+  conditionValues: "The accepted values. Where the property has a fixed set, choose from it; otherwise separate the values with commas.",
   negate: "The condition holds when the comparison does not.",
 };
 

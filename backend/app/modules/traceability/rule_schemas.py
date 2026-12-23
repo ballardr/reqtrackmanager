@@ -163,15 +163,30 @@ class RuleRestoreSet(BaseModel):
     rule_ids: list[UUID] | None = None
 
 
+class RuleChoiceOut(BaseModel):
+    """One value a condition may name: the stored value and its label."""
+
+    value: str
+    label: str
+
+
 class RuleFieldOptionOut(BaseModel):
-    """A record property an `applies_when` condition may test."""
+    """A record property an `applies_when` condition may test.
+
+    Attributes:
+        options: The closed set of values for every record type, or `None` when any value may be typed (or the choices
+            depend on the record type, see `options_by_type`).
+        options_by_type: For a property whose values depend on the record type (a status), the choices of each record
+            type that has any.
+    """
 
     key: str
     label: str
     value_kind: Literal["text", "number"]
     operators: list[str]
     artefact_types: list[str]
-    options: list[str] | None
+    options: list[RuleChoiceOut] | None
+    options_by_type: dict[str, list[RuleChoiceOut]] = Field(default_factory=dict)
 
 
 class RuleTypeOptionOut(BaseModel):

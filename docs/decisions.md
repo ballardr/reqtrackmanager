@@ -27909,3 +27909,32 @@ Of the 24 unconfirmed reads, none stays unconfirmed. The report moves to 2079 op
 **Tests.** Backend: `test_governance_overview.py` (14: defaults per row, Enforced lock and organisation changers, optional profile has no lock, rule source, changers named and `can_change` per caller, outsider 404, unauthenticated 401, member reads a profile in the project, `can_open`, a profile that does not reach the project 404, a project-owned profile, registry coverage, holder-search bounds). Storybook: `GovernanceOverviewPanel` (8, with `LongText`), `ProfilePolicyPanel` (5), `ProjectProfilesPanel` (opens a profile). Playwright: `governance-overview.spec.ts`, `settings-screens.spec.ts` (the new screen opens) and governance tasks P4 and P5 (which now require the governance administrator's name) and G4; all 17 tasks pass.
 
 **Found while running the suite (not caused by this phase).** `project-hierarchy.spec.ts` "a project manager with no org-level role can create a sub-project" failed once on its first run after the images were rebuilt and recreated (the new project's heading not shown within 5 s) and passed on 20 later runs, including a run straight after a backend restart and three repeats of the whole file; the failure page was not kept, so the cause is not established. It stays open in the findings of the local CI review phase. The five `sso.spec.ts` specs need the Keycloak container, which is not part of this stack.
+
+
+## Platform review, December 2026 (second review): Phase 16f, rule condition values chosen from the allowed set (2026-12-23)
+
+**Decided by: Agent** (the shape of the choice schema and the per-type reading; triaged by the agent in Phase 16 because it changes the shared condition-field schema).
+
+**Defect.** The value of a rule condition on Status was typed text, so a person had to know the state keys (`under_review`) and a label typed instead (`Under review`) matched no record. "Is one of" always took comma-separated text (Phase 16, finding 12, task P2).
+
+**Change.**
+
+| Part | What it does |
+| --- | --- |
+| `RuleConditionChoice(value, label)` and `RuleConditionField.options` | An option may be a plain string (stored and shown as it is) or a choice with its own label; the rule stores the value. `project_id` is `None` for an organisation's profile rule, and a property read from a project's configuration (component, category, workflow type) then offers no choices. |
+| `RuleConditionField.options_per_type` | The choices depend on the record type, so the options route reads them once per registered type and serves `options_by_type`. Status uses it: `rule_fields.status_options` returns the states of the type's registered lifecycle (path order, then the others) with their formal labels, whichever states a project turned off. A type with no lifecycle has no entry and the editor keeps typed text. |
+| `GET .../rules/options` and `.../matrices/options` | `fields[].options` is a list of `{value, label}` (was a list of strings); `fields[].options_by_type` is new. |
+| `RuleTreeEditor` | One `conditionChoices` reading serves the sub-type, per-type and flat cases: a select by label, and a list to tick (`MultiSelectDropdown`) for "is one of". A stored value outside the set stays chosen and listed, so editing never blanks it. `describeNode` shows labels. |
+
+**Agent decisions.**
+- *No migration and no alias:* rules already store the state key the summary reports, so a rule typed correctly keeps working; a value typed as text outside the set is shown as it is. The `options` shape change is read only by this module's editor and the matrix editor (both updated); no released client reads the field.
+- *All states are offered, not only those a project has on,* because the condition describes records that may be in a state the project later turns on or off.
+- *Sub-type keeps its own reading* (`types[].subtypes`, which already works for organisation rules); `conditionChoices` folds it into the same list.
+
+**Review of the touched areas (SOC 2 change management).** Identify: a read route that now lists lifecycle labels per record type. Verify: the labels are registered definitions, not tenant data, and the route keeps its existing organisation and project management guards (404 for a foreign organisation). Remediate: none needed; no authorisation, logging, retention or secret path changed.
+
+**Tests.** Backend: `test_the_status_condition_offers_each_types_states_with_their_labels` (project and organisation options; labels differ from keys; entries only for types with a lifecycle; the flat list keeps `value` and `label`). Storybook: status chosen by label, "is one of" as a list, a stored value outside the set kept. Playwright: `traceability-condition-values.spec.ts` (labelled options, ticked list, the rule stores `approved`); task P2 still passes. `mypy` has no findings; the Traceability and Workflow Capture rule tests pass.
+
+**Found while verifying (not caused by this phase).**
+- `governance-overview.spec.ts` (Phase 16e) asserted the "Project settings locked by a profile" table with a profile that locked nothing, so it could never pass. Fixed: the profile now also locks a setting (`core:terminology`), and the spec passes.
+- `traceability-screens.spec.ts` "a rule, its status, an approved exception, a matrix and coverage" failed once in four runs with two workers (`Excepted` not shown within 5 s on the requirement page after approving the exception) and passes alone. The trace shows the requirement page making about 20 requests at once, each taking 200 to 900 ms on a loaded host, and the Traceability card's code chunk requested 1.8 s after the last of them, with its status request after that: the card appears about 4.5 s after navigation. It is **not fixed**: the cause is the card's lazy chunk and status request waiting behind the page's request wave; the fix is to load them in parallel with it. Left open for the user's decision on whether to prefetch module card chunks generally.

@@ -20,7 +20,9 @@ import {
   VALUELESS_OPERATORS,
   type ApprovalCondition,
   type EditorOptions,
+  type FieldOption,
   type OwnerScope,
+  type RuleChoice,
   type RuleNode,
   type TypeOption,
   type TypeTarget,
@@ -118,24 +120,39 @@ export function treeProblem(node: RuleNode): string | null {
   }
 }
 
+/**
+ * The values a condition on `field` may name for records of `sourceType`: the source type's sub-types for the sub-type
+ * property, the choices of that record type for a property whose values depend on it (a status), otherwise the
+ * property's own closed set. Empty when any value may be typed.
+ */
+export function conditionChoices(options: EditorOptions, field: FieldOption | undefined, sourceType: string): RuleChoice[] {
+  if (field?.key === "subtype") {
+    return (options.types.find((t) => t.artefact_type === sourceType)?.subtypes ?? []).map((value) => ({ value, label: value }));
+  }
+  return field?.options_by_type[sourceType] ?? field?.options ?? [];
+}
+
 /** A part in words, for a list: "A link from the record to Requirement (Stakeholder Requirement)". */
-export function describeNode(node: RuleNode | null, options: EditorOptions): string {
+export function describeNode(node: RuleNode | null, options: EditorOptions, sourceType = ""): string {
   if (!node) return "";
   switch (node.op) {
     case "all":
     case "any": {
       const joiner = node.op === "all" ? " and " : " or ";
       return (node.children ?? []).map((child) => {
-        const text = describeNode(child, options);
+        const text = describeNode(child, options, sourceType);
         return child.op === "all" || child.op === "any" ? `(${text})` : text;
       }).join(joiner);
     }
     case "not":
-      return `not ${describeNode(node.child ?? null, options)}`;
+      return `not ${describeNode(node.child ?? null, options, sourceType)}`;
     case "condition": {
-      const field = options.fields.find((f) => f.key === node.field)?.label ?? node.field ?? "";
+      const found = options.fields.find((f) => f.key === node.field);
+      const field = found?.label ?? node.field ?? "";
       const operator = OPERATOR_LABEL[node.operator ?? "equals"];
-      const value = Array.isArray(node.value) ? node.value.join(", ") : node.value ?? "";
+      const choices = conditionChoices(options, found, sourceType);
+      const named = (value: unknown) => choices.find((c) => c.value === value)?.label ?? String(value);
+      const value = Array.isArray(node.value) ? node.value.map(named).join(", ") : node.value == null ? "" : named(node.value);
       return `${field} ${operator}${VALUELESS_OPERATORS.includes(node.operator ?? "equals") ? "" : ` ${value}`}`;
     }
     case "link": {

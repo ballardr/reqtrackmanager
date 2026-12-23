@@ -7,7 +7,8 @@ The record properties a traceability rule's "applies when" condition can test, r
 Responsibilities:
 - Read each property for many records of one project in a bounded number of statements: the record's sub-type, the rank of
   a requirement's type, the component and category it is placed in, its tags and its status.
-- Offer the values the rule editor can choose from (`options`) where the property has a closed set.
+- Offer the values the rule editor can choose from (`options`) where the property has a closed set; a status is offered
+  as each state's key with its formal label, from the record type's lifecycle.
 
 Design decisions:
 - A property is a value read through the services that own it (`modules.registry.resolve_record_subtypes`,
@@ -33,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.modules import registry
-from app.modules.seams import RuleConditionField
+from app.modules.seams import RuleConditionChoice, RuleConditionField
 from app.services import placements, record_summaries, requirement_types, tags
 from app.services.project_hierarchy import resolve_effective_action_types
 
@@ -75,9 +76,9 @@ def subtype_options(db: Session, organization_id: uuid.UUID, artefact_type: str,
     return offered if offered is not None else registry.get_subtypes(db, organization_id, artefact_type)
 
 
-def _subtype_options(db: Session, project_id: uuid.UUID, artefact_type: str) -> Sequence[str]:
-    project = db.get(Project, project_id)
-    return [] if project is None else subtype_options(db, project.organization_id, artefact_type, project_id)
+def _subtype_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> Sequence[str]:
+    project = None if project_id is None else db.get(Project, project_id)
+    return [] if project is None or project_id is None else subtype_options(db, project.organization_id, artefact_type, project_id)
 
 
 def _ranks(db: Session, project_id: uuid.UUID, artefact_type: str, ids: Sequence[uuid.UUID]) -> Mapping[uuid.UUID, Sequence[str | int]]:
@@ -111,11 +112,15 @@ def _categories(db: Session, project_id: uuid.UUID, artefact_type: str, ids: Seq
     return _places(db, artefact_type, ids, categories=True)
 
 
-def _component_options(db: Session, project_id: uuid.UUID, artefact_type: str) -> Sequence[str]:
+def _component_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> Sequence[str]:
+    if project_id is None:
+        return []
     return list(db.scalars(select(ProjectComponent.name).where(ProjectComponent.project_id == project_id).order_by(ProjectComponent.name)))
 
 
-def _category_options(db: Session, project_id: uuid.UUID, artefact_type: str) -> Sequence[str]:
+def _category_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> Sequence[str]:
+    if project_id is None:
+        return []
     return list(db.scalars(select(ProjectCategory.name).where(ProjectCategory.project_id == project_id).order_by(ProjectCategory.name)))
 
 
@@ -128,6 +133,27 @@ def _statuses(db: Session, project_id: uuid.UUID, artefact_type: str, ids: Seque
     return {record_id: [summary.status] for record_id, summary in found.items() if summary.status}
 
 
+def status_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> Sequence[RuleConditionChoice]:
+    """The states a record of `artefact_type` can be in, as the keys a rule stores with their formal labels.
+
+    Args:
+        db: Active session (unused; the states are registered, not stored).
+        project_id: Unused; the choices are the type's whole state set, whichever states a project turned off.
+        artefact_type: The record type.
+
+    Returns:
+        One choice per state in path order, then the states off the path; empty for a type with no registered lifecycle.
+    """
+    found = registry.get_lifecycles().get(artefact_type)
+    if found is None:
+        return []
+    definition = found[1]
+    keys = [*definition.path, *definition.labels]
+    for source, targets in definition.transitions.items():
+        keys.extend([source, *sorted(targets)])
+    return [RuleConditionChoice(state, definition.labels.get(state, state)) for state in dict.fromkeys(keys)]
+
+
 FIELDS: tuple[RuleConditionField, ...] = (
     RuleConditionField(key=SUBTYPE, label="Sub-type", value_kind="text", values=_subtypes, options=_subtype_options),
     RuleConditionField(
@@ -137,5 +163,7 @@ FIELDS: tuple[RuleConditionField, ...] = (
     RuleConditionField(key=COMPONENT, label="Component", value_kind="text", values=_components, options=_component_options),
     RuleConditionField(key=CATEGORY, label="Category", value_kind="text", values=_categories, options=_category_options),
     RuleConditionField(key=TAG, label="Tag", value_kind="text", values=_tags),
-    RuleConditionField(key=STATUS, label="Status", value_kind="text", values=_statuses),
+    RuleConditionField(
+        key=STATUS, label="Status", value_kind="text", values=_statuses, options=status_options, options_per_type=True,
+    ),
 )

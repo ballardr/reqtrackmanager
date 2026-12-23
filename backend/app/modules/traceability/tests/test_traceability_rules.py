@@ -757,6 +757,30 @@ def test_the_editor_options_list_types_fields_link_types_and_levels(client, admi
     assert "Project Requirement" in {s for t in org_options["types"] if t["artefact_type"] == REQ for s in t["subtypes"]}
 
 
+def test_the_status_condition_offers_each_types_states_with_their_labels(client, admin_token):
+    world = _world(client, admin_token, "Rules Status Options Org")
+    project = world.project()
+    headers = auth_headers(world.token)
+    org_url = ORG.format(org=world.org["id"]) + "/rules/options"
+
+    for url in (_project_url(project["id"], "/options"), org_url):
+        fields = {f["key"]: f for f in client.get(url, headers=headers).json()["fields"]}
+        status_field = fields["status"]
+        assert status_field["options"] is None
+        requirement = status_field["options_by_type"][REQ]
+        keys = [c["value"] for c in requirement]
+        assert "in_review" in keys or "under_review" in keys
+        for choice in requirement:
+            assert choice["label"] and choice["label"] != choice["value"], choice
+        assert len(keys) == len(set(keys))
+        # A type with no lifecycle has no entry, so the editor falls back to typed text.
+        assert set(status_field["options_by_type"]) <= set(registry.get_lifecycles())
+        # A property with one closed set for every type keeps a flat list of value and label.
+        if url != org_url:
+            component = fields["component"]["options"]
+            assert component is None or all(set(c) == {"value", "label"} for c in component)
+
+
 def test_the_options_say_which_record_types_are_available_to_their_owner(client, admin_token):
     world = _world(client, admin_token, "Rules Availability Org")
     project = world.project()

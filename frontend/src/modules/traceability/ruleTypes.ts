@@ -247,13 +247,22 @@ export interface RuleValues {
   refuse_link?: boolean;
 }
 
+/** One value a condition may name: the stored value and its label. */
+export interface RuleChoice {
+  value: string;
+  label: string;
+}
+
 export interface FieldOption {
   key: string;
   label: string;
   value_kind: "text" | "number";
   operators: ConditionOperator[];
   artefact_types: string[];
-  options: string[] | null;
+  /** The closed set of values, or null when any value may be typed (or the choices depend on the record type). */
+  options: RuleChoice[] | null;
+  /** For a property whose values depend on the record type (a status): the choices of each type that has any. */
+  options_by_type: Record<string, RuleChoice[]>;
 }
 
 export interface TypeOption {

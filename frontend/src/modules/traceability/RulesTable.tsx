@@ -72,7 +72,7 @@ export function RulesTable({
   emptyText: string;
 }) {
   const [sort, setSort] = useUrlSort(SORT_KEYS);
-  const requires = (rule: Row) => (options ? describeNode(rule.requires, options) : "");
+  const requires = (rule: Row) => (options ? describeNode(rule.requires, options, rule.source_type) : "");
   const values: Record<string, (rule: Row) => SortValue> = {
     name: (rule) => rule.name,
     record_type: recordTypeText,

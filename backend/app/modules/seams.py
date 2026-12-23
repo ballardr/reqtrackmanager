@@ -1210,6 +1210,19 @@ class ConfigurationRequirementPolicy:
 
 
 @dataclass(frozen=True)
+class RuleConditionChoice:
+    """One value the rule editor offers for a condition property: the value stored in the rule and the label shown.
+
+    Attributes:
+        value: The value a rule stores and compares (a state key, a name).
+        label: Formal display name for the editor and for the rule described in words.
+    """
+
+    value: str
+    label: str
+
+
+@dataclass(frozen=True)
 class RuleConditionField:
     """One property of a record that a traceability rule's "applies when" condition may test.
 
@@ -1221,7 +1234,12 @@ class RuleConditionField:
             project; a record with no value is absent (or maps to an empty list). A record may hold several values (a tag
             set), and a condition holds when any of them satisfies it.
         options: Optional `(db, project_id, artefact_type) -> value choices` the editor offers; `None` when any value may
-            be typed.
+            be typed. A choice is a plain string (stored and shown as it is) or a `RuleConditionChoice` (a stored value with
+            its own label). `project_id` is `None` for an organisation's profile rule, so a property read from a project's
+            own configuration offers no choices there.
+        options_per_type: The choices depend on the record type (the states of its lifecycle), so `options` is read for
+            each record type and the editor offers the ones of the rule's record type; otherwise `options` is read once
+            with an empty type.
         artefact_types: The record types the field applies to; empty means every registered type.
         sub_component: A sub-component of the registering module that must be in effect for the field to apply.
     """
@@ -1230,7 +1248,8 @@ class RuleConditionField:
     label: str
     value_kind: Literal["text", "number"]
     values: Callable[[Session, uuid.UUID, str, Sequence[uuid.UUID]], Mapping[uuid.UUID, Sequence[str | int]]]
-    options: Callable[[Session, uuid.UUID, str], Sequence[str]] | None = None
+    options: Callable[[Session, uuid.UUID | None, str], Sequence[str | RuleConditionChoice]] | None = None
+    options_per_type: bool = False
     artefact_types: tuple[str, ...] = ()
     sub_component: str | None = None
 
