@@ -10,10 +10,12 @@
  * - `END_REASON_KIND_LABEL`: the label of each reason kind, for the Withdraw dialog and the record's outcome line.
  *
  * Design decisions: the server decides what the caller may do (`can_*` flags), so no screen repeats a permission or a
- * state rule; a successor is sent as a type and an id, as the server stores it.
+ * state rule; a successor is sent as a type and an id, as the server stores it. A move that can make a link (a
+ * successor's Supersedes link, a restart's copy) tells the relation views to read again.
  */
 import { api } from "./client";
 import { lifecyclePartsApi, type LifecyclePart, type PartRef } from "./lifecycleParts";
+import { notifyRecordRelationsChanged } from "./recordChanges";
 
 /** The kinds an end reason has; the organisation names its own reasons over these. */
 export type EndReasonKind = "superseded" | "retired" | "revoked" | "not_needed" | "replaced" | "inactive" | "other";
@@ -162,13 +164,21 @@ function base(owner: EndStateOwner, type: string, id: string): string {
   return `${root}/artefacts/${encodeURIComponent(type)}/${id}`;
 }
 
+/** Passes a move's result on and tells the relation views to read again, since the move may have made a link. */
+async function linking(move: Promise<EndState>): Promise<EndState> {
+  const state = await move;
+  notifyRecordRelationsChanged();
+  return state;
+}
+
 /** The live implementation of {@link EndStateApi}. */
 export const endStateApi: EndStateApi = {
   get: (owner, type, id) => api.get<EndState>(`${base(owner, type, id)}/end-state`),
-  withdraw: (owner, type, id, request) => api.post<EndState>(`${base(owner, type, id)}/withdraw`, request),
-  abandon: (owner, type, id, request) => api.post<EndState>(`${base(owner, type, id)}/abandon`, request),
+  withdraw: (owner, type, id, request) => linking(api.post<EndState>(`${base(owner, type, id)}/withdraw`, request)),
+  abandon: (owner, type, id, request) => linking(api.post<EndState>(`${base(owner, type, id)}/abandon`, request)),
   reinstate: (owner, type, id, comment) => api.post<EndState>(`${base(owner, type, id)}/reinstate`, { comment }),
-  restart: (owner, type, id, comment) => api.post<EndState>(`${base(owner, type, id)}/restart`, { comment: comment || null }),
+  restart: (owner, type, id, comment) =>
+    linking(api.post<EndState>(`${base(owner, type, id)}/restart`, { comment: comment || null })),
   reopen: (owner, type, id, to, comment) =>
     api.post<EndState>(`${base(owner, type, id)}/reopen`, { to: to ?? null, comment: comment || null }),
   stillNeeded: (owner, type, id) => api.post<void>(`${base(owner, type, id)}/still-needed`, {}),

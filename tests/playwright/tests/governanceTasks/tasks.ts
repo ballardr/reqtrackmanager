@@ -137,7 +137,12 @@ export const TASKS: Task[] = [
     async verify(w, s) {
       const state = await stateOf(w, "gov", "decision", s.old.id);
       const successor = state.outcome?.successor_id ?? state.outcome?.successor?.id;
-      return verdict(state.kind === "withdrawn" && successor === s.successor.id, `kind ${state.kind}, successor ${successor ?? "none"}`);
+      const graph = JSON.stringify(await w.as.gov.get(`${base(w)}/artefacts/decision/${s.old.id}/link-graph`));
+      const linked = graph.includes(s.successor.id);
+      return verdict(
+        state.kind === "withdrawn" && successor === s.successor.id && linked,
+        `kind ${state.kind}, successor ${successor ?? "none"}, Supersedes link ${linked ? "present" : "missing"}`,
+      );
     },
   },
   {

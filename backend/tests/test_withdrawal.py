@@ -244,6 +244,11 @@ def test_erasing_a_withdrawn_stakeholder_removes_its_outcome(client, admin_token
 
 
 def test_a_successor_of_another_organisation_is_refused(client, admin_token):
+    from sqlalchemy import func, select
+
+    from app.database import SessionLocal
+    from app.models.relationship import ArtefactLink
+
     _org, project, token = _setup(client, admin_token, "Successor home")
     _other_org, other_project, other_token = _setup(client, admin_token, "Successor away")
     pid = project["id"]
@@ -270,6 +275,9 @@ def test_a_successor_of_another_organisation_is_refused(client, admin_token):
     )
     assert accepted.status_code == 200, accepted.text
     assert "Home requirement" in accepted.json()["outcome"]["successor_label"]
+    with SessionLocal() as db:
+        linked = db.scalar(select(func.count()).select_from(ArtefactLink).where(ArtefactLink.target_id == uuid.UUID(record)))
+    assert linked == 0  # a Requirement has no supersession link type: the successor is stored on the overlay only
 
 
 def _draft_requirement(client, token, project_id, name="Draft boot") -> str:

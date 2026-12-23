@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within, type Mock } from "storybook/test";
 
 import type { ArtefactLinkFinderParams } from "../api/artefactLinks";
+import { notifyRecordRelationsChanged } from "../api/recordChanges";
 import { ProjectContext } from "../context/ProjectContextValue";
 import {
   buildBrowseStep, buildCandidate, buildGraph, buildGraphNode, buildLinksApi, buildOption, buildRelatedProject,
@@ -61,6 +62,18 @@ export const GroupsLinksByRecordType: Story = {
     await expect(canvas.getByRole("link", { name: "In Software module" })).toHaveAttribute("href", "/projects/project-child");
     await expect(canvas.getByText(/2 linked records are not shown/)).toBeInTheDocument();
     await expect(canvas.getByText(/1 linked record cannot be displayed/)).toBeInTheDocument();
+  },
+};
+
+/** A link made elsewhere on the page (a withdrawal that names a successor) appears without a reload of the page. */
+export const ReadsAgainWhenRecordRelationsChange: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph()) }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("No links yet.")).toBeInTheDocument());
+    (args.api?.graph as Mock).mockImplementation(async () => buildGraph([[DECISION, { phrase: "Is superseded by" }]]));
+    notifyRecordRelationsChanged();
+    await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
   },
 };
 

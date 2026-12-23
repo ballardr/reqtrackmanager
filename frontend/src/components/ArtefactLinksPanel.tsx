@@ -26,6 +26,7 @@ import { Check, ChevronDown, ChevronRight, FilePlus, GitBranch, Link2, Plus, Rep
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { artefactLinksApi, type ArtefactLinksApi, type LinkGraph, type LinkGraphEdge, type LinkGraphNode } from "../api/artefactLinks";
+import { useRecordRelationsVersion } from "../api/recordChanges";
 import { useStrings } from "../context/TerminologyContext";
 import { useCreatableRecordTypes } from "../hooks/useCreatableRecordTypes";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -117,6 +118,8 @@ export function ArtefactLinksPanel({
   const [graph, setGraph] = useState<LinkGraph | null>(null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
+  // A link made elsewhere on the page (a withdrawal that names a successor) changes this panel's rows.
+  const relationsVersion = useRecordRelationsVersion();
   const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState(false);
   const [tracing, setTracing] = useState(false);
@@ -154,7 +157,7 @@ export function ArtefactLinksPanel({
     return () => {
       active = false;
     };
-  }, [api, projectId, artefactType, artefactId, refreshToken, reload]);
+  }, [api, projectId, artefactType, artefactId, refreshToken, reload, relationsVersion]);
 
   useEffect(() => {
     const panel = panelRef.current;

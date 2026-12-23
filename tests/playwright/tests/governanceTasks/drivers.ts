@@ -54,6 +54,11 @@ export const DRIVERS: Record<string, Driver> = {
     await dialog.getByRole("button", { name: "Withdraw", exact: true }).click();
     await expect(page.getByTestId("record-outcome")).toContainText("Withdrawn (Superseded)");
     await expect(page.getByTestId("record-outcome").getByRole("link", { name: new RegExp(s.successor.title) })).toBeVisible();
+    // The withdrawal also recorded the Supersedes link, so both records' Links panels show it without a reload.
+    const links = page.getByRole("region", { name: "Links" });
+    await expect(links.getByRole("link", { name: new RegExp(s.successor.title) })).toBeVisible();
+    await page.goto(decisionPath(w, s.successor.id));
+    await expect(page.getByRole("region", { name: "Links" }).getByRole("link", { name: new RegExp(s.old.title) })).toBeVisible();
   },
 
   async M3(page, w, s) {

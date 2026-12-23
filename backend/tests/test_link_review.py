@@ -99,15 +99,17 @@ def test_archiving_a_record_marks_its_links_and_restoring_clears_them(client, ad
     assert review is not None and review["kind"] in {"withdrawn", "archived"}
 
 
-def test_restarting_a_withdrawn_record_clears_the_mark(client, admin_token):
+def test_restarting_a_withdrawn_record_makes_a_copy_and_leaves_the_mark_on_the_original(client, admin_token):
     world, project, _lt, dependant, needed = _marked_world(client, admin_token, "Restart Co")
     assert _edges(world, project, dependant)[0]["review"] is not None
 
     restarted = _move(world, project, needed, "restart", {"comment": "Back again"})
     assert restarted.status_code == 200, restarted.text
+    copy_id = restarted.json()["restarted_as"]["id"]
 
-    assert _edges(world, project, dependant)[0]["review"] is None
-    assert world.graph(project, (REQ, dependant), depth=1).json()["review_count"] == 0
+    edges = {edge["to_id"]: edge for edge in _edges(world, project, dependant)}
+    assert edges[str(needed)]["review"] is not None, "the withdrawn record was relied on, so its link stays marked"
+    assert edges[copy_id]["review"] is None, "the copy is a draft in a state that needs no review"
 
 
 def test_reinstating_a_withdrawn_record_clears_the_mark(client, admin_token):
@@ -284,7 +286,6 @@ def test_rejecting_a_record_marks_its_links(client, admin_token):
     assert world.generic_link(project, (REQ, dependant), link_type, ("pain_point", pain_point)).status_code == 201
     base = f"/api/v1/projects/{project['id']}/modules/context_strategy/pain-points/{pain_point}"
     headers = auth_headers(world.token)
-    assert world.client.post(f"{base}/triage", json={"comment": "Seen"}, headers=headers).status_code == 200
     assert _edges(world, project, dependant)[0]["review"] is None
 
     rejected = world.client.post(f"{base}/reject", json={"comment": "Out of scope"}, headers=headers)

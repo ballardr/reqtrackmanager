@@ -15,6 +15,8 @@ Responsibilities:
 - `reopen`: a Completed record returns to a state its type allows after completion.
 - `archive_record` / `unarchive_record`: the released archive calls, accepted as Abandon or Withdraw and their reversal.
 - Keep the overlay (`RecordOutcome`) and write one audit event per move, with what the overlay held.
+- Link a named successor to the ended record with the typed Supersedes link (`services.supersession_links`), in the same
+  transaction, for each type whose module seeds that link; any other type keeps the successor on the overlay only.
 - `reinstate_window`: how many days after a withdrawal a record may still be reinstated, merged from the sources that apply.
 
 Design decisions:
@@ -32,7 +34,7 @@ Design decisions:
 - Nothing here commits or sends mail; the route owns the transaction.
 
 Dependencies: `modules.registry` (definitions, kinds), `services.end_reasons`, `services.lifecycles`, `services.audit`,
-`services.project_hierarchy`, `services.record_copy`, `services.link_authoring`.
+`services.project_hierarchy`, `services.record_copy`, `services.link_authoring`, `services.supersession_links`.
 """
 
 from __future__ import annotations
@@ -84,6 +86,7 @@ from app.services.end_reasons import (
 from app.services.lifecycles import validated_type
 from app.services.project_hierarchy import get_project_chain_ids
 from app.services.rbac import is_org_admin
+from app.services.supersession_links import SupersessionLink, ensure_supersession_link
 
 #: Days after a withdrawal a record may be reinstated when no source sets a window.
 DEFAULT_REINSTATE_WINDOW_DAYS = 7
@@ -500,8 +503,10 @@ def _record_end(
     row.note, row.successor_type, row.successor_id = note, successor_type, successor_id
     row.previous_state, row.previous_version_id, row.acted_by = previous_state, previous_version_id, user.id
     db.flush()
+    supersession: SupersessionLink | None = None
     if successor_type is not None and successor_id is not None:
         link_review.clear_mark_between(db, artefact_type, record_id, successor_type, successor_id)
+        supersession = _link_successor(db, user, artefact_type, record_id, owner, successor_type, successor_id)
     log_event(
         db, entity_type=artefact_type, entity_id=record_id, action=action, actor_id=user.id,
         organization_id=owner.organization_id, project_id=owner.project_id,
@@ -509,10 +514,31 @@ def _record_end(
             "from": previous_state, "to": target_state, "reason_kind": kind, "reason_name": name,
             "successor_type": successor_type, "successor_id": str(successor_id) if successor_id else None,
             "has_note": note is not None, **(audit_detail or {}),
+            **({"supersession_link_id": str(supersession.link.id)} if supersession is not None else {}),
         },
     )
     _announce(db, owner, artefact_type, record_id, "withdrawn", f"{summary_prefix} ({name})", user)
     return row
+
+
+def _link_successor(
+    db: Session, user: User, artefact_type: str, record_id: uuid.UUID, owner: RecordOwner, successor_type: str,
+    successor_id: uuid.UUID,
+) -> SupersessionLink | None:
+    """Links the named successor to the ended record with the typed Supersedes link (`services.supersession_links`), when the
+    pair has such a link type and both records have the same owner; otherwise the successor stays on the overlay only."""
+    entry = get_lifecycles().get(successor_type)
+    if entry is None:
+        return None
+    try:
+        if owner_of(db, entry[1], successor_id) != owner:
+            return None
+    except HTTPException:
+        return None
+    return ensure_supersession_link(
+        db, actor_id=user.id, organization_id=owner.organization_id, project_id=owner.project_id,
+        record=(artefact_type, record_id), successor=(successor_type, successor_id),
+    )
 
 
 def _direct_projects(db: Session, project_id: uuid.UUID) -> list[uuid.UUID]:
@@ -775,6 +801,7 @@ def _restart_as_copy(
     outcome = outcome_of(db, artefact_type, record_id)
     if outcome is not None and outcome.successor_id is None:
         outcome.successor_type, outcome.successor_id = artefact_type, copy.id
+        _link_successor(db, user, artefact_type, record_id, owner, artefact_type, copy.id)
     log_event(
         db, entity_type=artefact_type, entity_id=record_id, action=AUDIT_RESTARTED, actor_id=user.id,
         organization_id=owner.organization_id, project_id=owner.project_id,

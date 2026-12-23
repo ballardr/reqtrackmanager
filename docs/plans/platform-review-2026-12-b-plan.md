@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f and 16 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16 and 16b are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-39 / 52 phases complete. Next: Phase 16b.
+40 / 52 phases complete. Next: Phase 16c.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@
 | 15e | Interface gaps: Stakeholders and Personas organisation tier | 21 | [x] |
 | 15f | Interface gaps: the four missing controls (profile picture removal, action result clear, workflow type edit, diagram placements) | 21 | [x] |
 | 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [x] |
-| 16b | Governance usability: withdrawing with a successor records the Supersedes link | 22 | [ ] |
+| 16b | Governance usability: withdrawing with a successor records the Supersedes link | 22 | [x] |
 | 16c | Governance usability: ask for a link on an approved record to be removed or confirmed without the Link permission | 22 | [ ] |
 | 16d | Governance usability: an approval refusal names the blocking records, with links | 22 | [ ] |
 | 16e | Governance usability: one governance starting page with each setting's source, lock and who can change it | 22 | [ ] |
@@ -568,6 +568,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a second link when one exists; a link to a type that has no supersession link type; a withdrawal that fails after the link is made.
 - **Outcome:** one transaction creates or reuses the supersession link of the record's type through the shared link service when a successor is named, with its audit event; a type without a supersession type keeps the stored successor only.
 - **Tests:** backend (link created once, reused, rolled back with a refused withdrawal); a Playwright check that both records' Links panels show it.
+
+- **Done 2026-12-23:** see `docs/decisions.md` ("Phase 16b, withdrawing with a successor records the Supersedes link"). `services/supersession_links.py` is called from the shared end writer, so Withdraw, Abandon (Replaced) and Restart as a copy all link; a type whose module seeds no Supersedes pair, and a successor in another project, keep the stored successor only.
 
 ### Phase 16c. Governance usability: link removal without the Link permission (item 22)
 

@@ -2733,7 +2733,9 @@ if MCP_WRITES_ENABLED:
                 Revoked needs a note.
             note: Optional text saying why (required for "revoked").
             successor_type: For "superseded", the type of the record that replaces it (usually the same type).
-            successor_id: For "superseded", the replacing record's UUID.
+            successor_id: For "superseded", the replacing record's UUID. For a type with a Supersedes link type (decisions,
+                strategies, guiding principles, workflows) the withdrawal also makes the "Supersedes" link from the successor,
+                so do not add that link yourself.
             parts: Parts to withdraw with the record, each `{"artefact_type": ..., "id": ...}` taken from
                 `list_lifecycle_parts` with action "withdraw" (only parts with `offered` true). They get the same reason and
                 note and no successor; one refused part stops the whole withdrawal.
@@ -2783,7 +2785,8 @@ if MCP_WRITES_ENABLED:
             reason_kind: One of "not_needed", "replaced", "inactive" or "other". Replaced names a successor.
             note: Optional text saying why.
             successor_type: For "replaced", the type of the record that replaces it.
-            successor_id: For "replaced", the replacing record's UUID.
+            successor_id: For "replaced", the replacing record's UUID. A type with a Supersedes link type also gets the
+                "Supersedes" link from the successor.
 
         Returns:
             The record's end state, as `withdraw_record`.
