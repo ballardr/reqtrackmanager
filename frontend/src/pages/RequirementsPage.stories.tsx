@@ -764,7 +764,7 @@ export const BulkArchiveConfirmAndToast: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "End selected" }));
 
     const dialog = within(within(document.body).getByRole("dialog", { name: "End 2 requirements?" }));
-    await expect(dialog.getByText("They move out of the active list, but their history and links are kept.")).toBeInTheDocument();
+    await expect(dialog.getByText(/They leave the default list, and their history and links are kept\./)).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "End selected" }));
 
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/r1`));

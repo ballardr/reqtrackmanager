@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Spinner } from "../../components/Spinner";
 
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { FormActions } from "../../components/FormActions";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
@@ -183,12 +184,7 @@ export function RequirementMappingsModal({ orgId, standardId, versionId, require
           />
         </div>
         <TextField helpNotNeeded label="Notes" value={notes} onChange={setNotes} />
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn" onClick={onClose}>Close</button>
-          <button className="btn btn-primary" disabled={!targetRequirementId || !relationshipTypeId} onClick={handleCreate}>
-            Add mapping
-          </button>
-        </div>
+        <FormActions onCancel={onClose} saveLabel="Add mapping" saveDisabled={!targetRequirementId || !relationshipTypeId} onSave={handleCreate} />
       </div>
     </Modal>
   );

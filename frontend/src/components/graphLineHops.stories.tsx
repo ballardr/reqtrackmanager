@@ -79,7 +79,7 @@ export const IsFastOnAManyLineDrawing: Story = {
   play: async () => {
     const small = crossingClusters(250);
     const large = crossingClusters(1000);
-    const { ratio, smallMs } = growthRatio(() => lineHops(small), () => lineHops(large));
+    const { ratio, smallMs } = growthRatio(() => lineHops(small), () => lineHops(large), { limit: RATIO_LIMIT });
     const paths = lineHops(large);
     // The small drawing must take long enough to time, or the ratio is noise.
     await expect(smallMs).toBeGreaterThan(0.05);

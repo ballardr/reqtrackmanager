@@ -101,21 +101,20 @@ export function StandardImportModal({
         {conflictMessage && (
           <div className="card stack" style={{ gap: "var(--space-3)" }}>
             <p style={{ margin: 0 }}>{conflictMessage}</p>
-            <div className="row">
-              <button className="btn" disabled={importing} onClick={() => doImport("skip")}>
-                Skip import
-              </button>
-              <button className="btn btn-primary" disabled={importing} onClick={() => doImport("import_as_copy")}>
-                Import as a copy
-              </button>
-            </div>
           </div>
         )}
         <FormActions
           error={error} onCancel={onCancel}
-          onSave={conflictMessage ? undefined : () => doImport()} saveDisabled={!canImport}
-          saveLabel={importing ? "Importing…" : "Import"}
-        />
+          onSave={conflictMessage ? () => doImport("import_as_copy") : () => doImport()}
+          saveDisabled={conflictMessage ? importing : !canImport}
+          saveLabel={conflictMessage ? "Import as a copy" : importing ? "Importing…" : "Import"}
+        >
+          {conflictMessage && (
+            <button className="btn" disabled={importing} onClick={() => doImport("skip")}>
+              Skip import
+            </button>
+          )}
+        </FormActions>
       </div>
     </Modal>
   );

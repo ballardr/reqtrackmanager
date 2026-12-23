@@ -1860,6 +1860,7 @@ A list page keeps its place. After opening a record and returning (Back, or the 
 A form in a `Modal` or `SidePanel` has a **header row** with the title, the form's actions (Save, and Save and activate where [allowed](#pattern-save-and-activate)) and the Close (x) button, and a **scrollable body**. Reason: Save below the fold on a long form means scrolling to the end to commit, and the foot of a different form is a different place every time.
 
 - Create and edit forms are the same in this; there is no short-form exception.
+- **A dialog with actions but no form** (a report run or download) puts them in the header through `DialogHeaderActions`, which does not register a form, so closing never asks to discard.
 - **There is no Cancel in a dialog.** Close (x) is the one way out besides Save, so two buttons never leave by different names. Outside a dialog (an inline form, a `Popover`) `FormActions` still shows Cancel.
 - **Leaving never loses work silently.** Escape and Close go through one close request: a dialog with nothing unsaved closes at once; one with unsaved changes asks "Discard unsaved changes?" with **Keep editing** (the default focus) and **Discard changes**. A click on the backdrop does nothing in a dialog that holds a form (a viewer, picker or confirm with no form still closes on it), and a browser tab close or reload with unsaved changes is warned about.
 - "Unsaved" is compared by value, so an edit undone back to the opened value is clean. A `Modal`/`SidePanel` that renders `FormActions` is measured from its inputs (their values at the first interaction against now). A form whose state the DOM does not show (a drawn table, a multi-step wizard that replaces its own fields) passes `dirty` itself; `dirty={false}` is for a step-by-step dialog with no typed work to lose. A dialog that ends in a result is settled by [`ResultActions`](#pattern-result-dialog).
@@ -1881,6 +1882,24 @@ flowchart TD
     F["Backdrop click"] -->|"form dialog"| G["Nothing happens"]
     F -->|"viewer, picker, confirm"| B
     H["Save"] --> I["Saved, dialog closes"]
+```
+
+## Pattern: forms conformance harness
+
+Every form rule a script reading source cannot see is read from the rendered form by one harness, so a form that passes every source check cannot still have Save below the fold. Reason: the source checks (`check_field_help`, `check_required_markers`, `check_form_markup`, `check_select_components`) cannot see geometry or the DOM a field component produces, and a form checked by hand once drifts at the next edit.
+
+- **Runtime rules (`testing/formConformance.ts`).** `.storybook/preview.tsx` runs `formViolations` after every story, so each story that leaves a `Modal` or `SidePanel` open is a conformance test and a new form is covered by its own story. It fails a dialog with editable fields and no header actions, a second Save or a Cancel in the body, a header outside the window or inside the scrolling body, the actions on a second line, a body that scrolls sideways, a field with no accessible name, a `*` that disagrees with the control's required state, an "(optional)" caption and a single-line field wider than 480px. A story that shows a defect on purpose sets `parameters.formConformanceMayDiffer` to the reason; a dialog that is deliberately not a form sets `data-form-conformance-ok="<reason>"` on its body. `testing/formConformance.stories.tsx` shows a 60-field form passing and each rule firing.
+- **Create form registry (`scripts/create_form_registry.json`).** One entry per registered artefact type names its create form and what it carries: `quick_link`, `tags` (`true`, or the reason for omitting), `save_and_activate` (never for a type with an approval gate) and how the edit form relates (`same` component, a shared field group both render, or the reason there is none). `scripts/check_create_forms.py` reads the named files; `backend/tests/test_create_form_registry.py` fails a registered type with no entry and a gated type that offers Save and activate; a file that renders `QuickLinkField` or `TagField` and is not in the registry fails, so a new create form must be registered.
+- **A story for every form.** `scripts/check_form_stories.py` fails a file that renders `FormActions` and is reached by no story, and a registered create form that no story imports directly.
+
+```mermaid
+flowchart LR
+    A["Story opens a form"] --> B["afterEach: formViolations"]
+    B -->|"rule broken"| C["Story fails, rule named"]
+    D["New form"] --> E["check_form_stories"]
+    D --> F["check_create_forms + registry"]
+    E -->|"no story"| G["Fails"]
+    F -->|"flag differs from source"| G
 ```
 
 ## Pattern: result dialog

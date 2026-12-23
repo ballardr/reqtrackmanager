@@ -51,7 +51,7 @@ export function InlineStructureForm({
   }
 
   return (
-    <div className="stack">
+    <div className="stack" data-form-conformance-ok="the inline first component or category form of an empty project: it adds at once and the dialog's own actions follow">
       <NameAndPrefixFields
         key={round} api={api} projectId={projectId} kind={kind} componentId={componentId} followName
         value={values} onChange={setValues}

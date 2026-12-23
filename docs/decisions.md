@@ -27987,3 +27987,59 @@ Backend: `test_governance_policy_file_coverage.py` (registry guard, every-column
 - `test_compliance_mcp_tools_resolve_against_the_real_registry` expected 64 mutating Compliance tools; the retirement of the evidence archive and unarchive routes removed their two tools, so 62 are declared. The expectation and its comment are corrected (**Decided by: Agent**).
 - `test_report_record_codes.py` required every report to name a record type. The policy summary names profiles and policy rows, so the test now lists reports that name no record, each with its reason (`NAMES_NO_RECORDS`), and fails if an exempted report starts declaring record types (**Decided by: Agent**).
 - The MCP tool count for the module is 75 (the summary report is a generated report tool).
+
+## Platform review, December 2026 (second review): Phase 18, forms conformance harness and sweep (2026-12-24)
+
+Review item 7. The source checks (`check_field_help`, `check_required_markers`, `check_form_markup`, `check_select_components`) cannot see geometry or the DOM a field component produces. One harness now reads the rules from the rendered form after every story, and two source checks keep the create forms and their stories complete.
+
+### What was built
+
+- **Runtime harness (Decided by: Agent).** `frontend/src/testing/formConformance.ts` (`formViolations`, `formatFormViolations`) runs in `.storybook/preview.tsx` `afterEach` beside `buttonHeightViolations`, so every story of every form is a test of it with no per-story code. A story that shows a defect on purpose sets `parameters.formConformanceMayDiffer` to the reason. Rules: `header-actions` (a labelled primary or danger button in the body while the header has none), `second-save` (a body repeat of a header action, or a body Cancel beside header actions), `save-reachable` (header outside the scrolling body, body scrolls, card within the window, header buttons inside the window), `header-row` (a header button clipped by the header), `body-overflow` (body wider than its box), `control-name` (an editable control with no accessible name), `required-mark` (a `*` caption agrees with the control's native and ARIA required state, and no "(optional)" caption). `formConformance.stories.tsx` holds a story for each rule that must fail and for the confirmation exemption.
+- **Create-form registry (Decided by: Agent).** `scripts/create_form_registry.json` lists every registered artefact type with its create form file, how its edit form shares the field group (`same`, `{shared_fields, file}` or `{none: reason}`), whether it carries `QuickLinkField` and `TagField` (true or the reason) and whether it offers Save and activate. `scripts/check_create_forms.py` checks the registry against the source tokens and fails a file outside the registry that renders `QuickLinkField` or `TagField`. `backend/tests/test_create_form_registry.py` fails a registered type with no entry, an entry for an unknown type, a type with a lifecycle gate, a module approval gate or an approval-gated record table that offers Save and activate, and an omission with no reason. `backend/tests/test_form_conformance_checks.py` pins both scripts.
+- **Story coverage (Decided by: Agent).** `scripts/check_form_stories.py` fails a file that renders `FormActions` and is not reached by a story (a sibling story, a direct import, or an import by a file a story imports), and a registry create form with no story that imports it directly. Five forms had none and now have one: `DiagramFormModal`, `StepDialogs`, `EvidenceFormModals`, `RequirementCreateModal`, `ChangeRequestCreateModal`. Limit: the check proves a story renders the form's module, not that the story opens the form; the harness then reads whatever the story opens.
+- **`DialogHeaderActions` (Decided by: Agent).** The report run and download controls (`ReportFormatDownload`, `ReportPackRunner`, `RequirementReportPanel`) are actions of a dialog that holds no form, so `FormActions` would add a discard guard to a dialog with nothing to discard. The shared `DialogHeaderActions` puts them in the header slot without registering a form, and draws them in a row outside a dialog.
+
+### Harness calibration (Decided by: Agent)
+
+The first sweep of 874 story files (7,252 stories) failed 698 stories: 1,958 field-width findings, 336 header-actions, 54 required-mark, 44 header-row, 4 second-save and 2 control-name, plus 4 stories that were already stale. Each rule was kept only where it separates a defect from a deliberate layout:
+
+- **Field width is not a harness rule.** A title or name in a dialog is deliberately wide and the style guide runs its width check on settings pages, not after every story; every one of the 1,958 findings was such a field.
+- **Header actions and the header's own wrapping.** Only a labelled primary or danger button in the body counts; icon-only buttons are row controls. A title that wraps and actions that wrap under it are allowed, a clipped button is not.
+- **Exemptions by marker.** `data-form-conformance-ok="<reason>"` on the content of a confirmation dialog (`ConfirmDialog`, `DeleteInUseDialog`), a manager dialog (`ManageProjectUsersModal`), an inline structure form (`InlineStructureForm`) and an assessment panel (`RequirementAssessmentPanel`) exempts the action rules for their short footers (the style guide's confirmation tier); their fields still need names.
+- **Required markers.** Only native controls are compared with their star, because a custom group (a radio set, a picker) carries its requirement on a wrapper the harness cannot attribute.
+
+### Forms fixed in the sweep
+
+- `RequirementDetailPage` create-and-link action dialog: hand-written Create button replaced by `FormActions`.
+- `RequirementTree` detail panel: a body Save row replaced by `FormActions`; the panel's unsaved state is its own values against the last stored ones, and counts a save as stored as soon as it is submitted, so closing straight after Save does not ask to discard it (the Playwright specification found the prompt in that window).
+- `RequirementMappingsModal` Close and Add mapping row and `StandardImportModal` conflict buttons folded into `FormActions`.
+- Image library selection mode: the "Cancel" of a selection is now "Stop selecting", so a body Cancel never reads as a form's Cancel.
+- Report download, pack run and requirement report controls moved to the header through `DialogHeaderActions`.
+- `Modal.stories.tsx` input given its accessible name.
+
+### Create-form omissions (Decided by: Agent)
+
+Recorded in the registry with their reasons: Change Request has no `QuickLinkField` (its links are Proposed links, reviewed with the request); Traceability Exception and Workflow Step have no `QuickLinkField`, and Workflow Step no `TagField`, because they are parts of a rule or a workflow; Architecture states, Compliance records derived from a standard and the other types with no create form carry `no_create_reason`. Save and activate is offered by Architecture connection, diagram, element and state machine diagram, Persona, Stakeholder and Stakeholder need, and by no type with an approval gate.
+
+### Deviations from the phase outcome (Decided by: Agent)
+
+- Required markers equal to the API's required fields remain the job of each story's `requiredCaptions` (`check_required_markers.py`) and not of the harness, which cannot know the API's rules; the harness checks that a star and the control's state agree.
+- Help on every non-obvious field remains `check_field_help.py` (empty baseline); a second runtime check would only repeat it.
+- Long text is covered by the `body-overflow` rule on every form story; the grids inside forms already carry `LongText` stories with `expectStressStable`.
+- Create and edit parity is checked from source (the registry's `edit` entry, verified against the shared field group's import) because comparing two rendered forms would need a story pair per type.
+- No new Playwright specification: the phase adds test infrastructure and moves existing buttons into the header, and the existing specifications for those screens cover them (`requirement-actions`, `requirement-action-change-request`, `reports-dialog`, `list-download-report`, `custom-report-packs`, `report-image-attachment`, `report-docx-export`, `golden-path`, the Compliance specifications).
+
+### Found while verifying (Decided by: Agent)
+
+- Stale stories from the Archived to Ended rename failed before the harness existed: `RequirementsPage.stories.tsx`, `useUrlFilter.stories.tsx`, `ReportLayoutSourceEditor.stories.tsx`; and `requirement-actions.spec.ts` expected "Pending" and a select that had changed. All four are corrected.
+- `compliance-standards-management.spec.ts` leaves the signed-in person's list-view preference set when its list-view test fails, and the next specifications then fail on the wrong view (the Outstanding-tab specifications and the first test of the file did, in one run). The preference recovers when the test passes; the cause was the discard prompt above, not the specifications.
+- **`A Large Diagram Arranges Quickly` failed once in the last full sweep** (ratio 13.1 against a limit of 12) while an eslint run and a pytest run shared the host. Alone, the guard measures 6.6 to 7.7 (40 ms for 100 boxes, 270 ms for 400). Twelve parallel copies of the story, with and without eight busy processes, failed 3 to 7 copies per run with ratios of 12 to 24: a load spike lands on a 270 ms run more often than on a 40 ms one, and the fastest of three runs does not escape it. The guard measured the same computation at both sizes in one round, so one bad stretch decided the result. `growthRatio` (`testing/timeBudget.ts`) now repeats the round (up to five, stopping at the first under the story's `limit`) and reports the lowest ratio, so a load spike that covers one round no longer fails it while a slower algorithm still raises every round. The limit stays 12. After the change four runs of twelve parallel copies (48 runs) all passed (**Decided by: Agent**). Warming up before timing and alternating the sizes were tried first and made it worse (7 and 3 failures per run), because a warmed small run is faster and raises the ratio.
+- **Open: unreproduced `BlueprintView.stories.tsx` failure.** Twice in the sweeps an Escape press did not close the "Edit stage" dialog ("Long Text Keeps The Editor Within Its Width", "A Click Opens The Editor On The Cell"); an earlier note records the same story family once. Not reproduced in three serial runs, twenty parallel copies of the file or three further full sweeps. Hypotheses, unproven: focus restore racing the staged editor's own focus effect, and Escape handled only when focus is inside the dialog. A reproduction needs a trace of the focused element at the failure; it stays open (this is the same defect the earlier note describes, not a new one).
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: the change moves buttons between layout regions and adds test infrastructure; it touches no authentication, authorisation, secret, audit, retention or tenant check. The new scripts read source and the harness reads the DOM; no value is logged.
+
+### Tests
+
+Backend: `test_create_form_registry.py` and `test_form_conformance_checks.py` (10 pass). Storybook: `formConformance.stories.tsx` and the five new form stories. Full Storybook sweep: 698 failing stories to 0 (7,254 stories); the arrange guard's one load failure above is fixed and re-run.

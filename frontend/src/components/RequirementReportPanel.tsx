@@ -16,6 +16,7 @@ import type { FileAsset, Project } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { downloadBlob } from "../utils/download";
+import { DialogHeaderActions } from "./DialogHeaderActions";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { ReportExportButton } from "./ReportExportButton";
 import { Spinner } from "./Spinner";
@@ -78,12 +79,12 @@ export function RequirementReportPanel({ project }: { project: Project }) {
 
   return (
     <div className="stack">
-      <div className="row">
+      <DialogHeaderActions>
         <button className="btn btn-primary" onClick={() => generate("pdf")} disabled={generating !== null}>
           {generating === "pdf" ? "…" : strings.reports.generatePdf}
         </button>
         <ReportExportButton onDownload={generate} kinds={REQUIREMENT_REPORT_FORMATS.filter((kind) => kind !== "pdf")} label={strings.reports.moreFormats} />
-      </div>
+      </DialogHeaderActions>
 
       <FormGrid minColumn="16rem">
         <LabeledSelect help={strings.help.reportChapterLayout}

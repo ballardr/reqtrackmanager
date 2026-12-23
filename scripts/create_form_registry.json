@@ -1,0 +1,125 @@
+{
+  "_comment": "One entry per registered artefact type: its create form and what that form carries (docs/ux-style-guide.md, 'Pattern: quick-link on create', 'Pattern: tags', 'Pattern: save and activate', 'Pattern: create and edit share one field group'). scripts/check_create_forms.py reads the files named here and fails when a flag does not match the source; backend/tests/test_create_form_registry.py fails when a registered type has no entry or a gated type offers Save and activate. A flag set to a string is a deliberate omission and the string is its reason (docs/decisions.md, 'Phase 18, forms conformance harness').",
+  "architecture_connection": {
+    "create": "modules/architecture/ConnectionFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "architecture_diagram": {
+    "create": "modules/architecture/DiagramFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "architecture_element": {
+    "create": "modules/architecture/ElementFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "architecture_state": {
+    "create": null,
+    "no_create_reason": "A state is added on the state machine canvas by naming its kind (the canvas adds at once) and the Selection card takes the rest; StateFormModal is its edit dialog.",
+    "edit": "modules/architecture/StateFormModal.tsx"
+  },
+  "architecture_state_machine_diagram": {
+    "create": "modules/architecture/DiagramFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "change_request": {
+    "create": "components/ChangeRequestCreateModal.tsx",
+    "edit": {"none": "A change request is raised once; afterwards only its comments, tasks and decision change, none of them a form of its own fields."},
+    "quick_link": "Its Proposed links are the requirement's links, applied on approval; a second set of links on the request itself would be ambiguous.",
+    "tags": true, "save_and_activate": false
+  },
+  "compliance_evidence": {
+    "create": "modules/compliance/EvidenceFormModals.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "compliance_required_action_assessment": {
+    "create": null,
+    "no_create_reason": "One-to-one child of a project compliance requirement, made when the standard is assigned; it has no create form."
+  },
+  "compliance_requirement": {
+    "create": null,
+    "no_create_reason": "A record derived from a standard's version, created by importing or editing the standard (StandardFormModal), never one by one."
+  },
+  "decision": {
+    "create": "modules/decisions/DecisionFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "engagement": {
+    "create": "modules/stakeholders/EngagementFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "enhancement_request": {
+    "create": "modules/product_feedback/RequestFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "guiding_principle": {
+    "create": "modules/context_strategy/GuidingPrincipleFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "open_question": {
+    "create": "modules/context_strategy/OpenQuestionFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "pain_point": {
+    "create": "modules/context_strategy/PainPointFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "persona": {
+    "create": "modules/stakeholders/PersonaFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "project_compliance_requirement": {
+    "create": null,
+    "no_create_reason": "A project's assessment of a standard's requirement, made when the standard is assigned to the project; it has no create form."
+  },
+  "requirement": {
+    "create": "components/RequirementCreateModal.tsx",
+    "edit": {"shared_fields": "RequirementFields", "file": "pages/RequirementDetailPage.tsx"},
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "requirement_action": {
+    "create": "components/ActionFormModal.tsx",
+    "edit": {"shared_fields": "ActionFields", "file": "pages/ActionDetailPage.tsx"},
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "research_finding": {
+    "create": "modules/stakeholders/FindingFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "risk": {
+    "create": "modules/risk_management/RiskFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "stakeholder": {
+    "create": "modules/stakeholders/StakeholderFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "stakeholder_group": {
+    "create": "modules/stakeholders/StakeholderGroupFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "stakeholder_need": {
+    "create": "modules/stakeholders/NeedFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": true
+  },
+  "strategy": {
+    "create": "modules/context_strategy/StrategyFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "traceability_exception": {
+    "create": "modules/traceability/ExceptionFormModal.tsx",
+    "edit": {"shared_fields": "ExceptionFields", "file": "modules/traceability/ExceptionFormModal.tsx"},
+    "quick_link": "An exception names its record and rule itself and takes no links.",
+    "tags": true, "save_and_activate": false
+  },
+  "workflow": {
+    "create": "modules/workflow_capture/WorkflowFormModal.tsx", "edit": "same",
+    "quick_link": true, "tags": true, "save_and_activate": false
+  },
+  "workflow_step": {
+    "create": "modules/workflow_capture/StepDialogs.tsx",
+    "edit": {"none": "A step is edited in the element editor beside the workflow canvas, which saves staged edits with the workflow, not in a form dialog of its own."},
+    "quick_link": "A step is a part drawn on the workflow canvas, made by a name-and-kind dialog; its links are made in the element editor and the step's Links panel.",
+    "tags": "A step is a part drawn on the workflow canvas, made by a name-and-kind dialog; its tags and places are set on the step afterwards.",
+    "save_and_activate": false
+  }
+}

@@ -964,14 +964,11 @@ export function RequirementDetailPage() {
                 rows={2}
               />
             )}
-            {actionError && <div style={{ color: "var(--color-danger)" }}>{actionError}</div>}
-            <button
-              className="btn btn-primary" style={{ alignSelf: "flex-start" }}
-              onClick={createAndLinkAction}
-              disabled={!newActionTitle.trim() || !newActionTypeId || (requirement.is_locked && !addActionReason.trim())}
-            >
-              {strings.common.create}
-            </button>
+            <FormActions
+              error={actionError} onCancel={() => setShowCreateAction(false)} onSave={createAndLinkAction}
+              saveLabel={strings.common.create}
+              saveDisabled={!newActionTitle.trim() || !newActionTypeId || (requirement.is_locked && !addActionReason.trim())}
+            />
           </Modal>
         )}
       </DetailCard>

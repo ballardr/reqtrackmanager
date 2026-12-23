@@ -20,7 +20,7 @@ function Harness() {
     <div className="stack">
       <input aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
       <button onClick={() => setStatus("draft")}>Draft</button>
-      <button onClick={() => setArchived(true)}>Show archived</button>
+      <button onClick={() => setArchived(true)}>Show ended</button>
       <button onClick={() => setOpen(false)}>All items</button>
       <button onClick={() => setTags(["a", "b"])}>Tag a and b</button>
       <button onClick={() => setSort((current) => cycleSort(current, "name"))}>Sort by name</button>

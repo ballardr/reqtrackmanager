@@ -6,6 +6,9 @@
  *   guard compares the same computation on a small and a large input taken moments apart: load slows both alike and the ratio
  *   stays put, while a slower algorithm raises it.
  * - Each size is run several times and the fastest run is used, because a load spike rarely covers every run.
+ * - A load spike that covers the longer runs of one round still leaves the next round untouched, so the measurement is
+ *   repeated until a round is under the limit (up to `rounds`) and the lowest ratio is reported; a slower algorithm raises
+ *   the ratio of every round.
  * Browser-only (`performance.now`); no dependencies.
  */
 
@@ -31,11 +34,22 @@ export function fastestMs(run: () => unknown, attempts = 3): number {
  *
  * @param small Runs the computation on the small input.
  * @param large Runs the computation on the large input.
- * @param attempts How many times to run each (default 3).
- * @returns The fastest large duration divided by the fastest small duration, and both durations in milliseconds.
+ * @param options `attempts`: runs of each size per round (default 3). `rounds`: the most rounds measured (default 5).
+ *   `limit`: the ratio under which the measurement stops early (default: every round is measured).
+ * @returns The lowest round's fastest large duration divided by its fastest small duration, and both durations in milliseconds.
  */
-export function growthRatio(small: () => unknown, large: () => unknown, attempts = 3): { ratio: number; smallMs: number; largeMs: number } {
-  const smallMs = fastestMs(small, attempts);
-  const largeMs = fastestMs(large, attempts);
-  return { ratio: largeMs / Math.max(smallMs, 0.01), smallMs, largeMs };
+export function growthRatio(
+  small: () => unknown,
+  large: () => unknown,
+  options: { attempts?: number; rounds?: number; limit?: number } = {},
+): { ratio: number; smallMs: number; largeMs: number } {
+  const { attempts = 3, rounds = 5, limit = 0 } = options;
+  let best = { ratio: Infinity, smallMs: 0, largeMs: 0 };
+  for (let round = 0; round < rounds && best.ratio >= limit; round += 1) {
+    const smallMs = fastestMs(small, attempts);
+    const largeMs = fastestMs(large, attempts);
+    const ratio = largeMs / Math.max(smallMs, 0.01);
+    if (ratio < best.ratio) best = { ratio, smallMs, largeMs };
+  }
+  return best;
 }

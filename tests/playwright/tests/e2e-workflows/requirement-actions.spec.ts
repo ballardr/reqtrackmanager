@@ -64,16 +64,16 @@ test.describe("requirement actions", () => {
       await panel.getByRole("button", { name: "Create", exact: true }).click();
       await expect(panel).not.toBeVisible();
       await expect(page.getByRole("link", { name: actionTitle })).toBeVisible();
-      await expect(page.getByText("Pending", { exact: true })).toBeVisible();
+      await expect(page.getByText("Not recorded", { exact: true })).toBeVisible();
     });
 
-    await test.step("open the action detail page and transition its outcome to Failed", async () => {
+    await test.step("open the action detail page and record a Failed result for the requirement it serves", async () => {
       await page.getByRole("link", { name: actionTitle }).click();
       await expect(page.getByRole("heading", { name: new RegExp(actionTitle) })).toBeVisible();
-      await expect(page.getByLabel("Outcome", { exact: true })).toHaveValue("pending");
-      await page.getByLabel("Outcome", { exact: true }).selectOption("failed");
-      await expect(page.getByLabel("Outcome", { exact: true })).toHaveValue("failed");
-      await expect(page.getByText(/Completed:/)).toBeVisible();
+      const result = page.getByLabel(/^Result for /);
+      await expect(result).toHaveValue("none");
+      await result.selectOption("failed");
+      await expect(result).toHaveValue("failed");
     });
 
     await test.step("add a comment on the action's own discussion thread", async () => {

@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f and 17 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17 and 18 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-45 / 52 phases complete. Next: Phase 18.
+46 / 52 phases complete. Next: Phase 19.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -55,7 +55,7 @@
 | 16e | Governance usability: one governance starting page with each setting's source, lock and who can change it | 22 | [x] |
 | 16f | Governance usability: rule condition values chosen from the allowed set, with labels | 22 | [x] |
 | 17 | Policy export for profiles and traceability | 23 | [x] |
-| 18 | Forms: conformance harness and sweep | 7 | [ ] |
+| 18 | Forms: conformance harness and sweep | 7 | [x] |
 | 19 | Button outlines and chevrons review | 3 | [ ] |
 | 20 | MCP verification with a fresh AI session | 14 | [ ] |
 | 21 | **[R] Review**: the user reviews all changes together | all | [ ] |
@@ -621,6 +621,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a form that passes every script and still has Save below the fold, a create form that omits a field its edit form has, an unlabelled control or a field that changes width with its text.
 - **Outcome:** a Storybook interaction harness that opens every create and edit form story and asserts the rules readable at runtime: header actions present and reachable with a long form, no second Save, required markers equal to the API's required fields (`requiredCaptions`), every non-obvious field has help, create and edit expose the same field groups, `QuickLinkField` and `TagField` on create forms of linkable and taggable types (or a recorded reason), Save and activate absent on gated types, controls named, long text stable (`expectStressStable`). Every failing form is fixed in the phase; forms added in Phases 3 to 16 are in scope. A form that deliberately differs states why in `docs/decisions.md`.
 - **Tests:** the harness is the test; it fails on a new form that lacks a story.
+- **Done 2026-12-24:** see `docs/decisions.md` ("Phase 18, forms conformance harness and sweep"). `formViolations` runs after every story; the first sweep failed 698 stories and the last fails none. A create-form registry with a backend test and two source checks keep create forms, their links and tags, Save and activate and their stories complete; seven forms were fixed and five got stories. Open: one unreproduced `BlueprintView` Escape failure.
 
 ### Phase 19. Button outlines and chevrons (item 3)
 

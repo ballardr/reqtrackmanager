@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { ToastProvider } from "../src/context/ToastContext";
 import { buttonHeightViolations } from "../src/testing/buttonHeights";
+import { formatFormViolations, formViolations } from "../src/testing/formConformance";
 import { loadMarkdownEditors } from "../src/testing/lazyEditors";
 import "../src/styles/theme.css";
 
@@ -80,8 +81,11 @@ const preview: Preview = {
   },
   // Every story is measured for the style guide's "Neighbours match" rule once its play function has finished, so a new
   // toolbar or row cannot mix button sizes unnoticed. A story that shows the defect on purpose sets
-  // `parameters.buttonSizesMayDiffer` to the reason.
+  // `parameters.buttonSizesMayDiffer` to the reason. Every open dialog form is read the same way (`formConformance.ts`);
+  // a story that shows a form defect on purpose sets `parameters.formConformanceMayDiffer` to the reason.
   afterEach: ({ canvasElement, parameters }) => {
+    const formProblems = parameters.formConformanceMayDiffer ? [] : formViolations();
+    if (formProblems.length > 0) throw new Error(`A form breaks the style guide:\n${formatFormViolations(formProblems)}`);
     if (parameters.buttonSizesMayDiffer) return;
     const violations = buttonHeightViolations(canvasElement);
     if (violations.length > 0) throw new Error(`Neighbouring buttons differ in height:\n${violations.join("\n")}`);

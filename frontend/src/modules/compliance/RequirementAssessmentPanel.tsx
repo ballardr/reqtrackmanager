@@ -319,7 +319,7 @@ export function RequirementAssessmentPanel({
       title={`${requirement.reference ? `${requirement.reference} — ` : ""}${requirement.name}`}
       onClose={onClose}
     >
-      <div className="stack">
+      <div className="stack" data-form-conformance-ok="a detail panel whose sections (applicability, assessment, links, approval) each save on their own button">
         {requirement.description && <MarkdownView className="text-muted" text={requirement.description} />}
 
         <section className="stack">

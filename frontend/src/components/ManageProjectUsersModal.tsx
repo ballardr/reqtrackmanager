@@ -204,7 +204,7 @@ export function ManageProjectUsersModal({ project, onClose }: ManageProjectUsers
       {loadError && <p className="text-danger" role="alert">{loadError}</p>}
       {!loadError && members === null && <Spinner />}
       {members !== null && (
-        <>
+        <div className="stack" data-form-conformance-ok="a member manager: each row saves as it changes and Add member opens its own form">
           <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
             <button className="btn btn-primary" onClick={() => setAddOpen(true)}>
               <Plus /> {strings.admin.addMember}
@@ -237,7 +237,7 @@ export function ManageProjectUsersModal({ project, onClose }: ManageProjectUsers
             availableModuleRoles={moduleRoles}
             onToggleModuleRole={toggleModuleRole}
           />
-        </>
+        </div>
       )}
     </Modal>
   );

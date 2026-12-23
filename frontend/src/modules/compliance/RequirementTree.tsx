@@ -484,6 +484,7 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
           }}
           onClose={() => setDetailRequirement(null)}
           onSave={async (values) => {
+            let saved = false;
             try {
               await complianceApi.updateRequirement(orgId, standardId, versionId, detailRequirement.id, {
                 reference: values.reference || null,
@@ -491,6 +492,7 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
                 description: values.description,
                 reasoning: values.reasoning,
               });
+              saved = true;
               showToast("Requirement updated.");
               const updated = await complianceApi.listRequirements(orgId, standardId, versionId);
               setRequirements(updated);
@@ -502,6 +504,7 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
             } catch (err) {
               showToast(toErrorMessage(err, "Could not save requirement."), "error");
             }
+            return saved;
           }}
         />
       )}
@@ -582,19 +585,32 @@ function RequirementDetailPanel({
   isPublished: boolean;
   onClarify: () => void;
   onClose: () => void;
-  onSave: (values: { reference: string; name: string; description: string; reasoning: string }) => void;
+  /** Resolves false when the values were not stored; until then the panel counts them as saved, so closing straight after Save does not ask. */
+  onSave: (values: { reference: string; name: string; description: string; reasoning: string }) => Promise<boolean>;
 }) {
   const [reference, setReference] = useState(requirement.reference ?? "");
   const [name, setName] = useState(requirement.name);
   const [description, setDescription] = useState(requirement.description);
   const [reasoning, setReasoning] = useState(requirement.reasoning);
+  const [stored, setStored] = useState({
+    reference: requirement.reference ?? "",
+    name: requirement.name,
+    description: requirement.description,
+    reasoning: requirement.reasoning,
+  });
 
   const dirty =
-    reference !== (requirement.reference ?? "") || name !== requirement.name ||
-    description !== requirement.description || reasoning !== requirement.reasoning;
+    reference !== stored.reference || name !== stored.name ||
+    description !== stored.description || reasoning !== stored.reasoning;
+  const save = async () => {
+    const values = { reference, name, description, reasoning };
+    const previous = stored;
+    setStored(values);
+    if (!(await onSave(values))) setStored(previous);
+  };
 
   return (
-    <SidePanel title={requirement.name} onClose={onClose}>
+    <SidePanel title={requirement.name} onClose={onClose} dirty={isDraft && dirty}>
       <div className="stack">
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <ClarificationBadge requirement={requirement} />
@@ -631,15 +647,7 @@ function RequirementDetailPanel({
         )}
 
         {isDraft && (
-          <div className="row" style={{ justifyContent: "flex-end" }}>
-            <button
-              className="btn btn-primary"
-              disabled={!dirty || !name.trim()}
-              onClick={() => onSave({ reference, name, description, reasoning })}
-            >
-              Save
-            </button>
-          </div>
+          <FormActions onCancel={onClose} saveDisabled={!dirty || !name.trim()} onSave={save} />
         )}
 
         <h4 style={{ margin: "var(--space-3) 0 0" }}>Required actions</h4>

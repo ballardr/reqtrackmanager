@@ -137,7 +137,7 @@ export function DeleteInUseDialog({
   return (
     <>
       <Modal title={title} onClose={onClose}>
-        <div className="stack">
+        <div className="stack" data-form-conformance-ok="delete confirmation: a short footer of its own (style guide, Pattern: confirmation, in two tiers)">
           <p style={{ margin: 0 }}>{summary}</p>
           {details.length > 0 && (
             <ul className="text-muted" style={{ margin: 0, paddingLeft: "1.25rem" }}>

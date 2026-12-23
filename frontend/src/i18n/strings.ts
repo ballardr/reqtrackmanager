@@ -2683,7 +2683,7 @@ const en = {
     clearMarks: "Clear marks",
     marked: (n: number) => (n === 1 ? "1 marked" : `${n} marked`),
     deleteMarked: (n: number) => (n === 1 ? "Delete 1 picture…" : `Delete ${n} pictures…`),
-    cancelDeleteSeveral: "Cancel",
+    cancelDeleteSeveral: "Stop selecting",
     bulkTitle: (n: number) => (n === 1 ? "Delete 1 picture?" : `Delete ${n} pictures?`),
     bulkMessage: (n: number, inUse: number) =>
       `${n === 1 ? "It" : "They"} will be deleted from the library.${inUse > 0 ? ` ${inUse} ${inUse === 1 ? "is" : "are"} used by a layout, which will skip ${inUse === 1 ? "it" : "them"} until another picture is chosen.` : ""}`,
