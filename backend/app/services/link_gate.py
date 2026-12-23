@@ -15,7 +15,8 @@ Design decisions:
   caller wraps the link's creation in a savepoint so a refusal leaves nothing behind, whether or not its caller keeps going.
 - Each end is judged by the guard of the project that holds it, so a link across nested projects follows each project's
   own policy.
-- The refusal names the policy, never another record, so it discloses nothing the person could not already see.
+- The refusal names the policy and the records the policy counts against its limit, only those the person may open
+  (`services.refusal_detail`), so it discloses nothing the person could not already see.
 - A refusal changes nothing, so it has no audit event. One application log line carries the project, the link type, the
   record types and the guard's keys and counts (never a record or its content); `LINK_REFUSAL_LOG_ENABLED=false` turns it off.
 
@@ -34,8 +35,10 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.models.project import Project
 from app.modules.seams import GovernanceSeam, LinkGuard, ProposedLink
 from app.services import governance_seams
+from app.services.refusal_detail import RefusalItem, refusal_body
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +65,24 @@ class LinkGate:
             db: Active session in which the link has been flushed.
 
         Raises:
-            HTTPException: 409 with the guard's sentence.
+            HTTPException: 409 with `{message, headline, kind, failures[]}` (`services.refusal_detail`): the guard's sentence
+                and the records it counts against the limit that the person may open.
         """
         for project_id, guard, snapshot in self.checks:
             refusal = guard.refusal(db, project_id, self.link, snapshot)
             if refusal is not None:
                 _log(project_id, self.link, refusal.log)
-                raise HTTPException(status.HTTP_409_CONFLICT, refusal.message)
+                project = db.get(Project, project_id)
+                if project is None or refusal.record is None:
+                    raise HTTPException(status.HTTP_409_CONFLICT, refusal.message)
+                item = RefusalItem(
+                    check_key="link", check_name=refusal.check_name, artefact_type=refusal.record[0], artefact_id=refusal.record[1],
+                    message=refusal.message, blockers=refusal.blockers,
+                )
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT,
+                    refusal_body(db, project, kind="link", headline="The link was refused.", message=refusal.message, failures=[item]),
+                )
 
 
 def _log(project_id: uuid.UUID, link: ProposedLink, detail: Mapping[str, str | int]) -> None:

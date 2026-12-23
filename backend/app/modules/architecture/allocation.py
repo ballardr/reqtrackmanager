@@ -59,6 +59,7 @@ from app.services.ended_filter import live_flat
 from app.services.link_authoring import create_link_for_artefact, require_link_authority
 from app.services.link_graph import ArtefactResolver
 from app.services.link_type_scope import resolve_link_type_scope
+from app.services.refusal_detail import message_of
 from app.services.requirement_state import live_requirement
 
 REQUIREMENT_TYPE = "requirement"
@@ -434,7 +435,7 @@ def accept(db: Session, project: Project, user: User, pairs: list[tuple[uuid.UUI
                 _audit(db, project, user.id, requirement_id, "allocation_accepted", element)
             done += 1
         except HTTPException as exc:
-            failed.append((requirement_id, element_id, str(exc.detail)))
+            failed.append((requirement_id, element_id, message_of(exc)))
     return AcceptResult(done, failed)
 
 

@@ -5,6 +5,7 @@
  */
 
 import { localToday } from "../utils/localDate";
+import { publishRefusal, refusalOf, type Refusal } from "./refusal";
 import { clearSessionCaches } from "./sessionCaches";
 
 const BASE_URL =
@@ -18,6 +19,10 @@ export class ApiError extends Error {
   detail?: unknown;
   /** Set when this refusal ended the session: the person is being returned to sign-in, so nothing more is shown for it. */
   sessionEnded = false;
+  /** The refused governance action this response carries (an approval, a status move, a baseline or a link), else `undefined`. */
+  refusal?: Refusal;
+  /** Whether the page's refusal notice took `refusal`, so a toast points to it instead of repeating it. */
+  refusalShown = false;
   constructor(status: number, message: string, detail?: unknown) {
     super(message);
     this.status = status;
@@ -224,6 +229,11 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
     // Checked after the body is read and against the live token: when several requests are refused together the first
     // ends the session (and clears the token), so the rest see a token that is no longer current and do nothing.
     const error = new ApiError(response.status, message, detail);
+    const refusal = response.status === 409 ? refusalOf(detail) : null;
+    if (refusal) {
+      error.refusal = refusal;
+      error.refusalShown = publishRefusal(refusal);
+    }
     if (isDeadSessionResponse(response.status, response.headers.get("www-authenticate"), body) && sentToken !== null) {
       // A refusal of an earlier session's token (sent before the current sign-in) is not this session's to end.
       error.sessionEnded = true;

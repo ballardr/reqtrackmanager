@@ -5037,6 +5037,24 @@ flowchart LR
 - **Change requests.** A `remove_link` change request names any same-project typed link that touches the requirement, not only a link to another requirement; a link with a dedicated action is refused. The change request carries `proposed_link_label`, the link as its reader sees it. Confirmation is never part of a change request.
 - No MCP tool is added: a request is addressed to people, and `confirm` and `replace` have none either.
 
+### 4l46. Refusals that name the blocking records
+
+Every governance refusal (an approval, a status move, a baseline, a link) has one 409 body built by `services/refusal_detail.refusal_body`.
+
+```mermaid
+flowchart LR
+    R["Rule evaluation: LeafResult.blocking"] --> F["BaselineCheckFailure.blockers / LinkRefusal.blockers"]
+    F --> B["refusal_body (RecordNamer: records the person may open)"]
+    B --> C["ApiClient publishes the refusal"]
+    C --> N["RefusalNoticeHost: RefusalNotice with BlockingRecords"]
+    R --> S["Record status view: blocking, hidden_blocking"]
+```
+
+- **Body:** `{message, headline, kind, failures: [{check_key, check_name, artefact_type, artefact_id, code, message, record, blockers[], hidden_blockers}]}`. `message` keeps the plain text for clients that print it (`message_of`, `prefixed`).
+- **Seams:** a module reports blockers through `BlockingRecord` on `BaselineCheckFailure` and `LinkRefusal` (`modules/seams.py`); core never names a module's record type.
+- **Readable records only:** `RecordNamer` resolves names through `ArtefactResolver` for the acting user; others are counted in `hidden_blockers`. At most 10 blockers per rule (`MAX_BLOCKING`) and 200 named per refusal.
+- **Cost:** names are read once for all blockers, so the statements of a refusal do not grow with the blockers.
+
 ---
 
 ## Where to go next

@@ -528,6 +528,22 @@ class ProposedLink:
 
 
 @dataclass(frozen=True)
+class BlockingRecord:
+    """A record that stands in the way of a refused action: one a rule counts against its limit, or one a rule does not count
+    because it does not meet the rule's condition at the other end of a link.
+
+    Attributes:
+        artefact_type: The record's registered type.
+        artefact_id: The record's id.
+        reason: Formal phrase that completes "The record ..." (`is not approved`, `counts towards the limit`).
+    """
+
+    artefact_type: str
+    artefact_id: uuid.UUID
+    reason: str
+
+
+@dataclass(frozen=True)
 class LinkRefusal:
     """Why a `LinkGuard` refuses a link.
 
@@ -535,10 +551,16 @@ class LinkRefusal:
         message: The sentence returned to the person; it names the policy and never another record.
         log: Keys and counts the application log records for the refusal (an id of the policy, the count and its limit),
             never record content.
+        check_name: The policy's name, shown beside the refusal.
+        record: `(type, id)` of the record the policy judged (one end of the link), or `None`.
+        blockers: The records that stand in the way. The gate names only those the person may read.
     """
 
     message: str
     log: Mapping[str, str | int] = field(default_factory=dict)
+    check_name: str = ""
+    record: tuple[str, uuid.UUID] | None = None
+    blockers: tuple[BlockingRecord, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -788,6 +810,8 @@ class BaselineCheckFailure:
         check_key: The `BaselineCheckProvider.key` that failed.
         message: Formal sentence naming what is missing; carries no personal data and does not repeat the code.
         code: The record's own code (`REQ-001`), shown beside the message; empty for a record with none.
+        blockers: The records that stand in the way of the failing record meeting the check; the refusal names only those
+            the person may read.
     """
 
     artefact_type: str
@@ -795,6 +819,7 @@ class BaselineCheckFailure:
     check_key: str
     message: str
     code: str = ""
+    blockers: tuple[BlockingRecord, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -61,6 +61,7 @@ from app.services.link_types import ensure_org_seeds
 from app.services.rbac import memoize_user_lookups, require_project_view
 from app.services.record_activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, get_record_activity
 from app.services.record_tables import creatable_record_types
+from app.services.refusal_detail import prefixed
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/artefacts", tags=["artefact-links"])
 
@@ -354,7 +355,7 @@ def create_artefact_links_bulk(
                     other_id=link.other_id, other_project_id=link.other_project_id,
                 ))
             except HTTPException as exc:
-                raise HTTPException(exc.status_code, f"Link {index} of {total}: {exc.detail}") from exc
+                raise prefixed(exc, f"Link {index} of {total}: ") from exc
     except HTTPException:
         db.rollback()
         raise

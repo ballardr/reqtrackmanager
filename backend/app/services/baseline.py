@@ -44,11 +44,12 @@ from app.modules.registry import (
     is_module_enabled_for_project,
     memoize_module_state,
 )
-from app.modules.seams import BaselineCheckContext, BaselineCheckProvider, BaselinePolicy, GovernanceSeam
+from app.modules.seams import BaselineCheckContext, BaselineCheckProvider, BaselinePolicy, BlockingRecord, GovernanceSeam
 from app.services import approval_separation, configuration_requirements, governance_seams
 from app.services.component_stages import tracked_component_ids
 from app.services.lifecycles import moves_checked
 from app.services.rbac import can_manage_project_settings, get_effective_permissions, permission_satisfied
+from app.services.refusal_detail import PROJECT_ARTEFACT_TYPE, refusal_body
 from app.services.requirement_state import live_requirement
 from app.services.requirements import apply_new_version, check_status_move, get_current_version_for_update
 
@@ -59,8 +60,6 @@ BaselineKindName = Literal["stage", "manual", "approval", "move"]
 #: The first part of the check key of a failure that comes from a project configuration requirement
 #: (`services.configuration_requirements`) rather than a baseline check.
 CONFIGURATION_CHECK_PREFIX = "configuration"
-#: The artefact type a requirement's failure carries when it is a fact about the project, not a record.
-PROJECT_ARTEFACT_TYPE = "project"
 
 
 @dataclass(frozen=True)
@@ -74,6 +73,7 @@ class BaselineFailure:
         artefact_id: The failing record's id.
         code: The record's own code, empty when it has none.
         message: Formal sentence naming what is missing.
+        blockers: The records that stand in the way (`BaselineCheckFailure.blockers`).
     """
 
     check_key: str
@@ -82,6 +82,7 @@ class BaselineFailure:
     artefact_id: UUID
     code: str
     message: str
+    blockers: tuple[BlockingRecord, ...] = ()
 
 
 class BaselineRefused(Exception):
@@ -89,6 +90,7 @@ class BaselineRefused(Exception):
 
     Attributes:
         failures: Every failure of every enabled check, ordered by check, type and code.
+        kind: What was refused: a `stage` or `manual` baseline, one person's `approval` or a record's `move`.
     """
 
     def __init__(self, failures: Sequence[BaselineFailure], *, kind: BaselineKindName = "stage") -> None:
@@ -97,6 +99,7 @@ class BaselineRefused(Exception):
             if kind in ("approval", "move") else refusal_message(failures)
         )
         self.failures = list(failures)
+        self.kind = kind
 
 
 def refusal_message(failures: Sequence[BaselineFailure]) -> str:
@@ -128,18 +131,19 @@ def approval_refusal_message(failures: Sequence[BaselineFailure], *, subject: st
     return f"The {subject} was refused. {named}{more}"
 
 
-def refusal_detail(refused: BaselineRefused) -> dict[str, object]:
-    """The structured body of the 409 response to a refused baseline: the opening sentence and every failure."""
-    return {
-        "message": str(refused),
-        "failures": [
-            {
-                "check_key": f.check_key, "check_name": f.check_name, "artefact_type": f.artefact_type,
-                "artefact_id": str(f.artefact_id), "code": f.code, "message": f.message,
-            }
-            for f in refused.failures
-        ],
-    }
+def refusal_detail(refused: BaselineRefused, db: Session, project: Project) -> dict[str, object]:
+    """The structured body of the 409 response to a refused baseline, approval or move: the opening sentence and every
+    failure, with the records that block each one that the acting person may open (`services.refusal_detail`).
+
+    Args:
+        db: Active session (read only).
+        project: The project the refusal belongs to.
+    """
+    if refused.kind == "approval":
+        return refusal_body(db, project, kind="approval", headline="The approval was refused.", message=str(refused), failures=refused.failures)
+    if refused.kind == "move":
+        return refusal_body(db, project, kind="move", headline="The status change was refused.", message=str(refused), failures=refused.failures)
+    return refusal_body(db, project, kind="baseline", headline=str(refused), message=str(refused), failures=refused.failures)
 
 
 def configuration_failures(db: Session, project: Project) -> list[BaselineFailure]:
@@ -224,7 +228,7 @@ def check_baseline(
             if not inputs:
                 continue
             failures.extend(
-                BaselineFailure(key, provider.name, f.artefact_type, f.artefact_id, f.code, f.message)
+                BaselineFailure(key, provider.name, f.artefact_type, f.artefact_id, f.code, f.message, f.blockers)
                 for f in provider.check(db, context, inputs)
             )
     return sorted(failures, key=lambda f: (f.check_key, f.artefact_type, f.code, str(f.artefact_id)))
@@ -253,7 +257,7 @@ def check_record_approval(db: Session, project: Project, actor: User, artefact_t
         db.flush()
         failures = check_baseline(db, project, "approval", actor.id, {artefact_type: [record_id]}, checks=checks)
     if failures:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="approval")))
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="approval"), db, project))
 
 
 def check_record_move(db: Session, project: Project, artefact_type: str, record_id: UUID) -> None:
@@ -278,7 +282,7 @@ def check_record_move(db: Session, project: Project, artefact_type: str, record_
         db.flush()
         failures = check_baseline(db, project, "move", None, {artefact_type: [record_id]}, checks=checks)
     if failures:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="move")))
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="move"), db, project))
 
 
 def _stage_scope(db: Session, project: Project, stage: ProjectStage, component_id: UUID | None) -> tuple[str, list[Requirement]]:

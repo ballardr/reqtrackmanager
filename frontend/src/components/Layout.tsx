@@ -17,6 +17,7 @@ import { useHasReviewsDue } from "../hooks/useHasReviewsDue";
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useServerAccess } from "../hooks/useServerAccess";
 import { ProjectTrail } from "./ProjectTrail";
+import { RefusalNoticeHost } from "./RefusalNoticeHost";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
 import { useProjectStageUsage } from "../hooks/useProjectStageUsage";
@@ -304,7 +305,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
       )}
       <main className={`app-content${contentBoxed ? " boxed" : ""}`}>
         <div className="app-content-body">
-          {contentBoxed ? <div className="content-inner">{trail}{children}</div> : <>{trail}{children}</>}
+          {contentBoxed ? <div className="content-inner">{trail}<RefusalNoticeHost />{children}</div> : <>{trail}<RefusalNoticeHost />{children}</>}
         </div>
         <AppFooter />
       </main>

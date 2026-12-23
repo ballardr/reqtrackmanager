@@ -125,7 +125,7 @@ def create_baseline(
     try:
         baseline, counts = create_manual_baseline(db, project, current_user, payload.label, chosen)
     except BaselineRefused as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc, db, project)) from exc
     log_event(
         db, entity_type="baseline", entity_id=baseline.id, action="created", actor_id=current_user.id,
         organization_id=project.organization_id, project_id=project.id, detail={"kind": "manual", "counts": counts},

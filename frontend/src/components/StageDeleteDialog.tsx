@@ -34,7 +34,7 @@ import { Spinner } from "./Spinner";
  * @param text The administration strings, with the organisation's terminology applied.
  * @returns One line per kind of content that moves or is removed, or one line saying nothing targets the stage.
  */
-export function stageUsageLines(preview: StagePreview, text: Strings["admin"]): string[] {
+function stageUsageLines(preview: StagePreview, text: Strings["admin"]): string[] {
   const lines = [
     preview.requirements > 0 ? text.stageUsageRequirements(preview.requirements) : null,
     preview.change_request_proposals > 0 ? text.stageUsageProposals(preview.change_request_proposals) : null,

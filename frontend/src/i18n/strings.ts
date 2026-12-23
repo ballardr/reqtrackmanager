@@ -5477,6 +5477,28 @@ const en = {
     reinstateUntil: (date: string) => `Can be reinstated until ${date}.`,
     reinstateClosed: "The reinstate window has closed; restart it to continue.",
   },
+  refusal: {
+    regionLabel: "Refusal",
+    dismiss: "Dismiss",
+    dismissLabel: "Dismiss the refusal notice",
+    nextStep: {
+      approval: "Resolve each reason, then approve the record again.",
+      move: "Resolve each reason, then change the status again.",
+      baseline: "Resolve each reason, then take the baseline again. Nothing was approved or stored.",
+      link: "",
+    },
+    toast: {
+      approval: "The approval was refused. The notice on the page lists the reasons.",
+      move: "The status change was refused. The notice on the page lists the reasons.",
+      baseline: "The baseline was refused. The notice on the page lists the reasons.",
+      link: "The link was refused. The notice on the page lists the reasons.",
+    },
+    blockersHeading: "Records in the way",
+    hidden: (count: number) => `${count} more ${count === 1 ? "record" : "records"} you cannot open.`,
+    showAll: (count: number) => `Show all ${count} reasons`,
+    showFewer: "Show fewer reasons",
+    openRecord: (label: string) => `Open ${label}`,
+  },
   lifecycleParts: {
     approveTitle: (record: string) => `Approve this ${record.toLowerCase()}`,
     approveIntro: (record: string, count: number) =>

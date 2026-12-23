@@ -261,6 +261,21 @@ class RuleEvaluationOut(RuleCountsOut):
     projects: list[RuleProjectCountsOut]
 
 
+class BlockingRecordOut(BaseModel):
+    """A record that stands in the way of a requirement, as a screen links it (`services.refusal_detail.RecordNamer`)."""
+
+    artefact_type: str
+    artefact_id: UUID
+    type_label: str
+    label: str
+    status: str | None
+    project_id: UUID | None
+    organization_id: UUID | None
+    project_code: str | None
+    organization_code: str | None
+    reason: str
+
+
 class LeafStatusOut(BaseModel):
     """How a record fares against one requirement of a rule.
 
@@ -270,6 +285,8 @@ class LeafStatusOut(BaseModel):
         state: `met`, `inherited` (met only counting carried-over links) or `unmet`.
         set_aside: Records at the other end not counted because the link is marked for review and the link review policy
             says a marked link is not valid.
+        blocking: For a requirement that is not met, the linked records in the way, those the caller may open, each with why.
+        hidden_blocking: How many records in the way are not named because the caller may not open them.
     """
 
     path: str
@@ -280,6 +297,8 @@ class LeafStatusOut(BaseModel):
     maximum: int | None
     state: TraceabilityState
     set_aside: int = 0
+    blocking: list[BlockingRecordOut] = []
+    hidden_blocking: int = 0
 
 
 class RuleExceptionOut(BaseModel):

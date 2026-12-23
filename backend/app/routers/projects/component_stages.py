@@ -220,7 +220,7 @@ def transition_component_track(
     except WorkflowConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except BaselineRefused as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc, db, project)) from exc
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     db.commit()

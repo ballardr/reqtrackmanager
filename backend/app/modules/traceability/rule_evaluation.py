@@ -48,6 +48,7 @@ from sqlalchemy.orm import Session
 
 from app.modules import registry
 from app.modules.registry import summary_is_dropped
+from app.modules.seams import BlockingRecord
 from app.modules.traceability import rule_tree
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
@@ -69,6 +70,9 @@ class LeafResult:
         state: `unmet` when `count` is outside the limits, `inherited` when only `count` is inside them, else `met`.
         set_aside: Distinct records at the other end that are not counted because the link is marked for review (the
             record left force) and the link review policy says a marked link is not valid.
+        blocking: For a leaf that is not met, the linked records that stand in the way (at most `MAX_BLOCKING`, ordered by
+            type and id): the records the leaf does not count and why, the records only a carried-over link reaches, or,
+            past the maximum, the records counted against it. Empty for a met leaf and when no linked record is involved.
     """
 
     path: str
@@ -79,6 +83,7 @@ class LeafResult:
     maximum: int | None
     state: TraceabilityState
     set_aside: int = 0
+    blocking: tuple[BlockingRecord, ...] = ()
 
     @property
     def met(self) -> bool:
@@ -211,6 +216,28 @@ class _OtherEnds:
         return record_id in self._assumed.get(artefact_type, ()) or record.status in states
 
 
+#: The most blocking records one leaf names.
+MAX_BLOCKING = 10
+
+
+def _mismatch(targets: Sequence[rule_tree.Target], record: _Far, approved: bool | None) -> str:
+    """Why a record of a wanted type is not counted: the phrase for the first target of its type, which it fails.
+
+    Args:
+        targets: The leaf's targets of the record's type.
+        record: The record at the other end.
+        approved: Whether it has passed approval, `None` when its type has no approval concept.
+    """
+    target = targets[0]
+    if target.subtype is not None and (record.subtype is None or record.subtype.casefold() != target.subtype.casefold()):
+        return f"is not of the sub-type {target.subtype}"
+    if target.owner_scope != "any" and record.organisation_owned != (target.owner_scope == "organisation"):
+        return "is owned by the organisation" if record.organisation_owned else "is not owned by the organisation"
+    if target.approval == "approved":
+        return "is not approved"
+    return "is approved"
+
+
 def _target_matches(target: rule_tree.Target, record: _Far, approved: bool | None) -> bool:
     """Whether a record of the target's type meets the target's sub-type, owner and approval conditions.
 
@@ -230,12 +257,32 @@ def _target_matches(target: rule_tree.Target, record: _Far, approved: bool | Non
     return True
 
 
+@dataclass(frozen=True)
+class _Found:
+    """What one leaf found for one source record.
+
+    Attributes:
+        matched: The records counted, as `(type, id)`.
+        confirmed: How many of them a link without a `note` reaches.
+        set_aside: How many a marked link the policy calls not valid sets aside.
+        refused: Records of a wanted type the leaf does not count, with the reason (`_mismatch`, or a set-aside link).
+        carried: The counted records that only a link with a `note` reaches.
+    """
+
+    matched: frozenset[tuple[str, uuid.UUID]] = frozenset()
+    confirmed: int = 0
+    set_aside: int = 0
+    refused: tuple[BlockingRecord, ...] = ()
+    carried: tuple[tuple[str, uuid.UUID], ...] = ()
+
+
 def _leaf_counts(
     db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: _OtherEnds,
     *, cross_project: CrossProjectView | None,
-) -> dict[uuid.UUID, tuple[int, int, int]]:
-    """For each source record and one leaf: the distinct matching records at the other end of its links, and how many of
-    them a link without a `note` reaches, and how many a marked link the policy calls not valid sets aside."""
+) -> dict[uuid.UUID, _Found]:
+    """For each source record and one leaf: the distinct matching records at the other end of its links, how many of
+    them a link without a `note` reaches, how many a marked link the policy calls not valid sets aside, and the linked
+    records of a wanted type the leaf does not count."""
     crossing = cross_project is not None
     outgoing = leaf.direction == "outgoing"
     rows = [
@@ -279,25 +326,79 @@ def _leaf_counts(
     matched: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
     confirmed: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
     set_aside: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
+    refused: dict[uuid.UUID, dict[tuple[str, uuid.UUID], str]] = defaultdict(dict)
     for own, other_type, other_id, other_project, authored, invalid in candidates:
         record = ends.far(other_type, other_project, other_id)
         if record is None:
             continue
-        for target in leaf.targets:
-            if target.artefact_type != other_type:
-                continue
-            if _target_matches(target, record, ends.approved(other_type, other_id, record)):
+        approved = ends.approved(other_type, other_id, record)
+        of_type = [t for t in leaf.targets if t.artefact_type == other_type]
+        for target in of_type:
+            if _target_matches(target, record, approved):
                 if invalid:
                     set_aside[own].add((other_type, other_id))
+                    refused[own][(other_type, other_id)] = "has left force and its link is not valid"
                     break
                 matched[own].add((other_type, other_id))
                 if authored:
                     confirmed[own].add((other_type, other_id))
                 break
+        else:
+            refused[own].setdefault((other_type, other_id), _mismatch(of_type, record, approved))
     return {
-        own: (len(matched.get(own, ())), len(confirmed.get(own, ())), len(set_aside.get(own, ())))
-        for own in matched.keys() | set_aside.keys()
+        own: _Found(
+            frozenset(matched.get(own, ())), len(confirmed.get(own, ())), len(set_aside.get(own, ())),
+            tuple(
+                BlockingRecord(t, i, reason)
+                for (t, i), reason in sorted(refused.get(own, {}).items(), key=lambda e: (e[0][0], str(e[0][1])))
+                if (t, i) not in matched.get(own, ())
+            ),
+            tuple(sorted(matched.get(own, set()) - confirmed.get(own, set()), key=lambda k: (k[0], str(k[1])))),
+        )
+        for own in matched.keys() | set_aside.keys() | refused.keys()
     }
+
+
+_COUNTED_PHRASES = {
+    ("approval", "approved"): "is approved", ("approval", "not_approved"): "is not approved",
+    ("owner_scope", "organisation"): "is owned by the organisation", ("owner_scope", "project"): "is owned by a project",
+}
+
+
+def _counted_reason(leaf: LinkLeaf, artefact_type: str) -> str:
+    """Why a record counted past a leaf's maximum is named: the approval or owner condition it meets, else the limit it counts
+    towards."""
+    target = next(t for t in leaf.targets if t.artefact_type == artefact_type)
+    parts = [
+        phrase for phrase in (
+            _COUNTED_PHRASES.get(("approval", target.approval)), _COUNTED_PHRASES.get(("owner_scope", target.owner_scope)),
+        ) if phrase
+    ]
+    return ", ".join(parts) if parts else f"counts towards the limit of {leaf.maximum}"
+
+
+def _blocking(leaf: LinkLeaf, found: _Found, state: TraceabilityState) -> tuple[BlockingRecord, ...]:
+    """The linked records that stand in the way of a leaf that is not met, ordered by type and id and limited to `MAX_BLOCKING`.
+
+    Args:
+        leaf: The requirement.
+        found: What it found for the record.
+        state: The leaf's state.
+
+    Returns:
+        The records counted past the maximum, else the records the leaf does not count, else the records only a
+        carried-over link reaches; empty for a met leaf.
+    """
+    if state == TraceabilityState.MET:
+        return ()
+    if leaf.maximum is not None and len(found.matched) > leaf.maximum:
+        counted = sorted(found.matched, key=lambda k: (k[0], str(k[1])))
+        return tuple(BlockingRecord(t, i, _counted_reason(leaf, t)) for t, i in counted[:MAX_BLOCKING])
+    if state == TraceabilityState.INHERITED:
+        return tuple(
+            BlockingRecord(t, i, "is reached only by a carried-over link that is not confirmed") for t, i in found.carried[:MAX_BLOCKING]
+        )
+    return found.refused[:MAX_BLOCKING]
 
 
 def _state(holds_with_all: bool, holds_confirmed: bool) -> TraceabilityState:
@@ -383,19 +484,19 @@ def evaluate_rule(
     }
     results = []
     for record_id in in_scope:
-        counts = {path: found.get(record_id, (0, 0, 0)) for path, found in per_leaf.items()}
-        every = {path: c[0] for path, c in counts.items()}
-        authored = {path: c[1] for path, c in counts.items()}
+        counts = {path: found.get(record_id, _Found()) for path, found in per_leaf.items()}
+        every = {path: len(c.matched) for path, c in counts.items()}
+        authored = {path: c.confirmed for path, c in counts.items()}
+        leaf_results = []
+        for path, leaf in leaves:
+            state = _state(rule_tree.leaf_met(leaf, every[path]), rule_tree.leaf_met(leaf, authored[path]))
+            leaf_results.append(LeafResult(
+                path, leaf_label(leaf), every[path], authored[path], leaf.minimum, leaf.maximum, state,
+                counts[path].set_aside, _blocking(leaf, counts[path], state),
+            ))
         results.append(RecordResult(
             record_id=record_id,
             state=_state(rule_tree.satisfied(requires, every), rule_tree.satisfied(requires, authored)),
-            leaves=tuple(
-                LeafResult(
-                    path, leaf_label(leaf), every[path], authored[path], leaf.minimum, leaf.maximum,
-                    _state(rule_tree.leaf_met(leaf, every[path]), rule_tree.leaf_met(leaf, authored[path])),
-                    counts[path][2],
-                )
-                for path, leaf in leaves
-            ),
+            leaves=tuple(leaf_results),
         ))
     return RuleEvaluation(source_total=total, in_scope=tuple(results))

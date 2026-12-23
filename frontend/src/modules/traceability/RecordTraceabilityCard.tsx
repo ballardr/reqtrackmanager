@@ -7,6 +7,8 @@
  * Responsibilities:
  * - Show nothing where no rule applies, or where rules are off or the type is not judged (the read answers 404).
  * - Keep an excepted rule visibly apart from one that is met.
+ * - Under a requirement that is not met, list the linked records in the way (the ones the person may open) with a link to
+ *   each, so the way from a problem to its cause is one click.
  * - Read again when the record's links or exceptions change.
  *
  * Dependencies: `statusApi`, `api/recordChanges`.
@@ -17,6 +19,7 @@ import { Link } from "react-router-dom";
 
 import { useRecordRelationsVersion } from "../../api/recordChanges";
 import { Badge } from "../../components/Badge";
+import { BlockingRecords } from "../../components/BlockingRecords";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { RecordCode } from "../../components/RecordCode";
@@ -56,6 +59,7 @@ function Leaf({ leaf }: { leaf: LeafStatus }) {
           {` ${leaf.count} linked, ${wanted} required`}
           {leaf.count > leaf.confirmed ? `, ${leaf.count - leaf.confirmed} carried over` : ""}
         </span>
+        <BlockingRecords blockers={leaf.blocking} hidden={leaf.hidden_blocking} />
       </span>
     </li>
   );

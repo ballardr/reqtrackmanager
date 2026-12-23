@@ -6,6 +6,7 @@ import { expect, spyOn, waitFor, within } from "storybook/test";
 import { api, ApiError } from "../../api/client";
 import { withRouter } from "../../testing/storybook-helpers";
 import { RecordTraceabilityCard } from "./RecordTraceabilityCard";
+import { buildBlocker } from "../../testing/refusalFixtures";
 import { buildRecordStatus, RULE_PROJECT_ID } from "./ruleFixtures";
 
 const meta: Meta<typeof RecordTraceabilityCard> = {
@@ -34,6 +35,41 @@ export const ShowsExceptedApartFromMet: Story = {
     await expect(excepted.getByText(/Not enforced at approvals or baselines: the baseline policy does not run the traceability check/)).toBeInTheDocument();
     await expect(within(canvas.getByRole("region", { name: "Requirements derive from a need" })).getByRole("img", { name: "Met" })).toBeInTheDocument();
     await expect(await canvas.findByText(/counted only for projects you can open/)).toBeInTheDocument();
+  },
+};
+
+const withBlockers = (hidden: number) => {
+  const found = buildRecordStatus();
+  return {
+    ...found,
+    rules: found.rules.map((rule) => ({
+      ...rule,
+      leaves: rule.leaves.map((leaf) => (leaf.state === "unmet" ? { ...leaf, blocking: [buildBlocker()], hidden_blocking: hidden } : leaf)),
+    })),
+  };
+};
+
+/** Under a requirement that is not met the linked records in the way are listed, each a link with its state and why. */
+export const NamesTheRecordsInTheWay: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async () => withBlockers(0));
+  },
+  play: async ({ canvasElement }) => {
+    const rule = within(await within(canvasElement).findByRole("region", { name: "Requirements are verified" }));
+    await expect(rule.getByText("Records in the way")).toBeInTheDocument();
+    await expect(rule.getByRole("link", { name: "Open REQ-002 System timing" })).toBeInTheDocument();
+    await expect(rule.getByText(/Requirement · Draft · is not approved/)).toBeInTheDocument();
+  },
+};
+
+/** A record in the way that the person may not open is counted and never named. */
+export const CountsRecordsInTheWayThePersonCannotOpen: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async () => withBlockers(3));
+  },
+  play: async ({ canvasElement }) => {
+    const rule = within(await within(canvasElement).findByRole("region", { name: "Requirements are verified" }));
+    await expect(rule.getByText("3 more records you cannot open.")).toBeInTheDocument();
   },
 };
 

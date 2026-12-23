@@ -8,6 +8,7 @@
  * Dependencies: `api/types` (badge tones), `api/projectScope`.
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
+import type { RefusalBlocker } from "../../api/refusal";
 import type { BadgeTone } from "../../api/types";
 
 export type RuleLevel = "informational" | "warning" | "required";
@@ -319,6 +320,10 @@ export interface LeafStatus {
   minimum: number;
   maximum: number | null;
   state: TraceabilityState;
+  /** For a requirement that is not met, the linked records in the way that the caller may open. */
+  blocking: RefusalBlocker[];
+  /** How many records in the way are not named because the caller may not open them. */
+  hidden_blocking: number;
 }
 
 export interface CoveringException {

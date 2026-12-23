@@ -33,7 +33,8 @@ Design decisions:
 - A rule met only by carried-over links fails like an unmet one (`rule_evaluation`); a rule that cannot be evaluated fails
   nothing, and the status view reports it. A check names no viewer, so it counts every live link into a parent or child
   project when cross-project traceability is on. A rule an approved exception covers fails nothing. A failure names the rule and
-  what is missing, never another record.
+  what is missing; the linked records that stand in the way travel with it as `blockers`, and the refusal names only those
+  the person may open.
 - A rule may be enforced at some points only (`GovernanceTraceabilityRule.enforce_at`): the check judges a rule only at the
   points the baseline or approval stands for (`status.points_of`). The records a baseline or approval holds count as
   approved when a rule asks about the approval of the record at the other end of a link, so a baseline that approves a set
@@ -60,7 +61,7 @@ from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.modules import registry
 from app.modules.registry import RecordFilters
-from app.modules.seams import BaselineCheckContext, BaselineCheckFailure
+from app.modules.seams import BaselineCheckContext, BaselineCheckFailure, BlockingRecord
 from app.modules.traceability import baseline_policy
 from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_KEY
 from app.modules.traceability.enums import RuleLevel, TraceabilityState
@@ -72,6 +73,9 @@ from app.services.requirement_types import requirement_subtypes
 
 REQUIRED_FIELDS_KEY = "required_fields"
 REQUIRED_APPROVALS_KEY = "required_approvals"
+
+#: The most records that left force one failure of `links_reviewed` names.
+MAX_ENDED_BLOCKERS = 10
 
 #: Record types whose approval `required_approvals` judges.
 APPROVAL_CHECKED_TYPES = ("requirement",)
@@ -230,6 +234,15 @@ def _rule_message(status: RuleStatus) -> str:
     return f"{named} is not met: {missing}."
 
 
+def _blockers(status: RuleStatus) -> tuple[BlockingRecord, ...]:
+    """The linked records that stand in the way of a rule, from each requirement that is not met (a record once)."""
+    seen: dict[tuple[str, uuid.UUID], BlockingRecord] = {}
+    for leaf in status.leaves:
+        for blocker in leaf.blocking:
+            seen.setdefault((blocker.artefact_type, blocker.artefact_id), blocker)
+    return tuple(seen.values())
+
+
 def check_traceability_rules(
     db: Session, context: BaselineCheckContext, record_ids: dict[str, Sequence[uuid.UUID]],
 ) -> list[BaselineCheckFailure]:
@@ -270,7 +283,7 @@ def check_traceability_rules(
             code = None if summary is None else leading_code(summary.label)
             failures.append(BaselineCheckFailure(
                 artefact_type=artefact_type, artefact_id=record_id, check_key=RULES_CHECK_KEY, message=_rule_message(rule),
-                code=code or "",
+                code=code or "", blockers=_blockers(rule),
             ))
     return failures
 
@@ -287,7 +300,7 @@ def check_links_reviewed(
 
     Returns:
         One failure per record that holds at least one marked link the project's link review policy requires to be handled,
-        naming how many; empty when no record does. The failure never names the record that left force.
+        naming how many and carrying the records that left force as blockers; empty when no record does.
     """
     project = db.get(Project, context.project_id)
     if project is None:
@@ -295,11 +308,16 @@ def check_links_reviewed(
     policy = link_review.policy_for(db, project.id)
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
-        counts = {
-            record_id: required
-            for record_id, links in link_review.marked_links_of(db, artefact_type, list(ids)).items()
-            if (required := sum(1 for link in links if policy.effect(artefact_type, link.link_type_id).review_required))
-        }
+        counts: dict[uuid.UUID, int] = {}
+        ended: dict[uuid.UUID, tuple[BlockingRecord, ...]] = {}
+        for record_id, links in link_review.marked_links_of(db, artefact_type, list(ids)).items():
+            demanded = [link for link in links if policy.effect(artefact_type, link.link_type_id).review_required]
+            if demanded:
+                counts[record_id] = len(demanded)
+                ended[record_id] = tuple(
+                    BlockingRecord(*link_review.ended_of(link), "has left force")
+                    for link in demanded[:MAX_ENDED_BLOCKERS]
+                )
         if not counts:
             continue
         summaries = record_summaries.read_summaries(db, project.id, artefact_type, sorted(counts))
@@ -313,6 +331,6 @@ def check_links_reviewed(
                     f"{required} {'links point' if many else 'link points'} to a record that left force; "
                     f"confirm, replace or remove {'them' if many else 'it'}."
                 ),
-                code=code or "",
+                code=code or "", blockers=ended[record_id],
             ))
     return failures

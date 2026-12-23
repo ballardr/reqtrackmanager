@@ -94,9 +94,9 @@ def test_a_link_past_a_required_maximum_is_refused_and_leaves_nothing_behind(cli
     assert rule["refuse_link"] is True
     _post_link(s, p1, s1, s.derives)
     refused = _post_link(s, p1, s2, s.derives, status=409)
-    detail = refused.json()["detail"]
+    detail = refused.json()["detail"]["message"]
     assert 'traceability rule "At most one"' in detail and "allows at most 1" in detail and "would make 2" in detail
-    assert "S2" not in detail and "P1" not in detail
+    assert "S2" not in detail and "P1" not in detail, "the sentence names the rule; the records travel beside it"
     assert _links_from(p1) == 1
     # The refusal left the request usable, and the same record by a second link type adds no record to the count.
     _post_link(s, p1, s1, s.relates)
@@ -144,7 +144,7 @@ def test_a_rule_enforced_only_at_approvals_refuses_a_link_only_on_an_approved_re
     )
     assert resp.status_code == 200, resp.text
     refused = _post_link(s, approved, s2, s.derives, status=409)
-    assert "allows at most 1" in refused.json()["detail"]
+    assert "allows at most 1" in refused.json()["detail"]["message"]
     _patch_rule(s, rule, {"enforce_at": None})
     _post_link(s, p1, s.requirement(STAKEHOLDER_REQUIREMENT, "S3"), s.derives, status=409)
 
@@ -174,7 +174,7 @@ def test_the_record_at_the_other_end_of_the_link_is_judged_by_its_own_rules(clie
     s, _rule, p1, s1, _s2 = _scenario(client, admin_token, "Refuse Far End Org", incoming_rule)
     p2 = s.requirement(PROJECT_REQUIREMENT, "P2")
     _post_link(s, p1, s1, s.derives)
-    detail = _post_link(s, p2, s1, s.derives, status=409).json()["detail"]
+    detail = _post_link(s, p2, s1, s.derives, status=409).json()["detail"]["message"]
     assert 'traceability rule "One derived requirement"' in detail
     assert _links_from(p2) == 0
 
@@ -229,7 +229,7 @@ def test_a_bulk_request_creates_nothing_when_one_link_is_refused(client, admin_t
         headers=auth_headers(s.world.token),
     )
     assert resp.status_code == 409, resp.text
-    assert resp.json()["detail"].startswith("Link 2 of 2: The link was refused by the traceability rule")
+    assert resp.json()["detail"]["message"].startswith("Link 2 of 2: The link was refused by the traceability rule")
     assert _links_from(p1) == 0
 
 

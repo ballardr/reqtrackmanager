@@ -127,7 +127,7 @@ def test_a_record_shows_each_rule_with_a_result_per_requirement(client, admin_to
     assert (unmet["status"], unmet["highest_level"]) == ("incomplete", "warning")
     assert unmet["rules"][0]["leaves"][0] == {
         "path": "", "label": "Links to Requirement (Stakeholder Requirement)", "count": 0, "confirmed": 0, "minimum": 1,
-        "maximum": None, "state": "unmet", "set_aside": 0,
+        "maximum": None, "state": "unmet", "set_aside": 0, "blocking": [], "hidden_blocking": 0,
     }
     assert _record(scenario, stakeholder)["status"] == "not_applicable"
 

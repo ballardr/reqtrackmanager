@@ -66,6 +66,7 @@ from app.modules.traceability.enums import EnforcementPoint, RecordTraceabilityS
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.profile_access import announce, profile_manager, require_may_write
 from app.modules.traceability.rule_schemas import (
+    BlockingRecordOut,
     EffectiveRuleOut,
     HierarchyEdgeOut,
     HierarchyNodeOut,
@@ -102,6 +103,7 @@ from app.services.rbac import (
     require_project_module_enabled,
     require_project_subcomponent_enabled,
 )
+from app.services.refusal_detail import RecordNamer
 
 org_routes = APIRouter()
 project_routes = APIRouter()
@@ -628,6 +630,16 @@ def get_type_traceability_status(
     )
 
 
+def _leaf_status(leaf: rule_evaluation.LeafResult, namer: RecordNamer) -> LeafStatusOut:
+    """One requirement's result, with the linked records in the way that the caller may open."""
+    named, hidden = namer.blockers(leaf.blocking)
+    return LeafStatusOut(
+        path=leaf.path, label=leaf.label, count=leaf.count, confirmed=leaf.confirmed, minimum=leaf.minimum,
+        maximum=leaf.maximum, state=leaf.state, set_aside=leaf.set_aside, blocking=[BlockingRecordOut(**n) for n in named],
+        hidden_blocking=hidden,
+    )
+
+
 @project_routes.get("/status/{artefact_type}/{record_id}", response_model=RecordStatusOut, dependencies=[Depends(_project_part)])
 def get_record_traceability_status(
     project_id: UUID, artefact_type: str, record_id: UUID,
@@ -648,6 +660,7 @@ def get_record_traceability_status(
     context = traceability_status.enforcement_for(db, project)
     held = get_effective_permissions(db, current_user.id, project_id=project.id)
     names_exceptions = permission_satisfied(held, encode_permission(EXCEPTION_ARTEFACT_TYPE, "view"))
+    namer = RecordNamer(db, project, [(b.artefact_type, b.artefact_id) for rule in record.rules for leaf in rule.leaves for b in leaf.blocking])
     outs = []
     for rule in record.rules:
         enforcement = context.for_rule(rule.entry) or traceability_status.Enforcement()
@@ -660,13 +673,7 @@ def get_record_traceability_status(
                 id=rule.exception.exception_id, unique_code=rule.exception.unique_code, title=rule.exception.title,
                 expires_on=rule.exception.expires_on, rule_changed=rule.exception.rule_changed,
             ),
-            leaves=[
-                LeafStatusOut(
-                    path=leaf.path, label=leaf.label, count=leaf.count, confirmed=leaf.confirmed, minimum=leaf.minimum,
-                    maximum=leaf.maximum, state=leaf.state, set_aside=leaf.set_aside,
-                )
-                for leaf in rule.leaves
-            ],
+            leaves=[_leaf_status(leaf, namer) for leaf in rule.leaves],
         ))
     return RecordStatusOut(
         record_id=record_id, status=record.status, highest_level=record.highest_level, rules=outs,

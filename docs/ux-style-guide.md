@@ -499,6 +499,16 @@ A record that can be copied has one **Copy** row in its `{Record} actions` menu,
 - **What a copy carries** is fixed by the server (content, tags and places; never comments, links, approval, status or versions). A type with a richer choice keeps its own dialog row (Copy workflow) and names the reason in `scripts/check_record_copy.py`.
 - **Checked by `scripts/check_record_copy.py`** (empty baseline): a `RecordHeader` with no `copy` fails unless its file is named in the script's `EXEMPT` with the reason the record is not copied.
 
+## Pattern: refusal notice
+
+A refusal by a governance rule (an approval, a status move, a baseline or a link) is one notice that stays on the page, never only a toast.
+
+- **`RefusalNoticeHost`** is mounted once in `Layout`. The API client publishes a 409 whose body is a refusal (`api/refusal.ts`, `refusalOf`); the notice takes focus, shows below the page title and stays until **Dismiss**, a change of page or the next refusal. A caller does not draw its own refusal text; its toast (`toErrorMessage`) points to the notice.
+- **Content:** the headline, then each failed check with the record it concerns and the **Records in the way**, each a link (`BlockingRecords`, `RecordCells`) with its code, status and reason; a record the person may not open is counted ("2 more records you cannot open"), never named; the way forward for the kind (approve the records, change the link, review the links). More than 10 reasons collapse behind **Show all**.
+- **A refusal made while a dialog is open is drawn at the top of that dialog's body** (`useDialogRefusal` in `DialogFrame`, so `Modal` and `SidePanel` alike), because the page's notice lies behind the backdrop; the dialog stays open for another try and Escape still reaches it.
+- **The same list** appears under each unmet rule on the record's Traceability card, so the records in the way are found without a refusal.
+- **Long text** in a title, rule name or reason never changes the grid (`.record-row` is a three-column grid with `CellText`); stories carry `LongText`.
+
 ## Pattern: lifecycle track and Promote
 
 A record with states shows where it is in its life and offers its next forward move in one way on every page, so a person never reads a row of unrelated buttons to find out what happens next.

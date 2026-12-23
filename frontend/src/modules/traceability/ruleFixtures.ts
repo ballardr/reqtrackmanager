@@ -160,13 +160,13 @@ export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): Record
       {
         rule_id: "rule-1", name: "Requirements are verified", level: "required", source: "project", source_name: null, state: "excepted",
         enforced_at: [], not_enforced_reason: "check_not_enabled",
-        leaves: [{ path: "", label: "Links to Action", count: 0, confirmed: 0, minimum: 1, maximum: null, state: "unmet" }],
+        leaves: [{ path: "", label: "Links to Action", count: 0, confirmed: 0, minimum: 1, maximum: null, state: "unmet", blocking: [], hidden_blocking: 0 }],
         excepted_by: { id: "tex-1", unique_code: "TEX-001", title: "Exception", expires_on: "2027-06-30", rule_changed: false },
       },
       {
         rule_id: "rule-2", name: "Requirements derive from a need", level: "warning", source: "profile", source_name: "Safety", state: "met",
         enforced_at: [], not_enforced_reason: null, excepted_by: null,
-        leaves: [{ path: "", label: "Links to Requirement", count: 1, confirmed: 1, minimum: 1, maximum: null, state: "met" }],
+        leaves: [{ path: "", label: "Links to Requirement", count: 1, confirmed: 1, minimum: 1, maximum: null, state: "met", blocking: [], hidden_blocking: 0 }],
       },
     ],
     ...overrides,

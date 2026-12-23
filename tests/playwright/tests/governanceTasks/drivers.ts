@@ -41,7 +41,14 @@ export const DRIVERS: Record<string, Driver> = {
     await page.goto(requirementPath(w, s.dependant.id));
     const card = page.getByRole("region", { name: /Traceability/ }).first();
     await expect(card).toContainText("Not met");
-    return `${await card.innerText()} ${await page.locator("body").innerText()}`;
+    // The card names the linked record in the way and links to it: one step from the problem to its cause.
+    const cause = card.getByRole("link", { name: new RegExp(s.upstream.name) });
+    await expect(cause).toBeVisible();
+    await expect(card).toContainText("is not approved");
+    const answer = `${await card.innerText()} ${await page.locator("body").innerText()}`;
+    await cause.click();
+    await expect(page).toHaveURL(new RegExp(`${requirementPath(w, s.upstream.id)}$`));
+    return answer;
   },
 
   async M2(page, w, s) {
@@ -109,12 +116,26 @@ export const DRIVERS: Record<string, Driver> = {
   async A1(page, w, s) {
     await page.goto(requirementPath(w, s.dependant.id));
     await approveRequirementFromDetail(page).catch(() => undefined);
-    await expect(page.getByText(/approval was refused/i)).toBeVisible();
-    for (const upstream of [s.one, s.two, s.dependant]) {
-      await page.goto(requirementPath(w, upstream.id));
+    // The refusal stays on the page and lists, as links, the linked records that are not approved (not the approved one).
+    const notice = page.getByRole("region", { name: "Refusal" });
+    await expect(notice.getByRole("alert")).toContainText(/approval was refused/i);
+    await expect(notice.getByRole("link", { name: new RegExp(s.one.name) })).toBeVisible();
+    await expect(notice.getByRole("link", { name: new RegExp(s.two.name) })).toBeVisible();
+    await expect(notice.getByRole("link", { name: new RegExp(s.three.name) })).toHaveCount(0);
+    for (const [index, upstream] of [s.one, s.two].entries()) {
+      await notice.getByRole("link", { name: new RegExp(upstream.name) }).click();
+      await expect(page).toHaveURL(new RegExp(`${requirementPath(w, upstream.id)}$`));
       await approveRequirementFromDetail(page);
       await expectCurrentStep(page, "Approved");
+      await page.goto(requirementPath(w, s.dependant.id));
+      await approveRequirementFromDetail(page).catch(() => undefined);
+      if (index === 0) {
+        // What was approved is no longer in the way; what is left still is.
+        await expect(notice.getByRole("link", { name: new RegExp(s.one.name) })).toHaveCount(0);
+        await expect(notice.getByRole("link", { name: new RegExp(s.two.name) })).toBeVisible();
+      }
     }
+    await expectCurrentStep(page, "Approved");
   },
 
   async A2(page, w, s) {

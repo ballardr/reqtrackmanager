@@ -16,6 +16,7 @@ import { X } from "lucide-react";
 import { useMemo, useState, type ReactNode, type RefObject } from "react";
 
 import { t } from "../i18n/strings";
+import { useDialogRefusal } from "./DialogRefusal";
 import { DialogMoveHandle } from "./DialogMoveHandle";
 import { DialogSlotContext } from "./dialogSlots";
 import type { MovableDialog } from "./useMovableDialog";
@@ -38,7 +39,7 @@ export interface DialogGuardFrame {
  * @param onClose Called by the close (x) button.
  * @param guard The unsaved-changes guard's wiring (`useDialogGuard`); omit it for an unguarded dialog.
  * @param move The dialog's movement (`useMovableDialog`); omit it, or pass `null`, for a dialog that stays centred.
- * @param children The dialog body; it scrolls, the header does not.
+ * @param children The dialog body; it scrolls, the header does not. A refusal made while the dialog is open is drawn at its top (`useDialogRefusal`).
  */
 export function DialogFrame({
   title, heading, onClose, guard, move, children,
@@ -48,6 +49,7 @@ export function DialogFrame({
   const registerForm = guard?.registerForm;
   const registerSettled = guard?.registerSettled;
   const slots = useMemo(() => ({ actions, error, registerForm, registerSettled }), [actions, error, registerForm, registerSettled]);
+  const refusal = useDialogRefusal();
 
   return (
     <DialogSlotContext.Provider value={slots}>
@@ -64,7 +66,7 @@ export function DialogFrame({
         </div>
         <div ref={setError} />
       </div>
-      <div ref={guard?.bodyRef} className="dialog-body stack">{children}</div>
+      <div ref={guard?.bodyRef} className="dialog-body stack">{refusal}{children}</div>
     </DialogSlotContext.Provider>
   );
 }

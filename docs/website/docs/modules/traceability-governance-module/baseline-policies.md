@@ -123,6 +123,10 @@ A [traceability rule](./traceability-rules.md) states the links a record is expe
 
 A rule met only by [carried-over links](../../core-features/links-and-traceability.md#carried-over-links) is *inherited*: it fails the check until each link is confirmed or replaced. A record an approved [exception](./exceptions.md) covers passes it.
 
+## What a refusal shows
+
+A refusal is a notice below the page title that stays until it is dismissed, the page changes or another refusal replaces it. It gives the headline, each failed check with the record it concerns, and the **Records in the way**: the linked records that count against a rule (for example a record that is not approved, or a link that has left force), each opening the record. A record the person may not open is counted ("2 more records you cannot open"), never named. The same notice appears when a link is refused as it is made, and the same records are listed under each unmet rule on the record's Traceability card.
+
 ## Preview a baseline
 
 **Preview a baseline** at the foot of the page lists the failures that a baseline taken now would be refused over, for a chosen kind of baseline and stage. It writes nothing. It needs **Manage project governance**, because it names the failing records.

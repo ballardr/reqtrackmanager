@@ -23,7 +23,8 @@ Design decisions:
   an extra switch on whether the answer also blocks the link.
 - Each project judges the ends it holds with its own rules; a link into a related project counts only where the project
   counts links across nesting (`cross_project`), as the status views do.
-- The refusal names the rule and the requirement, never another record.
+- The refusal names the rule and the requirement and carries the records the maximum is counted against; the gate names only
+  those the person may open.
 - Reading only: the check never writes, and an approved exception lifts the refusal because it turns the rule's state to
   excepted.
 
@@ -41,7 +42,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models.project import Project
 from app.modules import registry
-from app.modules.seams import LinkGuard, LinkRefusal, ProposedLink
+from app.modules.seams import BlockingRecord, LinkGuard, LinkRefusal, ProposedLink
 from app.modules.traceability import rules
 from app.modules.traceability.enums import EnforcementPoint, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
@@ -140,9 +141,12 @@ def _ends(project_id: uuid.UUID, link: ProposedLink) -> dict[str, list[uuid.UUID
     return found
 
 
-def _counts(db: Session, project: Project, ends: dict[str, list[uuid.UUID]]) -> dict[_LeafKey, tuple[int, int | None, str, str, TraceabilityState]]:
-    """The records each requirement of a refusing rule counts for each end: `(count, maximum, label, rule name, rule state)`."""
-    found: dict[_LeafKey, tuple[int, int | None, str, str, TraceabilityState]] = {}
+def _counts(
+    db: Session, project: Project, ends: dict[str, list[uuid.UUID]],
+) -> dict[_LeafKey, tuple[int, int | None, str, str, TraceabilityState, tuple[BlockingRecord, ...]]]:
+    """The records each requirement of a refusing rule counts for each end:
+    `(count, maximum, label, rule name, rule state, the records that stand in the way)`."""
+    found: dict[_LeafKey, tuple[int, int | None, str, str, TraceabilityState, tuple[BlockingRecord, ...]]] = {}
     for artefact_type, ids in sorted(ends.items()):
         result = record_statuses(
             db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), only=_refusing,
@@ -157,7 +161,7 @@ def _counts(db: Session, project: Project, ends: dict[str, list[uuid.UUID]]) -> 
                         continue
                 for leaf in rule.leaves:
                     found[(artefact_type, record_id, rule.entry.rule.id, leaf.path)] = (
-                        leaf.count, leaf.maximum, leaf.label, rule.entry.rule.name, rule.state,
+                        leaf.count, leaf.maximum, leaf.label, rule.entry.rule.name, rule.state, leaf.blocking,
                     )
     return found
 
@@ -199,7 +203,7 @@ def refusal(db: Session, project_id: uuid.UUID, link: ProposedLink, snapshot: _S
     project = db.get(Project, project_id)
     if project is None:
         return None
-    for key, (count, maximum, label, name, state) in sorted(
+    for key, (count, maximum, label, name, state, blocking) in sorted(
         _counts(db, project, snapshot.ends).items(), key=lambda item: (item[1][3], item[0][3], str(item[0][1])),
     ):
         if state != TraceabilityState.UNMET or maximum is None or count <= maximum or count <= snapshot.counts.get(key, 0):
@@ -210,6 +214,7 @@ def refusal(db: Session, project_id: uuid.UUID, link: ProposedLink, snapshot: _S
                 f"and this link would make {count}. Remove another link, ask for an approved exception or ask for the rule to change."
             ),
             log={"rule": str(key[2]), "requirement": key[3] or "root", "count": count, "maximum": maximum},
+            check_name=name, record=(key[0], key[1]), blockers=blocking,
         )
     return None
 

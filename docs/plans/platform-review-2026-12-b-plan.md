@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b and 16c are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c and 16d are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-41 / 52 phases complete. Next: Phase 16d.
+42 / 52 phases complete. Next: Phase 16e.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@
 | 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [x] |
 | 16b | Governance usability: withdrawing with a successor records the Supersedes link | 22 | [x] |
 | 16c | Governance usability: ask for a link on an approved record to be removed or confirmed without the Link permission | 22 | [x] |
-| 16d | Governance usability: an approval refusal names the blocking records, with links | 22 | [ ] |
+| 16d | Governance usability: an approval refusal names the blocking records, with links | 22 | [x] |
 | 16e | Governance usability: one governance starting page with each setting's source, lock and who can change it | 22 | [ ] |
 | 16f | Governance usability: rule condition values chosen from the allowed set, with labels | 22 | [ ] |
 | 17 | Policy export for profiles and traceability | 23 | [ ] |
@@ -586,6 +586,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** naming a record the person may not read.
 - **Outcome:** one shared refusal notice that stays on the page, lists the blocking records the person may open with links and states the way forward; the same for link-time and baseline refusals.
 - **Tests:** backend (readable records only), Storybook, Playwright (M1 and A1).
+
+- **Done 2026-12-23:** see `docs/decisions.md` ("Phase 16d, a refusal names the blocking records"), `docs/modules.md` section 4l46 and the style guide's "Pattern: refusal notice". Every refusal (approval, move, baseline, link) has one 409 body (`services/refusal_detail.py`) whose failures carry the blocking records the person may open (others are counted, never named); `RefusalNoticeHost` in `Layout` draws it as a notice that stays on the page, and a refusal made in an open dialog is drawn in the dialog. The Traceability card lists the same records under each unmet rule. The link refusal body changed from a string to an object (unreleased). Also fixed a stale `test_a_decision_follows_the_setting` (propose and submit are one move). Playwright: all 17 governance tasks pass (M1, A1 rewritten; M4 found the dialog case).
 
 ### Phase 16e. Governance usability: one governance starting page (item 22)
 

@@ -538,7 +538,7 @@ def test_organisation_bundle_round_trip_keeps_requirements_and_exemptions(client
 
 def test_a_decision_follows_the_setting(client, admin_token):
     from app.modules.decisions.models import Decision
-    from app.modules.decisions.service import propose_decision, submit_decision_for_review
+    from app.modules.decisions.service import submit_decision_for_review
     from app.modules.decisions.tests.test_decisions_api import _base as _decision_base
     from app.modules.decisions.tests.test_decisions_workflow import (
         _create_decision,
@@ -556,7 +556,6 @@ def test_a_decision_follows_the_setting(client, admin_token):
     try:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, user_id)
         submit_decision_for_review(db, decision, user_id)
         db.commit()
     finally:

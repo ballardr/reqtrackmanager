@@ -54,6 +54,7 @@ from app.services.link_authoring import create_link_for_artefact, usable_options
 from app.services.link_graph import ArtefactResolver
 from app.services.placements import MAX_PLACEMENTS_PER_RECORD, PlacementPair, placement_text, resolve_pairs
 from app.services.project_hierarchy import get_project_chain_ids
+from app.services.refusal_detail import message_of
 from app.services.relationships import create_link, get_links_touching_many
 from app.services.requirements import (
     create_requirement,
@@ -540,7 +541,7 @@ def _copy_links(
                 db.flush()
             result.links_copied += 1
         except HTTPException as exc:
-            result.skipped.append(SkippedItem("link", label, str(exc.detail)))
+            result.skipped.append(SkippedItem("link", label, message_of(exc)))
         except Exception as exc:  # a rule error from `create_link` for a type pair the copy cannot take
             logger.info("link not copied on make independent: %s", exc)
             result.skipped.append(SkippedItem("link", label, str(exc)))
@@ -667,7 +668,7 @@ def make_independent(
             created.link.note = f"Made independent from {original_code}"
         result.related_link_made = True
     except HTTPException as exc:
-        result.skipped.append(SkippedItem("link", original_code, str(exc.detail)))
+        result.skipped.append(SkippedItem("link", original_code, message_of(exc)))
     place = placement_text(db, [pair])[0]
     _audit(db, project, actor.id, original, "alias_made_independent", {
         "code": alias_code, "place": place, "new_requirement_id": str(copy.id),

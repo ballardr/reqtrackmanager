@@ -29,7 +29,7 @@ flowchart LR
     E -->|"yes"| OK["Link created"]
 ```
 
-Either side can say no, and the message names which rule refused. Restrictions and rules apply **when a link is made**: changing one never deletes or changes a link that already exists. Links that supersede (a decision superseding another) have a fixed meaning and their own action, so they are never offered as a general link and are not affected by rules.
+Either side can say no, and the notice names which rule refused and lists the records in the way, each with a link (a record you may not open is counted, not named). Restrictions and rules apply **when a link is made**: changing one never deletes or changes a link that already exists. Links that supersede (a decision superseding another) have a fixed meaning and their own action, so they are never offered as a general link and are not affected by rules.
 
 ## Link types for one project
 

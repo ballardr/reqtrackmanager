@@ -364,7 +364,7 @@ def transition_stage(
     except WorkflowConflict as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except BaselineRefused as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc)) from exc
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(exc, db, project)) from exc
     _notify_stage_transition(db, project, stage, current_user.id)
     db.commit()
     db.refresh(stage)
