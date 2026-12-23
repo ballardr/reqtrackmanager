@@ -114,7 +114,9 @@ class LinkGraphOut(BaseModel):
     project, in any state; or, for a core record that is not approved, a stakeholder,
     project administrator or manager role). `can_propose` is whether they may link it
     at all, including by proposing a link on a change request once it is approved. A
-    client uses both to hide controls that would only answer 403."""
+    client uses both to hide controls that would only answer 403. `link_blocked_by` says why `can_link` is false:
+    `approved` (a default role and an approved requirement: the Link permission is needed) or `permission` (no right to
+    link the type); a person without `can_link` may ask the Link holders to remove or confirm a link."""
 
     root: LinkGraphNode
     nodes: list[LinkGraphNode]
@@ -124,5 +126,6 @@ class LinkGraphOut(BaseModel):
     unavailable_count: int
     can_link: bool = False
     can_propose: bool = False
+    link_blocked_by: Literal["approved", "permission"] | None = None
     review_count: int = 0  # links of the root marked for review, including those whose other record the viewer cannot open
     hidden_review_count: int = 0  # of those, how many point to a record the viewer cannot open (named by nothing here)

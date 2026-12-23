@@ -316,14 +316,19 @@ def active_users(db: Session, user_ids: Iterable[uuid.UUID]) -> list[User]:
     ))
 
 
+def project_audience(db: Session, project: Project) -> set[uuid.UUID]:
+    """The people who might hold a right over a project's records: its members and its organisation's administrators."""
+    admins = db.scalars(select(UserOrgRole.user_id).where(
+        UserOrgRole.organization_id == project.organization_id, UserOrgRole.role == OrgRole.ORG_ADMIN,
+    ))
+    return get_project_member_user_ids(db, project.id) | set(admins)
+
+
 def _approver_pool(db: Session, place: Place) -> set[uuid.UUID]:
     """The people who might hold an approval right: a project's members and its organisation's administrators, or every
     member of the organisation for a record it owns."""
     if place.project is not None:
-        admins = db.scalars(select(UserOrgRole.user_id).where(
-            UserOrgRole.organization_id == place.organization_id, UserOrgRole.role == OrgRole.ORG_ADMIN,
-        ))
-        return get_project_member_user_ids(db, place.project.id) | set(admins)
+        return project_audience(db, place.project)
     return set(db.scalars(select(UserOrgRole.user_id).where(UserOrgRole.organization_id == place.organization_id)))
 
 

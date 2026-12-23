@@ -20,6 +20,8 @@ Design decisions:
   the results that read a table it names; a delete drops those that read a table it names or one its foreign keys cascade
   to or clear; a row or advisory lock (taken so that later reads see the latest rows), a savepoint rollback, any other
   statement and the end of a transaction drop everything. `KEEPS_LOOKUPS` exempts a lock that guards no marked table.
+- A read's key holds the values of an `IN` list as a set, so the same ids listed in another order (a Python `set` iterates in
+  an order that differs between runs) are the same lookup and a request's statement count does not depend on it.
 - A function's answer is kept only when everything it read was a marked table, it is dropped by a write to any marked
   table, and it is neither used nor kept while the session holds an unsaved change to a marked object.
 - A read that locks, refreshes or populates existing objects, loads a column or a relationship, streams, or returns a
@@ -48,6 +50,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.result import FrozenResult, Result
 from sqlalchemy.orm import DeclarativeBase, ORMExecuteState, Session
+from sqlalchemy.sql.elements import BindParameter
 from sqlalchemy.sql.selectable import Select
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -328,6 +331,19 @@ def _hashable(value: Any) -> Any:
     return (type(value), value)
 
 
+def _bind_key(bind: BindParameter) -> Any:
+    """A bound value as part of a cache key; the values of an `IN` list are a set, because the order they are listed in
+    (a Python `set` iterates in an order that differs between runs) does not change the rows returned.
+
+    Raises:
+        TypeError: If the value cannot be made hashable.
+    """
+    value = bind.effective_value
+    if bind.expanding and isinstance(value, list | tuple | set | frozenset):
+        return frozenset(_hashable(item) for item in value)
+    return _hashable(value)
+
+
 def _keepable(frozen: FrozenResult) -> bool:
     """Whether no row holds a mutable value a caller could change for the next reader."""
     for row in frozen.data:
@@ -403,7 +419,7 @@ def _do_orm_execute(state: ORMExecuteState) -> Result | None:
     try:
         key = (
             id(state.session), shape.key,
-            tuple(_hashable(bind.effective_value) for bind in shape.bindparams),
+            tuple(_bind_key(bind) for bind in shape.bindparams),
             _hashable(state.parameters or {}),
         )
     except TypeError:

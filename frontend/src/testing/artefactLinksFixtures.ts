@@ -84,6 +84,7 @@ export function buildLinksApi(overrides: Partial<ArtefactLinksApi> = {}): Artefa
     createMany: fn(async () => undefined),
     remove: fn(async () => undefined),
     confirm: fn(async () => undefined),
+    requestChange: fn(async () => undefined),
     replace: fn(async () => undefined),
     ...overrides,
   };

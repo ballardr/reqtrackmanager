@@ -69,6 +69,7 @@ const en = {
       record_review_due: "A record is due for review",
       record_review_overdue: "A record review is overdue",
       link_review_required: "A link needs review because a linked record left force",
+      link_change_requested: "Someone asked you to remove or confirm a link",
       record_stale_reminder: "A record has had no activity for some time",
       record_abandoned_stale: "A record was abandoned automatically after no activity",
     },
@@ -3491,6 +3492,19 @@ const en = {
     confirmLabel: (phrase: string, target: string) => `Confirm link: ${phrase} ${target}`,
     confirmed: "Link confirmed.",
     confirmFailed: "Could not confirm this link.",
+    requestRemoval: "Request removal",
+    requestConfirmation: "Request confirmation",
+    requestRemovalTitle: "Request removal of this link",
+    requestConfirmationTitle: "Request confirmation of this link",
+    requestReasonLabel: "Reason",
+    requestSend: "Send request",
+    requestSent: "Request sent to the people who hold the Link permission.",
+    requestFailed: "Could not send the request.",
+    requestBlocked: {
+      approved:
+        "Links of an approved requirement can be changed directly only with the Link permission. Ask the people who hold it.",
+      permission: "Changing links needs the Link permission. Ask the people who hold it.",
+    },
     reviewPill: "Review required",
     reviewKind: { withdrawn: "Withdrawn", rejected: "Rejected", abandoned: "Abandoned" },
     reviewTitle: (kind: string) =>
@@ -4268,6 +4282,8 @@ const en = {
     lifecycleSkip: "Allow a record of this project to be moved past the steps between its state and a later one, with a reason that is recorded in its history.\nA record can skip only steps that the person moving it may carry out themselves, never a step that needs an approval, and never a step the organisation requires.\nOff by default. The organisation can forbid it for all its projects.",
     lifecycleSkipForbidden: "No project of the organisation may skip steps, whatever its own setting. A project listed under Exempt projects is not bound by this.",
     lifecycleSkipTarget: "The later step the record moves to. Each option names the steps it passes over. The permission to carry out each of those steps, and the target's own permission, are checked when you save.",
+    linkRequestReason:
+      "Why the link should be removed or confirmed. The reason is sent to the people who hold the Link permission and is recorded in the history of the record.",
     lifecycleSkipReason: "Why the steps are skipped. The reason is recorded with the move in the record's history, which names each skipped step.",
     lifecycleRequired: "Require a state to be used by every project of the organisation. A project cannot turn a required state off, and a project that had turned it off uses it again from now on; its records are not changed.\nA project listed under Exempt projects is not bound by the requirement.",
     lifecycleExemptProject: "The project that the requirement, or the ban on skipping steps, does not bind. Its own choice applies again.",

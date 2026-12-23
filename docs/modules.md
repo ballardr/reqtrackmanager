@@ -4611,6 +4611,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | Approval requested | `record_approval_requested` | A move enters the step whose next step is a gated state on the path (Under review before Approved; the earlier step when a project turned the review off) | People for whom the type's own `entry_guard` accepts a move into the gated state, among the project's members and the organisation's administrators, except the actor and a creator whom approval separation bars |
 | Decided | `record_decided` | A move enters a gated state on the path (approved) or one of `LifecycleDefinition.refusal_states` (rejected) | The record's creator and owners (users, and the members of groups), except the actor |
+| Link change requested | `link_change_requested` | A person who may not change a link asks for it to be removed or confirmed (§4l45) | People who hold the Link permission on the page record's type and may open it, else the project's managers, except the requester |
 | New comment | `comment_added` | A comment is added | The record's owners and its subscribers (users, and the members of watching groups; §4l29), except the author |
 
 - **Who is told.** Only a person who may already open the record: the link graph's visibility rule (`ArtefactResolver`) for a project record, membership of the organisation (with the module on) for an organisation-owned one, which `services.record_notices` reads through `get_organization_artefact_summary`. The person who acted is never told. Owners come from the `owner` and `assignee` fields the module already declares as `PrincipalReference`s, so a group owner reaches every member (users and groups on parity); a type with no such field notifies only the creator and commenters.
@@ -5015,6 +5016,26 @@ flowchart LR
 - **Declarations.** `ModuleDefinition.no_screen[key]` gives the reason an operation is Not for people (a probe, a callback, a machine route); `interface_gaps[key]` names a Known gap and its owner. The key is `METHOD /path` (glob allowed), `LIFECYCLE <type>` for a state path with no record-page move, or `FIELD <operation>#<field>` for a settings field no screen sends. Core entries are in `services/interface_declarations_core.py`; a module's are in its own `interface_declarations.py`.
 - **Tiers.** A match is `exact`, `literal` (a path literal in a file with calls), `catalogue` (a route the server lists and the screen follows, such as reports), `dynamic` or `suffix` (a base path held in a value the scan cannot resolve, accepted only inside the owning module). The scan is static and heuristic: a client built by a factory (`buildRecordApi(base, segment)`) resolves to the path of every base its callers pass, however many factories are chained, but it cannot follow a URL held in an object property or built from server data, so an undeclared Gap is `unreferenced` (no frontend text names the route) or `unresolved` (named, no call resolved) and is confirmed in the running application.
 - **Checks.** `--check` fails an undeclared Gap, a declaration that matches nothing and a declaration a screen has since overtaken. The browser walk `tests/playwright/tests/interface-coverage-walk.spec.ts` opens each screen the report names for the role it gives and fails on a server error, and on a request for a read that a `no_screen` entry says only API and agent clients make (`READS_FOR_CLIENTS`), so such a declaration is confirmed in the running application. A Known gap is a missing control with an owner; a route whose reachability is merely unconfirmed is not a valid state, it is confirmed and then declared Not for people, retired or built. Run `python scripts/interface_coverage.py --write` after a change to routes or screens.
+
+### 4l45. Asking the Link holders to remove or confirm a link
+
+A person who may not change a link (a default role on an approved requirement, or no Link permission on the record's type) asks the people who can, through `POST /projects/{id}/artefacts/{type}/{id}/links/{link_id}/request` (`services/link_requests.py`).
+
+```mermaid
+flowchart LR
+    G["link-graph: can_link, link_blocked_by"] --> M["Row menu: Request removal, Request confirmation"]
+    M --> Q["request_link_change"]
+    Q -->|"change_requested"| A["Audit event in each project the link touches"]
+    Q --> D["after commit: send_link_request_notice"]
+    D --> H["Holders of the Link permission, else project managers"]
+```
+
+- **Checks.** The record and the link are visible to the person; a removal names a typed link whose type has no dedicated endpoint; a confirmation names a link with a note or a review mark; the reason is 1 to 500 characters. A person who may change the link directly (the Link or Manage permission, or a default role on a record whose ends are not approved requirements) is refused with 409, so a request never replaces an available action. No other right is needed: a person who can see a wrong link can say so.
+- **What is stored.** Nothing but the audit event (`action: change_requested`, `requested`, `reason`) and the notifications. The request is not tracked as pending; a Link holder acts through the ordinary remove and confirm routes.
+- **Recipients** are found after the commit: project members and organisation administrators who hold `link` or `manage` on the type and may open the record; when none do, the project's managers who may open it. A far end a recipient may not open is not named.
+- **The graph** tells the panel why direct change is unavailable (`link_blocked_by`: `approved` or `permission`), which it shows in the menu beside the request rows.
+- **Change requests.** A `remove_link` change request names any same-project typed link that touches the requirement, not only a link to another requirement; a link with a dedicated action is refused. The change request carries `proposed_link_label`, the link as its reader sees it. Confirmation is never part of a change request.
+- No MCP tool is added: a request is addressed to people, and `confirm` and `replace` have none either.
 
 ---
 

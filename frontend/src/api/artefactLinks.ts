@@ -85,6 +85,8 @@ export interface LinkGraph {
   can_link: boolean;
   /** The caller may link the root at all, including by proposing a link on a change request once it is approved. */
   can_propose: boolean;
+  /** Why `can_link` is false: `approved` (a default role and an approved requirement) or `permission` (no right to link the type). */
+  link_blocked_by?: "approved" | "permission" | null;
   /** Links of the root marked for review, including those to records the viewer cannot open. */
   review_count?: number;
   /** Of `review_count`, how many point to a record the viewer cannot open (named by nothing). */
@@ -206,8 +208,16 @@ export interface ArtefactLinksApi {
   remove(projectId: string, type: string, id: string, linkId: string): Promise<void>;
   /** Confirms a carried-over link: removes its note, so it counts as a link a person stands behind. */
   confirm(projectId: string, type: string, id: string, linkId: string): Promise<void>;
+  /** Asks the people who hold the Link permission to remove or confirm a link the caller may not change. */
+  requestChange(projectId: string, type: string, id: string, linkId: string, request: LinkChangeRequest): Promise<void>;
   /** Replaces a link marked for review with a link of the same type and direction to another record. */
   replace(projectId: string, type: string, id: string, linkId: string, other: ReplacementLink): Promise<void>;
+}
+
+/** What a request to the Link holders asks and why. */
+export interface LinkChangeRequest {
+  action: "remove" | "confirm";
+  reason: string;
 }
 
 /** The record a link marked for review is pointed at instead. */
@@ -271,6 +281,9 @@ export const artefactLinksApi: ArtefactLinksApi = {
   confirm: async (projectId, type, id, linkId) => {
     await api.post(`${base(projectId, type, id)}/links/${linkId}/confirm`);
     notifyRecordRelationsChanged();
+  },
+  requestChange: async (projectId, type, id, linkId, request) => {
+    await api.post(`${base(projectId, type, id)}/links/${linkId}/request`, request);
   },
   replace: async (projectId, type, id, linkId, other) => {
     await api.post(`${base(projectId, type, id)}/links/${linkId}/replace`, other);

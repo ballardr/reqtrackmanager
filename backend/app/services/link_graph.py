@@ -29,6 +29,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -376,12 +377,19 @@ def is_locked_requirement(db: Session, artefact_type: str, artefact_id: uuid.UUI
     return version is not None and is_locked(version)
 
 
-def _can_link_record(db: Session, resolver: ArtefactResolver, artefact_type: str, artefact_id: uuid.UUID) -> bool:
-    """Whether the user may add and remove links on this record now: `link`/`manage` always, a
-    default role only while the record is not an approved requirement."""
+def _link_access(
+    db: Session, resolver: ArtefactResolver, artefact_type: str, artefact_id: uuid.UUID,
+) -> tuple[bool, Literal["approved", "permission"] | None]:
+    """Whether the user may add and remove links on this record now, and when not, why: `link`/`manage` always, a
+    default role only while the record is not an approved requirement. The reason is `"approved"` for a default role
+    stopped by an approved requirement and `"permission"` for a person with no right to link the type."""
     if resolver.can_link(artefact_type):
-        return True
-    return resolver.has_default_link_role(artefact_type) and not is_locked_requirement(db, artefact_type, artefact_id)
+        return True, None
+    if not resolver.has_default_link_role(artefact_type):
+        return False, "permission"
+    if is_locked_requirement(db, artefact_type, artefact_id):
+        return False, "approved"
+    return True, None
 
 
 def _review_mark(link: ArtefactLink, from_key: _Key) -> LinkReviewMark | None:
@@ -569,11 +577,12 @@ def build_link_graph(
         1 for edge in walk.edges.values()
         if edge.review is not None and (edge.from_type, edge.from_id) == root_key and edge.review.ended_side == "to"
     )
+    can_link, blocked_by = _link_access(db, resolver, root_type, root_id)
     return LinkGraphOut(
         root=root, nodes=list(walk.nodes.values()), edges=list(walk.edges.values()),
         truncated=walk.truncated or resolver.related_truncated,
         hidden_count=len(walk.hidden), unavailable_count=len(walk.unavailable),
-        can_link=_can_link_record(db, resolver, root_type, root_id),
+        can_link=can_link, link_blocked_by=blocked_by,
         can_propose=resolver.can_propose_link(root_type),
         review_count=root_review + walk.hidden_review, hidden_review_count=walk.hidden_review,
     )

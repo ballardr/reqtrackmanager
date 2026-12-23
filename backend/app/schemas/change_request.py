@@ -188,6 +188,9 @@ class ChangeRequestOut(ProjectScopedRow):
     proposed_links: list[ProposedLinkOut] = []
     proposed_link_count: int = 0
     proposed_link_id: UUID | None = None
+    # REMOVE_LINK on the detail read: the link to remove as the viewer reads it ("Depends on DEC-003 title"), with the
+    # far end named only when the viewer may open it.
+    proposed_link_label: str | None = None
 
 
 class ChangeRequestDecision(BaseModel):

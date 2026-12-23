@@ -589,6 +589,7 @@ export type CoreNotificationType =
   | "record_review_due"
   | "record_review_overdue"
   | "link_review_required"
+  | "link_change_requested"
   | "record_stale_reminder"
   | "record_abandoned_stale";
 
@@ -2202,6 +2203,8 @@ export interface ChangeRequest extends ProjectScopedRow {
   /** REMOVE_LINK-only — the existing `RequirementLink` row to remove on
    * approval. */
   proposed_link_id: string | null;
+  /** REMOVE_LINK only (detail read): the link to remove as the viewer reads it ("Depends on DEC-003 Title"). */
+  proposed_link_label?: string | null;
 }
 
 /** One link proposed on a change request, read from the requirement's side. */

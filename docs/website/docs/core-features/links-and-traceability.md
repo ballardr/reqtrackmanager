@@ -143,6 +143,24 @@ You need to view the record you link to, and one of these on the record you link
 
 The panel shows its add and remove controls only to people who may use them on that record. Other kinds of record (a decision, a pain point, …) need the Link or Manage permission. API clients and AI assistants use the same rules through one general endpoint that works from either end for any pair of records (the MCP tools `list_artefact_link_types`, `search_artefact_link_candidates`, `list_artefact_link_browse`, `create_artefact_link` and `delete_artefact_link`, in [write mode](../api-integrations/ai-assistants-mcp/overview.md)). A link between a record and an approved requirement follows the project's [change request rule for links](requirements-management.md#traceability-links) if one is set. A pair already linked the same way is refused, and so is the mirror image of a two-way link type such as "Related to".
 
+## Asking for a link to be removed or confirmed
+
+A person who may not change a link directly cannot remove or confirm it. This applies to a stakeholder, project administrator or project manager on an approved requirement, and to anyone without the **Link** or **Manage** permission on the kind of record. The row menu (**Actions for link**) then offers a request instead: **Request removal**, and **Request confirmation** for a [carried-over link](#carried-over-links) or a link marked for review. The menu says why the link cannot be changed directly.
+
+```mermaid
+flowchart LR
+    P["Person without the Link permission"] --> R["Request removal or confirmation, with a reason"]
+    R --> A["Audit event on the link"]
+    R --> N["Notification to the people who hold the Link permission"]
+    N --> H["A Link holder removes or confirms the link"]
+```
+
+- The reason is required (up to 500 characters). It is recorded in the history of the link and sent in the notification, which names the record, the link and the person asking.
+- A request changes nothing. The link stays until a person who holds the **Link** or **Manage** permission removes or confirms it from the same panel.
+- The notification goes to every person who holds the Link permission on that kind of record and may open it. When nobody holds it, the project managers are told, because they can grant it.
+- A person who may change the link themselves is told to do so instead of asking. A link that belongs to its own action (a decision *superseding* another) cannot be removed here, so only a confirmation can be requested for it.
+- In a project that [requires a change request for links](requirements-management.md#traceability-links), a removal from an approved requirement is proposed as a change request, whatever the kind of record at the other end; confirmation is always a request to the Link holders, because a change request cannot carry it.
+
 ## Expected links, matrices and coverage
 
 Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). Switching it off changes nothing on this page.

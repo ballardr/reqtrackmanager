@@ -12,7 +12,7 @@ Action counts come from one AI session per task and vary by a few steps between 
 | M2 Withdraw a decision and name its successor | Member | Pass, 46 (withdrew, reinstated, linked and withdrew again: the successor was stored and shown nowhere) | Pass, 12 (the outcome line links the successor) |
 | M3 Abandon a draft with a reason | Member | Pass, 11 | Pass, 10 |
 | M4 Make a link a rule refuses | Member | Fail, 40 (asked for an exception; the note beside the rule said "Not enforced" although the link was refused) | Pass, 24 |
-| M5 Find and clear a marked link | Member | Fail, 47 (the person was a stakeholder without the Link permission; the refusal offered a change request that cannot remove a link) | Pass, 12 (project manager); the stakeholder case is phase 16c |
+| M5 Find and clear a marked link | Member | Fail, 47 (the person was a stakeholder without the Link permission; the refusal offered a change request that cannot remove a link) | Pass, 12 (project manager); a stakeholder asks the Link holders from the row menu (phase 16c) |
 | A1 Approve a record whose linked records are not approved | Approver | Pass, 21 | Pass, 27 |
 | A2 Bring back a withdrawn record | Approver | Pass, 10 | Pass, 10 |
 | A3 See what a baseline will check before it is created | Approver | Pass, 15 | Pass, 14 |
@@ -40,7 +40,7 @@ The checks of P1, P2 and G4 were too strict or read the wrong list; they were co
 | 6 | A locked setting or a module kept on said what locked it but not who can change it. | P4, P5 | Fixed: both notes say an organisation administrator can change it. Naming the person is 16e. |
 | 7 | The baseline preview named records by code only, as plain text. | A3 | Fixed: each code links to its record. |
 | 8 | The reason's Kind was a text box; the person had to know the seven values. | G4 | Fixed: a select in the organisation and project lists and in the Add dialog (`DefinitionList` takes `options`). |
-| 9 | A refused removal said to propose a change request, which cannot remove or confirm a link. | M5 | Message fixed. Letting such a person ask for the removal is 16c. |
+| 9 | A refused removal said to propose a change request, which cannot remove or confirm a link. | M5 | Message fixed. 16c: the row menu offers Request removal and Request confirmation, sent to the Link holders. |
 | 10 | An approval refusal is a toast naming the rule and a count but not the blocking records. | M1, A1 | 16d. |
 | 11 | Governance settings are spread over Project admin (Profiles, Own profiles, Approval, Review, Link review, Baseline policy, Configuration requirements, Traceability rules, Health) and Lifecycles; profile rows in the project list are not links; End reasons sit in a collapsed section under Projects. | P4, P5, G2, G4 | 16e. |
 | 12 | A rule condition on Status takes typed text; the allowed values are not offered. | P2 | 16f. |
@@ -52,7 +52,7 @@ The checks of P1, P2 and G4 were too strict or read the wrong list; they were co
 | --- | --- |
 | One term per thing | Withdrawn and Abandoned read the same on the record, the actions menu, the dialogs and the reason lists in every run; Rejected and Completed were not exercised by the tasks. "Rule" (traceability), "check" (baseline), "policy" (a project's settings of one kind) and "profile" (an organisation bundle) were used correctly by the testers without help; the one misreading was "Not enforced" (finding 3). |
 | One place to start, with each setting's source and lock | Not met: the settings are under two menus and a profile table whose rows do not open the profile (finding 11). The source and lock show on the setting itself (pills, lock notes) and, after finding 6, say who can change them. 16e. |
-| A refusal names the rule, the blocking record and the way forward, with links | Partly met: link-time refusals name the rule, the limit and the way forward; approval refusals name the rule and a count only (finding 10); removal refusals now name the Link permission (finding 9). 16c, 16d. |
+| A refusal names the rule, the blocking record and the way forward, with links | Partly met: link-time refusals name the rule, the limit and the way forward; approval refusals name the rule and a count only (finding 10); removal refusals name the Link permission and the row offers a request to its holders (finding 9, 16c); 16d for approvals. |
 | A preview of effect before a rule, profile or policy is saved | Met for baselines (Preview a baseline), policy files (import preview) and now rules (finding 4). A profile has an Effect on projects table on its overview. |
 | State, padlocks and reasons visible without opening a dialog | Met for lifecycle steps (padlock with reason), locked settings and modules kept on. |
 | Empty states say what to do next | Met on the rules list and the profile list in every run; the read-only member's empty actions menu is finding 13. |
@@ -101,7 +101,7 @@ flowchart LR
 | Phase | Change | Decided by |
 | --- | --- | --- |
 | 16b | Withdrawing with Replaced by also creates (or reuses) the typed Supersedes link, so the replacement is recorded once and appears in the Links panel of both records. | User |
-| 16c | A person without the Link permission can ask for a link on an approved record to be removed or confirmed (a change request that carries removals, or a request to a Link holder). | User |
+| 16c | A person without the Link permission can ask for a link on an approved record to be removed or confirmed: a request to the Link holders, and a change request that removes a link to any kind of record. | User |
 | 16d | An approval refusal lists the blocking records with links, as a notice that stays on the page, shared by every refusal. | User |
 | 16e | One governance starting page listing every governance setting with its source and lock and the people who can change it; profile rows open the profile; End reasons reachable from it. | User |
 | 16f | A rule condition on Status (and any property with a closed set) offers the allowed values, with their labels. | Agent |

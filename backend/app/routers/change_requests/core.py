@@ -29,6 +29,7 @@ from app.models.file import FileAsset
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement, RequirementVersion
+from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.schemas.change_request import (
     CHANGEABLE_REQUIREMENT_FIELDS,
@@ -40,7 +41,12 @@ from app.services import change_request_list as list_service
 from app.services import engagement
 from app.services.actions import get_requirement_action_in_project
 from app.services.audit import log_event
-from app.services.change_request_links import ProposedLinkProblem, check_proposed_link, describe_links
+from app.services.change_request_links import (
+    ProposedLinkProblem,
+    check_proposed_link,
+    describe_links,
+    removed_link_label,
+)
 from app.services.change_request_summary import CHANGE_REQUEST_ARTEFACT_TYPE, CHANGE_REQUEST_CODE_PREFIX
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_texts
@@ -145,6 +151,10 @@ def _to_out(
         proposed_links=describe_links(db, project, current_user_id, list(version.proposed_links)) if project else [],
         proposed_link_count=len(version.proposed_links),
         proposed_link_id=version.proposed_link_id,
+        proposed_link_label=(
+            removed_link_label(db, cr.project_id, current_user_id, version.proposed_link_id, cr.requirement_id)
+            if with_links and cr.kind == ChangeRequestKind.REMOVE_LINK else None
+        ),
     )
 
 
@@ -365,12 +375,19 @@ def draft_change_request(
             link = db.get(ArtefactLink, payload.proposed_link_id)
             if (
                 link is None
-                or link.source_type != ArtefactType.REQUIREMENT
-                or link.target_type != ArtefactType.REQUIREMENT
-                or requirement.id not in (link.source_id, link.target_id)
+                or (ArtefactType.REQUIREMENT.value, requirement.id) not in (
+                    (link.source_type, link.source_id), (link.target_type, link.target_id)
+                )
                 or link.source_project_id is not None  # change requests cover same-project links only
+                or link.link_type_id is None  # a structural link is managed from its own section
             ):
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid proposed_link_id.")
+            link_type = db.get(RequirementLinkTypeDefinition, link.link_type_id)
+            if link_type is not None and link_type.dedicated_endpoint:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f'"{link_type.forward_name}" links belong to their own action and cannot be removed here.',
+                )
     else:
         # NEW_REQUIREMENT ignores changed_fields entirely (there's no
         # existing version to diff against) but still needs the fields a

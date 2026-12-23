@@ -212,7 +212,7 @@
   {
     "address": "/orgs/:orgId/resources/stakeholders-org-groups",
     "role": "Organisation member",
-    "operations": 224
+    "operations": 225
   },
   {
     "address": "/orgs/:orgId/resources/workflows",
@@ -232,7 +232,7 @@
   {
     "address": "/orgs/:organizationId/modules/product_feedback/requests/:requestId",
     "role": "Organisation member",
-    "operations": 120
+    "operations": 121
   },
   {
     "address": "/orgs/:organizationId/modules/stakeholders/personas/:personaId",
@@ -277,7 +277,7 @@
   {
     "address": "/projects/:projectId/actions",
     "role": "Project member",
-    "operations": 13
+    "operations": 14
   },
   {
     "address": "/projects/:projectId/actions/:actionId",

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.models.enums import LinkFlow, LinkNestingScope
 from app.schemas.link_type import ArtefactTypeOut
+from app.services.link_requests import LinkChange
 
 
 class LinkOrientation(str, enum.Enum):
@@ -63,6 +64,14 @@ class ArtefactLinkReplace(BaseModel):
     other_type: str
     other_id: UUID
     other_project_id: UUID | None = None
+
+
+class ArtefactLinkChangeRequest(BaseModel):
+    """Payload to ask the holders of the Link permission to remove or confirm a link the caller may not change: `action`
+    (`remove` or `confirm`) and the caller's `reason`."""
+
+    action: LinkChange
+    reason: str
 
 
 #: Most links one bulk request may create (a create form's quick-link chips).

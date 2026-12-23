@@ -347,7 +347,7 @@ def create_link_for_artefact(
     return CreatedLink(link=link, link_type=link_type, outgoing=outgoing, other_type=other_type, other=other)
 
 
-def _touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactLink:
+def touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactLink:
     """The link `link_id` when it has the page artefact at one end, else 404."""
     link = db.get(ArtefactLink, link_id)
     if link is None or (artefact_type, artefact_id) not in (
@@ -357,7 +357,7 @@ def _touching_link_or_404(db: Session, link_id: uuid.UUID, artefact_type: str, a
     return link
 
 
-def _other_end_project(
+def other_end_project(
     db: Session, project: Project, user_id: uuid.UUID, link: ArtefactLink, artefact_type: str, artefact_id: uuid.UUID,
 ) -> Project:
     """The project of the far end of a link the page artefact is changing: `project` for a same-project link.
@@ -418,8 +418,8 @@ def confirm_link_for_artefact(
     resolver = ArtefactResolver(db, project, user_id)
     require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)
-    link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
-    other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    other_project = other_end_project(db, project, user_id, link, artefact_type, artefact_id)
     require_unlocked_for_role(
         db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
     )
@@ -469,7 +469,7 @@ def replace_link_for_artefact(
         HTTPException: 404 the artefact or link is not visible; 409 the link is not marked, or the page artefact is the
             record that left force; otherwise as `create_link_for_artefact` and `delete_link_for_artefact`.
     """
-    link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
     if link.review_end is None or link.link_type_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "This link is not marked for review, so there is nothing to replace.")
     if link_review.dependant_of(link) != (artefact_type, artefact_id):
@@ -514,7 +514,7 @@ def delete_link_for_artefact(
     resolver = ArtefactResolver(db, project, user_id)
     require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)
-    link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
+    link = touching_link_or_404(db, link_id, artefact_type, artefact_id)
     if link.link_type_id is None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -526,7 +526,7 @@ def delete_link_for_artefact(
             status.HTTP_400_BAD_REQUEST,
             f'"{link_type.forward_name}" links belong to their own action and cannot be removed here.',
         )
-    other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
+    other_project = other_end_project(db, project, user_id, link, artefact_type, artefact_id)
     require_unlocked_for_role(
         db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
     )

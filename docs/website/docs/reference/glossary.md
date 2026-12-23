@@ -302,6 +302,10 @@ How a line runs between its two ends on a block diagram or a state machine diagr
 
 A typed relationship between two records of the same project (or a parent and child project), shown in the **Links** panel on both records. Its [link type](#link-type) names it from each end. See [Links and traceability](../core-features/links-and-traceability.md).
 
+#### Link request
+
+A request from a person who may not change a link to the people who hold the **Link** permission, to remove the link or to confirm it, with a required reason. It changes nothing itself: it is recorded in the history of the link and sent as a notification. See [Links and traceability → Asking for a link to be removed or confirmed](../core-features/links-and-traceability.md#asking-for-a-link-to-be-removed-or-confirmed).
+
 #### Link review
 
 The mark a link carries when the record at its other end is no longer in force (Withdrawn, Rejected or Abandoned). The mark stays until a person confirms the link, replaces it with a link to another record or removes it, and a record that returns to force clears it. A [link review policy](../modules/traceability-governance-module/link-review-policies.md) says whether a marked link refuses an approval, is counted by traceability rules and tells the owner and project managers. See [Links and traceability → Links to records that left force](../core-features/links-and-traceability.md#links-to-records-that-left-force).

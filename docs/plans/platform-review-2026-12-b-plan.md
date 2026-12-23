@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16 and 16b are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b and 16c are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-40 / 52 phases complete. Next: Phase 16c.
+41 / 52 phases complete. Next: Phase 16d.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@
 | 15f | Interface gaps: the four missing controls (profile picture removal, action result clear, workflow type edit, diagram placements) | 21 | [x] |
 | 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [x] |
 | 16b | Governance usability: withdrawing with a successor records the Supersedes link | 22 | [x] |
-| 16c | Governance usability: ask for a link on an approved record to be removed or confirmed without the Link permission | 22 | [ ] |
+| 16c | Governance usability: ask for a link on an approved record to be removed or confirmed without the Link permission | 22 | [x] |
 | 16d | Governance usability: an approval refusal names the blocking records, with links | 22 | [ ] |
 | 16e | Governance usability: one governance starting page with each setting's source, lock and who can change it | 22 | [ ] |
 | 16f | Governance usability: rule condition values chosen from the allowed set, with labels | 22 | [ ] |
@@ -577,6 +577,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a path around the Link permission or the change-request gate.
 - **Outcome:** such a person can ask for the removal or confirmation, either in a change request that carries removals or in a request to the holders of the Link permission; the link rows say why the action is unavailable.
 - **Tests:** backend and Playwright, including the refusal for a person with neither right.
+
+- **Done 2026-12-23:** see `docs/decisions.md` ("Phase 16c, asking for a link to be removed or confirmed without the Link permission") and `docs/modules.md` section 4l45. Both mechanisms (**Decided by: User**): a **request to the Link holders** (`POST .../links/{link_id}/request`: a required reason, one audit event, a `link_change_requested` notification to the holders, else the project managers; nothing stored beside them) offered in the row menu as **Request removal** and **Request confirmation** with the reason the link cannot be changed directly (`link_blocked_by` on the link graph); and a `remove_link` **change request** that now names a link to any kind of record (a removal from an approved requirement to a Decision was refused directly and as a change request). The refusal for a person with neither right is a person outside the project (403) and a Link holder, who is told to act directly (409).
 
 ### Phase 16d. Governance usability: an approval refusal names the blocking records (item 22)
 

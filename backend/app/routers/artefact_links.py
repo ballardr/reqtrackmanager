@@ -33,6 +33,7 @@ from app.schemas.artefact_links import (
     ArtefactLinkBulkOut,
     ArtefactLinkCandidate,
     ArtefactLinkCandidatesOut,
+    ArtefactLinkChangeRequest,
     ArtefactLinkCreate,
     ArtefactLinkOtherEnd,
     ArtefactLinkOtherType,
@@ -55,6 +56,7 @@ from app.services.link_authoring import (
 )
 from app.services.link_browse import CANDIDATE_LIMIT, next_browse_step, parse_selected, search_link_candidates
 from app.services.link_graph import MAX_DEPTH, ArtefactResolver, build_link_graph
+from app.services.link_requests import request_link_change
 from app.services.link_types import ensure_org_seeds
 from app.services.rbac import memoize_user_lookups, require_project_view
 from app.services.record_activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, get_record_activity
@@ -394,6 +396,32 @@ def confirm_artefact_link(
     confirm_link_for_artefact(
         db, project=project, user_id=current_user.id, artefact_type=artefact_type, artefact_id=artefact_id,
         link_id=link_id,
+    )
+    db.commit()
+
+
+@router.post("/{artefact_type}/{artefact_id}/links/{link_id}/request", status_code=status.HTTP_204_NO_CONTENT)
+def request_artefact_link_change(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    link_id: UUID,
+    payload: ArtefactLinkChangeRequest,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+):
+    """Asks the holders of the Link permission to remove or confirm a link the caller may not change themselves
+    (`link_requests.request_link_change`); changes nothing, records an audit event and notifies the holders.
+
+    Raises:
+        HTTPException: 404 the artefact is not visible or the link does not touch it; 400 no reason, or a removal of a
+            structural or dedicated link; 409 the caller may change the link themselves, or a confirmation names a
+            link with no note and no review mark.
+    """
+    project = _project_or_404(db, project_id)
+    request_link_change(
+        db, project=project, user_id=current_user.id, artefact_type=artefact_type, artefact_id=artefact_id,
+        link_id=link_id, action=payload.action, reason=payload.reason,
     )
     db.commit()
 

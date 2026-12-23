@@ -320,6 +320,27 @@ export const RemoveLinkShowsExistingLinkPreview: Story = {
   },
 };
 
+/** A link to a record that is not a requirement is not in the requirement's own link list, so the server names it. */
+export const RemoveLinkNamesALinkToAnotherRecordType: Story = {
+  beforeEach: () => {
+    const requirement = buildRequirement({ id: "requirement-1", unique_code: "AUTH-001", name: "Users can reset their password" });
+    mockChangeRequestDetailApis(
+      ["member"],
+      {
+        kind: "remove_link", status: "under_review", requirement_id: "requirement-1",
+        proposed_link_id: "link-9", proposed_link_label: "Is affected by DEC-004 Use single sign-on",
+        reason: "wrong decision",
+      },
+      { requirement, links: [] }
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Removing this link")).toBeInTheDocument());
+    await expect(canvas.getByText("Is affected by DEC-004 Use single sign-on")).toBeInTheDocument();
+  },
+};
+
 /** Submitting shows a success toast (Principle 7, sixth-pass audit —
  * `act()` previously reloaded silently with no feedback at all). */
 export const SubmitShowsToast: Story = {

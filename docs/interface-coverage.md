@@ -19,14 +19,14 @@ flowchart LR
 
 | Dimension | Items | Reachable or provided | Not for people | Known gap | Gap |
 | --- | --- | --- | --- | --- | --- |
-| Operations | 2080 | 2016 | 64 | 0 | 0 |
+| Operations | 2081 | 2017 | 64 | 0 | 0 |
 | Settings fields | 328 | 328 | 0 | 0 | 0 |
 | Administrative rights | 17 | 17 | 0 | 0 | 0 |
 | Module roles | 44 | 44 | 0 | 0 | 0 |
 | Lifecycle types | 23 | 23 | 0 | 0 | 0 |
 | Record-type capabilities | 140 | 140 | 0 | 0 | 0 |
 
-Match tiers of the 2016 reachable operations: exact 1696, literal 79, catalogue 58, dynamic 137, suffix 46. 1445 of 1472 frontend files are loadable from `main.tsx`; 1944 of 1951 API calls are live.
+Match tiers of the 2017 reachable operations: exact 1697, literal 79, catalogue 58, dynamic 137, suffix 46. 1446 of 1473 frontend files are loadable from `main.tsx`; 1945 of 1952 API calls are live.
 
 How to read the tiers: `exact` resolves the whole request path of a call; `literal` is a full path named in a file
 that makes calls of that verb, without the call itself being read (an address held in an object); `dynamic` has a
@@ -42,7 +42,7 @@ only inside the owning module's own files. A `dynamic` or `suffix` match is the 
 | architecture | 188 | 188 | 0 | 0 | 0 |
 | compliance | 124 | 113 | 11 | 0 | 0 |
 | context_strategy | 145 | 145 | 0 | 0 | 0 |
-| core | 1053 | 1022 | 31 | 0 | 0 |
+| core | 1054 | 1023 | 31 | 0 | 0 |
 | decisions | 23 | 21 | 2 | 0 | 0 |
 | product_feedback | 58 | 56 | 2 | 0 | 0 |
 | risk_management | 32 | 30 | 2 | 0 | 0 |

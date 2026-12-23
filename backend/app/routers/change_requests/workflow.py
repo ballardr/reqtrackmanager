@@ -458,12 +458,17 @@ def decide_change_request(
             # approval.
             link = db.get(ArtefactLink, version.proposed_link_id)
             if link is not None:
+                both_requirements = link.source_type == link.target_type == ArtefactType.REQUIREMENT.value
                 log_event(
-                    db, entity_type="requirement_link", entity_id=link.id, action="deleted",
-                    actor_id=current_user.id, project_id=project_id,
+                    db, entity_type="requirement_link" if both_requirements else "artefact_link", entity_id=link.id,
+                    action="deleted", actor_id=current_user.id, project_id=project_id,
                     detail={
-                        "source_requirement_id": str(link.source_id),
-                        "target_requirement_id": str(link.target_id),
+                        "source_type": link.source_type, "source_id": str(link.source_id),
+                        "target_type": link.target_type, "target_id": str(link.target_id),
+                        **(
+                            {"source_requirement_id": str(link.source_id), "target_requirement_id": str(link.target_id)}
+                            if both_requirements else {}
+                        ),
                         "via": "change_request", "change_request_id": str(cr.id),
                     },
                 )

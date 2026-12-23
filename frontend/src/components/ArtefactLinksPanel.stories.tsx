@@ -395,6 +395,113 @@ export const ReadOnlyWithoutManagePermission: Story = {
   },
 };
 
+/** A person without the Link permission cannot remove a link, so the row offers a request to the people who hold it and
+ * says why in the menu. */
+export const AsksTheLinkHoldersToRemoveALink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION]], { can_link: false, can_propose: true, link_blocked_by: "approved" })),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByText(/Links of an approved requirement can be changed directly only with the Link permission/)).toBeVisible();
+    await expect(body.queryByRole("menuitem", { name: "Request confirmation" })).not.toBeInTheDocument();
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request removal" }));
+    const dialog = within(await body.findByRole("dialog"));
+    const send = dialog.getByRole("button", { name: "Send request" });
+    await expect(send).toBeDisabled();
+    await expect(dialog.getByRole("textbox", { name: "Reason" })).toBeRequired();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "  Created in error ");
+    await userEvent.click(send);
+    await waitFor(() => expect(args.api!.requestChange).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { action: "remove", reason: "Created in error" },
+    ));
+    await expect(await body.findByText("Request sent to the people who hold the Link permission.")).toBeVisible();
+    await expect(args.api!.remove).not.toHaveBeenCalled();
+    await expect(args.api!.confirm).not.toHaveBeenCalled();
+  },
+};
+
+export const KeepsTheRequestDialogOpenWhenItFails: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION]], { can_link: false, link_blocked_by: "permission" })),
+      requestChange: fn(async () => { throw new Error("You can change this link yourself, so there is no one to ask."); }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByText("Changing links needs the Link permission. Ask the people who hold it.")).toBeVisible();
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request removal" }));
+    const dialog = within(await body.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "Wrong record");
+    await userEvent.click(dialog.getByRole("button", { name: "Send request" }));
+    await expect(await body.findByText(/there is no one to ask/)).toBeVisible();
+    await expect(body.getByRole("dialog")).toBeInTheDocument();
+  },
+};
+
+/** A carried-over link may be confirmed only by a Link holder, so the row offers asking for it beside asking for removal. */
+export const AsksTheLinkHoldersToConfirmACarriedOverLink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { note: "Copied from SW-PERF-001" }]], { can_link: false, link_blocked_by: "permission" })),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Request confirmation" }));
+    const dialog = within(await body.findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Reason" }), "Still needed");
+    await userEvent.click(dialog.getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(args.api!.requestChange).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { action: "confirm", reason: "Still needed" },
+    ));
+  },
+};
+
+/** A project that sends link removals through a change request still cannot confirm one that way, so confirming is asked
+ * of the Link holders and the removal stays a change request. */
+export const AsksForConfirmationWhereAChangeRequestCarriesTheRemoval: Story = {
+  args: {
+    changeRequest: { onPropose: fn(async () => undefined), onProposeRemove: fn(async () => undefined) },
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { note: "Copied from SW-PERF-001" }]], {
+        can_link: false, can_propose: true, link_blocked_by: "approved",
+      })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    const body = within(document.body);
+    await expect(await body.findByRole("menuitem", { name: "Request confirmation" })).toBeVisible();
+    await expect(body.getByRole("menuitem", { name: "Remove link" })).toBeVisible();
+    await expect(body.queryByRole("menuitem", { name: "Request removal" })).not.toBeInTheDocument();
+  },
+};
+
+/** A link that belongs to its own action cannot be removed here, so nothing is offered to remove it. */
+export const OffersNoRemovalRequestForADedicatedLink: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { dedicated: true }]], { can_link: false, link_blocked_by: "permission" })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("link", { name: "DEC-001 Use Postgres" })).toBeInTheDocument());
+    await expect(canvas.queryByRole("button", { name: /Actions for link:/ })).not.toBeInTheDocument();
+  },
+};
+
 /** An approved requirement whose links go through change requests: someone who cannot link it
  * directly (a stakeholder) still gets the add control, since they may propose the link. */
 export const OffersProposingToSomeoneWhoCannotLinkDirectly: Story = {

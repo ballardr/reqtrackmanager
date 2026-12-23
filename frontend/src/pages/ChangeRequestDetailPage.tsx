@@ -446,7 +446,7 @@ export function ChangeRequestDetailPage() {
             <p>
               {linkPreview
                 ? `${linkPreview.display_name} — ${linkPreview.other_requirement_unique_code} — ${linkPreview.other_requirement_name}`
-                : cr.proposed_link_id}
+                : cr.proposed_link_label ?? cr.proposed_link_id}
             </p>
           </div>
         ) : (

@@ -99,6 +99,8 @@ class NotificationType(str, enum.Enum):
     # A record a link points at left force (withdrawn, rejected, cancelled or archived), so the link needs review
     # (services/link_review.py).
     LINK_REVIEW_REQUIRED = "link_review_required"
+    # A person who may not change a link asked the Link holders to remove or confirm it (services/link_requests.py).
+    LINK_CHANGE_REQUESTED = "link_change_requested"
 
 
 class DigestMode(str, enum.Enum):

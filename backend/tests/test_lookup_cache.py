@@ -94,6 +94,19 @@ def test_a_different_value_is_a_different_lookup(world, db):
     assert count.reading("projects") == 2
 
 
+def test_an_in_list_is_the_same_lookup_whatever_order_it_is_listed_in(world, db):
+    ids = [world["project_id"], uuid.uuid4(), uuid.uuid4()]
+
+    def read(wanted) -> list:
+        return db.scalars(select(Project.id).where(Project.id.in_(wanted)).order_by(Project.id)).all()
+
+    with lookup_cache.reuse_lookups() as cache, _counting() as count:
+        assert read(ids) == read(list(reversed(ids))) == read(set(ids)) == [world["project_id"]]
+        assert read(ids[:2]) == [world["project_id"]]
+    assert count.reading("projects") == 2
+    assert cache.hits == 2
+
+
 def test_nothing_is_reused_outside_a_block(world, db):
     with _counting() as count:
         _name(db, world["project_id"])
@@ -390,7 +403,7 @@ def test_every_http_request_reuses_lookups(method):
 
 
 def test_the_decision_write_steps_reuse_their_lookups(client, admin_token, limits):
-    """Propose and approve with reuse run at least a quarter fewer statements than without it, and store the same
+    """Submit for review and approve with reuse run at least a quarter fewer statements than without it, and store the same
     audit events."""
     org, token = create_org_admin_in(client, admin_token, "Decision Reuse Co")
     _enable_every_module(client, token, org["id"])
@@ -405,7 +418,7 @@ def test_the_decision_write_steps_reuse_their_lookups(client, admin_token, limit
             base, json={"title": "D", "decision_statement": "We will.", "decision_type_id": type_id}, headers=headers,
         ).json()
         counts = {}
-        for step, body in (("propose", None), ("submit-for-review", None), ("approve", {"comment": "ok"})):
+        for step, body in (("submit-for-review", None), ("approve", {"comment": "ok"})):
             with _counting() as count:
                 resp = client.post(f"{base}/{created['id']}/{step}", json=body, headers=headers)
             assert resp.status_code == 200, resp.text
