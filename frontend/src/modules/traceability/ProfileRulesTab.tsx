@@ -24,6 +24,8 @@ import { TemplateChooserModal } from "./TemplateChooserModal";
 import { ruleTemplates } from "./templates";
 import type { Rule, RuleOptions, RuleValues } from "./ruleTypes";
 import { profileRuleApi } from "./traceabilityApi";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 type Dialog =
   | { kind: "create"; draft?: RuleValues }
@@ -36,6 +38,7 @@ type Dialog =
  * @param profileId The profile.
  */
 export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.rules], "rules");
   const run = useMutation();
   const { showToast } = useToast();
   const [rules, setRules] = useState<Rule[] | null>(null);
@@ -80,6 +83,7 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
           menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
           alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
         />
+        <ListMenuItems items={exportItems} />
       </div>
       <RulesTable
         ariaLabel="Profile rules" rules={rules} options={options} emptyText="This profile holds no traceability rule."

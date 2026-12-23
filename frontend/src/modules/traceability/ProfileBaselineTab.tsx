@@ -26,12 +26,15 @@ import { BaselineSettingsFields } from "./BaselineSettingsFields";
 import { GOVERNANCE_HELP } from "./help";
 import { baselineProblem, sameBaseline } from "./policyText";
 import type { BaselineFieldOption, BaselineSettings, ProfileBaseline } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /**
  * @param orgId The organisation that owns the profile.
  * @param profileId The profile whose baseline policy is edited.
  */
 export function ProfileBaselineTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.baseline], "baseline policy");
   const [data, setData] = useState<ProfileBaseline | null>(null);
   const [draft, setDraft] = useState<BaselineSettings | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -87,7 +90,9 @@ export function ProfileBaselineTab({ orgId, profileId }: { orgId: string; profil
   if (data.check_options.length === 0) return <p className="text-muted">No baseline checks are available for this organisation.</p>;
 
   return (
-    <SettingsForm dirty={!sameBaseline(draft, data.settings) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved.">
+    <div className="stack">
+      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
+      <SettingsForm dirty={!sameBaseline(draft, data.settings) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved.">
       <BaselineSettingsFields
         settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={fieldOptions} subtypeOptions={data.subtype_options}
         fieldsSlot={(
@@ -101,5 +106,6 @@ export function ProfileBaselineTab({ orgId, profileId }: { orgId: string; profil
         )}
       />
     </SettingsForm>
+    </div>
   );
 }

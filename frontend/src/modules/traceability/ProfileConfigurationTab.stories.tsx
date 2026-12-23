@@ -123,7 +123,10 @@ export const ApplyNowIsAbsentWhenNothingWritesAValue: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("list", { name: "Configuration requirements" });
-    await expect(canvas.queryByRole("button", { name: "More configuration actions" })).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole("button", { name: "More configuration actions" }));
+    const menu = within(document.body);
+    await expect(await menu.findByRole("menuitem", { name: "Export configuration requirements" })).toBeInTheDocument();
+    await expect(menu.queryByRole("menuitem", { name: "Apply now" })).not.toBeInTheDocument();
   },
 };
 

@@ -886,6 +886,11 @@ class ProfileContributor:
             cannot remove through `warn`. It flushes and never commits. `None` when a kind cannot be removed by a file.
         remove_project: `remove_project(db, project, rows, warn)` does the same for a project's own rows (it pairs with
             `export_project` and `import_project`).
+        tables: The names of the tables with a `profile_id` column whose rows this contributor exports, so a test fails
+            for a profile-owned table that no contributor claims and `ModuleDefinition.profile_tables_not_in_file` does
+            not explain.
+        describe_row: `describe_row(row)` words one exported row for the readable policy summary, in formal terms
+            (what it requires, locks or sets); `None` shows the row's fields as `name: value` pairs.
     """
 
     key: str
@@ -903,6 +908,8 @@ class ProfileContributor:
     import_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
     remove_rows: Callable[[Session, uuid.UUID, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
     remove_project: Callable[[Session, Project, Sequence[dict[str, Any]], Callable[[str], None]], None] | None = None
+    tables: tuple[str, ...] = ()
+    describe_row: Callable[[Mapping[str, Any]], str] | None = None
 
 
 @dataclass(frozen=True)

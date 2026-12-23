@@ -32,11 +32,14 @@ import { projectGovernanceApi } from "./api";
 import { LinkReviewSettingsFields } from "./LinkReviewSettingsFields";
 import { sameLinkReview, sourceLabel } from "./policyText";
 import type { LinkReviewRule, LinkReviewSourcedRule, ProjectLinkReview } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /**
  * @param projectId The project whose link review policy is shown.
  */
 export function ProjectLinkReviewPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.linkReview], "link review policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectLinkReview | null>(null);
   const [draft, setDraft] = useState<LinkReviewRule[]>([]);
@@ -83,6 +86,7 @@ export function ProjectLinkReviewPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       <HeadedSection title="Rules in force">
         <RulesInForce rows={data.effective} recordLabel={recordLabel} linkLabel={linkLabel} />
       </HeadedSection>

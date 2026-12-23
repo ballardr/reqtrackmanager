@@ -42,13 +42,13 @@ def _column(section: dict, name: str) -> list[str]:
     return [row[index] for row in section["rows"]]
 
 
-def test_the_three_definitions_are_declared_for_their_sub_components():
+def test_the_definitions_are_declared_for_their_sub_components():
     by_key = {d.key: d for d in REPORT_DEFINITIONS}
-    assert set(by_key) == {"t1", "t2", "t3"}
+    assert set(by_key) == {"t1", "t2", "t3", "t4"}
     assert by_key["t1"].subcomponent == "traceability_matrices"
     assert by_key["t2"].subcomponent == "traceability_matrices"
     assert by_key["t3"].subcomponent == "traceability_exceptions"
-    assert not any(d.org_level for d in REPORT_DEFINITIONS)
+    assert {d.key for d in REPORT_DEFINITIONS if d.org_level} == {"t4"}
 
 
 def test_a_matrix_report_has_the_rows_of_the_matrix_file_export(client, admin_token):

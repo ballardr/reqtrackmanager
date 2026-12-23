@@ -43,11 +43,14 @@ import { projectGovernanceApi } from "./api";
 import { BaselineSettingsFields } from "./BaselineSettingsFields";
 import { baselineProblem, DEFAULT_BASELINE_SETTINGS, runsBeforeLabel, sameBaseline, sourcesLabel } from "./policyText";
 import { BASELINE_KIND_LABEL, type BaselineKind, type BaselinePreview, type BaselineType, type EffectiveBaselineCheck, type EffectiveBaselineField, type ProjectBaseline } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /**
  * @param projectId The project whose baseline policy is shown.
  */
 export function ProjectBaselinePanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.baseline], "baseline policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectBaseline | null>(null);
   const [draft, setDraft] = useState(DEFAULT_BASELINE_SETTINGS);
@@ -91,6 +94,7 @@ export function ProjectBaselinePanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       <HeadedSection title="Checks in force">
         <ChecksInForce checks={data.checks} />
       </HeadedSection>

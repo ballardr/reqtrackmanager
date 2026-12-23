@@ -79,6 +79,7 @@ from app.modules.traceability.enums import ProfileMode, ProfileOutcome, ProfileT
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.profile_access import announce, authority, profile_manager, require_may_write
 from app.modules.traceability.profiles import TargetSpec
+from app.modules.traceability.reports_definitions import REPORT_ROUTERS
 from app.modules.traceability.schemas import (
     AccessPreviewIn,
     AccessPreviewOut,
@@ -174,6 +175,7 @@ router.include_router(matrix_router.org_routes)
 router.include_router(cross_project_router.org_routes)
 router.include_router(definition_router.org_routes)
 router.include_router(policy_file_router.org_routes)
+router.include_router(REPORT_ROUTERS.org)
 router.include_router(setup_file_routers[0])
 
 _module_on = require_org_module_enabled(TRACEABILITY_MODULE_KEY)

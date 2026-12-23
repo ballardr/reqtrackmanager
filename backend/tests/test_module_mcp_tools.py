@@ -329,10 +329,10 @@ def test_compliance_mcp_tools_resolve_against_the_real_registry():
     # --- write tools ---------------------
 
     mutating_compliance_tools = {name for name, t in by_name.items() if name.startswith("compliance_") and t.mutates}
-    # 68 write tools declared in module.py, minus complete_project_review and
-    # complete_standard_review (excluded from MCP) and the two traceability-link
-    # tools covered by the generic artefact-link tools = 64.
-    assert len(mutating_compliance_tools) == 64
+    # 66 write tools declared in module.py (the archive and unarchive evidence tools are retired with their routes),
+    # minus complete_project_review and complete_standard_review (excluded from MCP) and the two traceability-link
+    # tools covered by the generic artefact-link tools = 62.
+    assert len(mutating_compliance_tools) == 62
 
     # Ordinary CRUD/lifecycle write tools resolve normally, mutates=True.
     for name in (

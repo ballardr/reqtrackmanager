@@ -20,7 +20,7 @@
  */
 import { useState } from "react";
 
-import { ActionMenu } from "../../components/ActionMenu";
+import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { FormActions } from "../../components/FormActions";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ItemRowList } from "../../components/ItemRowList";
@@ -57,7 +57,7 @@ export function ConfigurationSettingsFields({
   checks: ConfigurationCheck[];
   settings: ConfigurationSetting[];
   ownedByProfile?: boolean;
-  extraActions?: { label: string; onSelect: () => void }[];
+  extraActions?: ActionMenuItem[];
   nested?: boolean;
 }) {
   const [editing, setEditing] = useState<ConfigurationRequirement | "new" | null>(null);

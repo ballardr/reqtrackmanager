@@ -24,12 +24,15 @@ import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProfileReview, ProfileReviewType, ReviewSettingsValues } from "./types";
 import { useOrgMembers } from "./useOrgMembers";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /**
  * @param orgId The organisation that owns the profile.
  * @param profileId The profile whose review policy is shown.
  */
 export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.review], "review policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProfileReview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -59,6 +62,7 @@ export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileI
 
   return (
     <div className="stack">
+      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <PolicyTable
         ariaLabel="Review policy by record type" rows={data.types} emptyText="No record type has a review schedule."
         columns={[

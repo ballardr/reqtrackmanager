@@ -34,6 +34,7 @@ export const GOVERNANCE_HELP = {
   linkReviewNotValid: "A marked link is not counted by the traceability rules, so a rule that needs the link reports it as missing until it is handled.",
   linkReviewNotify: "Tells the owner of the record and the project managers when one of its links is marked. Turn it off where the mark alone is enough.",
   policyFileProfiles: "The profiles written to the file: each one's mode, the projects it reaches, its exemptions and every kind of policy it holds. A project's file can also carry the project's own policy. The file can hold a person's email address (a review policy's default owner), so keep it where only the people who may read policy can.",
+  policyFileInEffect: "Writes every profile whose policy applies to the project, whoever owns it (the organisation, an ancestor project or this project), and the own policy the project follows, so the file states everything in force. An import reads it as the importing project's own profiles.",
   policyFileOwnPolicy: "Adds the project's own approval, review, baseline, rule and matrix policy to the file, beside its profiles.",
   policyFileSource: "A policy file exported from an organisation or from a project. Nothing is written until the changes shown have been read and Import is chosen.",
   policyFileDestination: [

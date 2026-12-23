@@ -386,6 +386,10 @@ The recorded agreement of one person to the current version of a [policy](#polic
 
 One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
 
+#### Policy summary
+
+A readable Word, PDF or CSV document of a set of governance profiles, or of the policy in effect for a project, made from the same data as the [policy file](#policy-file): each profile's mode and reach, every policy row with the profile it comes from, and the exemptions. See [The policy summary](../modules/traceability-governance-module/profiles.md#the-policy-summary).
+
 #### Pool and lane
 
 A lane is who or what does the work in a workflow, optionally named for a Persona, Stakeholder or element of the architecture; a pool groups lanes, usually one organisation or system. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).

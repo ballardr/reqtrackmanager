@@ -34,6 +34,8 @@ import { ApproverRoleChips } from "./ApproverRolesField";
 import { RequiredGroupModal } from "./RequiredGroupModal";
 import { useAccessConfirm } from "./useAccessConfirm";
 import type { ProfileRequiredGroups, RequiredGroup, RequiredGroupValues } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 const SORT_KEYS = ["group", "type", "roles"] as const;
 
@@ -63,6 +65,7 @@ type Dialog = { kind: "create" } | { kind: "edit"; row: RequiredGroup } | { kind
 export function ProfileRequiredGroupsTab({
   orgId, profileId, onChanged,
 }: { orgId: string; profileId: string; onChanged?: () => void }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.requiredGroups], "required groups");
   const { showToast } = useToast();
   const run = useMutation();
   const { ask, dialog: accessDialog } = useAccessConfirm();
@@ -134,9 +137,12 @@ export function ProfileRequiredGroupsTab({
       <HeadedSection
         title="Required groups"
         actions={(
-          <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
-            <Plus size={16} aria-hidden="true" /> Add required group
-          </button>
+          <>
+            <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "create" })}>
+              <Plus size={16} aria-hidden="true" /> Add required group
+            </button>
+            <ListMenuItems items={exportItems} />
+          </>
         )}
       >
         <DirectoryTable

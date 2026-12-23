@@ -43,10 +43,13 @@ class FileSource(BaseModel):
     Attributes:
         level: `organisation` or `project`.
         project_code: The exporting project's code at project level.
+        scope: `own` for the profiles the exporter holds, `in_effect` for every profile whose policy applies to the
+            exporting project. An import reads both alike.
     """
 
     level: Literal["organisation", "project"]
     project_code: str | None = Field(default=None, max_length=_CODE_MAX_LENGTH)
+    scope: Literal["own", "in_effect"] = "own"
 
 
 class FileTarget(BaseModel):
@@ -82,6 +85,7 @@ class FileProfile(BaseModel):
         targets: The projects a `selected_projects` profile reaches.
         exemptions: The projects exempt from an Enforced profile.
         policies: Policy rows by kind key (`traceability:approval`).
+        owner_project_code: The code of the project that owns the profile, in an `in_effect` file; information only.
     """
 
     name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
@@ -91,6 +95,7 @@ class FileProfile(BaseModel):
     targets: list[FileTarget] = Field(default_factory=list, max_length=MAX_REACH_ENTRIES)
     exemptions: list[FileExemption] = Field(default_factory=list, max_length=MAX_REACH_ENTRIES)
     policies: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    owner_project_code: str | None = Field(default=None, max_length=_CODE_MAX_LENGTH)
 
     @field_validator("policies")
     @classmethod
@@ -110,6 +115,8 @@ class PolicyFile(BaseModel):
         source: Where it was exported from.
         profiles: The profiles it carries.
         own_policies: A project's own policy rows by kind key, absent at organisation level.
+        own_policies_owner: In an `in_effect` file, the code of the project each kind of own policy belongs to (a kind the
+            project does not set follows its nearest ancestor's); information only.
     """
 
     format: str
@@ -117,6 +124,7 @@ class PolicyFile(BaseModel):
     source: FileSource
     profiles: list[FileProfile] = Field(default_factory=list, max_length=MAX_PROFILES)
     own_policies: dict[str, list[dict[str, Any]]] | None = None
+    own_policies_owner: dict[str, str] | None = None
 
     @model_validator(mode="after")
     def _supported(self) -> PolicyFile:

@@ -232,15 +232,17 @@ export const projectGovernanceApi = {
 
 /** Export and import of governance policy files, for the organisation's profiles and for a project's own profiles and policy. */
 export const policyFileApi = {
-  exportOrganization: (organizationId: string, profileIds: string[]) =>
-    api.get<PolicyFile>(`${orgBase(organizationId)}/policy-files/export${profileQuery(profileIds)}`),
+  exportOrganization: (organizationId: string, profileIds: string[], kinds: string[] = []) =>
+    api.get<PolicyFile>(`${orgBase(organizationId)}/policy-files/export${profileQuery(profileIds, kindQuery(kinds))}`),
   previewOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices) =>
     api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/preview`, { file, ...choices }),
   applyOrganization: (organizationId: string, file: PolicyFile, choices: PolicyImportChoices, digest: string) =>
     api.post<PolicyPlan>(`${orgBase(organizationId)}/policy-files/apply`, { file, ...choices, preview_digest: digest }),
-  exportProject: (projectId: string, profileIds: string[], includeOwnPolicies: boolean) =>
+  exportProject: (projectId: string, profileIds: string[], includeOwnPolicies: boolean, options: PolicyExportOptions = {}) =>
     api.get<PolicyFile>(
-      `${projectBase(projectId)}/policy-files/export${profileQuery(profileIds, [`include_own_policies=${includeOwnPolicies}`])}`,
+      `${projectBase(projectId)}/policy-files/export${profileQuery(profileIds, [
+        `include_own_policies=${includeOwnPolicies}`, ...kindQuery(options.kinds ?? []), ...(options.scope ? [`scope=${options.scope}`] : []),
+      ])}`,
     ),
   previewProject: (projectId: string, file: PolicyFile, choices: PolicyImportChoices) =>
     api.post<PolicyPlan>(`${projectBase(projectId)}/policy-files/preview`, { file, ...choices }),
@@ -269,6 +271,17 @@ export const setupFileApi = {
 /** @param sections The section keys to export (none exports all). @returns The query string. */
 function sectionQuery(sections: string[]): string {
   return sections.length > 0 ? `?${sections.map((key) => `section=${encodeURIComponent(key)}`).join("&")}` : "";
+}
+
+/** What a project's policy file export is limited to: the policy kinds (none is every kind) and whether it carries the policy in effect. */
+export interface PolicyExportOptions {
+  kinds?: string[];
+  scope?: "own" | "in_effect";
+}
+
+/** @param kinds The policy kinds to export (none exports every kind). @returns The `kind` query parameters. */
+function kindQuery(kinds: string[]): string[] {
+  return kinds.map((kind) => `kind=${encodeURIComponent(kind)}`);
 }
 
 /** @param profileIds The profiles to export (none exports all). @param extra More query parameters. @returns The query string. */

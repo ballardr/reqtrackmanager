@@ -40,6 +40,7 @@ import { ProfileConfigurationTab } from "./ProfileConfigurationTab";
 import { ProfileLinkReviewTab } from "./ProfileLinkReviewTab";
 import { ProfileReviewTab } from "./ProfileReviewTab";
 import { ProfileRulesTab } from "./ProfileRulesTab";
+import { PolicyExportScopeProvider } from "./PolicyExportScopeProvider";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type ProfileDetail } from "./types";
 
 type TabKey = "overview" | "groups" | "lifecycle" | "approval" | "review" | "link_review" | "baseline" | "configuration" | "rules" | "matrices";
@@ -128,18 +129,20 @@ export function ProfilePage({
         back={{ onClick: onBack, label: listLabel }}
       />
       <Tabs idPrefix={idPrefix} tabs={tabs} active={active} onChange={setTab} />
-      <div {...tabPanelProps(idPrefix, active)} className="stack">
-        {active === "overview" && <ProfileOverviewTab orgId={orgId} profile={profile} onChange={setProfile} />}
-        {active === "groups" && <ProfileRequiredGroupsTab orgId={orgId} profileId={profileId} onChanged={() => void load()} />}
-        {active === "lifecycle" && <ProfileLifecycleTab orgId={orgId} profileId={profileId} />}
-        {active === "approval" && <ProfileApprovalTab orgId={orgId} profileId={profileId} />}
-        {active === "review" && <ProfileReviewTab orgId={orgId} profileId={profileId} />}
-        {active === "link_review" && <ProfileLinkReviewTab orgId={orgId} profileId={profileId} />}
-        {active === "baseline" && <ProfileBaselineTab orgId={orgId} profileId={profileId} />}
-        {active === "configuration" && <ProfileConfigurationTab orgId={orgId} profileId={profileId} />}
-        {active === "rules" && <ProfileRulesTab orgId={orgId} profileId={profileId} />}
-        {active === "matrices" && <ProfileMatricesTab orgId={orgId} profileId={profileId} />}
-      </div>
+      <PolicyExportScopeProvider ownerProjectId={ownerProjectId}>
+        <div {...tabPanelProps(idPrefix, active)} className="stack">
+          {active === "overview" && <ProfileOverviewTab orgId={orgId} profile={profile} onChange={setProfile} />}
+          {active === "groups" && <ProfileRequiredGroupsTab orgId={orgId} profileId={profileId} onChanged={() => void load()} />}
+          {active === "lifecycle" && <ProfileLifecycleTab orgId={orgId} profileId={profileId} />}
+          {active === "approval" && <ProfileApprovalTab orgId={orgId} profileId={profileId} />}
+          {active === "review" && <ProfileReviewTab orgId={orgId} profileId={profileId} />}
+          {active === "link_review" && <ProfileLinkReviewTab orgId={orgId} profileId={profileId} />}
+          {active === "baseline" && <ProfileBaselineTab orgId={orgId} profileId={profileId} />}
+          {active === "configuration" && <ProfileConfigurationTab orgId={orgId} profileId={profileId} />}
+          {active === "rules" && <ProfileRulesTab orgId={orgId} profileId={profileId} />}
+          {active === "matrices" && <ProfileMatricesTab orgId={orgId} profileId={profileId} />}
+        </div>
+      </PolicyExportScopeProvider>
     </div>
   );
 }

@@ -4048,6 +4048,9 @@ class ModuleDefinition:
             (`services.governance_seams.resolve_policy`).
         profile_contributors: `ProfileContributor`s: tables of policy rows a governance profile can own, counted, exported
             and imported by the profile mechanism without per-table code (`get_profile_contributors`).
+        profile_tables_not_in_file: Tables with a `profile_id` key to a governance profile that no contributor's rows
+            cover, by table name, each with the reason the policy file does not carry it (the profile's own reach, or a
+            choice a project makes). A test fails for a profile-owned table in neither this nor a contributor's `tables`.
         setup_file: `SetupFileDefinition`: the module's setup file (its configuration as named sections, exported and
             imported with a preview by `services.setup_files`, `get_setup_files`). `None` for a module with none.
         configuration_sections / no_configuration: `ConfigurationSection`s: the module's settings as a project reads them
@@ -4198,6 +4201,7 @@ class ModuleDefinition:
     baseline_check_providers: tuple[BaselineCheckProvider, ...] = field(default=())
     policy_resolvers: tuple[PolicyResolver, ...] = field(default=())
     profile_contributors: tuple[ProfileContributor, ...] = field(default=())
+    profile_tables_not_in_file: Mapping[str, str] = field(default_factory=dict, compare=False)
     health_providers: tuple[HealthProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
     record_list_filters: tuple[RecordListFilter, ...] = field(default=())

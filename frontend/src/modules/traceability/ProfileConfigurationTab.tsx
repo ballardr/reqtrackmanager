@@ -21,12 +21,14 @@ import { profileApi } from "./api";
 import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
 import { applySummary, sameConfiguration } from "./policyText";
 import type { ConfigurationRequirement, ProfileConfiguration } from "./types";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /**
  * @param orgId The organisation that owns the profile.
  * @param profileId The profile whose configuration requirements are edited.
  */
 export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.configuration], "configuration requirements");
   const [data, setData] = useState<ProfileConfiguration | null>(null);
   const [draft, setDraft] = useState<ConfigurationRequirement[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -69,7 +71,7 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
       <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
         <ConfigurationSettingsFields
           rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
-          extraActions={!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : []}
+          extraActions={[...exportItems, ...(!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : [])]}
         />
       </SettingsForm>
       {confirmApply && (

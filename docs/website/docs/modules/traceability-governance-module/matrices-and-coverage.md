@@ -78,13 +78,14 @@ A title that your organisation's [personal data policy](../../core-features/repo
 
 ## Reports
 
-The **Reports** page offers the same figures as three reports, so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
+The **Reports** page offers the same figures as three reports (and a fourth for the policy), so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
 
 | Report | Contents | Options |
 | --- | --- | --- |
 | **Traceability matrices** | Each matrix in effect as a table, laid out as in a PDF or Word file | Matrix, Layout (Chain or Grid), Gaps only |
 | **Traceability coverage** | Record types with their orphans and rule standing, the rules in effect and the reach of each matrix | none |
 | **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include ended |
+| **Governance policy summary** | The [policy](./profiles.md#the-policy-summary) of the organisation's profiles, or in effect for the project, with each row's source and the exemptions | Profile |
 
 A matrix larger than a document allows (see Limits) is left out of the matrices report with a note; generate it on screen or download its CSV.
 

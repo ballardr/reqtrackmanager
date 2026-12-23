@@ -1360,6 +1360,13 @@ def import_project_rows(
             )
 
 
+def import_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
+    """`ProfileContributor.import_project`: writes the whole-type entries and then those limited to one kind of record, for
+    a project whose lists of kinds already exist (a policy file import), where a bundle import runs the two passes apart."""
+    import_project_rows(db, project, rows, warn)
+    import_project_rows(db, project, rows, warn, limited=True)
+
+
 def row_key(row: Mapping[str, Any]) -> str:
     """`ProfileContributor.row_key`: an approval policy row is identified by its record type and, when limited to one kind
     of record, that kind."""

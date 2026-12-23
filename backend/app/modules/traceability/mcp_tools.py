@@ -246,12 +246,16 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="export_governance_policy_file",
             description=(
                 "The organisation's governance profiles as one versioned policy file (profile mode, reach by project code, "
-                "exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all. Read only; the "
+                "exemptions and every kind of policy row). Pass `profile_id` for one profile, none for all, and `kind` "
+                "(`traceability:review`, ...) for one kind of policy row. Read only; the "
                 "file can hold a person's email address (a review policy's default owner), so do not paste it into a "
                 "shared place."
             ),
             method="GET", path_template=f"{_ORG}/policy-files/export",
-            params=[_ORG_ID, _query("profile_id", "uuid", "One profile to export; all when omitted.")],
+            params=[
+                _ORG_ID, _query("profile_id", "uuid", "One profile to export; all when omitted."),
+                _query("kind", "string", "One kind of policy row (`traceability:review`); every kind when omitted."),
+            ],
         ),
         McpToolDefinition(
             name="preview_governance_policy_import",
@@ -275,13 +279,16 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="export_project_governance_policy_file",
             description=(
                 "A project's own governance profiles and its own policy rows as one versioned policy file. Pass `profile_id` "
-                "for one profile and `include_own_policies` false to leave the project's own policy out. Read only; the "
-                "file can hold a person's email address."
+                "for one profile, `include_own_policies` false to leave the project's own policy out, `kind` for one kind of "
+                "policy row and `scope` `in_effect` for every profile that applies to the project, not only its own. Read "
+                "only; the file can hold a person's email address."
             ),
             method="GET", path_template=f"{_PROJECT}/policy-files/export",
             params=[
                 _PROJECT_ID, _query("profile_id", "uuid", "One of the project's profiles; all when omitted."),
                 _query("include_own_policies", "boolean", "Carry the project's own policy rows (default true)."),
+                _query("kind", "string", "One kind of policy row (`traceability:review`); every kind when omitted."),
+                _query("scope", "string", "`own` (default) or `in_effect`."),
             ],
         ),
         McpToolDefinition(

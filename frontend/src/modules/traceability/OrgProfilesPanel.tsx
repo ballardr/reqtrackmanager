@@ -38,6 +38,7 @@ import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { profileApi } from "./api";
 import { PolicyFileExportModal } from "./PolicyFileExportModal";
+import { PolicySummaryModal } from "./PolicySummaryModal";
 import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { ProfilePage } from "./ProfilePage";
@@ -76,11 +77,12 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Profile | null>(null);
-  const [fileDialog, setFileDialog] = useState<"export" | "import" | "export-setup" | "import-setup" | null>(null);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | "summary" | "export-setup" | "import-setup" | null>(null);
   const menuItems = useMemo(
     () => [
       { label: "Export policies…", onSelect: () => setFileDialog("export") },
       { label: "Import policies…", onSelect: () => setFileDialog("import") },
+      { label: "Export policy summary…", onSelect: () => setFileDialog("summary") },
       { label: "Export setup…", onSelect: () => setFileDialog("export-setup") },
       { label: "Import setup…", onSelect: () => setFileDialog("import-setup") },
     ],
@@ -178,6 +180,7 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
       {fileDialog === "export" && (
         <PolicyFileExportModal scope={{ kind: "organisation", organizationId: orgId }} profiles={profiles} onClose={() => setFileDialog(null)} />
       )}
+      {fileDialog === "summary" && <PolicySummaryModal scope={{ kind: "organization", id: orgId }} onClose={() => setFileDialog(null)} />}
       {fileDialog === "import" && (
         <PolicyFileImportModal
           scope={{ kind: "organisation", organizationId: orgId }} existingNames={profiles.map((p) => p.name)}

@@ -42,11 +42,14 @@ import {
   CONFIGURATION_ENFORCEMENT_LABEL, CONFIGURATION_LEVEL_LABEL, CONFIGURATION_STATE_LABEL, type ConfigurationRequirement, type ConfigurationResult,
   type ConfigurationSourcedRow, type ProjectConfiguration,
 } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /**
  * @param projectId The project whose configuration requirements are shown.
  */
 export function ProjectConfigurationPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.configuration], "configuration requirements");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectConfiguration | null>(null);
   const [draft, setDraft] = useState<ConfigurationRequirement[]>([]);
@@ -101,6 +104,7 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       {data.can_manage && (
         <StatusNow results={data.results} onApply={() => setConfirmApply(true)} />
       )}

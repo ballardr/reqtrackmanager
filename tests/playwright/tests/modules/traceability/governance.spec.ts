@@ -924,6 +924,66 @@ test.describe("Policy files", () => {
   });
 });
 
+test.describe("Policy export rows and summary", () => {
+  test("a profile's Review tab and a project's Review policy export their own kind, and the summary downloads as CSV", async ({ page }) => {
+    test.setTimeout(180_000);
+    const { org, project } = await setUpOrg(page, "GovRows", false, MODULE_NAME);
+    const profileName = `Summarised review ${Date.now()}`;
+
+    await test.step("create a profile that holds a review policy", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await createProfile(page, profileName, "Default");
+      await page.getByRole("tab", { name: "Review", exact: true }).click();
+      await page.getByRole("button", { name: "Actions for Requirement" }).click();
+      await page.getByRole("menuitem", { name: "Edit review settings" }).click();
+      const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
+      await dialog.getByLabel("Review interval (days)").fill("45");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("row", { name: /Requirement/ }).getByText("45")).toBeVisible();
+    });
+
+    await test.step("the Review tab exports the review rows of this profile alone", async () => {
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: "Export review policy" }).click();
+      const file = JSON.parse(fs.readFileSync(await (await downloaded).path(), "utf-8"));
+      expect(file.format).toBe("reqtrack-governance-policies");
+      expect(file.profiles.map((p: { name: string }) => p.name)).toEqual([profileName]);
+      expect(Object.keys(file.profiles[0].policies)).toEqual(["traceability:review"]);
+      expect(file.profiles[0].policies["traceability:review"]).toContainEqual(expect.objectContaining({ interval_days: 45 }));
+      await expect(page.getByText("Exported the review policy to a policy file.")).toBeVisible();
+    });
+
+    await test.step("the Profiles list downloads the readable summary as CSV", async () => {
+      await page.goto(orgAdminUrl(org.id));
+      await selectOrgAdminGroup(page, "Profiles", "Governance");
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Export policy summary…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Policy summary" });
+      await dialog.getByRole("radio", { name: "CSV" }).check();
+      const downloaded = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Download" }).click();
+      const text = fs.readFileSync(await (await downloaded).path(), "utf-8");
+      expect(text).toContain("Profile");
+      expect(text).toContain(profileName);
+      expect(text).toContain("45");
+    });
+
+    await test.step("a project's Review policy exports the review rows in effect for it", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Review policy", "Governance");
+      await page.getByRole("table", { name: "Review policy by record type" }).waitFor();
+      await page.getByRole("button", { name: "List actions", exact: true }).click();
+      const downloaded = page.waitForEvent("download");
+      await page.getByRole("menuitem", { name: "Export review policy" }).click();
+      const file = JSON.parse(fs.readFileSync(await (await downloaded).path(), "utf-8"));
+      expect(file.source.scope).toBe("in_effect");
+      expect(file.profiles.map((p: { name: string }) => p.name)).toContain(profileName);
+    });
+  });
+});
+
 test.describe("Setup files", () => {
   test("an organisation exports its setup, imports it back with Merge, and confirms a Replace before it removes a profile", async ({ page }) => {
     test.setTimeout(150_000);

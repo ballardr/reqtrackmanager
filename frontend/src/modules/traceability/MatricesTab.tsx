@@ -37,6 +37,7 @@ import { useMutation } from "../../hooks/useMutation";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 import { MatrixFormModal } from "./MatrixFormModal";
 import { MatrixViewer } from "./MatrixViewer";
 import {
@@ -63,6 +64,7 @@ const SORT_KEYS = ["name", "description", "source"] as const;
 
 /** @param projectId The project. */
 export function MatricesTab({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.matrices], "matrices");
   const run = useMutation();
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectMatrices | null>(null);
@@ -85,10 +87,12 @@ export function MatricesTab({ projectId }: { projectId: string }) {
     }
   }, [projectId]);
   useLoadOnChange(load, [projectId]);
+  const canManage = data?.can_manage === true;
   const menuItems = useMemo<ActionMenuItem[]>(() => [
     { label: "Generate an unsaved matrix", onSelect: () => setDialog({ kind: "adhoc" }) },
     { label: "Generate from a template", onSelect: () => setDialog({ kind: "template", adHoc: true }) },
-  ], []);
+    ...(canManage ? exportItems : []),
+  ], [canManage, exportItems]);
 
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data || !options) return <Spinner />;

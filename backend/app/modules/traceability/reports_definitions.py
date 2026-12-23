@@ -2,22 +2,24 @@
 Module: modules.traceability.reports_definitions
 
 The Traceability reports as report-designer definitions: T1 Traceability matrices (each matrix in effect as a table),
-T2 Traceability coverage (orphans, standing against the rules and matrix reach) and T3 Traceability exceptions. They
-give a saved run, a report layout widget, a report pack entry and an MCP report tool to the module.
+T2 Traceability coverage (orphans, standing against the rules and matrix reach), T3 Traceability exceptions and T4
+Governance policy summary (each profile and policy row in words). They give a saved run, a report layout widget, a
+report pack entry and an MCP report tool to the module.
 
 Responsibilities:
 - Declare `REPORT_DEFINITIONS` and their collectors, and mount the generated project routes (`REPORT_ROUTERS`).
 
 Design decisions:
 - The collectors call the same code as the screens and the matrix file export (`matrix_output`, `coverage`,
-  `exception_views`), so a report states what the page shows and applies the same access rules: a matrix whose first
-  column record type the viewer may not read is left out and named in a note; a coverage count and an exception name
-  only record types the viewer may view.
+  `exception_views`; T4 reads the policy file through `policy_summary`), so a report states what the page shows and applies
+  the same access rules: a matrix whose first column record type the viewer may not read is left out and named in a note; a
+  coverage count and an exception name only record types the viewer may view.
 - A run needs a known viewer: without one every collector returns no rows and says so (fail closed).
 - A matrix is laid out as for a document, so a matrix beyond a document's row and column limits is left out with a note
   naming the limit; the matrix screen and its CSV download stay available for it.
-- A run over several projects (a project with its children) leads every table with a Project column.
-- The reports are project-level only: a matrix, a rule and an exception belong to one project.
+- A run over several projects (a project with its children) leads every table of T1 to T3 with a Project column.
+- T1 to T3 are project-level only: a matrix, a rule and an exception belong to one project. T4 also runs for the organisation
+  (its profiles) and needs the right to manage governance, the right the policy file export needs.
 
 Dependencies: `matrix_output`, `matrices`, `coverage`, `exception_views`, `modules.registry`, `services.report_framework`.
 """
@@ -35,9 +37,20 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules import registry
 from app.modules.registry import ReportDefinition, ReportParamDefinition, ReportPartDefinition
-from app.modules.traceability import coverage, exception_views, exceptions, matrices, matrix_definition, matrix_output
+from app.modules.traceability import (
+    coverage,
+    exception_views,
+    exceptions,
+    matrices,
+    matrix_definition,
+    matrix_output,
+    policy_summary,
+)
 from app.modules.traceability._shared import (
     EXCEPTION_ARTEFACT_TYPE,
+    GOVERNANCE_ORG_MANAGER_ROLE,
+    MANAGE_ORG_GOVERNANCE,
+    MANAGE_PROJECT_GOVERNANCE,
     TRACEABILITY_EXCEPTIONS,
     TRACEABILITY_MATRICES,
     TRACEABILITY_MODULE_KEY,
@@ -357,6 +370,52 @@ def collect_exceptions(db: Session, ctx: ReportContext) -> ReportResult:
     )
 
 
+# --- T4: governance policy summary ------------------------------------------------------------------------------------
+
+
+def collect_policy_summary(db: Session, ctx: ReportContext) -> ReportResult:
+    """T4: every governance profile and policy row, in words. An organisation run covers the organisation's profiles; a
+    project run covers every profile whose policy applies to the project and the own policy it follows.
+
+    Args:
+        db: Database session.
+        ctx: The run's context; `profile_id` limits the run to one profile.
+
+    Raises:
+        HTTPException: 403 when the viewer lacks the right to manage governance where the report is run (the right the
+            policy file export needs); 422 for a profile id that is not a UUID.
+    """
+    if ctx.viewer_id is None:
+        return ReportResult(
+            key="t4", title="Governance policy summary", scope_label=ctx.scope_label, generated_at=datetime.now(UTC),
+            notes=[NO_VIEWER_NOTE], sections=[], eligible_projects=len(ctx.projects),
+        )
+    project = ctx.root_project
+    held = get_effective_permissions(
+        db, ctx.viewer_id, project_id=project.id if project is not None else None,
+        organization_id=None if project is not None else ctx.organization.id,
+    )
+    needed = MANAGE_PROJECT_GOVERNANCE if project is not None else MANAGE_ORG_GOVERNANCE
+    if needed not in held:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Managing governance is needed to summarise its policy.")
+    wanted = ctx.params.get("profile_id")
+    try:
+        profile_id = uuid.UUID(str(wanted)) if wanted else None
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The profile is not a valid identifier.") from None
+    file = policy_summary.file_for(db, ctx.organization, project, profile_id)
+    sections, metrics = policy_summary.tables(file)
+    generated = datetime.now(UTC)
+    return ReportResult(
+        key="t4", title="Governance policy summary", scope_label=ctx.scope_label, generated_at=generated,
+        notes=[
+            "Covers this project and the policy in effect for it." if project is not None else "Covers the organisation's governance profiles.",
+            f"Generated {generated:%Y-%m-%d %H:%M} UTC.",
+        ],
+        sections=sections, metrics=[*metrics], eligible_projects=len(ctx.projects),
+    )
+
+
 REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = (
     ReportDefinition(
         "t1", "traceability-matrices", "Traceability matrices",
@@ -399,6 +458,22 @@ REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = (
             ReportParamDefinition("include_archived", "boolean", default=False, description="Also list archived exceptions."),
         ),
         parts=(ReportPartDefinition("exceptions", "Traceability exceptions", "One row per exception."),),
+    ),
+    ReportDefinition(
+        "t4", "governance-policy", "Governance policy summary",
+        "Each governance profile and policy row in words: its mode, reach, source, what it requires or locks and its exemptions.",
+        collect_policy_summary, org_level=True, org_role_key=GOVERNANCE_ORG_MANAGER_ROLE, org_scope="all_org_projects",
+        params=(
+            ReportParamDefinition(
+                "profile_id", "string", label="Profile", description="Only this profile; default every profile.",
+                choices_for=policy_summary.profile_choices,
+            ),
+        ),
+        parts=(
+            ReportPartDefinition("policy", "Policy rows", "One row per policy row of each profile."),
+            ReportPartDefinition("profiles", "Profiles", "One row per profile."),
+            ReportPartDefinition("exemptions", "Exemptions", "One row per exempt project."),
+        ),
     ),
 )
 REPORT_ROUTERS = build_report_routers(MODULE_KEY, REPORT_DEFINITIONS)

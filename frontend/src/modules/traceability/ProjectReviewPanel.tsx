@@ -31,6 +31,8 @@ import { reviewValuesOf, sourceLabel } from "./policyText";
 import { PolicyTable } from "../../components/PolicyTable";
 import { ReviewSettingsModal } from "./ReviewSettingsModal";
 import type { ProjectReview, ProjectReviewType, ReviewSettingsValues } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /**
  * @param row A record type's review policy for the project.
@@ -46,6 +48,7 @@ function projectSetting(row: ProjectReviewType, allowed: boolean): string {
  * @param projectId The project whose review policy is shown.
  */
 export function ProjectReviewPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.review], "review policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectReview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -89,6 +92,7 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       <PolicyTable
         ariaLabel="Review policy by record type" chooserKey="governance_project_review" rows={data.types} emptyText="No record type has a review schedule."
         columns={[

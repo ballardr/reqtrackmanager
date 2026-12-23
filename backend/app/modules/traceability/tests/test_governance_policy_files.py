@@ -157,7 +157,7 @@ def test_export_carries_a_profile_with_its_reach_exemptions_and_policy_by_projec
     assert resp.status_code == 200, resp.text
     file = org.export()
     assert file["format"] == policy_file.FORMAT and file["version"] == policy_file.VERSION
-    assert file["source"] == {"level": "organisation", "project_code": None}
+    assert file["source"] == {"level": "organisation", "project_code": None, "scope": "own"}
     (entry,) = file["profiles"]
     assert entry["name"] == "Regulated" and entry["mode"] == "enforced" and entry["description"] == "Regulated work"
     assert entry["targets"] == [{"project_code": org.parent["code"], "include_children": True}]
@@ -181,7 +181,7 @@ def test_export_is_audited_with_counts_and_no_values(org):
     org.set_baseline(profile["id"], fields=[DESCRIPTION_FIELD])
     org.export()
     events = [e for e in _events("exported", policy_file.FILE_AUDIT_ENTITY_TYPE) if str(e.organization_id) == org.org_id]
-    assert len(events) == 1 and events[0].detail == {"profiles": 1, "rows": 1, "by_token": False}
+    assert len(events) == 1 and events[0].detail == {"profiles": 1, "rows": 1, "by_token": False, "scope": "own", "kinds": ["traceability:baseline"]}
 
 
 def test_an_administrator_of_another_organisation_cannot_export_preview_or_apply(client, org, admin_token):
@@ -365,7 +365,7 @@ def test_a_widened_reach_is_applied_and_children_can_be_added_to_a_target(org):
 
 def test_a_project_code_the_organisation_lacks_is_listed_and_left_out_never_widened(org):
     file = {
-        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None},
+        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None, "scope": "own"},
         "profiles": [{
             "name": "Elsewhere", "description": "", "mode": "enforced", "target_kind": "selected_projects",
             "targets": [{"project_code": "NOPE", "include_children": False}, {"project_code": org.other["code"], "include_children": False}],
@@ -675,7 +675,7 @@ def policy_file_limit() -> int:
 
 def test_a_profile_with_an_invalid_mode_is_refused_alone_and_others_still_apply(org):
     file = {
-        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None},
+        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None, "scope": "own"},
         "profiles": [
             {"name": "Broken", "mode": "sometimes", "target_kind": "all_projects"},
             {"name": "Fine", "mode": "default", "target_kind": "all_projects"},
@@ -689,7 +689,7 @@ def test_a_profile_with_an_invalid_mode_is_refused_alone_and_others_still_apply(
 
 def test_an_unknown_policy_kind_and_a_row_a_kind_cannot_write_are_reported(org):
     file = {
-        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None},
+        "format": policy_file.FORMAT, "version": 1, "source": {"level": "organisation", "project_code": None, "scope": "own"},
         "profiles": [{
             "name": "Odd", "mode": "default", "target_kind": "all_projects",
             "policies": {"nothing:here": [{"kind": "x"}], REVIEW: [{"kind": "review", "artefact_type": "no_such_type", "interval_days": 5}]},
@@ -751,7 +751,7 @@ def test_a_project_exports_its_own_profiles_and_policy_and_imports_them_into_ano
     world.send("PUT", world.profile_url(profile["id"], "/review/requirement"), 200, json={"interval_days": 21})
     _set_project_baseline(world, world.parent["id"])
     file = _project_export(world, world.parent["id"])
-    assert file["source"] == {"level": "project", "project_code": world.parent["code"]}
+    assert file["source"] == {"level": "project", "project_code": world.parent["code"], "scope": "own"}
     assert [p["name"] for p in file["profiles"]] == ["Programme policy"]
     assert set(file["profiles"][0]["policies"]) == {REVIEW}
     assert set(file["own_policies"]) == {BASELINE}
@@ -780,7 +780,7 @@ def test_a_profile_that_reached_its_own_project_reaches_the_project_it_is_import
 
 def test_a_project_import_never_names_a_project_outside_its_own_subtree(world):
     file = {
-        "format": policy_file.FORMAT, "version": 1, "source": {"level": "project", "project_code": world.parent["code"]},
+        "format": policy_file.FORMAT, "version": 1, "source": {"level": "project", "project_code": world.parent["code"], "scope": "own"},
         "profiles": [{
             "name": "Wide", "mode": "default", "target_kind": "selected_projects",
             "targets": [
@@ -824,7 +824,7 @@ def test_a_project_import_follows_the_organisations_control_of_what_a_project_de
     assert "baseline" in plan["own_policies"]["rows"][0]["reason"].lower()
     world.control("governance_profile")
     profile_file = {
-        "format": policy_file.FORMAT, "version": 1, "source": {"level": "project", "project_code": world.parent["code"]},
+        "format": policy_file.FORMAT, "version": 1, "source": {"level": "project", "project_code": world.parent["code"], "scope": "own"},
         "profiles": [{"name": "Blocked", "mode": "default", "target_kind": "all_projects"}],
     }
     plan = _project_preview(world, world.parent["id"], profile_file)

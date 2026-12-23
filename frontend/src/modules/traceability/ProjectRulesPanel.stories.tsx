@@ -127,3 +127,31 @@ export const NotAllowedToDefineItsOwn: Story = {
     await expect(menu.queryByRole("menuitem", { name: "Edit rule" })).not.toBeInTheDocument();
   },
 };
+
+/** The Export row writes every rule row in effect for the project, whoever owns it. */
+export const ExportsTheRulesInEffect: Story = {
+  beforeEach: () => { mockApis(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Traceability rules" });
+    const policyFile = { format: "reqtrack-governance-policies", version: 1, profiles: [] };
+    const get = spyOn(api, "get").mockResolvedValue(policyFile);
+    spyOn(URL, "createObjectURL").mockReturnValue("blob:story");
+    spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Export rules" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(
+      `/api/v1/projects/${RULE_PROJECT_ID}/modules/traceability/policy-files/export?include_own_policies=true&kind=traceability%3Atraceability_rules&scope=in_effect`,
+    ));
+  },
+};
+
+/** A reader without the right to manage governance is offered no Export row. */
+export const ReaderHasNoExportRow: Story = {
+  beforeEach: () => { mockApis(() => RULES, false); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Traceability rules" });
+    await expect(canvas.queryByRole("button", { name: "List actions" })).not.toBeInTheDocument();
+  },
+};

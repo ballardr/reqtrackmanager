@@ -2148,6 +2148,17 @@ flowchart LR
   `exported` event with counts under entity `governance_policy_file`.
 - **A new kind** joins by registering a `ProfileContributor` with `row_key`; a test in `test_governance_policy_files.py` fails for a contributor without one
   and the file engine names no kind.
+- **Tables and kinds.** `ProfileContributor.tables` names the tables a contributor writes and `describe_row` words one row for the
+  summary. A table with a `profile_id` key that no contributor claims and no `ModuleDefinition.profile_tables_not_in_file` reason
+  covers fails `test_governance_policy_file_coverage.py`, which also round-trips every column of every profile table.
+- **Narrowing the export.** The routes take a repeatable `kind` and, for a project, `scope=own|in_effect`. `in_effect` writes every
+  row in effect for the project (organisation, ancestor, own profiles and the project's own policy) with each profile's
+  `owner_project_code`; a hidden organisation row is still written whole. Each list's Export row
+  (`frontend/src/modules/traceability/policyExport.ts`) is one `ActionMenuItem` over this route; a profile tab sends its profile
+  alone, a project list sends `in_effect`.
+- **Summary.** Report `t4` (`policy_summary.py`, `policy_wording.py`) is built from `export_file`, so it never differs from the
+  file: sections Policy, Profiles and Exemptions, formal wording per kind, CSV through `csv_safe`. It is offered in the Reports
+  dialog and by an "Export policy summary…" row on both Profiles lists, with the same rights as the file.
 
 ### 4l23. Setup files
 
@@ -4699,6 +4710,7 @@ flowchart LR
 | T1 Traceability matrices | `traceability-matrices` | project (`traceability_matrices` part) | one table per matrix, `matrix_<n>` (data-dependent, not embeddable) |
 | T2 Traceability coverage | `traceability-coverage` | project (`traceability_matrices` part) | `types`, `rules`, `matrices` |
 | T3 Traceability exceptions | `traceability-exceptions` | project (`traceability_exceptions` part) | `exceptions` |
+| T4 Governance policy summary | `governance-policy` | project and organisation (`governance_org_manager`, every project) | `policy`, `profiles`, `exemptions` |
 
 - **One data layer.** A collector calls the code the screens and downloads use (`collect_project_compliance_report`, `collect_org_compliance_report`, `matrix_output.export_result`, `coverage.type_coverage` and `matrix_coverage`, `exception_views.rows_out`), so a figure is computed once. The downloadable files keep their own writers (the compliance PDF's requirement cell is a multi-line narrative), and the screens' Export is unchanged.
 - **Access follows the viewer.** Traceability collectors need `ReportContext.viewer_id` and return no rows without it. A matrix whose first column type the viewer may not read is left out and named in a note; coverage counts and exceptions cover only types the viewer may view.

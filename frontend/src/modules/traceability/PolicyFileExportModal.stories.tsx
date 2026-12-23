@@ -75,6 +75,19 @@ export const ProjectExportCarriesOwnPolicy: Story = {
   },
 };
 
+/** The policy-in-effect box exports every row the project follows, whatever owns it, and leaves the profile boxes unavailable. */
+export const ProjectExportInEffect: Story = {
+  args: { scope: { kind: "project", projectId: "proj-1" }, profiles: [ENFORCED_PROFILE] },
+  play: async () => {
+    const get = spyOn(api, "get").mockResolvedValue(POLICY_FILE);
+    const form = within(await dialog());
+    await userEvent.click(form.getByRole("checkbox", { name: "Policy in effect for the project" }));
+    await expect(form.getByRole("checkbox", { name: ENFORCED_PROFILE.name })).toBeDisabled();
+    await userEvent.click(form.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith("/api/v1/projects/proj-1/modules/traceability/policy-files/export?include_own_policies=true&scope=in_effect"));
+  },
+};
+
 /** A refused export reports the server's message in a toast and keeps the dialog open. */
 export const FailureStaysOpen: Story = {
   play: async ({ args }) => {

@@ -32,6 +32,8 @@ import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY, groupId, roleId, sourceLabel } from "./approverRoles";
 import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalPolicy } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
 interface ApprovalRow extends ProjectApprovalPolicy {
@@ -89,6 +91,7 @@ function ruleText(row: ApprovalRow): string {
 
 /** @param projectId The project whose approval policy is shown. */
 export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.approval], "approval policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectApproval | null>(null);
   const [failed, setFailed] = useState(false);
@@ -136,6 +139,7 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       <PolicyTable
         ariaLabel="Approval policy by record type"
         rows={rows}

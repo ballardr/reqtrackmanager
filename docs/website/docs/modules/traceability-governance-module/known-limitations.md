@@ -34,6 +34,7 @@ sidebar_position: 63
 - **No tool deletes a profile, adds an exemption, changes or deletes a rule or matrix, or approves anything.** Each stays a person's act.
 
 - **A policy file can hold an email address.** A review policy's default owner is exported by email address so that it can be matched in another organisation. The export is recorded in the audit log with counts only.
+- **A project's in-effect export is not limited to rows the project owns.** An organisation rule the project has hidden is still written with its profile, and importing the file into a project makes the project's own copy.
 - **A policy file merges unless Replace is chosen.** With the default a file never deletes or narrows; with Replace it removes what the file lacks, but an Enforced profile that exists takes only additions from a file and is never removed by one.
 - **A setup file can hold an email address.** A health check runner and a review policy's default owner are exported by email address. The export is recorded in the audit log with section names only.
 - **Replace is not offered for single values.** The module switches and the health, cross-project and group-authority settings are set from a file, never reset by one.

@@ -141,6 +141,61 @@ flowchart LR
 
 Every imported profile is recorded in the audit log with the rows created and changed (their names, not their values).
 
+### Exporting one list
+
+Each policy list has an **Export** row in its actions menu, so a single kind of policy can be written without choosing profiles first.
+
+| Where | Row | What the file holds |
+| --- | --- | --- |
+| A profile's tab (Required groups, Lifecycle, Approval, Review, Link review, Baseline, Configuration, Rules, Matrices) | For example **Export rules** | That profile's rows of the kind (the Lifecycle tab holds the lifecycle and the stage workflow). |
+| A project's Traceability rules, Matrices, Approval policy, Review policy, Link review policy, Baseline policy and Configuration lists | For example **Export rules** | Every row **in effect** for the project, whoever owns it: the organisation's profiles that reach it, the project's own profiles and its own policy. Shown to people who may manage project governance. |
+
+The file is the same policy file, so an import reads it unchanged. A project's file records `source.scope` as `in_effect` and each profile's `owner_project_code`. A profile the project has hidden a row of is still written whole, and importing the file into a project creates the project's own copy of those rows.
+
+The **Export policies** dialog of a project also has **Policy in effect for the project**, which writes the same file for every kind at once.
+
+### The policy summary
+
+**Export policy summary…**, in the same menu of the Profiles list, and **Governance policy summary** in the Reports dialog, write a readable document of the policy as Word, PDF or CSV. It is generated from the same data as the policy file, so it states what an import would read, never something different. A project's summary covers the policy in effect for the project; the organisation's covers its profiles. It can be limited to one profile and needs **Manage organisation governance** or **Manage project governance**.
+
+| Section | Columns |
+| --- | --- |
+| Policy | Profile, Mode, Reach, Source, Policy, Requirement or setting |
+| Profiles | Profile, Mode, Reach, Source, Exemptions, Policy rows, Description |
+| Exemptions | The projects exempt from each Enforced profile, with the reason |
+
+A cell that would be read as a formula in a spreadsheet is written as text. The document states the time it was generated in UTC.
+
+### The file format
+
+The file is JSON with a `format` and `version`, the profiles in order, and each profile's policy rows grouped by kind.
+
+```json
+{
+  "format": "reqtrack-governance-policies",
+  "version": 1,
+  "source": { "level": "organisation", "scope": "own" },
+  "profiles": [
+    {
+      "name": "Safety critical",
+      "description": "Every project that ships",
+      "mode": "enforced",
+      "target_kind": "selected_projects",
+      "targets": [{ "project_code": "HBR", "include_children": true }],
+      "exemptions": [],
+      "policies": {
+        "traceability:review": [
+          { "kind": "review", "artefact_type": "requirement", "interval_days": 45 }
+        ]
+      }
+    }
+  ],
+  "own_policies": null
+}
+```
+
+A kind with no rows is absent. The kind keys are `traceability:required_groups`, `lifecycle`, `stage_workflow`, `approval`, `review`, `link_review`, `configuration_requirements`, `traceability_rules`, `traceability_matrices` and `baseline`. A project's choice to follow an opt-in profile is not in the file; the [setup file](./setup-files.md) carries it.
+
 ## Permissions
 
 | Action | Permission |

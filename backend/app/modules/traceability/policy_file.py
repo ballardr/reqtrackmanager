@@ -280,40 +280,104 @@ def _export_profile(
     }
 
 
+def _known_kinds(kinds: Sequence[str] | None, *, include_required_groups: bool) -> list[tuple[str, ProfileContributor]]:
+    """The contributors named by `kinds` (every one when `None`).
+
+    Raises:
+        HTTPException: 422 for a kind that is not registered (or not carried at this level).
+    """
+    available = _contributors(include_required_groups=include_required_groups)
+    if kinds is None:
+        return available
+    named = set(kinds)
+    unknown = sorted(named - {k for k, _ in available})
+    if unknown:
+        raise HTTPException(422, f"Unknown policy kind: {unknown[0]}.")
+    return [(k, c) for k, c in available if k in named]
+
+
+def in_effect_profiles(db: Session, project: Project) -> list[GovernanceProfile]:
+    """The profiles whose policy applies to the project, in precedence order: an organisation's, an ancestor project's and
+    its own."""
+    applied = profile_resolution.applicable_profiles(db, project.id)
+    by_id = {
+        p.id: p for p in db.scalars(select(GovernanceProfile).where(GovernanceProfile.id.in_([a.profile_id for a in applied])))
+    } if applied else {}
+    return [by_id[a.profile_id] for a in applied if a.profile_id in by_id]
+
+
+def _own_rows(
+    db: Session, project: Project, contributors: Sequence[tuple[str, ProfileContributor]], *, in_effect: bool,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, str]]:
+    """The project's own policy rows by kind, and the code of the project each kind's rows belong to. In effect, a kind the
+    project has no rows of takes its nearest ancestor's."""
+    chain = [project] if not in_effect else [project, *_ancestors(db, project)]
+    rows: dict[str, list[dict[str, Any]]] = {}
+    owners: dict[str, str] = {}
+    for key, c in contributors:
+        if c.export_project is None:
+            continue
+        for owner in chain:
+            found = c.export_project(db, owner)
+            if found:
+                rows[key] = found
+                owners[key] = owner.code
+                break
+    return rows, owners
+
+
+def _ancestors(db: Session, project: Project) -> list[Project]:
+    """The project's ancestors, nearest first."""
+    ids = [pid for pid in get_project_chain_ids(db, project.id) if pid != project.id]
+    by_id = {p.id: p for p in db.scalars(select(Project).where(Project.id.in_(ids)))} if ids else {}
+    return [by_id[i] for i in ids if i in by_id]
+
+
 def export_file(
     db: Session, organization: Organization, project: Project | None, profile_ids: Sequence[uuid.UUID] | None,
-    *, include_own_policies: bool = True,
+    *, include_own_policies: bool = True, kinds: Sequence[str] | None = None, scope: Literal["own", "in_effect"] = "own",
 ) -> dict[str, Any]:
-    """The policy file of an organisation's profiles or of a project's own profiles and policy.
+    """The policy file of an organisation's profiles or of a project's profiles and policy.
 
     Args:
         db: Active session (read only).
         organization: The organisation.
         project: The project for a project-level file, `None` for the organisation's.
-        profile_ids: The profiles to carry, or `None` for every profile the owner has.
+        profile_ids: The profiles to carry, or `None` for every profile of the scope.
         include_own_policies: Whether a project-level file also carries the project's own policy rows.
+        kinds: The policy kinds (`<module>:<key>`) to carry, or `None` for every kind. With kinds named and no profile
+            named, a profile with no row of those kinds is left out.
+        scope: `own` carries the profiles the owner holds; `in_effect` (a project only) carries every profile whose policy
+            applies to the project (an organisation's, an ancestor's and its own) and the own policy rows the project
+            follows, so the file states everything in force.
 
     Returns:
         The file as a JSON-serialisable mapping.
 
     Raises:
-        HTTPException: 422 when a named profile is not the owner's.
+        HTTPException: 422 when a named profile is not in the scope, a kind is unknown or `in_effect` is asked of an
+            organisation.
     """
-    owned = (
-        profile_resolution.owned_profiles(db, project.id) if project is not None
-        else list(db.scalars(
+    if scope == "in_effect" and project is None:
+        raise HTTPException(422, "Only a project's file can carry the policy in effect.")
+    in_effect = scope == "in_effect"
+    if in_effect and project is not None:
+        owned = in_effect_profiles(db, project)
+    elif project is not None:
+        owned = profile_resolution.owned_profiles(db, project.id)
+    else:
+        owned = list(db.scalars(
             select(GovernanceProfile).where(
                 GovernanceProfile.organization_id == organization.id, GovernanceProfile.project_id.is_(None),
             ).order_by(GovernanceProfile.name)
         ))
-    )
     if profile_ids is not None:
         by_id = {p.id: p for p in owned}
         missing = [pid for pid in profile_ids if pid not in by_id]
         if missing:
-            raise HTTPException(422, "A profile named for export is not one of this owner's profiles.")
+            raise HTTPException(422, "A profile named for export is not one of this scope's profiles.")
         owned = [by_id[pid] for pid in profile_ids]
-    contributors = _contributors(include_required_groups=project is None)
+    contributors = _known_kinds(kinds, include_required_groups=project is None)
     project_ids: set[uuid.UUID] = set()
     for profile in owned:
         project_ids |= {t.project_id for t in db.scalars(select(GovernanceProfileTarget).where(GovernanceProfileTarget.profile_id == profile.id))}
@@ -321,18 +385,28 @@ def export_file(
             e.project_id
             for e in db.scalars(select(GovernanceProfileExemption).where(GovernanceProfileExemption.profile_id == profile.id))
         }
-    codes = _code_by_id(db, project_ids)
+    owners = {p.project_id for p in owned if p.project_id is not None}
+    codes = _code_by_id(db, project_ids | owners)
+    entries = []
+    for profile in owned:
+        entry = _export_profile(db, profile, contributors, codes)
+        if kinds is not None and profile_ids is None and not entry["policies"]:
+            continue
+        if in_effect:
+            entry["owner_project_code"] = codes.get(profile.project_id) if profile.project_id is not None else None
+        entries.append(entry)
     file: dict[str, Any] = {
         "format": FORMAT, "version": VERSION,
-        "source": {"level": "project" if project is not None else "organisation", "project_code": None if project is None else project.code},
-        "profiles": [_export_profile(db, p, contributors, codes) for p in owned],
+        "source": {
+            "level": "project" if project is not None else "organisation", "project_code": None if project is None else project.code,
+            "scope": scope,
+        },
+        "profiles": entries,
     }
     if project is not None and include_own_policies:
-        file["own_policies"] = {
-            f"{module_key}:{c.key}": rows
-            for module_key, c in registry.get_profile_contributors()
-            if c.export_project is not None and (rows := c.export_project(db, project))
-        }
+        file["own_policies"], own_owner = _own_rows(db, project, contributors, in_effect=in_effect)
+        if in_effect:
+            file["own_policies_owner"] = own_owner
     return file
 
 
@@ -348,7 +422,10 @@ def log_export(
             "profiles": len(file.get("profiles") or []),
             "rows": sum(len(rows) for p in file.get("profiles") or [] for rows in p.get("policies", {}).values())
             + sum(len(rows) for rows in (file.get("own_policies") or {}).values()),
-            "by_token": by_token,
+            "by_token": by_token, "scope": (file.get("source") or {}).get("scope", "own"),
+            "kinds": sorted(
+                {k for p in file.get("profiles") or [] for k in p.get("policies", {})} | set(file.get("own_policies") or {})
+            ),
         },
     )
 

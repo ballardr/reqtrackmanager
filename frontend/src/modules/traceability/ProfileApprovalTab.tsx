@@ -28,6 +28,8 @@ import { ApproverRoleChips } from "./ApproverRolesField";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY } from "./approverRoles";
 import { PolicyTable } from "../../components/PolicyTable";
 import type { ApprovalPolicyOut, ApprovalPolicyValues, ProfileApproval } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
 interface ApprovalRow {
@@ -80,6 +82,7 @@ function onlyEmptyGroups(row: ApprovalRow): boolean {
  * @param profileId The profile whose approval policy is shown.
  */
 export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.approval], "approval policy");
   const { showToast } = useToast();
   const [data, setData] = useState<ProfileApproval | null>(null);
   const [failed, setFailed] = useState(false);
@@ -123,6 +126,7 @@ export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profil
 
   return (
     <div className="stack">
+      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <PolicyTable
         ariaLabel="Approval policy by record type"
         rows={rows}

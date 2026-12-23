@@ -27938,3 +27938,52 @@ Of the 24 unconfirmed reads, none stays unconfirmed. The report moves to 2079 op
 **Found while verifying (not caused by this phase).**
 - `governance-overview.spec.ts` (Phase 16e) asserted the "Project settings locked by a profile" table with a profile that locked nothing, so it could never pass. Fixed: the profile now also locks a setting (`core:terminology`), and the spec passes.
 - `traceability-screens.spec.ts` "a rule, its status, an approved exception, a matrix and coverage" failed once in four runs with two workers (`Excepted` not shown within 5 s on the requirement page after approving the exception) and passes alone. The trace shows the requirement page making about 20 requests at once, each taking 200 to 900 ms on a loaded host, and the Traceability card's code chunk requested 1.8 s after the last of them, with its status request after that: the card appears about 4.5 s after navigation. It is **not fixed**: the cause is the card's lazy chunk and status request waiting behind the page's request wave; the fix is to load them in parallel with it. Left open for the user's decision on whether to prefetch module card chunks generally.
+
+
+## Platform review, December 2026 (second review): Phase 17, policy export for profiles and traceability (2026-12-23)
+
+**Decided by: User** (the gap list, the in-effect scope of a project's Export row and the report plus dialog shape, answered at the start of the phase); **Decided by: Agent** where marked.
+
+### Measured gap list (D19)
+
+Measured from the registry and by a round trip of every column of every profile table (`test_governance_policy_file_coverage.py`).
+
+| Area | Measured state before the phase | Now |
+| --- | --- | --- |
+| Policy kinds | 10 `ProfileContributor`s (required groups, lifecycle with skip and stale rows, stage workflow, approval, review, link review, configuration requirements, rules, matrices, baseline) all export and import. Nothing named which tables a contributor owned, so a new profile table could be left out silently. | `ProfileContributor.tables` names each contributor's tables; the registry test fails a table with a `profile_id` key that no contributor claims and no `ModuleDefinition.profile_tables_not_in_file` reason covers. |
+| Profile tables | 12 tables hold profile rows plus children. Targets and exemptions travel as the profile's reach; per-project profile choices (`governance_profile_choices`) are personal to a project's opt-in. | **Choices stay out of the policy file** (User): the setup file and the project bundle carry them. Targets and exemptions are claimed as reach, with a reason. |
+| Fields of Phases 3 to 14 | Every column of every table round-trips except where the file warns and skips. | One test builds a profile with a value in every column (enforced mode so exemptions exist), exports, deletes, imports into the organisation and compares each column. |
+| Project-own policy | A project's own approval policy limited to one sub-type was **skipped on import** (the "limited" pass ran only for profile rows). | Fixed: `approval_policy.import_project` runs both passes; a project round trip test pins it. |
+| Screens offering the export | Only the Profiles list's "Export policies" (whole profiles). No list of rules, matrices, approval, review, link review, baseline or configuration offered an export. | An Export row in the one actions menu of each of these lists at profile and project level (below). |
+| Readable summary | None; the file is JSON. | Report T4 and an Export policy summary row (below). |
+
+### What was built
+
+- **Kind filter.** The export routes take a repeatable `kind` query (422 for an unknown kind); a profile named with a kind lists only profiles with rows of it. Project export takes `scope=own` (default) or `scope=in_effect`.
+- **Export rows.** `usePolicyKindExport` and `useProfileKindExport` give each list one `ActionMenuItem` ("Export rules", "Export review policy" and so on) for its menu (`ListMenuItems`): rules, matrices, approval, review, link review, baseline and configuration at project level, and every profile tab (lifecycle covers the lifecycle and stage workflow kinds). A profile tab exports that profile alone; a project list exports **every row in effect for the project** (**Decided by: User**), shown only to someone who may manage governance, because the route needs that right.
+- **Readable summary.** Report T4 "Governance policy summary" (`reports_definitions.py`, `policy_summary.py`, `policy_wording.py`) is built from the same file (`policy_summary.file_for`), so it cannot differ from what an import would read: sections Policy, Profiles and Exemptions, formal wording per kind, a Generated line in UTC, CSV through the shared spreadsheet-safety rule. It is offered in the Reports dialog (organisation and project) and by an "Export policy summary…" row on both Profiles lists (**Decided by: User**).
+- **Policy-in-effect option** in the Export policies dialog (project).
+- **MCP.** `export_governance_policy_file` gained `kind`; `export_project_governance_policy_file` gained `kind` and `scope`; the T4 report is a generated report tool. The skill, `mcp_guidance.md` and the generated module-tools reference are updated.
+
+### Agent decisions and consequences
+
+- **In-effect scope writes hidden organisation rows whole.** A project that hid an organisation rule or matrix still has it written with its profile, and importing such a file into a project makes the project's own copies of those profile rows. This follows from "every row in effect" (an own-rows-only export, which Agent recommended, avoids it); the file's `source.scope` and each profile's `owner_project_code` say so, and the docs name it.
+- **Export statements grow per profile, not per row.** Each profile costs 16 to 18 statements (one read per contributor table). The plan asked for flat statements with many profiles; a bulk read hook across ten kinds was judged out of proportion for a file capped at 200 profiles (about 3,600 statements at the cap). The test pins the real shape: flat as a profile gains rows, at most 20 statements per additional profile. **To be raised with the user** if the cap is reached in practice.
+- **A project has no own lifecycle, stage workflow, stale or required-group rows** (they are set by profiles), so those lists have no project-level Export row; their rows are in the profile export and the in-effect file.
+- **Baseline, link review and configuration are forms,** so their Export row sits in a row above the form, not in a list's menu.
+
+### Review of the touched areas (SOC 2 change management)
+
+- *Identify:* an export route that reads policy across profiles, a report route that does the same for a viewer, an email address in a review policy's default owner, and a project's in-effect read of profiles owned by other projects and the organisation.
+- *Verify:* both routes keep `MANAGE_ORG_GOVERNANCE` / `MANAGE_PROJECT_GOVERNANCE` (403 without), a foreign organisation or project is 404, the report fails closed with no viewer, the file reads only the caller's organisation, the audit event carries counts, `scope` and kind keys only (never a value), and no Restricted column is in a profile table. The review owner email already travelled in the file and stays; the success message names the file so the person knows it is written.
+- *Remediate:* none needed beyond the import fix above.
+
+### Tests
+
+Backend: `test_governance_policy_file_coverage.py` (registry guard, every-column round trip, profile delete cleanup, project own-policy round trip into another project) and `test_governance_policy_summary.py` (kind filter, unknown kind 422, in-effect scope, audit detail keys, summary rows equal the file, reach and exemptions, profile limit, CSV neutralisation, 403 and foreign organisation, statement counts). Storybook: `PolicySummaryModal`, the Export rows of `ProfileRulesTab` and `ProjectRulesPanel`, the in-effect option of `PolicyFileExportModal`, the summary row of `OrgProfilesPanel`. Playwright: `governance.spec.ts` "Policy export rows and summary" exports from a profile and a project and reads the downloaded files, and downloads the summary as CSV.
+
+### Phase 17: found while verifying
+
+- `test_compliance_mcp_tools_resolve_against_the_real_registry` expected 64 mutating Compliance tools; the retirement of the evidence archive and unarchive routes removed their two tools, so 62 are declared. The expectation and its comment are corrected (**Decided by: Agent**).
+- `test_report_record_codes.py` required every report to name a record type. The policy summary names profiles and policy rows, so the test now lists reports that name no record, each with its reason (`NAMES_NO_RECORDS`), and fails if an exempted report starts declaring record types (**Decided by: Agent**).
+- The MCP tool count for the module is 75 (the summary report is a generated report tool).

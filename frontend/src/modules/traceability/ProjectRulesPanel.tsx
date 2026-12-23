@@ -22,7 +22,9 @@ import { useCallback, useState } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
+import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
@@ -49,6 +51,7 @@ type Dialog =
 
 /** @param projectId The project whose rules are shown. */
 export function ProjectRulesPanel({ projectId }: { projectId: string }) {
+  const exportItems = usePolicyKindExport("project", projectId, [POLICY_KIND.rules], "rules");
   const run = useMutation();
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectRules | null>(null);
@@ -128,6 +131,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
               alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
             />
           )}
+          <ListMenuItems items={exportItems} />
         </div>
       )}
       <RulesTable

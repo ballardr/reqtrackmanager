@@ -37,6 +37,7 @@ import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { ownProfileApi, profileApi } from "./api";
 import { PolicyFileExportModal } from "./PolicyFileExportModal";
+import { PolicySummaryModal } from "./PolicySummaryModal";
 import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { OWN_PROFILE_PARAM, ProfilePage } from "./ProfilePage";
@@ -79,11 +80,12 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Profile | null>(null);
-  const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const [fileDialog, setFileDialog] = useState<"export" | "import" | "summary" | null>(null);
   const menuItems = useMemo(
     () => [
       { label: "Export policies…", onSelect: () => setFileDialog("export") },
       { label: "Import policies…", onSelect: () => setFileDialog("import") },
+      { label: "Export policy summary…", onSelect: () => setFileDialog("summary") },
     ],
     [],
   );
@@ -156,6 +158,7 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
       {fileDialog === "export" && (
         <PolicyFileExportModal scope={{ kind: "project", projectId }} profiles={data.profiles} onClose={() => setFileDialog(null)} />
       )}
+      {fileDialog === "summary" && <PolicySummaryModal scope={{ kind: "project", id: projectId }} onClose={() => setFileDialog(null)} />}
       {fileDialog === "import" && (
         <PolicyFileImportModal
           scope={{ kind: "project", projectId }} existingNames={data.profiles.map((p) => p.name)}

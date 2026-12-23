@@ -30,6 +30,8 @@ import type { Matrix, MatrixOptions, MatrixValues } from "./ruleTypes";
 import { TemplateChooserModal } from "./TemplateChooserModal";
 import { matrixTemplates } from "./templates";
 import { profileMatrixApi } from "./traceabilityApi";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 type Dialog =
   | { kind: "create"; draft?: MatrixValues }
@@ -44,6 +46,7 @@ const SORT_KEYS = ["name", "description"] as const;
  * @param profileId The profile.
  */
 export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.matrices], "matrices");
   const run = useMutation();
   const { showToast } = useToast();
   const [matrices, setMatrices] = useState<Matrix[] | null>(null);
@@ -114,6 +117,7 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
           menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
           alternatives={[{ label: "New matrix from template", onSelect: () => setDialog({ kind: "template" }) }]}
         />
+        <ListMenuItems items={exportItems} />
       </div>
       <DirectoryTable
         ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}

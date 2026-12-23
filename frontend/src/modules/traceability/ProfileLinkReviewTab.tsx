@@ -19,12 +19,15 @@ import { profileApi } from "./api";
 import { LinkReviewSettingsFields } from "./LinkReviewSettingsFields";
 import { sameLinkReview } from "./policyText";
 import type { LinkReviewRule, ProfileLinkReview } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 /**
  * @param orgId The organisation that owns the profile.
  * @param profileId The profile whose link review policy is edited.
  */
 export function ProfileLinkReviewTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.linkReview], "link review policy");
   const [data, setData] = useState<ProfileLinkReview | null>(null);
   const [draft, setDraft] = useState<LinkReviewRule[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -50,8 +53,11 @@ export function ProfileLinkReviewTab({ orgId, profileId }: { orgId: string; prof
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data) return <Spinner />;
   return (
-    <SettingsForm dirty={!sameLinkReview(draft, data.rules)} onSave={save} successMessage="Link review policy saved.">
+    <div className="stack">
+      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
+      <SettingsForm dirty={!sameLinkReview(draft, data.rules)} onSave={save} successMessage="Link review policy saved.">
       <LinkReviewSettingsFields rules={draft} onChange={setDraft} recordTypes={data.record_types} linkTypes={data.link_types} />
     </SettingsForm>
+    </div>
   );
 }

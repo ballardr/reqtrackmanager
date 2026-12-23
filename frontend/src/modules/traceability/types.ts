@@ -908,9 +908,10 @@ export type ProfileChange =
 export interface PolicyFile {
   format: string;
   version: number;
-  source: { level: "organisation" | "project"; project_code: string | null };
+  source: { level: "organisation" | "project"; project_code: string | null; scope?: "own" | "in_effect" };
   profiles: Array<{ name: string } & Record<string, unknown>>;
   own_policies?: Record<string, unknown[]> | null;
+  own_policies_owner?: Record<string, string> | null;
 }
 
 /** What an import does to one profile, field, target, exemption or policy row. */

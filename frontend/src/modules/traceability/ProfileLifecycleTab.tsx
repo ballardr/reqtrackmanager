@@ -41,6 +41,8 @@ import {
   type ProfileStageWorkflow,
   type StageWorkflowMode,
 } from "./types";
+import { ListMenuItems } from "../../components/ListActions";
+import { POLICY_KIND, useProfileKindExport } from "./policyExport";
 
 const MODE_OPTIONS = (Object.keys(STAGE_WORKFLOW_MODE_LABEL) as StageWorkflowMode[]).map((value) => ({
   value, label: STAGE_WORKFLOW_MODE_LABEL[value],
@@ -59,6 +61,7 @@ function requiredLabels(row: LifecycleTypePolicy): string[] {
  * @param profileId The profile whose lifecycle policy is shown.
  */
 export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profileId: string }) {
+  const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.lifecycle, POLICY_KIND.stageWorkflow], "lifecycle policy");
   const { showToast } = useToast();
   const run = useMutation();
   const [lifecycle, setLifecycle] = useState<ProfileLifecycle | null>(null);
@@ -119,6 +122,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
 
   return (
     <div className="stack">
+      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <HeadedSection title="Required states">
         <PolicyTable
           ariaLabel="Required states by record type"

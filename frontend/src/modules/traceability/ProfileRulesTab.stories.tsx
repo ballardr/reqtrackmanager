@@ -47,3 +47,21 @@ export const StartsARuleFromATemplate: Story = {
     await expect(editor.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
   },
 };
+
+/** The Export row writes the profile's rules to the policy file through the profile's own export route. */
+export const ExportsTheRules: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Profile rules" });
+    const policyFile = { format: "reqtrack-governance-policies", version: 1, profiles: [] };
+    const get = spyOn(api, "get").mockResolvedValue(policyFile);
+    spyOn(URL, "createObjectURL").mockReturnValue("blob:story");
+    spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    await userEvent.click(canvas.getByRole("button", { name: "List actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Export rules" }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(
+      "/api/v1/orgs/org-1/modules/traceability/policy-files/export?profile_id=profile-1&kind=traceability%3Atraceability_rules",
+    ));
+    await expect(await within(document.body).findByText("Exported the rules to a policy file.")).toBeInTheDocument();
+  },
+};
