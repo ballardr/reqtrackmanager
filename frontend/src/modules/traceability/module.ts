@@ -25,7 +25,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
  *   exempt projects, the required groups in place with whether adding one needs the
  *   right to grant its roles, which links into parent and child projects status screens count and
  *   the default way of keeping governance health.
- * - `projectAdminSections`, all in the Governance group: the profiles that reach the project with its choices, the profiles
+ * - `projectAdminSections`, all in the Governance group, the Overview first so the group opens on it: every governance
+ *   setting of the project with its source, lock and the people who can change it; the profiles that reach the project with its choices, the profiles
  *   the project owns (each reaching it and the projects nested in it), the project's approval, review and baseline policy, its traceability rules and its health settings. Each section appears
  *   only while its sub-component is in effect. A profile's rules and matrices are tabs of the profile.
  * - `recordListColumns`: the Traceability status column on every record list.
@@ -35,6 +36,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  */
 
 const ExceptionDetailPage = lazyComponent(() => import("./ExceptionDetailPage"), "ExceptionDetailPage");
+const GovernanceOverviewPanel = lazyComponent(() => import("./GovernanceOverviewPanel"), "GovernanceOverviewPanel");
 const GovernanceHealthTab = lazyComponent(() => import("./GovernanceHealthTab"), "GovernanceHealthTab");
 const OrgCrossProjectPanel = lazyComponent(() => import("./OrgCrossProjectPanel"), "OrgCrossProjectPanel");
 const OrgProjectPolicyPanel = lazyComponent(() => import("./OrgProjectPolicyPanel"), "OrgProjectPolicyPanel");
@@ -157,6 +159,12 @@ export const moduleDefinition: TierAModuleDefinition = {
     },
   ],
   projectAdminSections: [
+    {
+      key: "governance-overview",
+      label: "Governance overview",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-overview", "Governance overview", createElement(GovernanceOverviewPanel, { projectId })),
+    },
     {
       key: "governance-profiles",
       label: "Profiles",

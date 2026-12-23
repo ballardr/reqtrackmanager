@@ -95,7 +95,7 @@ flowchart LR
     MOD --> OADM["Organisation Administration<br/>Governance"]
     NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
     NAV --> GH["Project status<br/>Stages, Governance health"]
-    PADM --> PSET["Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
+    PADM --> PSET["Governance overview, Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
     OADM --> OSET["Profiles, Project policies, Required groups,<br/>Cross-project traceability, Health"]
 ```
 
@@ -120,6 +120,7 @@ Organisation administrators hold the organisation permissions, and project admin
 
 Governance:
 
+- [Governance overview](./governance-overview.md): every governance setting of a project in one table, with its source, lock and the people who can change it.
 - [Profiles](./profiles.md): Enforced, Default and Opt-in, targets and exemptions.
 - [Lifecycle and approval policies](./lifecycle-and-approval-policies.md): required states, skipping, stage workflows and approver roles.
 - [Review policies](./review-policies.md): interval, reminder lead and default owner.

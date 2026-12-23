@@ -50,6 +50,7 @@ from app.modules.traceability import (
     baseline_policy,
     configuration_policy,
     definition_router,
+    governance_overview,
     exception_router,
     health_router,
     link_review_policy,
@@ -72,6 +73,7 @@ from app.modules.traceability._shared import (
 )
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
+from app.modules.traceability.overview_schemas import GovernanceOverviewOut, ProjectProfileViewOut
 from app.modules.traceability.profile_access import announce
 from app.modules.traceability.reports_definitions import REPORT_ROUTERS
 from app.modules.traceability.router import (
@@ -217,6 +219,32 @@ def get_project_profiles(
 ) -> ProjectProfilesOut:
     """The governance profiles that reach the project and what each does for it."""
     return _response(db, project_or_404(db, project_id), current_user)
+
+
+@router.get("/governance-overview", response_model=GovernanceOverviewOut)
+def get_governance_overview(
+    project_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> GovernanceOverviewOut:
+    """Every governance setting of the project with where it comes from, what an Enforced profile locks and who can change it."""
+    return governance_overview.build_overview(db, project_or_404(db, project_id), current_user)
+
+
+@router.get("/profiles/{profile_id}/in-project", response_model=ProjectProfileViewOut)
+def get_profile_in_project(
+    project_id: UUID, profile_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> ProjectProfileViewOut:
+    """A governance profile that reaches the project, read as it applies there: what it holds, what it requires and who can
+    change it. A profile that does not reach the project is a 404, so the organisation's other profiles are not disclosed."""
+    project = project_or_404(db, project_id)
+    state = next(
+        (s for s in profile_resolution.project_profile_states(db, project)
+         if s.profile.id == profile_id and s.outcome is not ProfileOutcome.NOT_TARGETED),
+        None,
+    )
+    if state is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found.")
+    required = _required_summaries(db, project, [profile_id]).get(profile_id, [])
+    return governance_overview.profile_view(db, project, state, current_user, required)
 
 
 def _own_response(db: Session, project: Project) -> OwnProfilesOut:

@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { buildProfileView } from "./overviewFixtures";
 import { ProjectProfilesPanel } from "./ProjectProfilesPanel";
 import { SETUP_SECTIONS } from "./setupFileFixtures";
 import type { ProjectProfile, ProjectProfiles } from "./types";
@@ -53,6 +54,18 @@ export const ListsProfiles: Story = {
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
     await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
     await expect(canvas.getByRole("button", { name: /columns/i })).toBeInTheDocument();
+  },
+};
+
+/** A profile's name opens it as it applies to the project, for any member of a project the profile reaches. */
+export const OpensAProfileFromItsName: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/in-project") ? buildProfileView() : PROFILES));
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Safety critical" }));
+    const panel = within(await within(document.body).findByRole("dialog", { name: "Regulated delivery" }));
+    await expect(await panel.findByText("Approval policy")).toBeInTheDocument();
   },
 };
 

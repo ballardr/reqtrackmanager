@@ -252,6 +252,7 @@ const sidebars: SidebarsConfig = {
               type: 'category',
               label: 'Governance',
               items: [
+                'modules/traceability-governance-module/governance-overview',
                 'modules/traceability-governance-module/profiles',
                 'modules/traceability-governance-module/lifecycle-and-approval-policies',
                 'modules/traceability-governance-module/review-policies',

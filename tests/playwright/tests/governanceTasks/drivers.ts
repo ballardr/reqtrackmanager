@@ -36,6 +36,17 @@ async function openOrgAdmin(page: Page, w: World) {
   await page.getByRole("link", { name: "Organisation settings", exact: true }).click();
 }
 
+/**
+ * Opens the project's governance starting page and reads the row that names the Enforced profiles and the people who can
+ * change them: where a person goes to find who to ask once a setting says it is locked.
+ */
+async function readLockedBy(page: Page): Promise<string> {
+  await selectProjectAdminGroup(page, "Governance overview", "Governance");
+  const row = page.getByRole("table", { name: "Governance settings of this project" }).getByRole("row", { name: /Profiles/ }).first();
+  await expect(row).toContainText("Enforced part:");
+  return await row.innerText();
+}
+
 export const DRIVERS: Record<string, Driver> = {
   async M1(page, w, s) {
     await page.goto(requirementPath(w, s.dependant.id));
@@ -204,7 +215,7 @@ export const DRIVERS: Record<string, Driver> = {
     await openProjectAdmin(page, w);
     const note = page.getByText(/Terminology is locked by/);
     await expect(note).toBeVisible();
-    return await note.innerText();
+    return `${await note.innerText()}\n${await readLockedBy(page)}`;
   },
 
   async P5(page, w) {
@@ -212,7 +223,7 @@ export const DRIVERS: Record<string, Driver> = {
     await selectProjectAdminGroup(page, "Modules");
     const note = page.getByText(/Kept on by the Enforced governance profile/).first();
     await expect(note).toBeVisible();
-    return await note.innerText();
+    return `${await note.innerText()}\n${await readLockedBy(page)}`;
   },
 
   async G1(page, w) {

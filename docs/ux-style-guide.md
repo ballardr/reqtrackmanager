@@ -509,6 +509,15 @@ A refusal by a governance rule (an approval, a status move, a baseline or a link
 - **The same list** appears under each unmet rule on the record's Traceability card, so the records in the way are found without a refusal.
 - **Long text** in a title, rule name or reason never changes the grid (`.record-row` is a three-column grid with `CellText`); stories carry `LongText`.
 
+## Pattern: governance overview
+
+A module's project settings that are spread over several screens get one starting page, the first section of their group, so the group opens on it.
+
+- **One table, one row per setting** (`DirectoryTable`, every data column sortable, a column chooser for Area, Lock and Who can change it): the name opens the setting (`rowHref`), **What is set** is one line, **Set by** is a pill per source (`GovernanceSourceBadges`; a profile pill opens the profile's read-only view).
+- **Words come from one place** (`overviewText.ts`): a source, a lock and the people who can change a setting read the same on the page and in the profile view. Explanations of the columns are `help` on the headings, never permanent text.
+- **People are display names,** the first ten, then a count; "at least" when the search was capped.
+- **A row is absent when its part is off,** never disabled.
+
 ## Pattern: lifecycle track and Promote
 
 A record with states shows where it is in its life and offers its next forward move in one way on every page, so a person never reads a row of unrelated buttons to find out what happens next.

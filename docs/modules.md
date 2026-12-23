@@ -5055,6 +5055,25 @@ flowchart LR
 - **Readable records only:** `RecordNamer` resolves names through `ArtefactResolver` for the acting user; others are counted in `hidden_blockers`. At most 10 blockers per rule (`MAX_BLOCKING`) and 200 named per refusal.
 - **Cost:** names are read once for all blockers, so the statements of a refusal do not grow with the blockers.
 
+### 4l47. The governance overview
+
+The first page of a project's Governance group lists every governance setting with its source, lock and the people who can change it (`modules/traceability/governance_overview.py`, `GovernanceOverviewPanel`).
+
+```mermaid
+flowchart LR
+    S["Each setting's own resolver (policy, rules, lifecycles, end reasons)"] --> B["build_overview: one row per setting"]
+    H["services/permission_holders.find_holders"] --> B
+    B --> A["GET governance-overview"]
+    A --> P["GovernanceOverviewPanel: rows open the setting"]
+    V["GET profiles/{id}/in-project"] --> PP["ProfilePolicyPanel: read-only profile view"]
+    P --> PP
+```
+
+- **Rows come from the same resolvers as the screens,** so the overview cannot disagree with a setting's own page. A row is a `_Spec` (key, name, area, sub-component, reader); a row whose sub-component is off is omitted.
+- **Sources** use one vocabulary: a profile's name, `project`, `ancestor`, `organisation`, `default`. A profile contributor kind maps to its row through `PROFILE_KIND_ROW`; a registry test fails a contributor with no row.
+- **People who can change a setting** are found by `find_holders(db, candidates, holds)`: active users in display-name order, ten names then a count, over at most 300 candidates (`complete=false` means "at least"). Only display names leave the server.
+- **The profile view** is available to any member of a project the profile reaches, shows what it does for that project and nothing about its targets or exemptions elsewhere; a profile that does not reach the project is 404.
+
 ---
 
 ## Where to go next

@@ -1268,3 +1268,88 @@ export interface ProjectConfiguration {
   checks: ConfigurationCheck[];
   settings: ConfigurationSetting[];
 }
+
+// --- the governance starting page ------------------------------------------------------------------
+
+/** The group a setting is listed under on the governance starting page. */
+export type OverviewArea = "profiles" | "policies" | "traceability" | "lifecycle";
+
+export const OVERVIEW_AREA_LABEL: Record<OverviewArea, string> = {
+  profiles: "Profiles", policies: "Policies", traceability: "Traceability", lifecycle: "Lifecycle",
+};
+
+/** Where part of a setting comes from. */
+export interface OverviewSource {
+  kind: "profile" | "project" | "ancestor" | "organisation" | "default";
+  /** The profile's or the parent project's name. */
+  name: string | null;
+  /** The profile, so the screen can open it. */
+  profile_id: string | null;
+  /** An Enforced profile gives it, so the project cannot remove it. */
+  enforced: boolean;
+}
+
+/** The people who hold the right that changes a setting. */
+export interface OverviewChangers {
+  right: string;
+  names: string[];
+  /** How many further holders were found beyond the names. */
+  more: number;
+  /** False when not every candidate was examined, so the count is a lower bound. */
+  complete: boolean;
+}
+
+/** One governance setting of the project. */
+export interface OverviewRow {
+  /** The key the screen maps to the setting's section. */
+  key: string;
+  name: string;
+  area: OverviewArea;
+  summary: string;
+  sources: OverviewSource[];
+  /** Names of the Enforced profiles that give part of it. */
+  locked_by: string[];
+  changers: OverviewChangers;
+  can_change: boolean;
+}
+
+/** A project setting a governance profile locks. */
+export interface OverviewLockedSetting {
+  key: string;
+  name: string;
+  sources: string[];
+  required: string;
+}
+
+export interface GovernanceOverview {
+  rows: OverviewRow[];
+  locked_settings: OverviewLockedSetting[];
+  /** The people who may change an Enforced profile; `null` when nothing is locked. */
+  organisation_changers: OverviewChangers | null;
+}
+
+/** One kind of policy a profile holds. */
+export interface ProfileSetting {
+  key: string;
+  name: string;
+  count: number;
+  /** The overview row where the project reads what applies. */
+  row_key: string;
+}
+
+/** A profile that reaches a project, read as it applies there. */
+export interface ProjectProfileView {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  mode: ProfileMode;
+  outcome: ProfileOutcome;
+  owner_project_id: string | null;
+  owner_project_name: string | null;
+  required_groups: RequiredGroupSummary[];
+  settings: ProfileSetting[];
+  changers: OverviewChangers;
+  /** The caller may manage the profile, so its own page is offered. */
+  can_open: boolean;
+}

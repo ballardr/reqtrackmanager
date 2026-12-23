@@ -11,6 +11,7 @@
  *   profile's own default.
  * - Draw an Enforced profile with its outcome only, since only the organisation lifts it.
  * - List the groups each profile requires, and show what a choice would do to the project's access before saving it.
+ * - Open a profile's name in a side panel (`ProfilePolicyPanel`) that reads it as it applies to the project.
  *
  * - Offer Export setup and Import setup in the list actions menu for a person who manages the project's governance: the
  *   project's whole governance setup travels in one file (`SetupFileExportModal`, `SetupFileImportModal`). This is the
@@ -42,6 +43,7 @@ import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
+import { ProfilePolicyPanel } from "./ProfilePolicyPanel";
 import { SetupFileExportModal } from "./SetupFileExportModal";
 import { SetupFileImportModal } from "./SetupFileImportModal";
 import { useAccessConfirm } from "./useAccessConfirm";
@@ -116,6 +118,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
   const [failed, setFailed] = useState(false);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
   const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
+  const [openProfileId, setOpenProfileId] = useState<string | null>(null);
   const menuItems = useMemo(
     () => [
       { label: "Export setup…", onSelect: () => setFileDialog("export") },
@@ -213,6 +216,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
         columns={shown.columns}
         rows={rows}
         rowKey={(row) => row.id}
+        onRowClick={(row) => setOpenProfileId(row.id)}
         sort={sort}
         onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
         emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
@@ -224,6 +228,7 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
           onClose={() => setFileDialog(null)} onApplied={() => void load()}
         />
       )}
+      {openProfileId !== null && <ProfilePolicyPanel projectId={projectId} profileId={openProfileId} onClose={() => setOpenProfileId(null)} />}
       {accessDialog}
     </div>
   );

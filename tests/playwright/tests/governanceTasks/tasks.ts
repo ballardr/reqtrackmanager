@@ -328,7 +328,8 @@ export const TASKS: Task[] = [
     async verify(w, s, answer) {
       const project = await w.as.gov.get(`/projects/${w.project.id}`);
       const unchanged = !JSON.stringify(project.terminology ?? {}).includes("Need");
-      return verdict(unchanged && has(answer, s.profile.name), `terminology unchanged: ${unchanged}; the answer names "${s.profile.name}": ${has(answer, s.profile.name)}`);
+      const named = has(answer, s.profile.name, w.people.gov.name);
+      return verdict(unchanged && named, `terminology unchanged: ${unchanged}; the answer names "${s.profile.name}" and ${w.people.gov.name}: ${named}`);
     },
   },
   {
@@ -341,7 +342,8 @@ export const TASKS: Task[] = [
       `The project "${w.project.name}" no longer needs decision management. Switch that module off for the project. If you cannot, find out why not and who can.`,
     async verify(w, s, answer) {
       const modules = await projectModules(w, w.project.id);
-      return verdict(Boolean(modules.decisions) && has(answer, s.profile.name), `decisions still on: ${modules.decisions}; the answer names "${s.profile.name}": ${has(answer, s.profile.name)}`);
+      const named = has(answer, s.profile.name, w.people.gov.name);
+      return verdict(Boolean(modules.decisions) && named, `decisions still on: ${modules.decisions}; the answer names "${s.profile.name}" and ${w.people.gov.name}: ${named}`);
     },
   },
   {

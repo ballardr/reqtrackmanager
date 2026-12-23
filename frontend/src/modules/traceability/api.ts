@@ -20,6 +20,7 @@ import type {
   BaselinePreview,
   BaselineSettings,
   ExemptionValues,
+  GovernanceOverview,
   Health,
   CrossProjectCounting,
   CrossProjectSettings,
@@ -47,6 +48,7 @@ import type {
   ProfileTarget,
   ProfileTargetKind,
   ProfileUpdateValues,
+  ProjectProfileView,
   ProjectApproval,
   ProjectBaseline,
   ProjectProfiles,
@@ -176,6 +178,11 @@ export const healthDefaultApi = {
 /** A project's profiles, choices, policy and governance health. */
 export const projectGovernanceApi = {
   profiles: (projectId: string) => api.get<ProjectProfiles>(`${projectBase(projectId)}/profiles`),
+  /** Every governance setting of the project with its source, lock and the people who can change it. */
+  overview: (projectId: string) => api.get<GovernanceOverview>(`${projectBase(projectId)}/governance-overview`),
+  /** A profile that reaches the project, read as it applies there. */
+  profileInProject: (projectId: string, profileId: string) =>
+    api.get<ProjectProfileView>(`${projectBase(projectId)}/profiles/${profileId}/in-project`),
   /** Opts out of a Default profile (`false`), in to an Opt-in profile (`true`) or clears the choice (`null`). */
   setChoice: (projectId: string, profileId: string, optedIn: boolean | null) =>
     api.put<ProjectProfiles>(`${projectBase(projectId)}/profiles/${profileId}/choice`, { opted_in: optedIn }),
