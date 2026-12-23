@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e and 15f are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f and 16 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-38 / 47 phases complete. Next: Phase 16.
+39 / 52 phases complete. Next: Phase 16b.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -48,7 +48,12 @@
 | 15d | Interface gaps: confirm the 24 remaining reads in the running application | 21 | [x] |
 | 15e | Interface gaps: Stakeholders and Personas organisation tier | 21 | [x] |
 | 15f | Interface gaps: the four missing controls (profile picture removal, action result clear, workflow type edit, diagram placements) | 21 | [x] |
-| 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [ ] |
+| 16 | Intuitive interface for traceability, lifecycle and governance | 22 | [x] |
+| 16b | Governance usability: withdrawing with a successor records the Supersedes link | 22 | [ ] |
+| 16c | Governance usability: ask for a link on an approved record to be removed or confirmed without the Link permission | 22 | [ ] |
+| 16d | Governance usability: an approval refusal names the blocking records, with links | 22 | [ ] |
+| 16e | Governance usability: one governance starting page with each setting's source, lock and who can change it | 22 | [ ] |
+| 16f | Governance usability: rule condition values chosen from the allowed set, with labels | 22 | [ ] |
 | 17 | Policy export for profiles and traceability | 23 | [ ] |
 | 18 | Forms: conformance harness and sweep | 7 | [ ] |
 | 19 | Button outlines and chevrons review | 3 | [ ] |
@@ -111,8 +116,18 @@ flowchart LR
     P15d --> P16
     P15e --> P16
     P15f --> P16
+    P16 --> P16b["16b Withdraw records the Supersedes link"]
+    P16 --> P16c["16c Link removal without the Link permission"]
+    P16 --> P16d["16d Refusal names the blocking records"]
+    P16 --> P16e["16e Governance starting page"]
+    P16 --> P16f["16f Rule condition values"]
     P14 --> P17["17 Policy export"]
     P16 --> P17
+    P16b --> P17
+    P16c --> P17
+    P16d --> P17
+    P16e --> P17
+    P16f --> P17
     P10 --> P18["18 Forms sweep"]
     P17 --> P18
     P18 --> P19["19 Button review"]
@@ -544,6 +559,43 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** a redesign by taste with nothing to measure; explanatory text added to the layout where a tooltip belongs (style guide, "explain in help, not in the layout"); one more settings page instead of fewer places; a review that finds problems and no change.
 - **Outcome:** (a) **Tasks in plain words**, about fifteen, for four roles (project member, approver, project administrator, organisation governance administrator), for example: find out why a requirement cannot be approved and fix it; withdraw a decision and name its successor; abandon a draft with a reason; add a rule that approved records need approved links and say what it will do before saving; choose a profile and see what it locks and why; find a marked link and clear it; set when stale drafts are reminded and abandoned; see what a baseline will check before creating it; start a project with the modules it needs. The list is agreed with you at the start of the phase. (b) **A walkthrough of each task in the running application**, driven in the browser by a fresh AI session with no repository context that sees only the task (the open-ended investigation the project allows the browser tools for), recording per task the steps taken, dead ends, wrong turns and any point where it needed knowledge the screen did not give. (c) **A review against fixed questions:** one term per thing across screens, glossary and messages (Withdrawn, Abandoned, Rejected, Completed, rule, check, policy, profile, exception, hold); one place to start for governance and every setting reachable from it, with its source (organisation, project, profile) and what is locked shown on the setting; a refused move, approval or link names the rule, the record that blocks it and the way forward, with a link to each; a preview of effect before a rule, profile or policy is saved (counts of records affected); state, padlocks and reasons visible without opening a dialog; empty states that say what to do next; one path back from a problem to its cause and from a rule to the records it affects. (d) **Output:** a usability report in `docs/` with the task results before and after; fixes made in this phase where they stay inside the style guide and the shared components; any larger change (a new overview page, a restructured settings area) written at triage as a lettered phase (16b onward), tagged by who decided it; a Mermaid map of which screen answers which governance question, kept for the documentation site; the tasks re-run after the fixes, and each task becomes a Playwright specification that stays as a regression guard.
 - **Tests:** a Playwright specification per task, written as the task is worded; Storybook for each changed component; `strings.ts` and the glossary for every wording change (`check_field_help`, formal wording rules); the existing long-text, button-size and sort checks stay green.
+
+- **Done 2026-12-23:** see `docs/decisions.md` ("Phase 16, intuitive interface for governance") and `docs/usability-report.md`. Seventeen tasks (5 member, 3 approver, 5 project administrator, 4 governance administrator) were walked by a fresh AI session before and after; all 17 pass after (before: 12 passed and 5 failed, two on screen and three through the task check). Fixed in the phase: approval-only rules no longer refuse a draft-to-draft link; the outcome line links a withdrawn record's successor; the rule note no longer says "Not enforced" of a rule that refuses links; **Preview results** in the rule form (a rolled-back savepoint on the server); rule results link to the record status list; baseline failures link to their record; lock notes name who can change them; a reason's Kind is a select. **Triage (Decided by: User, 16b to 16e; Decided by: Agent, 16f):** the five phases below.
+
+### Phase 16b. Governance usability: withdrawing with a successor records the Supersedes link (item 22)
+
+- **Why:** the Withdraw dialog's Replaced by stores a successor on the outcome but no link; a person had to withdraw, reinstate, add the Supersedes link and withdraw again (46 actions). The design of the end states says withdrawal creates or reuses the typed supersession link (**Decided by: User**).
+- **Risk:** a second link when one exists; a link to a type that has no supersession link type; a withdrawal that fails after the link is made.
+- **Outcome:** one transaction creates or reuses the supersession link of the record's type through the shared link service when a successor is named, with its audit event; a type without a supersession type keeps the stored successor only.
+- **Tests:** backend (link created once, reused, rolled back with a refused withdrawal); a Playwright check that both records' Links panels show it.
+
+### Phase 16c. Governance usability: link removal without the Link permission (item 22)
+
+- **Why:** a person without the Link permission cannot remove or confirm a link on an approved record, and a change request can only add links (**Decided by: User**).
+- **Risk:** a path around the Link permission or the change-request gate.
+- **Outcome:** such a person can ask for the removal or confirmation, either in a change request that carries removals or in a request to the holders of the Link permission; the link rows say why the action is unavailable.
+- **Tests:** backend and Playwright, including the refusal for a person with neither right.
+
+### Phase 16d. Governance usability: an approval refusal names the blocking records (item 22)
+
+- **Why:** the refusal is a toast with the rule and a count; the records that block must be found on the page (**Decided by: User**).
+- **Risk:** naming a record the person may not read.
+- **Outcome:** one shared refusal notice that stays on the page, lists the blocking records the person may open with links and states the way forward; the same for link-time and baseline refusals.
+- **Tests:** backend (readable records only), Storybook, Playwright (M1 and A1).
+
+### Phase 16e. Governance usability: one governance starting page (item 22)
+
+- **Why:** settings are under several menus, profile rows do not open the profile and a lock names a role, not a person (**Decided by: User**).
+- **Risk:** one more settings page instead of fewer places.
+- **Outcome:** one page that lists every governance setting of the project with its source (organisation, project, profile), lock and the people who can change it, each row opening the setting; profile rows open the profile; End reasons are listed.
+- **Tests:** Storybook, Playwright (P4, P5, G4), the long-text and button-size checks.
+
+### Phase 16f. Governance usability: rule condition values from the allowed set (item 22)
+
+- **Why:** a rule condition on Status takes typed text (**Decided by: Agent**).
+- **Risk:** raw state keys shown instead of labels.
+- **Outcome:** a property with a closed set returns options with value and label; the form offers a select.
+- **Tests:** backend (options per type), Storybook, Playwright (P2).
 
 ### Phase 17. Policy export for profiles and traceability (item 23)
 

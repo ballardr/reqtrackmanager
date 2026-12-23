@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { requiredCaptions } from "../../testing/requiredMarkers";
-import { buildRule, buildRuleOptions } from "./ruleFixtures";
+import { buildEvaluation, buildRule, buildRuleOptions } from "./ruleFixtures";
 import { RuleFormModal } from "./RuleFormModal";
 
 const meta: Meta<typeof RuleFormModal> = {
@@ -107,5 +107,30 @@ export const ShowsTheStoredRefusal: Story = {
   play: async () => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" })).not.toBeChecked();
+  },
+};
+
+/** The effect on today's records is counted before the rule is saved, and the answer goes once the form changes. */
+export const PreviewsTheEffectBeforeSaving: Story = {
+  args: { initial: buildRule(), onPreview: fn(async () => buildEvaluation()) },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.queryByText("Records judged")).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Preview results" }));
+    await expect(await dialog.findByText("Records judged")).toBeInTheDocument();
+    await expect(args.onPreview).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, source_type: "requirement" }));
+    await expect(args.onSave).not.toHaveBeenCalled();
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), " changed");
+    await waitFor(() => expect(dialog.queryByText("Records judged")).not.toBeInTheDocument());
+  },
+};
+
+/** A preview that fails says why and keeps the form. */
+export const SaysWhyThePreviewFailed: Story = {
+  args: { initial: buildRule(), onPreview: fn(async () => { throw new Error("The rule limit is reached."); }) },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await userEvent.click(dialog.getByRole("button", { name: "Preview results" }));
+    await expect(await dialog.findByText("The rule limit is reached.")).toBeInTheDocument();
   },
 };

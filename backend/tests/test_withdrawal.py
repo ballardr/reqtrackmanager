@@ -269,6 +269,7 @@ def test_a_successor_of_another_organisation_is_refused(client, admin_token):
         json={"reason_id": superseded["id"], "successor_type": REQUIREMENT, "successor_id": home}, headers=auth_headers(token),
     )
     assert accepted.status_code == 200, accepted.text
+    assert "Home requirement" in accepted.json()["outcome"]["successor_label"]
 
 
 def _draft_requirement(client, token, project_id, name="Draft boot") -> str:
@@ -362,3 +363,41 @@ def test_the_reason_list_has_the_seven_kinds_and_an_organisation_adds_hides_and_
     assert restore.status_code in (200, 204)
     restored = {r["name"] for r in client.get(f"/api/v1/projects/{pid}/end-reasons", headers=auth_headers(token)).json()}
     assert "Merged away" in restored
+
+
+def test_a_successors_title_is_given_only_to_a_caller_who_may_view_its_type(client, admin_token, monkeypatch):
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models.record_outcome import RecordOutcome
+    from app.models.user import User
+    from app.routers import withdrawal as router
+    from app.services import withdrawal as svc
+
+    org, project, token = _setup(client, admin_token, "Successor label Co")
+    pid = project["id"]
+    record = _approved_requirement(client, token, pid)
+    first = client.get(f"/api/v1/projects/{pid}/requirements/{record}", headers=auth_headers(token)).json()
+    made = client.post(
+        f"/api/v1/projects/{pid}/requirements",
+        json={"name": "Successor requirement", "component_id": first["component_id"], "category_id": first["category_id"]},
+        headers=auth_headers(token),
+    )
+    assert made.status_code == 201, made.text
+    successor = made.json()["id"]
+    reason = _reasons(client, token, pid)["superseded"]
+    done = client.post(
+        _route(pid, record, "withdraw"),
+        json={"reason_id": reason["id"], "successor_type": REQUIREMENT, "successor_id": successor}, headers=auth_headers(token),
+    )
+    assert done.status_code == 200, done.text
+    assert "Successor requirement" in done.json()["outcome"]["successor_label"]
+
+    with SessionLocal() as db:
+        outcome = svc.outcome_of(db, REQUIREMENT, uuid.UUID(record))
+        assert outcome is not None and isinstance(outcome, RecordOutcome)
+        owner = svc.RecordOwner(organization_id=uuid.UUID(org["id"]), project_id=uuid.UUID(pid))
+        user = db.scalars(select(User).where(User.email == "admin@example.com")).one()
+        monkeypatch.setattr(router, "permission_satisfied", lambda *_args: False)
+        hidden = router._outcome_out(db, owner, outcome, may_reinstate=False, user=user)
+    assert hidden.successor_id == uuid.UUID(successor) and hidden.successor_label is None

@@ -131,6 +131,41 @@ def test_a_link_that_adds_no_record_to_the_count_or_is_out_of_scope_is_allowed(c
     _post_link(s, stakeholder, s.requirement(STAKEHOLDER_REQUIREMENT, "S4"), s.derives)
 
 
+def test_a_rule_enforced_only_at_approvals_refuses_a_link_only_on_an_approved_record(client, admin_token):
+    s, rule, p1, s1, s2 = _scenario(client, admin_token, "Refuse Approval Org")
+    _patch_rule(s, rule, {"enforce_at": ["manual_approval", "automated_approval"]})
+    _post_link(s, p1, s1, s.derives)
+    _post_link(s, p1, s2, s.derives)
+    assert _links_from(p1) == 2
+    approved = s.requirement(PROJECT_REQUIREMENT, "P2")
+    _post_link(s, approved, s1, s.derives)
+    resp = s.client.post(
+        f"/api/v1/projects/{s.project['id']}/requirements/{approved}/approve", json={}, headers=auth_headers(s.world.token),
+    )
+    assert resp.status_code == 200, resp.text
+    refused = _post_link(s, approved, s2, s.derives, status=409)
+    assert "allows at most 1" in refused.json()["detail"]
+    _patch_rule(s, rule, {"enforce_at": None})
+    _post_link(s, p1, s.requirement(STAKEHOLDER_REQUIREMENT, "S3"), s.derives, status=409)
+
+
+def test_a_records_rule_status_says_whether_a_link_that_breaks_the_rule_is_refused(client, admin_token):
+    s, rule, p1, _s1, _s2 = _scenario(client, admin_token, "Refuse Status Org")
+
+    def refuses() -> list[bool]:
+        status = s.client.get(
+            _project_url(s.project["id"]).removesuffix("/rules") + f"/status/{REQ}/{p1}", headers=auth_headers(s.world.token),
+        )
+        assert status.status_code == 200, status.text
+        return [r["refuses_links"] for r in status.json()["rules"]]
+
+    assert refuses() == [True]
+    _patch_rule(s, rule, {"refuse_link": False})
+    assert refuses() == [False]
+    _patch_rule(s, rule, {"refuse_link": True, "level": "warning"})
+    assert refuses() == [False]
+
+
 def test_the_record_at_the_other_end_of_the_link_is_judged_by_its_own_rules(client, admin_token):
     incoming_rule = _body(
         "One derived requirement", subtype=STAKEHOLDER_REQUIREMENT, level="required",

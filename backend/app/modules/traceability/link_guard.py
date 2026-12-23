@@ -15,6 +15,9 @@ Design decisions:
   with the link, and a requirement with a maximum counts more records with the link than without it. A link the rule counts
   but does not exceed, a rule met through another branch of its `requires` tree, and a link that adds nothing to a count
   (the record at the other end was already counted) are all allowed.
+- A rule enforced only at approvals (`enforce_at` names no baseline) is in force for a record only once the record is approved,
+  so a link on a record that has not passed approval is never refused by it: a draft may link to drafts and the rule is
+  judged when the record is approved. A record of a type with no approved state is always held to it.
 - The rule, its level, its scope, its exceptions and the way links are counted are those of the status views and baseline
   checks (`status.record_statuses`), so the answer at link time and the answer at approval cannot differ. The option is only
   an extra switch on whether the answer also blocks the link.
@@ -40,9 +43,10 @@ from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import LinkGuard, LinkRefusal, ProposedLink
 from app.modules.traceability import rules
-from app.modules.traceability.enums import RuleLevel, TraceabilityState
+from app.modules.traceability.enums import EnforcementPoint, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.status import record_statuses
+from app.services import record_summaries
 
 #: `(record type, record id, rule id, requirement path)`.
 _LeafKey = tuple[str, uuid.UUID, uuid.UUID, str]
@@ -99,6 +103,33 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
     return bool(db.scalar(select(refusing.exists())))
 
 
+_APPROVAL_POINTS = frozenset({EnforcementPoint.MANUAL_APPROVAL.value, EnforcementPoint.AUTOMATED_APPROVAL.value})
+
+
+def _approval_only(rule: GovernanceTraceabilityRule) -> bool:
+    """Whether a rule is enforced at approvals and nowhere else."""
+    return rule.enforce_at is not None and bool(rule.enforce_at) and set(rule.enforce_at) <= _APPROVAL_POINTS
+
+
+def _awaiting_approval(db: Session, project_id: uuid.UUID, artefact_type: str, ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """The records of a type that have not passed approval; empty for a type with no approved state.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project that holds the records.
+        artefact_type: The type.
+        ids: The records.
+
+    Returns:
+        The ids whose state is not an approved one.
+    """
+    approved = registry.approved_states(artefact_type)
+    if approved is None:
+        return set()
+    found = record_summaries.read_summaries(db, project_id, artefact_type, sorted(ids))
+    return {i for i in ids if i in found and found[i].status not in approved}
+
+
 def _ends(project_id: uuid.UUID, link: ProposedLink) -> dict[str, list[uuid.UUID]]:
     """The records at the ends of `link` that `project_id` holds, by type."""
     found: dict[str, list[uuid.UUID]] = defaultdict(list)
@@ -116,8 +147,14 @@ def _counts(db: Session, project: Project, ends: dict[str, list[uuid.UUID]]) -> 
         result = record_statuses(
             db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), only=_refusing,
         )
+        waiting: set[uuid.UUID] | None = None
         for record_id, record in result.records.items():
             for rule in record.rules:
+                if _approval_only(rule.entry.rule):
+                    if waiting is None:
+                        waiting = _awaiting_approval(db, project.id, artefact_type, ids)
+                    if record_id in waiting:
+                        continue
                 for leaf in rule.leaves:
                     found[(artefact_type, record_id, rule.entry.rule.id, leaf.path)] = (
                         leaf.count, leaf.maximum, leaf.label, rule.entry.rule.name, rule.state,

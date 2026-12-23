@@ -121,6 +121,8 @@ export interface VocabularyTextField {
   help?: string;
   /** `"number"` for a whole-number value such as a rank. */
   inputType?: "text" | "number";
+  /** The closed list a value is chosen from (a reason's kind): the field is a select, never typed. */
+  options?: { value: string; label: string }[];
 }
 
 /** The growing "Definition" field a vocabulary opts into with `withDefinition`. */
@@ -168,6 +170,7 @@ function textFieldColumn<T extends { definition?: string | null; url_template?: 
     optional: true,
     help: field.help,
     inputType: field.inputType,
+    options: field.options,
   };
 }
 

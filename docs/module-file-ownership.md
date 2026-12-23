@@ -83,6 +83,8 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `tests/playwright/tests/e2e-workflows/project-record-codes.spec.ts` | compliance, context_strategy, stakeholders |
 | `tests/playwright/tests/e2e-workflows/record-copy.spec.ts` | architecture, stakeholders |
 | `tests/playwright/tests/end-states.spec.ts` | context_strategy, stakeholders |
+| `tests/playwright/tests/governanceTasks/drivers.ts` | decisions, traceability |
+| `tests/playwright/tests/governanceTasks/tasks.ts` | decisions, traceability |
 | `tests/playwright/tests/lifecycle-states.spec.ts` | context_strategy, decisions |
 | `tests/playwright/tests/modules/detail-page-card-order.spec.ts` | decisions, stakeholders |
 | `tests/playwright/tests/modules/link-permission.spec.ts` | decisions, stakeholders |

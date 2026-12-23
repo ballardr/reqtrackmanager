@@ -31,7 +31,7 @@ export const ShowsExceptedApartFromMet: Story = {
     await expect(excepted.getByText("Excepted", { selector: ".badge" })).toBeInTheDocument();
     await expect(excepted.getByRole("img", { name: "Not met" })).toBeInTheDocument();
     await expect(excepted.getByRole("link", { name: "TEX-001" })).toBeInTheDocument();
-    await expect(excepted.getByText(/Not enforced: the baseline policy does not run the traceability check/)).toBeInTheDocument();
+    await expect(excepted.getByText(/Not enforced at approvals or baselines: the baseline policy does not run the traceability check/)).toBeInTheDocument();
     await expect(within(canvas.getByRole("region", { name: "Requirements derive from a need" })).getByRole("img", { name: "Met" })).toBeInTheDocument();
     await expect(await canvas.findByText(/counted only for projects you can open/)).toBeInTheDocument();
   },

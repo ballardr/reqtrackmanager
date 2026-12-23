@@ -15,6 +15,7 @@
  * Dependencies: `projectGovernanceApi`, `BaselineSettingsFields`, `DirectoryTable`, `OverridePill`.
  */
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { api } from "../../api/client";
 import type { ProjectStage } from "../../api/types";
@@ -35,6 +36,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useUrlSort } from "../../hooks/useUrlFilter";
+import { getArtefactPath } from "../artefactPaths";
 import { labelOptions } from "../../utils/labelOptions";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
@@ -253,7 +255,7 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
       {running && <Spinner label="Running the checks…" />}
       {result && (
         <div aria-busy={running} style={running ? { opacity: 0.55 } : undefined}>
-          <PreviewResult result={result} />
+          <PreviewResult result={result} projectId={projectId} />
         </div>
       )}
     </HeadedSection>
@@ -264,8 +266,9 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
  * The outcome of a preview: the checks that would run and every failure, or an all-clear message.
  *
  * @param result The preview the server returned.
+ * @param projectId The project, for the link from a failure to its record.
  */
-function PreviewResult({ result }: { result: BaselinePreview }) {
+function PreviewResult({ result, projectId }: { result: BaselinePreview; projectId: string }) {
   const keys = ["failure_record", "failure_check", "failure_message"] as const;
   const [sort, setSort] = useUrlSort(keys);
   const values: Record<string, (row: BaselinePreview["failures"][number]) => SortValue> = {
@@ -276,7 +279,11 @@ function PreviewResult({ result }: { result: BaselinePreview }) {
   const columns: DirectoryColumn<BaselinePreview["failures"][number]>[] = [
     {
       key: "failure_record", label: "Record", sortable: true, minWidth: "8rem",
-      render: (row) => <span className="text-muted">{row.code ? <RecordCode code={row.code} /> : "No code"}</span>,
+      render: (row) => {
+        const label = row.code ? <RecordCode code={row.code} /> : "No code";
+        const path = getArtefactPath(row.artefact_type, projectId, row.artefact_id);
+        return path ? <Link to={path}>{label}</Link> : <span className="text-muted">{label}</span>;
+      },
     },
     { key: "failure_check", label: "Check", sortable: true, render: (row) => <CellText lines={2}>{row.check_name}</CellText> },
     { key: "failure_message", label: "Message", sortable: true, width: "50%", render: (row) => <CellText lines={3}>{row.message}</CellText> },

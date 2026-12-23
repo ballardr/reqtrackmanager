@@ -126,6 +126,7 @@ export const PreviewListsEveryFailure: Story = {
     const failures = within(await preview.findByRole("table", { name: "Baseline check failures" }));
     await expect(failures.getByText("REQ-004")).toBeInTheDocument();
     await expect(failures.getByText("REQ-009")).toBeInTheDocument();
+    await expect(failures.getByRole("link", { name: /REQ-004/ })).toHaveAttribute("href", expect.stringMatching(/\/requirements\/r1$/));
   },
 };
 

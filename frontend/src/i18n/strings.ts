@@ -5485,7 +5485,7 @@ const en = {
       "The reasons offered when a record in this project is withdrawn or abandoned: the organisation's list plus any added here. Hiding a reason affects only this project, and records already ended with it keep it.",
     noun: "End reason",
     kind: "Kind",
-    kindPlaceholder: "superseded, retired, revoked, not_needed, replaced, inactive or other",
+    kindPlaceholder: "Kind",
     kindHelp: "What the reason does: superseded, retired, revoked, not_needed, replaced, inactive or other. The kind cannot be changed for a reason of the organisation from a project.",
     windowHeading: "Reinstate window",
     windowHelp:
@@ -5958,7 +5958,7 @@ const en = {
     // A sub-component that requires others which are off: it has no effect until they are on, and its own switch is kept.
     moduleSubComponentBlocked: (names: string[]) => `Inactive until ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} on.`,
     // A module or sub-component whose switch is locked on, and what locks it.
-    moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
+    moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. An organisation administrator can change it.`,
     // What asks for a module or sub-component to be on without keeping it on.
     moduleRequiredBy: (label: string, names: string[]) => `Required by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
   },

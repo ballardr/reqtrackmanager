@@ -137,7 +137,8 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
       {options && (dialog?.kind === "create" || dialog?.kind === "edit") && (
         <RuleFormModal
           options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
-          draft={dialog.kind === "create" ? dialog.draft : undefined} onSave={save} onClose={() => setDialog(null)}
+          draft={dialog.kind === "create" ? dialog.draft : undefined}
+          onPreview={(values) => ruleApi.preview(projectId, values)} onSave={save} onClose={() => setDialog(null)}
         />
       )}
       {options && dialog?.kind === "template" && (
@@ -161,7 +162,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
         />
       )}
       {dialog?.kind === "results" && (
-        <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} onClose={() => setDialog(null)} />
+        <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} sourceType={dialog.rule.source_type} onClose={() => setDialog(null)} />
       )}
     </div>
   );

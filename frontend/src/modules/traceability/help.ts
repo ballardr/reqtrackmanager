@@ -211,6 +211,7 @@ export const EXCEPTION_HELP = {
 
 /** Help text for the traceability rule and matrix editors. */
 export const RULE_HELP = {
+  preview: "Counts the records in this project the rule would judge, and how many meet it, meet it through carried-over links, are excepted or do not meet it, as the form stands now. Nothing is saved.",
   level: [
     "How firmly the rule is expected to hold.",
     "Informational: records that do not meet it are reported.",

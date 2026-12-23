@@ -90,7 +90,8 @@ function Rule({ rule, projectId }: { rule: RuleStatus; projectId: string }) {
         <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
           {rule.enforced_at.length > 0
             ? `Enforced at: ${rule.enforced_at.map((point) => ENFORCEMENT_POINT_LABEL[point].toLowerCase()).join(", ")}.`
-            : rule.not_enforced_reason ? `Not enforced: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason].toLowerCase()}.` : ""}
+            : rule.not_enforced_reason ? `Not enforced at approvals or baselines: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason].toLowerCase()}.` : ""}
+          {rule.refuses_links ? " A link that would break it is refused when it is made." : ""}
         </p>
       )}
     </section>

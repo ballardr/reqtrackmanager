@@ -59,16 +59,19 @@ from app.schemas.withdrawal import (
     RestartedOut,
     WithdrawIn,
 )
-from app.services import lifecycle_parts, link_review, record_staleness
+from app.services import lifecycle_parts, link_review, record_staleness, record_summaries
 from app.services import withdrawal as svc
 from app.services.audit import change_detail, log_event
 from app.services.end_reasons import END_REASONS, seed_org_reasons
 from app.services.lifecycles import validated_type
 from app.services.link_graph import ArtefactResolver
 from app.services.lookups import project_or_404
+from app.services.permissions import encode_permission
 from app.services.rbac import (
     can_manage_project_settings,
+    get_effective_permissions,
     is_org_admin,
+    permission_satisfied,
     require_ai_approvals_enabled,
     require_org_role,
     require_project_view,
@@ -89,14 +92,27 @@ _SCHEMAS = VocabularySchemas(
 # --- reading ------------------------------------------------------------------------------------
 
 
-def _outcome_out(db: Session, owner: svc.RecordOwner, row: RecordOutcome, *, may_reinstate: bool) -> OutcomeOut:
-    """The overlay with the window it is in."""
+def _outcome_out(db: Session, owner: svc.RecordOwner, row: RecordOutcome, *, may_reinstate: bool, user: User) -> OutcomeOut:
+    """The overlay with the window it is in and the code and title of its successor.
+
+    The successor's code and title are given only to a caller who may view records of the successor's type in the owner's
+    project, so naming a successor never reveals a record the caller could not open.
+    """
     window = svc.reinstate_window(db, owner)
+    label = None
+    if (
+        row.successor_type is not None and row.successor_id is not None and owner.project_id is not None
+        and permission_satisfied(
+            get_effective_permissions(db, user.id, project_id=owner.project_id), encode_permission(row.successor_type, "view"),
+        )
+    ):
+        found = record_summaries.read_summaries(db, owner.project_id, row.successor_type, [row.successor_id])
+        label = found[row.successor_id].label if row.successor_id in found else None
     closes = svc.window_closes_at(row, window)
     open_now = row.end_kind == STATE_KIND_WITHDRAWN and window.days != 0 and (closes is None or datetime.now(UTC) <= closes)
     return OutcomeOut(
         end_kind=row.end_kind, reason_kind=row.reason_kind, reason_name=row.reason_name, note=row.note,
-        successor_type=row.successor_type, successor_id=row.successor_id, previous_state=row.previous_state,
+        successor_type=row.successor_type, successor_id=row.successor_id, successor_label=label, previous_state=row.previous_state,
         acted_by=row.acted_by, withdrawn_at=row.created_at, window_days=window.days, window_source=window.source,
         reinstate_until=closes, can_reinstate=open_now and may_reinstate,
     )
@@ -140,10 +156,10 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
     stale, can_confirm = record_staleness.stale_state(db, user, artefact_type, record_id)
     return EndStateOut(
         state=state, kind=kind,
-        outcome=None if outcome is None else _outcome_out(db, owner, outcome, may_reinstate=may_reinstate),
+        outcome=None if outcome is None else _outcome_out(db, owner, outcome, may_reinstate=may_reinstate, user=user),
         can_withdraw=withdraw_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, withdraw_target),
         can_abandon=abandon_target is not None and _allowed(svc._guard, db, user, definition, owner, record_id, abandon_target),
-        can_reinstate=may_reinstate and outcome is not None and _outcome_out(db, owner, outcome, may_reinstate=True).can_reinstate,
+        can_reinstate=may_reinstate and outcome is not None and _outcome_out(db, owner, outcome, may_reinstate=True, user=user).can_reinstate,
         can_restart=restart_ok and _allowed(svc._guard, db, user, definition, owner, record_id, definition.path[0]),
         reopen_to=svc.reopen_targets(definition, state),
         links_to_review=len(link_review.marked_links_of(db, artefact_type, [record_id]).get(record_id, [])),

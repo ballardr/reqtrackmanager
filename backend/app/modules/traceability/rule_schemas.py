@@ -303,6 +303,7 @@ class RuleStatusOut(BaseModel):
         excepted_by: For an `excepted` rule, the covering exception; null for a caller who may not read exceptions.
         enforced_at: For a Required rule, where a record that does not meet it is refused.
         not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
+        refuses_links: Whether a link that would break the rule is refused when it is made (a Required rule with the option on).
     """
 
     rule_id: UUID
@@ -313,6 +314,7 @@ class RuleStatusOut(BaseModel):
     state: TraceabilityState
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
+    refuses_links: bool = False
     leaves: list[LeafStatusOut]
     excepted_by: RuleExceptionOut | None = None
 

@@ -338,6 +338,8 @@ export interface RuleStatus {
   state: TraceabilityState;
   enforced_at: EnforcementPoint[];
   not_enforced_reason: NotEnforcedReason | null;
+  /** Whether a link that would break the rule is refused when it is made. */
+  refuses_links?: boolean;
   leaves: LeafStatus[];
   excepted_by: CoveringException | null;
 }

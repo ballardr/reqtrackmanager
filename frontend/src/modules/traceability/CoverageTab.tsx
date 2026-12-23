@@ -238,7 +238,7 @@ export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: str
       {matricesOn && (matrices.answer
         ? <MatrixCoverageTable matrices={matrices.answer.matrices} />
         : <PendingSection title="Matrices" failure={matrices.failure} onRetry={matrices.retry} />)}
-      {results && <RuleCountsDialog projectId={projectId} ruleId={results.id} ruleName={results.name} onClose={() => setResults(null)} />}
+      {results && <RuleCountsDialog projectId={projectId} ruleId={results.id} ruleName={results.name} sourceType={results.source_type} onClose={() => setResults(null)} />}
     </div>
   );
 }

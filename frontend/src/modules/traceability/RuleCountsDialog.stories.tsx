@@ -2,15 +2,15 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, within } from "storybook/test";
 
 import { api } from "../../api/client";
-import { buildUser, withStatefulAuth } from "../../testing/storybook-helpers";
+import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { RuleCountsDialog } from "./RuleCountsDialog";
 import { buildEvaluation, RULE_PROJECT_ID } from "./ruleFixtures";
 
 const meta: Meta<typeof RuleCountsDialog> = {
   title: "Modules/Traceability/RuleCountsDialog",
   component: RuleCountsDialog,
-  args: { projectId: RULE_PROJECT_ID, ruleId: "rule-1", ruleName: "Requirements are verified", onClose: fn() },
-  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  args: { projectId: RULE_PROJECT_ID, ruleId: "rule-1", ruleName: "Requirements are verified", sourceType: "requirement", onClose: fn() },
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/")],
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/scope-options")) return { has_parents: false, has_children: true, truncated: false };
@@ -30,6 +30,7 @@ export const ShowsCountsPerProject: Story = {
     await expect(await dialog.findByRole("heading", { name: "Child" })).toBeInTheDocument();
     await expect(dialog.getAllByText("Excepted").length).toBeGreaterThan(0);
     await expect(await dialog.findByText(/Baseline and approval checks count every link/)).toBeInTheDocument();
+    await expect(dialog.getByRole("link", { name: "Show the records and their status" })).toHaveAttribute("href", expect.stringContaining("view=coverage&type=requirement"));
   },
 };
 

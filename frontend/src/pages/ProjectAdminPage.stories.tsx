@@ -1905,7 +1905,7 @@ export const ModulesTabLocksWhatIsKeptOn: Story = {
     const toggle = await canvas.findByRole("switch", { name: "Enable Fake Module for this project" });
     await expect(toggle).toBeChecked();
     await expect(toggle).toBeDisabled();
-    await expect(canvas.getByText("Kept on by the Enforced governance profile Safety critical.")).toBeInTheDocument();
+    await expect(canvas.getByText("Kept on by the Enforced governance profile Safety critical. An organisation administrator can change it.")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "1 component · all on" }));
     await expect(canvas.getByRole("switch", { name: "Enable Pain Point (Fake Module) for this project" })).toBeDisabled();
   },

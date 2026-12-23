@@ -55,6 +55,8 @@ export interface RecordOutcome {
   note: string | null;
   successor_type: string | null;
   successor_id: string | null;
+  /** The successor's code and title, when the owner's project can see it. */
+  successor_label?: string | null;
   previous_state: string | null;
   acted_by: string | null;
   withdrawn_at: string;

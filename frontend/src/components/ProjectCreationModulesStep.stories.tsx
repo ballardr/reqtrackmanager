@@ -79,7 +79,7 @@ export const KeptOnByAProfile: Story = {
     const held = canvas.getByRole("switch", { name: "Enable Traceability & Governance for this project" });
     await expect(held).toBeChecked();
     await expect(held).toBeDisabled();
-    await expect(canvas.getByText("Kept on by the Enforced governance profile Regulated delivery.")).toBeInTheDocument();
+    await expect(canvas.getByText("Kept on by the Enforced governance profile Regulated delivery. An organisation administrator can change it.")).toBeInTheDocument();
   },
 };
 

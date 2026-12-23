@@ -25,7 +25,7 @@ export function SettingLockNote({ lock }: { lock: LockedSetting | undefined }) {
     <p className="text-muted setting-lock-note" role="note" data-stress-row style={{ margin: 0, display: "flex", gap: "var(--space-2)", alignItems: "flex-start" }}>
       <Lock size={14} aria-hidden="true" style={{ flex: "none", marginTop: "0.2em" }} />
       <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-        {lock.name} is locked by {by}, which requires {lock.required}.
+        {lock.name} is locked by {by}, which requires {lock.required}. An organisation administrator can change the profile.
       </span>
     </p>
   );

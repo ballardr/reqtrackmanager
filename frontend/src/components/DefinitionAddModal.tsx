@@ -13,6 +13,7 @@ import { toErrorMessage } from "../context/ToastContext";
 import type { DefinitionListField } from "./DefinitionList";
 import { FormActions } from "./FormActions";
 import { TextAreaField, TextField } from "./FormFields";
+import { LabeledSelect } from "./LabeledSelect";
 import { Modal } from "./Modal";
 
 /** The part of a `DefinitionListField` the dialog reads: the list's other column settings do not apply to a form. */
@@ -29,6 +30,13 @@ function AddField({
 }: { field: DefinitionAddField; value: string; onChange: (next: string) => void; autoFocus: boolean }) {
   const required = !field.optional;
   const label = captionOf(field);
+  if (field.options) {
+    return field.help ? (
+      <LabeledSelect help={field.help} required={required} label={label} value={value} onChange={onChange} options={field.options} />
+    ) : (
+      <LabeledSelect helpNotNeeded required={required} label={label} value={value} onChange={onChange} options={field.options} />
+    );
+  }
   if (field.multiline) {
     return field.help ? (
       <TextAreaField plainText="Configuration text shown in pickers and tooltips" help={field.help} required={required} label={label} value={value} onChange={onChange} />

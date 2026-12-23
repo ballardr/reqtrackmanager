@@ -7,13 +7,17 @@
  * Responsibilities:
  * - Hold the two trees (`RuleTreeEditor`) and send the rule, keeping the dialog open with the server's reason when it is
  *   refused.
+ * - Offer, where the caller gives `onPreview`, the rule's effect on today's records before it is saved.
  *
- * Design decisions: create and edit share this one form; a new rule may open already filled in from a template.
+ * Design decisions: create and edit share this one form; a new rule may open already filled in from a template; the
+ * preview answers for the values as they stand, so the figures change with the form and an earlier answer is dropped once
+ * a value changes.
  *
- * Dependencies: `RuleTreeEditor`, `ruleTree`.
+ * Dependencies: `RuleTreeEditor`, `ruleTree`, `RuleCountsSummary`.
  */
 import { useState } from "react";
 
+import { Spinner } from "../../components/Spinner";
 import { FormActions } from "../../components/FormActions";
 import { CheckboxField, TextAreaField, TextField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
@@ -26,6 +30,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
 import { collapseRoot, newGroup, offeredTypes, openRoot, treeProblem } from "./ruleTree";
+import { RuleCountsSummary } from "./RuleCountsSummary";
 import { RuleTreeEditor } from "./RuleTreeEditor";
 import {
   ENFORCEMENT_POINT_LABEL,
@@ -33,6 +38,7 @@ import {
   RULE_LEVEL_LABEL,
   type EnforcementPoint,
   type Rule,
+  type RuleCounts,
   type RuleLevel,
   type RuleNode,
   type RuleOptions,
@@ -43,15 +49,17 @@ import {
  * @param options What the rule may name (the project's, or the organisation's for a profile).
  * @param initial The rule being edited; omit to create.
  * @param draft The values a new rule starts with, as a template builds them.
+ * @param onPreview Counts what the rule would find today without saving it; omit where no preview is offered.
  * @param onSave Saves the rule; a rejection keeps the dialog open with its message.
  * @param onClose Closes the dialog.
  */
 export function RuleFormModal({
-  options, initial, draft, onSave, onClose,
+  options, initial, draft, onPreview, onSave, onClose,
 }: {
   options: RuleOptions;
   initial?: Rule;
   draft?: RuleValues;
+  onPreview?: (values: RuleValues) => Promise<RuleCounts>;
   onSave: (values: RuleValues) => Promise<void>;
   onClose: () => void;
 }) {
@@ -68,6 +76,7 @@ export function RuleFormModal({
   const [refuseLink, setRefuseLink] = useState(start?.refuse_link ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ key: string; counts: RuleCounts | null; failure: string | null; reading: boolean } | null>(null);
 
   const source = options.types.find((t) => t.artefact_type === sourceType);
   const scope = collapseRoot(appliesWhen);
@@ -75,16 +84,35 @@ export function RuleFormModal({
   const problem = (scope ? treeProblem(scope) : null) ?? (wanted ? treeProblem(wanted) : "Add at least one link requirement.");
   const ready = name.trim() !== "" && sourceType !== "" && !problem && !busy;
 
+  const values = (): RuleValues | null => (wanted ? {
+    name: name.trim(), description: description.trim(), level, enabled, source_type: sourceType,
+    source_subtype: sourceSubtype || null, applies_when: scope, requires: wanted,
+    enforce_at: enforceAt.length > 0 ? enforceAt : null, refuse_link: refuseLink,
+  } : null);
+
+  const shownPreview = preview && preview.key === JSON.stringify(values()) ? preview : null;
+
+  /** Counts the rule as it stands; the name is not part of the count, so a unique one avoids clashing with the rule's own. */
+  async function showPreview() {
+    const current = values();
+    if (!current || !onPreview) return;
+    const key = JSON.stringify(current);
+    setPreview({ key, counts: null, failure: null, reading: true });
+    try {
+      const counts = await onPreview({ ...current, name: `Preview ${crypto.randomUUID()}`, enabled: true });
+      setPreview({ key, counts, failure: null, reading: false });
+    } catch (err) {
+      setPreview({ key, counts: null, failure: toErrorMessage(err, "The rule could not be previewed."), reading: false });
+    }
+  }
+
   async function save() {
-    if (!wanted) return;
+    const current = values();
+    if (!current) return;
     setBusy(true);
     setError(null);
     try {
-      await onSave({
-        name: name.trim(), description: description.trim(), level, enabled, source_type: sourceType,
-        source_subtype: sourceSubtype || null, applies_when: scope, requires: wanted,
-        enforce_at: enforceAt.length > 0 ? enforceAt : null, refuse_link: refuseLink,
-      });
+      await onSave(current);
       onClose();
     } catch (err) {
       setError(toErrorMessage(err, "The rule could not be saved."));
@@ -158,6 +186,20 @@ export function RuleFormModal({
             maxParts={options.max_nodes} maxDepth={options.max_depth}
           />
         </HeadedSection>
+        {onPreview && (
+          <HeadedSection
+            title="Effect on today's records" help={RULE_HELP.preview}
+            actions={(
+              <button type="button" className="btn btn-sm" disabled={!ready || shownPreview?.reading} onClick={() => void showPreview()}>
+                Preview results
+              </button>
+            )}
+          >
+            {shownPreview?.reading && <Spinner label="Counting the records…" />}
+            {shownPreview?.failure && <p role="alert" style={{ margin: 0 }}>{shownPreview.failure}</p>}
+            {shownPreview?.counts && <RuleCountsSummary counts={shownPreview.counts} />}
+          </HeadedSection>
+        )}
         {problem && <p className="text-muted" style={{ margin: 0 }}>{problem}</p>}
         <FormActions
           error={error} onCancel={onClose} onSave={() => void save()} saveDisabled={!ready} cancelDisabled={busy}

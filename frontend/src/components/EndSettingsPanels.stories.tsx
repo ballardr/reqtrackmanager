@@ -76,7 +76,7 @@ export const BackToInherited: Story = {
   },
 };
 
-/** The organisation's reasons list each reason with its kind. */
+/** The organisation's reasons list each reason with its kind, chosen from the closed list and never typed. */
 export const OrganisationReasons: StoryObj<typeof OrgEndReasonsPanel> = {
   render: () => <OrgEndReasonsPanel orgId="org-1" />,
   beforeEach: () => {
@@ -87,7 +87,25 @@ export const OrganisationReasons: StoryObj<typeof OrgEndReasonsPanel> = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByDisplayValue("Superseded")).toBeInTheDocument();
-    await expect(await canvas.findByDisplayValue("Revoked")).toBeInTheDocument();
+    const kinds = await canvas.findAllByRole("combobox", { name: "Kind" });
+    await expect(kinds.map((kind) => (kind as HTMLSelectElement).selectedOptions[0].textContent)).toEqual(["Superseded", "Revoked"]);
+    await expect(canvas.queryByRole("textbox", { name: "Kind" })).not.toBeInTheDocument();
+  },
+};
+
+/** A new reason names its kind from the closed list. */
+export const AddsAReasonWithAKind: StoryObj<typeof OrgEndReasonsPanel> = {
+  render: () => <OrgEndReasonsPanel orgId="org-1" />,
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue([]);
+  },
+  play: async ({ canvasElement }) => {
+    const create = spyOn(api, "post").mockResolvedValue({ id: "t9", name: "Did not follow policy X", kind: "other", is_active: true, display_order: 1 });
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /^Add / }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Did not follow policy X");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Kind" }), "other");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.stringContaining("/org-1/"), expect.objectContaining({ name: "Did not follow policy X", kind: "other" })));
   },
 };

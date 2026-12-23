@@ -26,6 +26,7 @@ import type {
   ProjectRules,
   RecordStatus,
   Rule,
+  RuleCounts,
   RuleEvaluation,
   RuleOptions,
   RuleValues,
@@ -63,6 +64,9 @@ export const ruleApi = {
     api.post<EffectiveRule>(`${projectBase(projectId)}/rules`, values).then(changed),
   update: (projectId: string, ruleId: string, values: Partial<RuleValues>) =>
     api.patch<EffectiveRule>(`${projectBase(projectId)}/rules/${ruleId}`, values).then(changed),
+  /** What a rule would find in the project today, without storing it. */
+  preview: (projectId: string, values: RuleValues) =>
+    api.post<RuleCounts>(`${projectBase(projectId)}/rules/preview`, values),
   remove: (projectId: string, ruleId: string) => api.delete<void>(`${projectBase(projectId)}/rules/${ruleId}`).then(changed),
   hide: (projectId: string, ruleId: string) =>
     api.post<EffectiveRule>(`${projectBase(projectId)}/rules/${ruleId}/hide`).then(changed),

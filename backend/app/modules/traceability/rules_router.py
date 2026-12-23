@@ -385,6 +385,40 @@ def restore_project_rules(
     return _project_rules_out(db, project, current_user)
 
 
+@project_routes.post("/rules/preview", response_model=RuleProjectCountsOut, dependencies=[Depends(_project_part)])
+def preview_project_rule(
+    project_id: UUID, payload: RuleCreate, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
+) -> RuleProjectCountsOut:
+    """What a rule would find in the project if it were created now, without storing it.
+
+    The rule is validated and counted as `POST /rules` would create it (switched on) inside a savepoint that is always rolled
+    back, so the answer cannot differ from the saved rule's evaluation and nothing is written. Counts only, as for a saved rule.
+
+    Raises:
+        HTTPException: 409 where the organisation does not allow the project its own rules, a duplicate name or the rule limit;
+            422 for a rule that is not valid; 403 when the caller may not read records of the rule's source type.
+    """
+    project = project_or_404(db, project_id)
+    project_definitions.require_may_define(db, project, RULE_DEFINITION_KIND)
+    held = get_effective_permissions(db, current_user.id, project_id=project.id)
+    if payload.source_type in registry.get_all_registered_artefact_types() and not permission_satisfied(
+        held, encode_permission(payload.source_type, "view"),
+    ):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You may not read records of this type.")
+    savepoint = db.begin_nested()
+    try:
+        rule = rules.create_rule(
+            db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
+            source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=True,
+            applies_when=None if payload.applies_when is None else payload.applies_when.document(),
+            requires=payload.requires.document(), enforce_at=payload.enforce_at, refuse_link=payload.refuse_link, audited=False,
+        )
+        entry = rules.EffectiveRule(rule=rule, source="project", source_name=None, enforced=False, hidden=False)
+        return _rule_counts(db, project, entry, current_user)
+    finally:
+        savepoint.rollback()
+
+
 @project_routes.post("/rules", response_model=EffectiveRuleOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_project_part)])
 def create_project_rule(
     project_id: UUID, payload: RuleCreate, current_user: User = Depends(_project_manage), db: Session = Depends(get_db),
@@ -621,6 +655,7 @@ def get_record_traceability_status(
             rule_id=rule.entry.rule.id, name=rule.entry.rule.name, level=rule.level, source=rule.entry.source,
             source_name=rule.entry.source_name, state=rule.state, enforced_at=list(enforcement.points),
             not_enforced_reason=enforcement.reason,
+            refuses_links=rule.level == RuleLevel.REQUIRED and rule.entry.rule.refuse_link,
             excepted_by=None if rule.exception is None or not names_exceptions else RuleExceptionOut(
                 id=rule.exception.exception_id, unique_code=rule.exception.unique_code, title=rule.exception.title,
                 expires_on=rule.exception.expires_on, rule_changed=rule.exception.rule_changed,

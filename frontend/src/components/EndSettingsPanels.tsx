@@ -18,9 +18,11 @@
 import { useState } from "react";
 
 import { reinstateWindowApi, endReasonApi, type ReinstateWindow } from "../api/endReasons";
+import { END_REASON_KIND_LABEL } from "../api/endState";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { labelOptions } from "../utils/labelOptions";
 import { TextField } from "./FormFields";
 import { LabeledSelect } from "./LabeledSelect";
 import { OrgTypeVocabularyPanel, ProjectTypeVocabularyPanel, type VocabularyTextField } from "./TypeVocabularyPanels";
@@ -30,6 +32,7 @@ function kindField(strings: ReturnType<typeof useStrings>): VocabularyTextField 
   return {
     key: "kind", label: strings.endSettings.kind, placeholder: strings.endSettings.kindPlaceholder,
     ariaLabel: strings.endSettings.kind, track: "minmax(10rem, 1fr)", help: strings.endSettings.kindHelp,
+    options: labelOptions(END_REASON_KIND_LABEL),
   };
 }
 

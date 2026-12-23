@@ -1472,6 +1472,7 @@ One component per place a single-choice select appears; a `<select>` is never wr
 
 - **Typed to the enum.** `value` and `onChange` take the option values' type, so a status filter is `RequirementStatus | ""`, not `string`; `labelOptions(REQUIREMENT_STATUS_LABEL)` (`utils/labelOptions.ts`) builds the options from the existing label map (Principle 12), never from the raw enum string.
 - **"All" is `""`.** `allLabel` shows the leading entry; a select that always holds a value (a model switcher) omits it, and `InlineSelect` passes `placeholder={null}`.
+- **A value from a closed list is chosen, never typed.** A column of a `DefinitionList` or a `VocabularyTextField` whose values come from a closed list (a reason's kind) passes `options`; the row and the Add dialog then draw `InlineSelect` and `LabeledSelect`, so the choices are visible and no raw value has to be known.
 - **Explanation goes in `help`**, one line per option ([Pattern: explain in help](#pattern-explain-in-help-not-in-the-layout)); with `help` the caption and select are siblings, so the select names itself with `aria-label`, which the components set.
 - **A select repeated down rows has one width: `fixedWidth`, never `autoWidth`.** `autoWidth` sizes a select to its own longest option, so rows whose options differ (a status picker in a workflow of short names beside one of long names, an approval choice whose wording depends on the record type) come out in different widths down one column. A select that repeats (a table column, a stack of settings, a list of ports) takes `fixedWidth` (a CSS length; `"100%"` in a table cell whose column has `DirectoryColumn.fixedWidth`): a chosen text too long for it is cut off, with the full text in a tooltip only while it is cut off (`useIsSelectClipped`) and in the open list always. `autoWidth` stays for a select that appears once. Reason: a column of unequal dropdowns is hard to scan, and a width that depends on text changes when the text does.
 - **A person who may not change the value sees text, not a dropdown.** A disabled select that is only ever disabled is an item the person cannot use ("no permission, no item"). Draw the value as text in the same place and at the height of the select (`.delivery-status-text`, `StatusCell`); keep the select while a change is running and where it explains why an option is unavailable.
@@ -1990,6 +1991,15 @@ A settings file (a policy file, a module setup file) is imported in one dialog: 
 - **Preview every change.** The plan is requested again whenever a choice changes, a stale answer is dropped, and **Import** is enabled only when the plan would write something. The plan is nested lists (a section, its rows with before and after), never a table, and long text wraps.
 - **A changed configuration** between the preview and Import answers 409 with "Preview the import again", and the dialog previews again.
 - **Entry points** are rows of the list's single actions menu (Export setup…, Import setup…), never buttons.
+
+## Pattern: preview of effect before saving
+
+A form that saves a rule judging records (a traceability rule) offers **Preview results** in an "Effect on today's records" group, beside the form's actions, so the count is known before the rule is live.
+
+- **Same figures as a saved rule.** The answer is drawn by `RuleCountsSummary` (records judged, Met, Met through carried-over links, Excepted, Not met, and each link requirement), the figures `RuleCountsDialog` shows for a saved rule; the server counts the form's values inside a savepoint it always rolls back, so nothing is stored and the figures cannot differ from the saved rule's.
+- **Tied to the form.** The answer belongs to the values it was asked for: changing any field removes it, and Preview results is asked again.
+- **A saved rule leads to its records.** `RuleCountsDialog` ends with a link to the record status list of the rule's record type, so a count is never a dead end.
+- A refusal (a duplicate name, the rule limit, a rule that is not valid) is shown in the group, and the form stays open.
 
 ## Pattern: arranging what a scope is offered (placements)
 

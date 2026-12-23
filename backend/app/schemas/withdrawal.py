@@ -61,6 +61,7 @@ class OutcomeOut(BaseModel):
     note: str | None
     successor_type: str | None
     successor_id: UUID | None
+    successor_label: str | None = None
     previous_state: str | None
     acted_by: UUID | None
     withdrawn_at: datetime

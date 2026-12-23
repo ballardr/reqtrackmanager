@@ -61,8 +61,9 @@ test.describe("Stakeholders & Personas: Persona lifecycle and weight", () => {
     await expect(statusBadge(page, "Withdrawn")).toBeVisible();
     expect(await recordActionNames(page, "Persona")).toContain("Reinstate");
 
-    // --- The list shows the final status through its label map.
+    // --- The list hides ended records by default; with them shown it gives the final status through its label map.
     await page.getByRole("link", { name: "← People", exact: true }).click();
+    await page.getByLabel("Show ended").check();
     const row = page.locator("tr", { hasText: personaName });
     await expect(row.getByText("Withdrawn", { exact: true })).toBeVisible();
   });

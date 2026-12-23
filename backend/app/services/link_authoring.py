@@ -202,11 +202,20 @@ def require_link_authority(resolver: ArtefactResolver, artefact_type: str) -> st
     )
 
 
-def require_unlocked_for_role(db: Session, authority: str, ends: list[tuple[str, uuid.UUID]]) -> None:
+def require_unlocked_for_role(
+    db: Session, authority: str, ends: list[tuple[str, uuid.UUID]], *, adding: bool = True,
+) -> None:
     """When the user links by default role alone, none of the `ends` may be an approved requirement.
 
     Holders of `link` or `manage` are not asked: the Link permission exists to link records in any
-    state. Everyone else changes an approved requirement's links through a change request.
+    state. Everyone else adds a link to an approved requirement through a change request; a change request
+    cannot remove or confirm a link, so the refusal of those names the Link permission as the way forward.
+
+    Args:
+        db: Active session (read only).
+        authority: The authority the person acts under.
+        ends: The records at the two ends of the link.
+        adding: `True` when the link is being added, `False` when it is removed or confirmed.
 
     Raises:
         HTTPException: 403 when `authority` is the default role and an end is approved.
@@ -214,10 +223,14 @@ def require_unlocked_for_role(db: Session, authority: str, ends: list[tuple[str,
     if authority != DEFAULT_ROLE_AUTHORITY:
         return
     if any(is_locked_requirement(db, artefact_type, artefact_id) for artefact_type, artefact_id in ends):
+        way_forward = (
+            "otherwise propose the change in a change request."
+            if adding
+            else "a change request cannot remove or confirm a link, so ask a person who holds the Link permission."
+        )
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            "An approved requirement's links can be changed directly only with the Link permission; "
-            "otherwise propose the change in a change request.",
+            f"An approved requirement's links can be changed directly only with the Link permission; {way_forward}",
         )
 
 
@@ -407,7 +420,9 @@ def confirm_link_for_artefact(
     authority = require_link_authority(resolver, artefact_type)
     link = _touching_link_or_404(db, link_id, artefact_type, artefact_id)
     other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
-    require_unlocked_for_role(db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)])
+    require_unlocked_for_role(
+        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
+    )
     if link.note is None and link.review_end is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This link was not carried over and is not marked for review, so there is nothing to confirm.",
@@ -513,7 +528,7 @@ def delete_link_for_artefact(
         )
     other_project = _other_end_project(db, project, user_id, link, artefact_type, artefact_id)
     require_unlocked_for_role(
-        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)]
+        db, authority, [(link.source_type, link.source_id), (link.target_type, link.target_id)], adding=False,
     )
     source_project, target_project = (
         (project, project) if other_project is project

@@ -160,7 +160,7 @@ export function RecordHeader({
         </div>
       )}
       {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
-      <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} />
+      <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} projectId={endState?.projectId} />
       <RecordStaleNote stale={endActions.endState?.stale} />
       {endState && <LinkReviewNote count={endActions.endState?.links_to_review ?? 0} recordId={endState.recordId} />}
       {lifecycle && <LifecycleTrack {...lifecycle} />}

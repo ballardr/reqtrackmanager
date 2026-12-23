@@ -15,6 +15,7 @@ import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { CellText } from "./CellText";
 import { DefinitionAddModal } from "./DefinitionAddModal";
 import { InlineTextInput } from "./FormFields";
+import { InlineSelect } from "./LabeledSelect";
 import { InHeading } from "./headingActions";
 
 const strings = t();
@@ -34,6 +35,8 @@ export interface DefinitionListField<T> {
   /** HTML input type; `"number"` for numeric fields such as a scoring
    * level's weight (default `"text"`). */
   inputType?: "text" | "number";
+  /** A value chosen from a closed list (a reason's kind) instead of typed: a row and the Add dialog show a select. */
+  options?: { value: string; label: string }[];
   /** A long free-text value (a definition): a row shows a field that grows with its content, and the add form a
    * growing text area, instead of a one-line input. */
   multiline?: boolean;
@@ -323,6 +326,9 @@ export function DefinitionList<T extends { id: string }>({
    * a row is named by its column heading. */
   function gridControl(f: DefinitionListField<T>, value: string, onChange: (next: string) => void, disabled = false) {
     const ariaLabel = f.ariaLabel ?? f.placeholder ?? f.key;
+    if (f.options) {
+      return <InlineSelect ariaLabel={ariaLabel} value={value} onChange={onChange} options={f.options} disabled={disabled} fixedWidth="100%" placeholder="Select…" />;
+    }
     return f.multiline ? (
       <AutoGrowTextarea plainText="Configuration text shown in pickers and tooltips" rows={1} aria-label={ariaLabel} value={value} onChange={onChange} disabled={disabled} />
     ) : (
@@ -415,7 +421,12 @@ export function DefinitionList<T extends { id: string }>({
             <div className="row" style={{ justifyContent: "space-between" }}>
               <div className="row">
                 {fields.map((f) =>
-                  f.multiline ? (
+                  f.options ? (
+                    <InlineSelect
+                      key={f.key} ariaLabel={f.ariaLabel ?? f.placeholder ?? f.key} value={draft[f.key]} options={f.options}
+                      maxWidth={f.maxWidth ?? 220} onChange={(next) => setEdits((m) => ({ ...m, [item.id]: { ...draft, [f.key]: next } }))}
+                    />
+                  ) : f.multiline ? (
                     <AutoGrowTextarea
                       key={f.key}
                       plainText="Configuration text shown in pickers and tooltips"

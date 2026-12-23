@@ -614,7 +614,7 @@ test.describe("Enforced profiles keep the module on", () => {
       await selectProjectAdminGroup(page, "Modules");
       await expect(moduleSwitch).toBeChecked();
       await expect(moduleSwitch).toBeDisabled();
-      await expect(page.getByText(`Kept on by the Enforced governance profile ${profileName}.`).first()).toBeVisible();
+      await expect(page.getByText(`Kept on by the Enforced governance profile ${profileName}. An organisation administrator can change it.`).first()).toBeVisible();
       const refused = await page.request.put(`${projectModule}/enablement`, { headers: adminHeaders, data: { enabled: false } });
       expect(refused.status()).toBe(409);
     });

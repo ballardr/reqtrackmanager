@@ -231,6 +231,29 @@ export const WithdrawnShowsItsOutcome: Story = {
   },
 };
 
+/** A named successor is a link to the record that replaced the withdrawn one. */
+export const WithdrawnLinksItsSuccessor: Story = {
+  args: {
+    badges: <Badge tone="muted">Withdrawn</Badge>,
+    endState: {
+      ...TARGET,
+      api: fakeApi(stateOf({
+        state: "withdrawn", kind: "withdrawn",
+        outcome: {
+          end_kind: "withdrawn", reason_kind: "superseded", reason_name: "Superseded", note: null,
+          successor_type: "decision", successor_id: "dec-2", successor_label: "DEC-002 Use the managed gateway",
+          previous_state: "approved", acted_by: null, withdrawn_at: "2026-12-01T00:00:00Z", window_days: 30,
+          window_source: "organisation", reinstate_until: null, can_reinstate: false,
+        },
+      })),
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const note = await within(canvasElement).findByTestId("record-outcome");
+    await expect(within(note).getByRole("link", { name: "DEC-002 Use the managed gateway" })).toHaveAttribute("href", expect.stringContaining("dec-2"));
+  },
+};
+
 /** A withdrawn record whose window has closed says so and offers no Reinstate. */
 export const WithdrawnWithClosedWindow: Story = {
   args: {

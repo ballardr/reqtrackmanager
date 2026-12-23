@@ -22,6 +22,7 @@ from app.modules.registry import (
     get_module_registry,
     get_no_scaling_probe_types,
     get_not_linkable_types,
+    get_record_comment_providers,
     get_scaling_probes,
 )
 from tests.conftest import auth_headers, create_org_admin_in, create_project
@@ -186,6 +187,11 @@ def _growth(artefact_type: str, client, admin_token: str) -> dict[str, tuple[int
 
     ids = probe.create(api, project_id, 0, SMALL)
     first = ids[0]
+    comments = (
+        f"/projects/{project_id}/artefacts/{artefact_type}/{first}/comments"
+        if artefact_type in get_record_comment_providers()
+        else f"{base}/{first}/comments"
+    )
     linkable = artefact_type not in get_not_linkable_types()
     option = _first_link_option(api, project_id, artefact_type, first) if linkable else None
     if linkable:
@@ -193,7 +199,7 @@ def _growth(artefact_type: str, client, admin_token: str) -> dict[str, tuple[int
         _link_requirements(api, project_id, artefact_type, first, option, 0, SMALL)
     if probe.has_comments:
         for n in range(COMMENTS_SMALL):
-            api.post(f"{base}/{first}/comments", {"body": f"comment {n}"})
+            api.post(comments, {"body": f"comment {n}"})
     graph = f"/projects/{project_id}/artefacts/{artefact_type}/{first}/link-graph?depth=1"
     activity = f"/projects/{project_id}/artefacts/{artefact_type}/{first}/activity?limit=25"
     small = {
@@ -204,14 +210,14 @@ def _growth(artefact_type: str, client, admin_token: str) -> dict[str, tuple[int
     if probe.has_detail:
         small["detail"] = _measure(api, f"{base}/{first}")
     if probe.has_comments:
-        small["comments"] = _measure(api, f"{base}/{first}/comments")
+        small["comments"] = _measure(api, comments)
 
     ids += probe.create(api, project_id, SMALL, LARGE - SMALL)
     if option is not None:
         _link_requirements(api, project_id, artefact_type, first, option, SMALL, LARGE - SMALL)
     if probe.has_comments:
         for n in range(COMMENTS_SMALL, COMMENTS_LARGE):
-            api.post(f"{base}/{first}/comments", {"body": f"comment {n}"})
+            api.post(comments, {"body": f"comment {n}"})
     large = {
         "list": _measure(api, base), **({"links": _measure(api, graph)} if linkable else {}), "activity": _measure(api, activity),
         "export": _measure_export(client, token, project_id),
@@ -220,7 +226,7 @@ def _growth(artefact_type: str, client, admin_token: str) -> dict[str, tuple[int
     if probe.has_detail:
         large["detail"] = _measure(api, f"{base}/{first}")
     if probe.has_comments:
-        large["comments"] = _measure(api, f"{base}/{first}/comments")
+        large["comments"] = _measure(api, comments)
 
     assert len(api.get(base)) >= LARGE, "the list did not return the records created"
     for check in small:
