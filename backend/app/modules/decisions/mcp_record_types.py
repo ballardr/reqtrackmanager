@@ -27,7 +27,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "approve": "approve_decision",
             "reject": "reject_decision",
         },
-        list_comments_tool="list_decision_comments",
+        list_comments_tool="list_decision_comments", add_comment_tool="add_decision_comment",
         retire_typed_tools=True,
     ),
 }

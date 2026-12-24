@@ -29,6 +29,7 @@ from __future__ import annotations
 from app.modules.registry import McpToolDefinition
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
 from app.modules.traceability.reports_definitions import REPORT_DEFINITIONS
+from app.services.mcp_comment_tools import comment_tools
 from app.services.report_framework import report_mcp_tools
 
 _ORG = f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}"
@@ -724,7 +725,8 @@ _RULE_BODY = [
         "requires", "object",
         'What an in-scope record must have: a tree of `{"op": "all"|"any", "children": [...]}` and link leaves '
         '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ..., "owner_scope": "any"|"organisation"|"project", '
-        '"approval": "any"|"approved"|"not_approved"}], "direction": "outgoing"|"incoming", '
+        '"approval": "any"|"approved"|"not_approved"}], "direction": "outgoing"|"incoming" (outgoing: the record is the link\'s '
+        'source and points at the target; incoming: the record is the target), '
         '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`. A target\'s `owner_scope` and '
         '`approval` limit the count to records the organisation or a project owns and to records that have, or have not, '
         "passed their approval (a type with no approval is never counted by `approval`); leave them out for no limit.",
@@ -793,7 +795,13 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             description=(
                 "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
                 "A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
-                "check; the answer's `enforced` and `not_enforced_reason` say whether it does. With `refuse_link` (default true) a Required "
+                "check; the answer's `enforced` and `not_enforced_reason` say whether it does ("
+                "`baseline_policies_off`: the module's baseline policies part is off; `check_not_enabled`: no baseline or approval "
+                "of the project runs the `traceability:traceability_rules` check; `type_not_covered`: the rule's record type has no "
+                "baseline or approval that runs it; `rule_points_not_running`: its `enforce_at` names only points that do not run it; "
+                "`rule_not_active`: the rule is disabled or not in effect; `cross_project_off`: it needs the cross-project part, which "
+                "is off). "
+                "With `refuse_link` (default true) a Required "
                 "rule also refuses a link that would exceed a requirement's maximum when the link is made."
             ),
             method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
@@ -855,6 +863,10 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
                 _query("matrix_id", "array", "Only these matrices."),
                 _query("include", "array", "Only these parts, `types` or `matrices`; default both. One part is quicker on a large project."),
             ],
+        ),
+        *comment_tools(
+            noun="traceability_exception", label="traceability exception", record_path=f"{_PROJECT}/exceptions/{{exception_id}}",
+            id_param="exception_id",
         ),
         McpToolDefinition(
             name="list_traceability_exceptions",

@@ -81,6 +81,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string)
 
+## `confirm_artefact_link` (write)
+
+Confirms a link that is marked for review and keeps it: the mark is cleared and the link stays as it is.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string)
+
 ## `copy_record` (read)
 
 Makes a new draft record that starts as a copy of one of the project's own records, of any record type that can be copied.
@@ -227,11 +235,11 @@ Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (st
 
 ## `delete_vocabulary_entry` (write)
 
-Deletes an entry of a vocabulary. In a project, deleting an entry that is an organisation default hides it in that project (the vocabulary's restore change brings it back); an entry in use is refused with the reason.
+Deletes an entry of a vocabulary. In a project, deleting an entry that is an organisation default hides it in that project (the vocabulary's restore change brings it back); an entry in use is refused with the reason. `list_vocabularies` with `vocabulary` shows the fields a delete takes, if any (deleting a stage needs `reassign_to`, the stage that receives its requirements).
 
 Toolset: `module_settings`
 
-Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `owner_id` (string)
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `owner_id` (string), `fields` (object)
 
 ## `describe_record_type` (read)
 
@@ -735,7 +743,7 @@ Parameters: `project_id` (string), `vocabulary` (string)
 
 ## `list_vocabulary_entries` (read)
 
-Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and the vocabulary offers a read.
+Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and `list_vocabularies` shows `get` among the vocabulary's operations.
 
 Toolset: `module_settings`
 
@@ -844,6 +852,22 @@ Reopens a Completed record to a state its type allows after completion (for exam
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment` (string), `to` (string)
+
+## `replace_artefact_link` (write)
+
+Replaces a link that is marked for review with a link of the same type and direction to another record, and removes the marked link.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string), `other_type*` (string), `other_id*` (string), `other_project_id` (string)
+
+## `request_artefact_link_change` (write)
+
+Asks the holders of the Link permission to remove or confirm a link the caller may not change directly.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `link_id*` (string), `action*` (string), `reason*` (string)
 
 ## `restart_record` (write)
 

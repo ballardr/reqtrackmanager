@@ -28085,3 +28085,60 @@ Static scan of the 25 `ChevronDown`/`ChevronUp` uses: pickers and switchers (`Pi
 ### Review (Decided by: Agent)
 
 SOC 2 identify, verify, remediate: the change restyles controls and adds a source check and a DOM check; it touches no authentication, authorisation, secret, audit, retention or tenant path and logs no value.
+
+## Platform review, December 2026 (second review): Phase 20, MCP verification with a fresh AI session (2026-12-24)
+
+### Method
+
+- Local stack on a throwaway database, seeded with the demo and end-to-end datasets; a temporary personal access token per session (revoked afterwards); each tester is a fresh `claude -p` session with no repository context, only the MCP tools, and plain-language tasks. AI approvals were enabled at organisation and project level in the throwaway database only (**Decided by: User**).
+- **Typed arm (Decided by: User, throwaway build only).** The typed tools are listed only by a throwaway image with every `retire_typed_tools` and `mcp_retire_report_tools` flag set to `False`; no operator setting (`MCP_LIST_RETIRED_TOOLS`) is added, because this phase removes the retired tools rather than keeping a way to list them. The typed sessions disallowed the generic tools.
+
+### Results per tool (generic tools, final run)
+
+| Tool | Task | Result |
+| --- | --- | --- |
+| `create_vocabulary_entry` (`traceability.rules`) | Create a rule with a far-end condition (`direction`, `requires`) and `enforce_at` | Passed; read back `enforced: false`, `not_enforced_reason: check_not_enabled` |
+| `get_project_configuration`, `get_setting` | Read a project's required modules and checks | Passed (Compliance required; one check unmet) |
+| `traceability_export_governance_policy_file`, `traceability_export_project_governance_policy_file` | Export the profiles and traceability rules to a policy file | Passed (3 profiles at organisation level; project file) |
+| `get_artefact_link_graph`, `confirm_artefact_link` | Find and clear a link marked for review | Failed first (no tool to clear a mark); passed after the three link tools were added |
+| `abandon_record`, `get_record_end_state` | Abandon a draft with a reason | Passed |
+| `list_vocabularies`, `create_vocabulary_entry` (`core.stale_policy`) | Read and set a stale policy | Failed first (the type name collided with the entry identifier); passed after the fix (risk 30 and 60 days) |
+| `copy_record` | Copy a requirement, a diagram and a change request by code; a compliance requirement | Requirement failed first (409, duplicate tag rows); passed after the fix (AF-FN-014, DGM-004, CR-004); the compliance requirement is refused with 422 |
+| `run_report`, `list_reports` | Run a risk and a compliance report | Passed |
+| `get_setting`, `update_setting` | Read, change and restore a setting | Passed |
+| `create_`, `update_`, `delete_vocabulary_entry` (`compliance.action_types`) | Add, rename and remove an entry | Passed |
+| `create_`, `update_`, `delete_record_part` (workflow lane) | Add, rename and remove a part | Passed |
+| `list_record_parts` (`version`) | Read a risk's versions | Passed |
+| `create_`, `update_`, `delete_vocabulary_entry` (`core.stages`, `core.stage_workflows`) | Create, move, replace and delete a stage and a stage workflow | Delete of a stage failed first (`reassign_to` could not be sent); passed after `delete_vocabulary_entry` took `fields` |
+| `list_`, `get_`, `create_`, `update_`, `transition_`, `add_record_comment` | Four types (risk, decision, enhancement request, strategy): find, read, create, edit, move, link, comment | Comments on a decision and a strategy failed first (no comment tool); passed after the comment tools were added. A risk's move to Assessed is refused with a reason when it has no inherent rating (a rule, not a defect) |
+
+### Typed against generic
+
+| Arm | Four record types (steps a to f) | Families (reports, settings, vocabulary, part, versions) |
+| --- | --- | --- |
+| Generic tools | 40 calls, every step passed, one expected refusal (risk needs an inherent rating) | 29 calls, every step passed, two recoverable errors |
+| Typed tools | 39 calls, every step passed, the same refusal | 21 calls, every step passed, no errors |
+
+The generic tools matched the typed ones on success; the typed arm used fewer calls in the families task because it needed no discovery step. The flags stay as set in the earlier phase, and the stage, stage workflow and organisation stage workflow vocabularies are retired now (`retire_typed_tools=True`), after the generic sessions created, moved, replaced and deleted them.
+
+### Defects found and fixed (Decided by: Agent)
+
+- **Copy of a tagged record failed with 409.** `carry_shared_parts` wrote tags a second time after the type's create path had written its keywords. It no longer marks the copy as a new record; `test_a_tagged_requirement_is_copied_with_its_tags_once` pins it.
+- **A vocabulary keyed by a name could not be created or deleted generically** (the stale-policy vocabulary's body field `artefact_type` collided with its identifier). Identifiers now apply only to path parameters, and `entry_id` is "a UUID, or the record type for the stale record policy"; two tests in `test_family_tools.py` pin it.
+- **No tool cleared a link marked for review.** `confirm_artefact_link`, `replace_artefact_link` and `request_artefact_link_change` are added (write tools in the `requirements` toolset), each proxying one existing route, so rights, approval and audit are the route's. This reverses the earlier "no tool confirms or replaces a link" rule, whose reason was that nothing marked a link at the time.
+- **Generic comments failed for types whose comments are a module route** (decision, strategy, pain point, guiding principle, open question, stakeholder, persona, need, engagement, traceability exception). `services/mcp_comment_tools.comment_tools` declares the list and add pair, and each type names them in `McpRecordType`. 19 tools are added across four modules.
+- **A stage delete needs `reassign_to`.** `delete_vocabulary_entry` takes `fields`.
+- **Descriptions.** The traceability rule tool lists the `not_enforced_reason` codes and the meaning of `direction`; `get_record_by_code` states when `organization_id` is optional; `list_vocabularies` states how to reach an organisation vocabulary; `list_vocabulary_entries` states that a single read needs `get` among the operations.
+- **`tests/test_server.py` listed an incomplete tool set** (`abandon_record` and `list_lifecycle_parts` were missing); the set is corrected.
+
+### Note on the plan wording
+
+The plan expected `copy_record` to refuse a change request. Phase 2j made change requests copyable (**Decided by: Agent** there), so the copy succeeds; the refusal is shown with a compliance requirement (422, "A standard's requirements belong to the version of the standard they are authored in.").
+
+### Counts
+
+Measured with `scripts/measure_toolsets.py` on 2026-12-24: **276 tools (67,820 tokens)** with every family retired (was 282, 270 with the stages retired, before 3 link tools and the comment tools were added); presets 33 to 103 tools, every one within 128. `docs/mcp-server.md`, `SKILL.md`, the generated core and module references are regenerated.
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: the new tools only proxy existing routes, so the caller's role, project and organisation scope, approval gates, the AI-approval opt-in and audit events are the routes' own; no route, permission, secret or log field is added. The comment tools post through the module's own comment route. Temporary tokens were revoked and the throwaway database dropped after the runs.

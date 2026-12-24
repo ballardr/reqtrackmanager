@@ -394,6 +394,19 @@ MODULE_DEFINITION = ModuleDefinition(
             ],
         ),
         McpToolDefinition(
+            name="add_decision_comment",
+            description="Adds a comment to a Decision's discussion.",
+            method="POST",
+            path_template=f"{_PROJECT_ROUTER_PREFIX}/{{decision_id}}/comments",
+            params=[
+                {"name": "project_id", "type": "uuid", "required": True, "in": "path",
+                 "description": "The project that owns the Decision."},
+                {"name": "decision_id", "type": "uuid", "required": True, "in": "path",
+                 "description": "The Decision to comment on."},
+                {"name": "body", "type": "string", "required": True, "in": "body", "description": "The comment text, in Markdown."},
+            ],
+        ),
+        McpToolDefinition(
             name="list_decision_files",
             description="Lists the files directly attached to a Decision (not comment attachments).",
             method="GET",

@@ -22,6 +22,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         create_tool="create_stakeholder",
         update_tool="update_stakeholder",
         moves={"activate": "activate_stakeholder", "retire": "retire_stakeholder"},
+        list_comments_tool="list_stakeholder_comments", add_comment_tool="add_stakeholder_comment",
         retire_typed_tools=True,
     ),
     "persona": McpRecordType(
@@ -31,6 +32,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         create_tool="create_persona",
         update_tool="update_persona",
         moves={"activate": "activate_persona", "retire": "retire_persona"},
+        list_comments_tool="list_persona_comments", add_comment_tool="add_persona_comment",
         retire_typed_tools=True,
     ),
     "stakeholder_need": McpRecordType(
@@ -40,6 +42,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         create_tool="create_stakeholder_need",
         update_tool="update_stakeholder_need",
         moves={"activate": "activate_stakeholder_need", "retire": "retire_stakeholder_need"},
+        list_comments_tool="list_stakeholder_need_comments", add_comment_tool="add_stakeholder_need_comment",
         retire_typed_tools=True,
     ),
     "engagement": McpRecordType(
@@ -48,6 +51,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         list_tool="list_engagements", get_tool="get_engagement",
         create_tool="create_engagement",
         update_tool="update_engagement",
+        list_comments_tool="list_engagement_comments", add_comment_tool="add_engagement_comment",
         retire_typed_tools=True,
     ),
     "stakeholder_group": McpRecordType(

@@ -161,6 +161,21 @@ def test_a_gated_record_is_copied_at_its_first_status_whatever_the_source_status
     assert rows[source_code]["status"] != rows[copied["code"]]["status"] == "Under review"
 
 
+def test_a_tagged_requirement_is_copied_with_its_tags_once(world):
+    """A requirement's create path writes its keywords, so the engine must not write the same tags a second time."""
+    project = world.project()
+    source_id = world.requirement(project, "Tagged requirement")
+    base = f"/api/v1/projects/{project['id']}/artefacts/{REQ}/{source_id}"
+    assert world.client.put(f"{base}/tags", json={"tags": ["alpha", "beta"]}, headers=auth_headers(world.token)).status_code in (200, 201)
+    resp = _copy(world, project, REQ, _only_code(world, project, REQ))
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["tags"] == 2
+    listing = world.client.get(f"/api/v1/projects/{project['id']}/requirements", headers=auth_headers(world.token)).json()
+    new_id = next(r["id"] for r in listing if r["unique_code"] == resp.json()["code"])
+    tags = world.client.get(f"/api/v1/projects/{project['id']}/artefacts/{REQ}/{new_id}/tags", headers=auth_headers(world.token)).json()
+    assert sorted(t["name"] for t in tags["tags"]) == ["alpha", "beta"]
+
+
 def test_a_copy_carries_tags_and_places_but_not_comments_or_links(world):
     project = world.project()
     source_id = world.pain_point(project, "Tagged")

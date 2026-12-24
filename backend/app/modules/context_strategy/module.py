@@ -81,6 +81,7 @@ from app.modules.registry import (
     with_mcp_parts,
 )
 from app.modules.seams import ReviewDateSchedule
+from app.services.mcp_comment_tools import comment_tools
 from app.services.report_framework import report_mcp_tools
 
 CONTEXT_STRATEGY_MODULE_KEY = "context_strategy"
@@ -581,6 +582,14 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     # --- Reports R1–R9: read-only JSON, generated from `REPORT_DEFINITIONS`. The
     # organisation-wide variants are not declared (org-scoped endpoints have no MCP-safe path, as for
     # the org-scoped artefact endpoints above).
+    for noun, label, plural, id_name in (
+        ("strategy", "Strategy", "strategies", "strategy_id"), ("pain_point", "Pain Point", "pain-points", "pain_point_id"),
+        ("guiding_principle", "Guiding Principle", "guiding-principles", "guiding_principle_id"),
+        ("open_question", "Open Question", "open-questions", "open_question_id"),
+    ):
+        tools += comment_tools(
+            noun=noun, label=label, record_path=f"{_PROJECT_ROUTER_PREFIX}/{plural}/{{{id_name}}}", id_param=id_name,
+        )
     tools += report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX)
     return tuple(tools)
 

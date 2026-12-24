@@ -67,6 +67,7 @@ Plus these write tools, only when [write mode](#write-mode) is enabled:
 | `create_category` / `update_category` / `move_category` / `move_category_to_component` / `delete_category` | The same for a category under one component. `move_category_to_component` moves a category (with its requirements) under another component; existing codes do not change and later ones take the new component's prefix. `delete_category` takes no replacement: it succeeds only when no requirement and no placed record is in the category, checked by the server in the same step (409 with the counts otherwise), so move requirements first with `update_requirement` |
 | `create_artefact_link` | Links an artefact to another record of the same project, or of a parent or child project (`other_project_id`), from either end — subject to the organisation's link restrictions, each link type's nesting scope and the caller's own permissions |
 | `delete_artefact_link` | Removes a link touching an artefact (irreversible; links with a fixed meaning such as supersession are excluded) |
+| `confirm_artefact_link` / `replace_artefact_link` / `request_artefact_link_change` | Resolves a link marked for review because an end was withdrawn or superseded: keeps it, points it at the current record, or asks the other end's owner to remove or confirm it (`action`, `reason`). `get_artefact_link_graph` shows `review` on each marked link and `review_count` |
 | `set_artefact_tags` | Makes a record carry exactly the given tags (new names follow the project's free or restricted mode) |
 | `add_artefact_tag` / `remove_artefact_tag` | Adds or removes one tag on a record, keeping the others |
 | `add_artefact_external_reference` / `update_artefact_external_reference` / `remove_artefact_external_reference` | Adds, changes or removes one external reference on a record (a reference is not record content, so an approved requirement takes it) |
@@ -170,44 +171,44 @@ flowchart LR
 
 ### Measured tool counts
 
-`mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-21 on this branch.
+`mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-24 on this branch.
 
-| Toolset | Tools | Tokens (estimate) | Typed tools still covered by a family | Tokens of those |
+| Toolset | Tools | Tokens (estimate) | Tools a family covers | Tokens of those |
 | --- | --- | --- | --- | --- |
 | `access` | 3 | 603 | 0 | 0 |
 | `actions` | 3 | 838 | 0 | 0 |
-| `architecture` | 14 | 2,997 | 0 | 0 |
+| `architecture` | 14 | 3,013 | 0 | 0 |
 | `changes` | 7 | 1,214 | 0 | 0 |
-| `compliance` | 61 | 12,656 | 0 | 0 |
+| `compliance` | 61 | 12,657 | 0 | 0 |
 | `context_strategy` | 3 | 673 | 0 | 0 |
 | `module_reports` | 2 | 425 | 0 | 0 |
-| `module_settings` | 8 | 2,276 | 0 | 0 |
-| `product_feedback` | 8 | 2,375 | 0 | 0 |
+| `module_settings` | 8 | 2,465 | 0 | 0 |
+| `product_feedback` | 8 | 2,385 | 0 | 0 |
 | `projects` | 8 | 1,467 | 0 | 0 |
 | `record_parts` | 5 | 1,673 | 0 | 0 |
-| `records` | 9 | 2,492 | 0 | 0 |
+| `records` | 10 | 2,680 | 0 | 0 |
 | `reports` | 31 | 9,522 | 0 | 0 |
-| `requirements` | 57 | 15,629 | 0 | 0 |
-| `stages` | 22 | 4,925 | 12 | 2,701 |
+| `requirements` | 62 | 17,700 | 0 | 0 |
+| `stages` | 10 | 2,266 | 0 | 0 |
 | `stakeholders` | 8 | 1,256 | 0 | 0 |
-| `traceability` | 19 | 4,015 | 0 | 0 |
+| `traceability` | 19 | 4,148 | 0 | 0 |
 | `workflow_capture` | 14 | 2,835 | 0 | 0 |
-| **All toolsets** | 282 | 67,871 | 12 | 2,701 |
+| **All toolsets** | 276 | 67,820 | 0 | 0 |
 
-The typed tools that a generic family replaces (record, part, setting, vocabulary and report tools) are retired: **the full list is 282 tools (about 68,000 tokens)**, down from 644 as first built. The 12 tools still covered are the stage and stage workflow tools (create, replace, delete, move), which stay typed until a fresh AI session confirms them; retiring them gives **270 tools (about 65,000 tokens)**. The list stays above 128 because 127 module tools and 100 hand-written tools stay typed, each for a stated reason, so a client with a cap still uses a preset. Every preset is within the cap, between 32 and 97 tools:
+The typed tools that a generic family replaces (record, part, setting, vocabulary and report tools, including the stage and stage workflow tools) are retired: **the full list is 276 tools (about 68,000 tokens)**, down from 644 as first built. The list stays above 128 because module tools and hand-written tools stay typed, each for a stated reason, so a client with a cap still uses a preset. Every preset is within the cap, between 33 and 103 tools:
 
 | Preset | Tools listed | Tokens (estimate) |
 | --- | --- | --- |
-| `requirements` | 97 | 24,073 |
-| `reporting` | 96 | 26,618 |
-| `governance` | 54 | 12,951 |
-| `compliance` | 93 | 20,989 |
-| `strategy` | 35 | 9,006 |
-| `risk` | 32 | 8,333 |
-| `stakeholders` | 40 | 9,589 |
-| `feedback` | 97 | 26,337 |
-| `architecture` | 46 | 11,330 |
-| `workflows` | 46 | 11,168 |
+| `requirements` | 90 | 23,485 |
+| `reporting` | 101 | 28,689 |
+| `governance` | 55 | 13,461 |
+| `compliance` | 94 | 21,367 |
+| `strategy` | 36 | 9,383 |
+| `risk` | 33 | 8,710 |
+| `stakeholders` | 41 | 9,966 |
+| `feedback` | 103 | 28,795 |
+| `architecture` | 47 | 11,723 |
+| `workflows` | 47 | 11,545 |
 
 `backend/tests/test_mcp_families.py` and `mcp-server/tests/test_toolsets.py` pin the classification: every tool is served by a family or is kept typed with a reason, and the count with every family retired is asserted.
 
@@ -222,7 +223,7 @@ Nine tools in the `records` toolset reach the records of every module, each taki
 | `list_records`, `get_record` | List a type's records (with the type's own filters) and read one |
 | `create_record`, `update_record` | Create a record; edit one (a field left out keeps its value, `null` clears a field that accepts it). Write mode only |
 | `transition_record` | Make one of the type's moves (`propose`, `activate`, `retire`, or `transition` with a target status). Write mode only |
-| `list_record_comments`, `add_record_comment` | Read and add comments, through the type's own comment tool when it declares one, else the shared comment thread |
+| `list_record_comments`, `add_record_comment` | Read and add comments, through the type's own comment tool when it declares one, else the shared comment thread. A type whose comments are a module route declares the pair with `services.mcp_comment_tools.comment_tools` |
 
 ```mermaid
 flowchart LR
@@ -262,7 +263,7 @@ flowchart LR
 - **A declaration, not code.** A module sets `ModuleDefinition.mcp_settings`, `mcp_vocabularies`, parts on its `mcp_record_types` (`McpPart`, `with_mcp_parts`) and, for reports, its `ReportDefinition`s. Core tools declare theirs in `services/mcp_core_tools.py` (`CORE_MCP_FAMILIES`). Every tool a module or core declares is served by a family or listed in `mcp_kept_typed` with a reason; a test fails otherwise.
 - **Identifiers.** A part has a parent identifier (shared by its list and create tools) and exactly one more identifier of its own on read, edit and delete; a part whose create links an existing record also takes that record's id (`part_id`) on create. A setting shares at most one identifier (`target`). A vocabulary has an owner identifier on list and create and an entry identifier on the rest. A shape with two or more record identifiers (a compliance standard's requirements) stays typed.
 - **Nothing is widened.** A generic call runs the typed tool's route with the caller's own token: rights, locks, the AI-approval opt-in and the "via MCP" mark are unchanged, and a refusal reaches the caller as is. A name or value a family does not take is refused with the ones it does. An empty list is answered `[]`.
-- **Retiring the typed tools.** `retire_typed_tools` on a record type, part, setting or vocabulary, and `ModuleDefinition.mcp_retire_report_tools` for reports, leave the covered typed tools out of the list; the generic tools still call them. A flag is set only after a fresh AI session completes the tasks with the generic tools alone. Set today: every module record type, part, report, setting and vocabulary, and the core action record type, its parts and the action types vocabulary. Not set: the stages and stage workflows vocabularies (create, replace, delete, move), until a session confirms them.
+- **Retiring the typed tools.** `retire_typed_tools` on a record type, part, setting or vocabulary, and `ModuleDefinition.mcp_retire_report_tools` for reports, leave the covered typed tools out of the list; the generic tools still call them. A flag is set only after a fresh AI session completes the tasks with the generic tools alone. Set today: every module record type, part, report, setting and vocabulary, and the core action record type, its parts and the action types vocabulary. The stages and stage workflows vocabularies (create, replace, delete, move) are set too: a fresh AI session created, moved, replaced and deleted them with the generic tools alone.
 - **No dead references.** A description or parameter text (including a retired tool's own, which `describe_record_type` shows) that names a retired tool (``Find it with `risk_management_list_risk_types` ``) is rewritten when the manifest is published to the generic call that replaces it (`point_to_generic_tools`); the generated module reference does the same for each module's guidance and lists the replaced tools by family. A test fails for a listed tool that still names a retired one.
 - **Hand-written tools.** `mcp-server/toolsets.py` classifies each tool written in `server.py` as generic or kept typed with a reason (`HAND_WRITTEN_KEPT_TYPED`); `mcp-server/tests/test_toolsets.py` fails for a tool in neither.
 
@@ -336,7 +337,7 @@ flowchart LR
     O -- "yes" --> M2["Move, audited via MCP"]
 ```
 
-**Actions and ordering.** The `actions` toolset declares (in `backend/app/services/mcp_core_action_tools.py`) tools to list action types and actions, create, edit (merging, so an omitted argument keeps its value), complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (requirements toolset) reorders a requirement in its list and `move_stage` (stages toolset, `POST /projects/{id}/stages/{stage_id}/move`) reorders the stages, by `direction` or by an idempotent 1-based `position`. Each tool proxies one route, so its role, lock and open-stage rules apply unchanged.
+**Actions and ordering.** The `actions` toolset declares (in `backend/app/services/mcp_core_action_tools.py`) tools to list action types and actions, create, edit (merging, so an omitted argument keeps its value), complete, archive and restore an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (requirements toolset) reorders a requirement in its list and the `move` change of the vocabulary `core.stages` (`POST /projects/{id}/stages/{stage_id}/move`) reorders the stages, by `direction` or by an idempotent 1-based `position`. Each tool proxies one route, so its role, lock and open-stage rules apply unchanged.
 
 **Every required identifier can be found.** A tool's required `*_id` parameter (other than the organisation and project) names, in its description, a tool that lists it. A module declares it through `ModuleDefinition.mcp_id_sources` (or follows the `list_<records>` naming), and the manifest appends "Find it with `<tool>`." `backend/tests/test_mcp_id_discovery.py` and `mcp-server/tests/test_id_discovery.py` fail otherwise.
 

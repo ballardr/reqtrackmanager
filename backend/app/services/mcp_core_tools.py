@@ -239,19 +239,19 @@ CORE_MCP_FAMILIES = CoreMcpFamilies(
         "stages": McpVocabulary(
             label="Stages", summary="A project's stages in order (read them with `list_stages`).", create_tool="create_stage",
             changes={"update": "update_stage", "move": "move_stage"}, delete_tool="delete_stage",
-            retire_typed_tools=False,
+            retire_typed_tools=True,
         ),
         "stage_workflows": McpVocabulary(
             label="Stage workflows", summary="A project's stage workflows: the statuses a stage moves through.",
             list_tool="list_stage_workflows", create_tool="create_stage_workflow",
             changes={"replace": "replace_stage_workflow"}, delete_tool="delete_stage_workflow",
-            retire_typed_tools=False,
+            retire_typed_tools=True,
         ),
         "organization_stage_workflows": McpVocabulary(
             label="Organisation stage workflows", summary="An organisation's stage workflows, offered to its projects.",
             list_tool="list_organization_stage_workflows", create_tool="create_organization_stage_workflow",
             changes={"replace": "replace_organization_stage_workflow"}, delete_tool="delete_organization_stage_workflow",
-            retire_typed_tools=False,
+            retire_typed_tools=True,
         ),
     },
     mcp_kept_typed={

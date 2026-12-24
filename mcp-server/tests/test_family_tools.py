@@ -91,6 +91,15 @@ def _manifest(*, retire: bool = False) -> list[dict]:
         ),
         _tool("drop_kind", "DELETE", f"{_ORG_BASE}/kinds/{{kind_id}}", [_ORGANIZATION, _ENTRY], **mark),
         _tool("get_register_report", "GET", f"{_BASE}/reports/register", [_PROJECT, _param("year", "query", kind="integer")], **mark),
+        _tool("list_slots", "GET", f"{_BASE}/slots", [_PROJECT], **mark),
+        _tool(
+            "set_slot", "POST", f"{_BASE}/slots",
+            [_PROJECT, _param("slot", "body", required=True), _param("days", "body", required=True, kind="integer")], **mark,
+        ),
+        _tool(
+            "drop_slot", "DELETE", f"{_BASE}/slots/{{slot}}",
+            [_PROJECT, _param("slot", "path", required=True), _param("move_to", "query")], **mark,
+        ),
     ]
 
 
@@ -118,6 +127,11 @@ _FAMILIES = {
         "owner_param": "", "id_param": "kind_id",
         "operations": {"list": "fixture_list_kinds", "get": "fixture_get_kind", "create": "fixture_add_kind", "delete": "fixture_drop_kind"},
         "changes": {"rename": "fixture_rename_kind"},
+    }, {
+        "vocabulary": "fixture.slots", "module": "fixture", "label": "Slots", "summary": "Rows keyed by a name.", "scope": "project",
+        "owner_param": "", "id_param": "slot",
+        "operations": {"list": "fixture_list_slots", "create": "fixture_set_slot", "delete": "fixture_drop_slot"},
+        "changes": {},
     }],
     "reports": [{
         "report": "fixture.register", "module": "fixture", "title": "Register", "description": "The register.",
@@ -169,10 +183,10 @@ def _backend(payload=None):
 
 def test_the_family_manifest_parses_each_kind_and_skips_a_malformed_entry():
     parsed = srv._parse_family_manifest({**_FAMILIES, "parts": [*_FAMILIES["parts"], {"record_type": "broken"}]})
-    assert sorted(item.kind for item in parsed) == ["part", "report", "setting", "setting", "vocabulary"]
+    assert sorted(item.kind for item in parsed) == ["part", "report", "setting", "setting", "vocabulary", "vocabulary"]
     part = next(item for item in parsed if item.kind == "part")
     assert part.key == "thing.item" and part.parent_param == "thing_id" and part.id_param == "part_id"
-    assert next(item for item in parsed if item.kind == "vocabulary").changes == {"rename": "fixture_rename_kind"}
+    assert next(item for item in parsed if item.key == "fixture.kinds").changes == {"rename": "fixture_rename_kind"}
     assert next(item for item in parsed if item.kind == "report").operations == {"run": "fixture_get_register_report"}
 
 
@@ -332,6 +346,37 @@ async def test_a_vocabulary_lists_reads_adds_changes_and_deletes_its_entries():
 
 
 @pytest.mark.asyncio
+async def test_a_vocabulary_keyed_by_a_name_takes_the_name_as_a_body_field_on_create_and_as_the_entry_on_delete():
+    _load()
+    with _backend({"slot": "risk"}) as call:
+        await _call("create_vocabulary_entry", project_id=PROJECT, vocabulary="fixture.slots", fields={"slot": "risk", "days": 30})
+    assert call.call_args.args[:2] == ("POST", f"/api/v1/projects/{PROJECT}/modules/fixture/slots")
+    assert call.call_args.kwargs["json"] == {"slot": "risk", "days": 30}
+    with _backend({"success": True}) as call:
+        await _call("delete_vocabulary_entry", project_id=PROJECT, vocabulary="fixture.slots", entry_id="risk")
+    assert call.call_args.args[:2] == ("DELETE", f"/api/v1/projects/{PROJECT}/modules/fixture/slots/risk")
+    (described,) = await _call("list_vocabularies", project_id=PROJECT, vocabulary="fixture.slots")
+    create = described["fields"]["operations"]["create"]
+    assert set(create["fields"]["properties"]) == {"slot", "days"} and create["identifiers"] == []
+    assert described["fields"]["operations"]["delete"]["identifiers"] == ["entry_id"]
+
+
+@pytest.mark.asyncio
+async def test_a_vocabulary_delete_takes_the_fields_its_route_needs_and_describes_them():
+    _load()
+    with _backend({"success": True}) as call:
+        await _call(
+            "delete_vocabulary_entry", project_id=PROJECT, vocabulary="fixture.slots", entry_id="risk", fields={"move_to": "task"},
+        )
+    assert call.call_args.args[:2] == ("DELETE", f"/api/v1/projects/{PROJECT}/modules/fixture/slots/risk")
+    assert call.call_args.kwargs["params"] == {"move_to": "task"}
+    (described,) = await _call("list_vocabularies", project_id=PROJECT, vocabulary="fixture.slots")
+    assert set(described["fields"]["operations"]["delete"]["fields"]["properties"]) == {"move_to"}
+    with pytest.raises(ValueError, match="Unknown field"):
+        await _call("delete_vocabulary_entry", project_id=PROJECT, vocabulary="fixture.slots", entry_id="risk", fields={"nope": 1})
+
+
+@pytest.mark.asyncio
 async def test_a_change_the_vocabulary_does_not_offer_is_refused_with_the_ones_it_does():
     _load()
     with pytest.raises(ValueError, match="does not offer change 'zap'. The changes are: rename"):
@@ -343,7 +388,8 @@ async def test_a_change_the_vocabulary_does_not_offer_is_refused_with_the_ones_i
 @pytest.mark.asyncio
 async def test_list_vocabularies_gives_the_scope_the_operations_and_with_a_key_the_fields():
     _load()
-    (entry,) = await _call("list_vocabularies", project_id=PROJECT)
+    entries = await _call("list_vocabularies", project_id=PROJECT)
+    entry = next(item for item in entries if item["vocabulary"] == "fixture.kinds")
     assert entry["scope"] == "organization" and entry["operations"] == ["create", "delete", "get", "list"]
     assert entry["changes"] == ["rename"] and "fields" not in entry
     (one,) = await _call("list_vocabularies", project_id=PROJECT, vocabulary="fixture.kinds")

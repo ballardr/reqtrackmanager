@@ -182,7 +182,8 @@ def carry_shared_parts(
 ) -> tuple[int, int]:
     """Gives the copy the source's tags and places. Returns `(tags, places)` carried. The caller commits.
 
-    Tags are carried only when the caller may tag the type; places only for a project's record of a type that keeps its
+    Tags are carried only when the caller may tag the type, and the copy's own tags are read first because the create
+    path of a requirement already writes its keywords; places only for a project's record of a type that keeps its
     places in the shared table (a type with the component in its own columns carries them through the columns).
     """
     tags = places = 0
@@ -194,7 +195,7 @@ def carry_shared_parts(
             if names:
                 set_record_tags(
                     db, scope=scope, actor_id=user.id, artefact_type=artefact_type, artefact_id=copy_id, names=names,
-                    enforce_mode=False, new_record=True,
+                    enforce_mode=False,
                 )
                 tags = len(names)
         if artefact_type not in COLUMN_PLACED_TYPES and can_place(resolver, artefact_type):
@@ -209,7 +210,7 @@ def carry_shared_parts(
         if names:
             set_record_tags(
                 db, scope=TagScope(owner.id, None), actor_id=user.id, artefact_type=artefact_type, artefact_id=copy_id,
-                names=names, enforce_mode=False, new_record=True,
+                names=names, enforce_mode=False,
             )
             tags = len(names)
     return tags, places

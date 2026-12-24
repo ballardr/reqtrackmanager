@@ -106,6 +106,7 @@ from app.modules.stakeholders.service import (
     persona_scoring_targets,
 )
 from app.modules.stakeholders.summaries import ARTEFACT_SUMMARY_PROVIDERS, ARTEFACT_TYPE_LABELS
+from app.services.mcp_comment_tools import comment_tools
 from app.services.report_framework import report_mcp_tools
 from app.services.template_reset import fresh_drafts
 
@@ -730,6 +731,19 @@ def _build_engagement_mcp_tools() -> tuple[McpToolDefinition, ...]:
     return tuple(tools)
 
 
+def _comment_mcp_tools() -> tuple[McpToolDefinition, ...]:
+    """The list and add comment tools of the Stakeholder, Persona, Stakeholder Need and Engagement records."""
+    tools: tuple[McpToolDefinition, ...] = ()
+    for noun, label, plural, id_name in (
+        ("stakeholder", "Stakeholder", "stakeholders", "stakeholder_id"), ("persona", "Persona", "personas", "persona_id"),
+        ("stakeholder_need", "Stakeholder Need", "needs", "need_id"), ("engagement", "Engagement", "engagements", "engagement_id"),
+    ):
+        tools += comment_tools(
+            noun=noun, label=label, record_path=f"{_PROJECT_ROUTER_PREFIX}/{plural}/{{{id_name}}}", id_param=id_name,
+        )
+    return tools
+
+
 def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     """Persona, Stakeholder and Stakeholder Need read and write tools (no approval-gated action
     exists, so no `require_ai_approvals_enabled` handling is needed). There is
@@ -738,7 +752,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     persona_path = f"{_PROJECT_ROUTER_PREFIX}/personas/{{persona_id}}"
     stakeholder_path = f"{_PROJECT_ROUTER_PREFIX}/stakeholders/{{stakeholder_id}}"
     need_path = f"{_PROJECT_ROUTER_PREFIX}/needs/{{need_id}}"
-    return _build_link_mcp_tools() + _build_group_mcp_tools() + _build_engagement_mcp_tools() + report_mcp_tools(
+    return _comment_mcp_tools() + _build_link_mcp_tools() + _build_group_mcp_tools() + _build_engagement_mcp_tools() + report_mcp_tools(
         REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX,
     ) + (
         McpToolDefinition(

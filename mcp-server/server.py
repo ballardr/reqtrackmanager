@@ -509,7 +509,8 @@ async def get_record_by_code(qualified_code: str, organization_id: str | None = 
 
     Args:
         qualified_code: The code, in any case, e.g. "ACME-REQ-001".
-        organization_id: The organisation to search (from `list_organizations`).
+        organization_id: The organisation to search (from `list_organizations`); optional only when the connection sets a
+            default organisation.
 
     Returns:
         `artefact_type` (e.g. "requirement", "requirement_action", "decision"), `id`,
@@ -880,6 +881,12 @@ async def get_artefact_link_graph(
         true joins two projects; `nesting_permitted` false means its link
         type no longer allows that pairing (the link is kept, so report it).
         Sibling projects are never included.
+
+        An edge whose other end has left force (withdrawn, abandoned, rejected, cancelled or archived) carries `review`
+        (the `kind` and `state` of the ended record, `ended_side` and, when a withdrawal named one, its successor), and
+        the answer's `review_count` counts them (`hidden_review_count` those whose record the caller cannot open). Resolve
+        such a link with `confirm_artefact_link` (keep it), `replace_artefact_link` (point it at the successor or another
+        record) or `delete_artefact_link`.
     """
     pid = _require_project_id(project_id)
     aid = _require_uuid(artefact_id, "artefact_id")
@@ -3008,6 +3015,126 @@ if MCP_WRITES_ENABLED:
         return {"deleted": True, "link_id": lid}
 
     @mcp.tool
+    async def confirm_artefact_link(
+        project_id: str | None = None,
+        *,
+        artefact_type: str,
+        artefact_id: str,
+        link_id: str,
+    ) -> dict:
+        """Confirms a link that is marked for review and keeps it: the mark is cleared and the link stays as it is.
+
+        A link is marked when the record at its other end has left force (withdrawn, abandoned, rejected, cancelled or
+        archived); `get_artefact_link_graph` shows the mark as `review` on the edge, with the ended record's state, and
+        `get_record_end_state` counts them as `links_to_review`. Confirming says the link is still wanted even though that
+        record ended. A carried-over link (one inherited from an earlier version of the record) is confirmed the same way.
+        To point the link at another record use `replace_artefact_link`; to drop it use `delete_artefact_link`. Needs the
+        `link` or `manage` permission; for an approved requirement in a project that requires change requests for links,
+        or without the permission, use `request_artefact_link_change`.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            artefact_type: The type of the record that holds the link (the page record, not the ended record).
+            artefact_id: That record's UUID (from `get_record_by_code` or the record's list tool).
+            link_id: The link's UUID (an edge `id` from `get_artefact_link_graph` whose `review` is set).
+
+        Returns:
+            `{"confirmed": true, "link_id": ...}`. A link with no mark is refused with 409.
+        """
+        pid = _require_project_id(project_id)
+        aid = _require_uuid(artefact_id, "artefact_id")
+        _require_artefact_type(artefact_type)
+        lid = _require_uuid(link_id, "link_id")
+        await _call_backend("POST", f"/api/v1/projects/{pid}/artefacts/{artefact_type}/{aid}/links/{lid}/confirm")
+        return {"confirmed": True, "link_id": lid}
+
+    @mcp.tool
+    async def replace_artefact_link(
+        project_id: str | None = None,
+        *,
+        artefact_type: str,
+        artefact_id: str,
+        link_id: str,
+        other_type: str,
+        other_id: str,
+        other_project_id: str | None = None,
+    ) -> dict:
+        """Replaces a link that is marked for review with a link of the same type and direction to another record, and
+        removes the marked link.
+
+        Use it when the record at the link's other end was withdrawn or abandoned and another record now stands in for
+        it (a withdrawn record's successor is named in `get_record_end_state`). The new link is checked like any new
+        link (the type must allow the other record's type). Needs the `link` or `manage` permission.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            artefact_type: The type of the record that holds the link.
+            artefact_id: That record's UUID (from `get_record_by_code` or the record's list tool).
+            link_id: The marked link's UUID (an edge `id` from `get_artefact_link_graph` whose `review` is set).
+            other_type: The new other record's artefact type.
+            other_id: The new other record's UUID (from `get_record_by_code` or the record's list tool).
+            other_project_id: The new record's project when it is a parent or child project (from
+                `list_link_candidate_projects`); omit for the same project.
+
+        Returns:
+            The new link, as `create_artefact_link` returns it.
+        """
+        pid = _require_project_id(project_id)
+        aid = _require_uuid(artefact_id, "artefact_id")
+        _require_artefact_type(artefact_type)
+        _require_artefact_type(other_type, "other_type")
+        lid = _require_uuid(link_id, "link_id")
+        body = {"other_type": other_type, "other_id": _require_uuid(other_id, "other_id")}
+        if other_project_id is not None:
+            body["other_project_id"] = _require_uuid(other_project_id, "other_project_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{artefact_type}/{aid}/links/{lid}/replace", json=body
+        )
+        return response.json()
+
+    @mcp.tool
+    async def request_artefact_link_change(
+        project_id: str | None = None,
+        *,
+        artefact_type: str,
+        artefact_id: str,
+        link_id: str,
+        action: str,
+        reason: str,
+    ) -> dict:
+        """Asks the holders of the Link permission to remove or confirm a link the caller may not change directly.
+
+        Nothing changes now: the request is recorded and the holders are notified. Use it when `delete_artefact_link` or
+        `confirm_artefact_link` is refused for lack of the `link` or `manage` permission, or because an approved
+        requirement needs a change request for its links.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            artefact_type: The type of the record that holds the link.
+            artefact_id: That record's UUID (from `get_record_by_code` or the record's list tool).
+            link_id: The link's UUID (an edge `id` from `get_artefact_link_graph`).
+            action: `remove` to ask for the link to be removed, `confirm` to ask for a marked link to be kept.
+            reason: Why, in a sentence; required.
+
+        Returns:
+            `{"requested": true, "link_id": ..., "action": ...}`. Refused with 409 when the caller may change the link
+            themselves, or a confirmation names a link that has no mark.
+        """
+        pid = _require_project_id(project_id)
+        aid = _require_uuid(artefact_id, "artefact_id")
+        _require_artefact_type(artefact_type)
+        lid = _require_uuid(link_id, "link_id")
+        if action not in ("remove", "confirm"):
+            raise ValueError(f"'action' must be 'remove' or 'confirm', got {action!r}.")
+        if not reason.strip():
+            raise ValueError("'reason' is required: say why the link should change.")
+        await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{artefact_type}/{aid}/links/{lid}/request",
+            json={"action": action, "reason": reason.strip()},
+        )
+        return {"requested": True, "link_id": lid, "action": action}
+
+    @mcp.tool
     async def set_artefact_tags(
         project_id: str | None = None,
         *,
@@ -4650,7 +4777,8 @@ def _family_arguments(
         project_id: The explicit project, or `None` for the connection's default.
         organization_id: The explicit organisation, or `None` for the connection's default.
         identifiers: `{path parameter name: (value, the generic argument that supplies it, whether it is a UUID)}`; an
-            entry whose name the tool does not take is ignored.
+            entry whose name the tool does not take as a path parameter is ignored (a body field of the same name is an
+            ordinary field), and a path parameter the tool does not type as a UUID (a record type key) takes any value.
         fields: The caller's fields (body fields, query filters, or a path value the tool takes that is not an identifier).
 
     Returns:
@@ -4660,6 +4788,7 @@ def _family_arguments(
         ValueError: A scope or identifier is missing or malformed, or a field is not one the tool accepts.
     """
     names = {param.name for param in tool.params}
+    path_params = {param.name: param for param in tool.params if param.location == "path"}
     arguments: dict = {}
     if "project_id" in names:
         arguments["project_id"] = _require_project_id(project_id)
@@ -4667,12 +4796,13 @@ def _family_arguments(
         arguments["organization_id"] = _require_organization_id(organization_id)
     handled: set[str] = set()
     for name, (value, source, is_uuid) in identifiers.items():
-        if not name or name not in names:
+        param = path_params.get(name)
+        if not name or param is None:
             continue
         handled.add(name)
         if not value:
             raise ValueError(f"{source!r} is required for {subject}.")
-        arguments[name] = _require_uuid(value, source) if is_uuid else value
+        arguments[name] = _require_uuid(value, source) if is_uuid and param.type == "uuid" else value
     given = dict(fields or {})
     allowed = names - _SCOPE_PARAMS - handled
     unknown = sorted(set(given) - allowed)
@@ -4689,12 +4819,15 @@ def _family_operation_schema(tool: _ModuleToolSpec, family: _FamilySpec) -> dict
     """What a describe call says about one operation: its description, the fields it takes as JSON Schema and whether it
     changes data. The identifiers the generic tools supply as arguments are not fields."""
     taken = {family.parent_param, family.owner_param, family.id_param}
-    own = tuple(param for param in tool.params if param.name not in _SCOPE_PARAMS and param.name not in taken)
+    own = tuple(
+        param for param in tool.params
+        if param.name not in _SCOPE_PARAMS and not (param.name in taken and param.location == "path")
+    )
     names = {"part": ("record_id", "part_id"), "setting": ("", "target"), "vocabulary": ("", "entry_id")}.get(family.kind, ("", ""))
     identifiers = [
         argument
         for param, argument in ((family.parent_param, names[0]), (family.id_param, names[1]))
-        if argument and param and any(item.name == param for item in tool.params)
+        if argument and param and any(item.name == param and item.location == "path" for item in tool.params)
     ]
     return {
         "description": tool.description, "fields": _json_schema_for_params(own), "changes_data": tool.mutates,
@@ -5142,7 +5275,9 @@ async def list_vocabularies(project_id: str | None = None, *, vocabulary: str | 
     governance profiles) that `list_vocabulary_entries` and the entry tools reach.
 
     Without `vocabulary` each entry says what the list is, its scope and the operations it offers. With `vocabulary` the
-    entry also gives the fields of each operation and change as JSON Schema.
+    entry also gives the fields of each operation and change as JSON Schema. A vocabulary whose `scope` is `organization`
+    is reached with `organization_id` on the entry tools, not `project_id`; this tool takes only the project, to leave out
+    the modules that are off for it.
 
     Args:
         project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
@@ -5181,7 +5316,7 @@ async def list_vocabulary_entries(
     entry_id: str | None = None,
     filters: dict | None = None,
 ) -> ToolResult:
-    """Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and the vocabulary offers a read.
+    """Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and `list_vocabularies` shows `get` among the vocabulary's operations.
 
     An entry that is an organisation default and hidden in the project is left out, as in the typed list.
 
@@ -5190,7 +5325,7 @@ async def list_vocabulary_entries(
         organization_id: The organisation's UUID, for an organisation vocabulary.
         vocabulary: The vocabulary's key, from `list_vocabularies`.
         owner_id: The record the list is kept under (a governance profile's UUID), when `list_vocabularies` shows an `owner`.
-        entry_id: One entry's UUID, to read it.
+        entry_id: One entry's identifier, to read it (a UUID, or the record type for the stale record policy).
         filters: Optional filters by name, as `list_vocabularies` shows for `list`.
 
     Returns:
@@ -5255,7 +5390,7 @@ if MCP_WRITES_ENABLED:
             project_id: The project's UUID, for a project vocabulary; optional when the connection has a default project.
             organization_id: The organisation's UUID, for an organisation vocabulary.
             vocabulary: The vocabulary's key, from `list_vocabularies`.
-            entry_id: The entry's UUID (from `list_vocabulary_entries`).
+            entry_id: The entry's identifier (from `list_vocabulary_entries`: a UUID, or the record type for the stale record policy).
             change: The change's name, from `list_vocabularies`.
             owner_id: The record the list is kept under, when `list_vocabularies` shows an `owner`.
             fields: The fields the change takes, by name; omit when it takes none.
@@ -5279,16 +5414,20 @@ if MCP_WRITES_ENABLED:
         vocabulary: str,
         entry_id: str,
         owner_id: str | None = None,
+        fields: dict | None = None,
     ) -> ToolResult:
         """Deletes an entry of a vocabulary. In a project, deleting an entry that is an organisation default hides it in
         that project (the vocabulary's restore change brings it back); an entry in use is refused with the reason.
+        `list_vocabularies` with `vocabulary` shows the fields a delete takes, if any (deleting a stage needs
+        `reassign_to`, the stage that receives its requirements).
 
         Args:
             project_id: The project's UUID, for a project vocabulary; optional when the connection has a default project.
             organization_id: The organisation's UUID, for an organisation vocabulary.
             vocabulary: The vocabulary's key, from `list_vocabularies`.
-            entry_id: The entry's UUID (from `list_vocabulary_entries`).
+            entry_id: The entry's identifier (from `list_vocabulary_entries`: a UUID, or the record type for the stale record policy).
             owner_id: The record the list is kept under, when `list_vocabularies` shows an `owner`.
+            fields: The fields the delete takes, by name, when `list_vocabularies` shows any for `delete`.
 
         Returns:
             What the typed tool returns for the deletion.
@@ -5297,7 +5436,7 @@ if MCP_WRITES_ENABLED:
         tool = _family_tool(family, "delete")
         arguments = _vocabulary_arguments(
             family, tool, project_id=project_id, organization_id=organization_id, owner_id=owner_id, entry_id=entry_id,
-            fields=None,
+            fields=fields,
         )
         return _tool_result(await _run_module_spec(tool, tool.name, arguments))
 

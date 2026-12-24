@@ -57,7 +57,7 @@ READ_ONLY_TOOLS = {
     "list_record_parts", "get_record_part", "list_settings", "get_setting", "list_vocabularies", "list_vocabulary_entries",
     "list_reports", "run_report", "find_tools",
     # The end state of a record of any type: the moves it offers and the reasons the organisation allows.
-    "get_record_end_state",
+    "get_record_end_state", "list_lifecycle_parts",
     # Custom report layouts: listing, reading, running, and the two text-view converters (which store nothing).
     "list_report_layouts", "get_report_layout", "run_custom_report", "get_report_layout_variables",
     "parse_report_layout_text", "format_report_layout_text", "list_report_widgets",
@@ -72,7 +72,8 @@ WRITE_TOOLS = {
     "create_record", "update_record", "transition_record", "add_record_comment", "restart_record", "reopen_record",
     "create_record_part", "update_record_part", "delete_record_part", "update_setting", "create_vocabulary_entry",
     "update_vocabulary_entry", "delete_vocabulary_entry",
-    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record",
+    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record", "abandon_record",
+    "confirm_artefact_link", "replace_artefact_link", "request_artefact_link_change",
     "create_component", "update_component", "move_component", "delete_component",
     "create_category", "update_category", "move_category", "move_category_to_component", "delete_category",
     "remove_requirement_alias", "promote_requirement_alias", "make_requirement_alias_independent",

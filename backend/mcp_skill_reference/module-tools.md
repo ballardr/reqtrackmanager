@@ -16,7 +16,7 @@ People: `get_current_user` says who the caller is. A record's owner, assignee, d
 
 Configuration: `get_project_configuration` reads how a project is set up (stages and their statuses, types, custom fields, lifecycles, approval rules, code prefixes, link types, modules, the caller's roles). Read the sections a task needs before creating or changing a record, so a value is chosen from what the project allows.
 
-Stages: a stage moves through the statuses of its workflow (`list_stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `move_stage` changes the order of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status.
+Stages: a stage moves through the statuses of its workflow (`list_vocabulary_entries` for vocabulary `core.stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `update_vocabulary_entry` for vocabulary `core.stages` changes the order of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status.
 
 Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_vocabulary_entries` for vocabulary `core.action_types`, create with `create_record` for record type `requirement_action` (or `create_and_link_action` to link it at once), and record the result for each requirement the action serves with `record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
 
@@ -32,7 +32,10 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `requirement_action.requirement`: 1 typed tool
 - record `requirement_action`: 6 typed tools
 - vocabulary `core.action_types`: 1 typed tool
+- vocabulary `core.organization_stage_workflows`: 4 typed tools
 - vocabulary `core.organization_stale_policy`: 3 typed tools
+- vocabulary `core.stage_workflows`: 4 typed tools
+- vocabulary `core.stages`: 4 typed tools
 - vocabulary `core.stale_policy`: 3 typed tools
 
 #### `get_current_user` (read)
@@ -75,38 +78,6 @@ Toolset: `projects`
 
 Parameters: `project_id*` (uuid, in path), `q` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
 
-#### `create_stage` (write)
-
-Creates a stage at the end of the project's stage list, at the starting status of the chosen workflow. Answers 409 when the project already has a stage of that name. Notifies the project's members.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `workflow_id` (uuid, in body)
-
-#### `update_stage` (write)
-
-Renames a stage, moves it to the start of another workflow, or sets its owner. Only the arguments you send change. A workflow change is refused unless the stage is still in an open status with no baseline.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `name` (string, in body), `workflow_id` (uuid, in body), `owner` (object, in body)
-
-#### `delete_stage` (write)
-
-Deletes a stage after moving every requirement and change request proposal that targets it to `reassign_to`. Refused (409) for a stage with an approved baseline, and a project's only stage cannot be deleted. Read `get_stage_usage` first.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `reassign_to*` (uuid, in query)
-
-#### `move_stage` (write)
-
-Changes a stage's place in the project's stage order, which sets the order stages are listed in and the range a requirement's stage span covers. Send `position` (the 1-based place the stage takes; a repeated call leaves the same order) or `direction` (`up` is one place earlier, `down` one place later; each call moves again). Returns every stage in the new order. Only the order changes: the stage's status, baselines and requirements are untouched. This changes the order of stages, not the status of one: use `set_stage_status` to change a status.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `position` (integer, in body), `direction` (string, in body)
-
 #### `get_stage_usage` (read)
 
 Previews what a stage holds: the requirements and change request proposals that target it, its component tracks and status schedule rows, and its baselines, with whether a delete would be refused and why.
@@ -122,70 +93,6 @@ Moves a stage to another status of its own workflow. Moves are free in either di
 Toolset: `stages`
 
 Parameters: `project_id*` (uuid, in path), `stage_id*` (uuid, in path), `phase_id*` (uuid, in body), `cascade_to_requirements` (boolean, in body)
-
-#### `list_stage_workflows` (read)
-
-Lists the workflows the project can use, each with its statuses in order (`phases`: `id`, `name`, `kind`), who follows it, whether the project may choose it (`offered`) and whether it is inherited. Use the status `id` as the `phase_id` of a move or a schedule.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `create_stage_workflow` (write)
-
-Creates a workflow for this project only. Answers 409 where the organisation does not allow a project its own workflows.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `phases*` (array, in body)
-
-#### `replace_stage_workflow` (write)
-
-Replaces one of the project's own workflows: its name and its statuses in order. An organisation workflow cannot be changed here. Read the workflow with `list_stage_workflows` first and send every status you keep with its `id`; a status in use cannot be removed.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `phases*` (array, in body)
-
-#### `delete_stage_workflow` (write)
-
-Deletes one of the project's own workflows that no stage follows, or hides an organisation workflow in this project (stages already following it keep it). The project must keep at least one workflow.
-
-Toolset: `stages`
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
-
-#### `list_organization_stage_workflows` (read)
-
-Lists the organisation's own workflows with their statuses (needs an organisation administrator).
-
-Toolset: `stages`
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `create_organization_stage_workflow` (write)
-
-Creates an organisation workflow, offered to every project of the organisation (needs an organisation administrator).
-
-Toolset: `stages`
-
-Parameters: `organization_id*` (uuid, in path), `name*` (string, in body), `phases*` (array, in body)
-
-#### `replace_organization_stage_workflow` (write)
-
-Replaces an organisation workflow's name and statuses in order. Read it with `list_organization_stage_workflows` first and send every status you keep with its `id`.
-
-Toolset: `stages`
-
-Parameters: `organization_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `phases*` (array, in body)
-
-#### `delete_organization_stage_workflow` (write)
-
-Deletes an organisation workflow that no stage or track follows (409 otherwise).
-
-Toolset: `stages`
-
-Parameters: `organization_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
 #### `get_component_stage_statuses` (read)
 
@@ -723,7 +630,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 
 - part `decision.file`: 1 typed tool
 - part `decision.relationship`: 1 typed tool
-- record `decision`: 9 typed tools
+- record `decision`: 10 typed tools
 - report `decisions.approval-ageing`: 1 typed tool
 - report `decisions.decision-log`: 1 typed tool
 - report `decisions.decision-register`: 1 typed tool
@@ -775,10 +682,10 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `pain_point.relationship`: 2 typed tools
 - part `strategy.relationship`: 2 typed tools
 - part `strategy.supersession`: 1 typed tool
-- record `guiding_principle`: 8 typed tools
-- record `open_question`: 6 typed tools
-- record `pain_point`: 8 typed tools
-- record `strategy`: 10 typed tools
+- record `guiding_principle`: 10 typed tools
+- record `open_question`: 8 typed tools
+- record `pain_point`: 10 typed tools
+- record `strategy`: 12 typed tools
 - report `context_strategy.future-state-roadmap`: 1 typed tool
 - report `context_strategy.guiding-principle-usage`: 1 typed tool
 - report `context_strategy.open-question-register`: 1 typed tool
@@ -862,12 +769,12 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 - part `stakeholder_group.member`: 2 typed tools
 - part `stakeholder_need.holder`: 2 typed tools
 - part `stakeholder_need.requirement`: 3 typed tools
-- record `engagement`: 4 typed tools
-- record `persona`: 6 typed tools
+- record `engagement`: 6 typed tools
+- record `persona`: 8 typed tools
 - record `research_finding`: 2 typed tools
-- record `stakeholder`: 6 typed tools
+- record `stakeholder`: 8 typed tools
 - record `stakeholder_group`: 3 typed tools
-- record `stakeholder_need`: 6 typed tools
+- record `stakeholder_need`: 8 typed tools
 - report `stakeholders.engagement-staleness`: 1 typed tool
 - report `stakeholders.engagement-yield`: 1 typed tool
 - report `stakeholders.need-coverage`: 1 typed tool
@@ -1271,7 +1178,7 @@ Traceability:
 
 Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-- record `traceability_exception`: 2 typed tools
+- record `traceability_exception`: 4 typed tools
 - report `traceability.governance-policy`: 1 typed tool
 - report `traceability.traceability-coverage`: 1 typed tool
 - report `traceability.traceability-exceptions`: 1 typed tool
