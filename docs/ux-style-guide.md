@@ -1331,7 +1331,7 @@ Rules:
 - **One control, one target.** A button never has a `(?)` beside it: that doubles its targets and widens the row. Its help is its tooltip ([Pattern: help on interactive elements](#pattern-help-on-interactive-elements)).
 - **Edit on a detail page is `btn btn-icon`.** Every record's detail page puts the same pencil in the same place at the same size.
 - **Not only buttons:** the same rule applies to every control and label that sit together; see [Pattern: chips](#pattern-chips).
-- **Round variant: `btn btn-icon btn-sm btn-round`.** A collapse toggle that sits on an edge (the navigation rail, the filter panel) is a 28px circle. `btn-round` only sets `border-radius: 50%`; the size is `btn-icon`'s, so the box is always square, and a toggle never carries its own width, height or radius (a second sizing rule lost to the base `min-height` and drew an oval). `roundButtonViolations` (`frontend/src/testing/roundButtons.ts`) reads the rendered box and radius of every `.btn-round`; the Layout and ListPageLayout stories and the Standards page Playwright spec run it, in both themes.
+- **Round variant: `btn btn-icon btn-sm btn-round`.** A collapse toggle that sits on an edge (the navigation rail, the filter panel) is a 28px circle; the one on the rail also carries `btn-floating`, a filled disc with a shadow instead of an outline ([Pattern: button chrome](#pattern-button-chrome)). `btn-round` only sets `border-radius: 50%`; the size is `btn-icon`'s, so the box is always square, and a toggle never carries its own width, height or radius (a second sizing rule lost to the base `min-height` and drew an oval). `roundButtonViolations` (`frontend/src/testing/roundButtons.ts`) reads the rendered box and radius of every `.btn-round`; the Layout and ListPageLayout stories and the Standards page Playwright spec run it, in both themes.
 - **Not buttons:** removable chips' "x" ([Pattern: clear control](#pattern-clear-control)) and a group's collapse toggle are part of the thing they control, not buttons, and are sized by it.
 - **Consistency checklist for a new screen:** list the buttons on it, group them by who they act on (page, panel, item), and check each group is one size. Measure it: two neighbours that differ by a few pixels are the defect this pattern exists to stop.
 
@@ -1528,6 +1528,35 @@ flowchart TD
 - **A field that must be wide** (a URL, a file path, a search box) says why: its container carries `data-field-wide-ok="<reason>"`.
 - **Checked** by `testing/fieldWidths.ts` (`fieldWidthViolations(canvasElement)` in a story's `play`, or `page.evaluate` in a spec): a `<select>` or single-line `<input>` wider than 30rem fails. The Workflow settings stories run it; a new settings or form story adds the same line. It is not yet run after every story, because existing forms that predate this pattern would fail it; fix a form with the check when it is next changed.
 - Reason: a full-width dropdown with two short options hides which control belongs to which label, makes the eye travel the whole card to read one value, and is the first thing a reviewer notices on a settings page (Workflow settings, 2026-12).
+
+## Pattern: button chrome
+
+*(New 2026-12-24 — from user review of the application header, where every control was outlined against a dark bar, and of the 46 chevrons across 21 components; **Decided by: User**, D8 of the platform review.)*
+
+A button's outline says "secondary action in the page"; application chrome has no such action, so its controls draw no outline. One variant per job, in `theme.css`; a region never restyles `.btn`.
+
+| Variant | Class | Where | Look |
+| --- | --- | --- | --- |
+| Primary | `btn btn-primary` | the page's one primary action | filled |
+| Secondary | `btn` | page content, panels, dialogs, forms, rows | outlined |
+| Quiet | `btn btn-quiet` | the application header (search, reports, notifications, help, Sign out) and any other chrome | no outline, a tint on hover (`--quiet-hover-bg`, set by the bar) |
+| Floating | `btn btn-icon btn-sm btn-round btn-floating` | the navigation rail's collapse toggle, which straddles an edge | a filled disc with a soft shadow, no outline |
+
+```mermaid
+flowchart TD
+    A["A button"] --> B{"In the header or the navigation rail?"}
+    B -- "yes, on an edge" --> F["btn-floating"]
+    B -- "yes" --> Q["btn-quiet"]
+    B -- "no" --> C{"The page's primary action?"}
+    C -- "yes" --> P["btn-primary"]
+    C -- "no" --> S["btn (outlined)"]
+```
+
+- **The bar sets the tint, the button never sets the outline.** `.app-header` sets `--quiet-hover-bg`; nothing writes `border`, `border-color` or `outline` for a `.btn` inside `.app-header` or `.nav-rail`. A panel a header control opens (the notification list, the search results) is page content: its buttons are secondary and are marked `data-chrome-ok="<reason>"` where they sit in a header file.
+- **Chevron: a choice opens.** A down chevron marks a control whose list holds a choice: a picker or switcher (`PickerField`, `MultiSelectDropdown`, `TreeSelect`, `EntitySwitcher`, `ReportPicker`), a split button's alternatives (`SplitButtonTrigger`) and a labelled menu button (`MenuButton`: New, Add, Export, Auto arrange), because the word alone does not say a menu opens. **Decided by: User**, after a comparison with Carbon (menu button), Atlassian (dropdown trigger) and Primer (`ActionMenu`), which all mark a labelled trigger and none marks an icon-only one.
+- **No chevron on an icon-only trigger or a navigation entry.** The actions menu (`ActionMenu`, the kebab) and every `btn-icon` carry their picture, never a chevron; a header control or a navigation link carries none. A row-move arrow is `ArrowUp` or `ArrowDown`, never a chevron.
+- **A disclosure shows its state, not a choice.** A tree, section, group or "More" row that expands in place draws a right chevron when closed and a down chevron when open, on the element that carries `aria-expanded` (`TreeToggle`, `CollapsibleSection`, `DisclosureRow`, the navigation groups). A sort indicator in a column header is a chevron too.
+- **Checked** by `scripts/check_button_chrome.py` (pinned by `backend/tests/test_button_chrome.py`, empty baseline): a rule that gives a button in the header or rail a visible border or outline, a header or navigation control that is a `btn` without `btn-quiet` or `btn-floating`, a chevron inside a `btn-icon` or as an `ActionMenu` icon, and a chevron in header or navigation code that is not on an `aria-expanded` element. At runtime `buttonChromeViolations` (`frontend/src/testing/buttonChrome.ts`) reads the drawn border of every control in the header and rail and every `btn-icon` for a chevron after every story, and fails it; a story that shows the defect on purpose sets `parameters.buttonChromeMayDiffer` to the reason, and `data-chrome-ok` or `data-chevron-ok` opts one element out with a reason. A new bar, rail or toolbar needs a story that renders its controls, so the check sees them.
 
 ## Pattern: dropdown chevrons
 

@@ -28043,3 +28043,45 @@ SOC 2 identify, verify, remediate: the change moves buttons between layout regio
 ### Tests
 
 Backend: `test_create_form_registry.py` and `test_form_conformance_checks.py` (10 pass). Storybook: `formConformance.stories.tsx` and the five new form stories. Full Storybook sweep: 698 failing stories to 0 (7,254 stories); the arrange guard's one load failure above is fixed and re-run.
+
+## Platform review, December 2026 (second review): Phase 19, button outlines and chevrons (2026-12-24)
+
+Review item 3. D8 (button chrome) was decided on 2026-12-18; this phase audited the running application, wrote the rule into the style guide and moved the exceptions onto shared variants.
+
+### Audit (Decided by: Agent)
+
+A throwaway stack (demonstration data, light and dark themes, 1440, 820 and 480 pixel widths) was read page by page with a script that records the computed border, background, chevron and popup attribute of every `.btn`, `[aria-haspopup]`, header and rail control, plus a screenshot of each page (project list, overview, requirements list and table, a requirement, organisation administration, preferences, the open notification list and the open search). Light-theme results, 20 page states:
+
+| Region | Controls read | Outlined | With a chevron | Finding |
+| --- | --- | --- | --- | --- |
+| Application header | 128 | 89 (6 distinct controls: search, search icon, notifications, help, Sign out, plus the two buttons inside the notification list) | 0 | Every chrome control was a `.btn` restyled by `.app-header .btn` with a translucent white outline. |
+| Navigation rail | 502 | 18 (the collapse toggle only) | 30 (the Global and Project group toggles) | Links are borderless already; the collapse toggle was outlined; the group chevrons are disclosures (`aria-expanded`). |
+| Page content, rows, panels | 290 | 274 | 26 | Outlined secondary buttons, filled primary buttons, kebab menus without a chevron, labelled `MenuButton` and split buttons with one. Consistent with the rule. |
+
+Static scan of the 25 `ChevronDown`/`ChevronUp` uses: pickers and switchers (`PickerField`, `MultiSelectDropdown`, `TreeSelect`, `EntitySwitcher`, `ReportPicker`, `ReportFolderField`), `MenuButton`, `SplitButtonTrigger`, disclosures (`CollapsibleSection`, `DisclosureRow`, `TreeToggle`, navigation groups), a column-sort indicator and the compact lifecycle position picker are all a choice or a state. One defect: `ReportLayoutColumnsEditor` drew its Move up and Move down buttons as `ChevronUp` and `ChevronDown`.
+
+### Decisions
+
+- **A chevron means a choice opens (Decided by: User).** The question was whether D8's "never on an actions menu" also covers the labelled menu buttons that run operations (Export, Auto arrange, Open in diagram) as well as the icon-only kebab. A comparison with Carbon (menu button against overflow menu), Atlassian (dropdown trigger arrow) and Primer (`ActionMenu` with a triangle on a labelled trigger, icon button without) found that all three mark a labelled trigger and none marks an icon-only one. The user chose to keep the chevron on every labelled menu button and to forbid it on an icon-only trigger, a header control and a navigation link. "Actions menu" in D8 therefore means `ActionMenu` (the kebab).
+- **Quiet variant for chrome (Decided by: User, borderless with a hover tint).** `btn-quiet` (no outline, text colour of its bar, a tint on hover through `--quiet-hover-bg`) replaces the `.app-header .btn` override; the bar sets the tint and nothing restyles a `.btn` by region. The rail's collapse toggle is `btn-floating` (a filled disc with a soft shadow, no outline), so it stays findable on the divider (**Decided by: User**, the recommended exception). The filter panel's collapse toggle sits inside its card, not on an edge, and stays a secondary outlined button (**Decided by: Agent**).
+- **A disclosure is not a choice (Decided by: Agent).** Right and down chevrons on tree, section, group and "More" rows show open or closed state on an `aria-expanded` element and stay, including in the navigation rail. D8's "never on a navigation entry" is read as a chevron on a link or plain control, which the check enforces.
+- **Panels of a header control keep ordinary buttons (Decided by: Agent).** The notification list's own two buttons (`Mark all read`, `View all notifications`) are page content inside a header component, so they carry `data-chrome-ok` with that reason rather than a reset rule; the `.app-header .notification-dropdown .btn` reset is removed.
+
+### What was built
+
+- `theme.css`: `.btn-quiet`, `.btn-floating`; the header's outline override and the notification list's reset removed; the phone-width account link has no outline.
+- Header controls (`Layout`, `HeaderSearch`, `NotificationBell`, `ReportRunsIndicator`) are `btn btn-quiet`; the rail toggle is `btn-floating`.
+- `ReportLayoutColumnsEditor` move buttons use `ArrowUp` and `ArrowDown`.
+- Found in the audit and fixed: a link drawn as a button (`<a class="btn">`, the project overview's New Spec) was underlined like running text; `.btn` now sets `text-decoration: none`, with a story for both variants.
+- Before and after screenshots are not kept in the repository; the review phase retakes them from a throwaway stack (`scripts/docs-screenshots.sh`). The website's style guide page is updated in the documentation phase of the plan.
+- `scripts/check_button_chrome.py` and `backend/tests/test_button_chrome.py` (12 cases, empty baseline); `frontend/src/testing/buttonChrome.ts` (`buttonChromeViolations`) runs after every story in `.storybook/preview.tsx` (`parameters.buttonChromeMayDiffer`).
+- Storybook: `ButtonChrome.stories.tsx` (each variant in both themes, the chevron rule, two deliberate defects that the check must report) and three `Layout` stories (wide, dark and phone header). Playwright: `header-chrome.spec.ts` (light and dark, 1280 and 390 pixels, hover tint, rail toggle).
+- Style guide "Pattern: button chrome" and a `CLAUDE.md` rule.
+
+### Found while auditing (Decided by: Agent)
+
+- Move up and Move down rows remain in editors that predate `RowReorder` (`ProjectNavEditor`, `SectionOrderEditor`, the `ItemRowList` of the report column editor, `ReportPackEntriesEditor`, `RequirementTree` and the compliance structure panels). This is the row-reorder rule, not button chrome, and is raised with the user rather than changed inside this phase.
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: the change restyles controls and adds a source check and a DOM check; it touches no authentication, authorisation, secret, audit, retention or tenant path and logs no value.

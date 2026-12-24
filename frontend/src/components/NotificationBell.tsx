@@ -57,7 +57,7 @@ export function NotificationBell() {
     <div style={{ position: "relative" }}>
       <Tooltip label={strings.notifications.title}>
         <button
-          className="btn"
+          className="btn btn-quiet"
           style={{ position: "relative" }}
           onClick={() => setOpen((v) => !v)}
           title={strings.notifications.title}
@@ -83,7 +83,7 @@ export function NotificationBell() {
           <div className="row" style={{ justifyContent: "space-between" }}>
             <strong>{strings.notifications.title}</strong>
             {unreadCount > 0 && (
-              <button className="btn" onClick={markAllRead}>
+              <button className="btn" data-chrome-ok="a button in the panel the bell opens, which is page content" onClick={markAllRead}>
                 {strings.notifications.markAllRead}
               </button>
             )}
@@ -105,7 +105,10 @@ export function NotificationBell() {
               </div>
             </div>
           ))}
-          <Link to="/notifications" className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setOpen(false)}>
+          <Link
+            to="/notifications" className="btn" data-chrome-ok="a link in the panel the bell opens, which is page content"
+            style={{ alignSelf: "flex-start" }} onClick={() => setOpen(false)}
+          >
             {strings.notifications.viewAll}
           </Link>
         </div>

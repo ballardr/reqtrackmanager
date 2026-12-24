@@ -49,7 +49,7 @@ const MOBILE_BREAKPOINT_PX = 860;
  * once a project is selected (path contains /projects/:id). The rail uses the theme's surface colours, with a
  * project-context group above a global group, is `position: fixed` against the left edge below the header and
  * stays on screen while the content scrolls. `railCollapsed` shrinks it to icons, toggled from a small circular
- * button (`btn btn-icon btn-sm btn-round`) fixed to the viewport and centred on the rail/content divider, so it
+ * button (`btn btn-icon btn-sm btn-round btn-floating`) fixed to the viewport and centred on the rail/content divider, so it
  * stays put whatever the rail scroll or content length. Its `left` is set inline from `railCollapsed`
  * (`var(--nav-rail-width)` / `var(--nav-rail-width-collapsed)`, the tokens `.app-content`'s margin uses) because
  * the button renders inside `Tooltip`'s wrapping span and is not a DOM sibling of `.nav-rail`. The choice persists
@@ -196,7 +196,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
                   href={clientConfig.help_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn"
+                  className="btn btn-quiet"
                   aria-label={strings.nav.helpNewTab}
                 >
                   <HelpCircle />
@@ -217,7 +217,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
               </Link>
             </Tooltip>
             <Tooltip label={strings.nav.signOut}>
-              <button className="btn" onClick={logout} aria-label={strings.nav.signOut}>
+              <button className="btn btn-quiet" onClick={logout} aria-label={strings.nav.signOut}>
                 <LogOut />
               </button>
             </Tooltip>
@@ -295,7 +295,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
           style={{ left: `var(${railCollapsed ? "--nav-rail-width-collapsed" : "--nav-rail-width"})` }}
         >
           <button
-            className="btn btn-icon btn-sm btn-round"
+            className="btn btn-icon btn-sm btn-round btn-floating"
             onClick={() => setRailCollapsed(!railCollapsed)}
             aria-label={railCollapsed ? strings.nav.expandNav : strings.nav.collapseNav}
           >

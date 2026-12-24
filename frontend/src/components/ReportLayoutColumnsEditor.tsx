@@ -17,7 +17,7 @@
  * The editor lists only fields the catalogue offers for the type, so a column cannot name a Restricted or
  * consent-sensitive field; the server still validates every name.
  */
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { BlockCatalogue, BlockField, ReportFieldCatalogue } from "../api/reportLayouts";
@@ -118,10 +118,10 @@ export function ReportLayoutColumnsEditor({
           {!disabled && (
             <>
               <button type="button" className="btn btn-sm btn-icon" disabled={i === 0} aria-label={text.moveColumnUp(shown)} onClick={() => move(i, -1)}>
-                <ChevronUp size={14} aria-hidden="true" />
+                <ArrowUp aria-hidden="true" />
               </button>
               <button type="button" className="btn btn-sm btn-icon" disabled={i === value.length - 1} aria-label={text.moveColumnDown(shown)} onClick={() => move(i, 1)}>
-                <ChevronDown size={14} aria-hidden="true" />
+                <ArrowDown aria-hidden="true" />
               </button>
             </>
           )}

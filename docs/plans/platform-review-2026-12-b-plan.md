@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-46 / 52 phases complete. Next: Phase 19.
+47 / 52 phases complete. Next: Phase 20.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@
 | 16f | Governance usability: rule condition values chosen from the allowed set, with labels | 22 | [x] |
 | 17 | Policy export for profiles and traceability | 23 | [x] |
 | 18 | Forms: conformance harness and sweep | 7 | [x] |
-| 19 | Button outlines and chevrons review | 3 | [ ] |
+| 19 | Button outlines and chevrons review | 3 | [x] |
 | 20 | MCP verification with a fresh AI session | 14 | [ ] |
 | 21 | **[R] Review**: the user reviews all changes together | all | [ ] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
@@ -629,6 +629,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** changing appearance by taste, with no rule, so the next page reverts it.
 - **Outcome:** an audit of every button and menu trigger by region (header, navigation, page title row, list toolbar, row actions, dialogs, forms) from the running application with screenshots, then D8 written into the style guide as "Pattern: button chrome" and applied through the shared components (`.btn` variants, `MenuButton`, `ActionMenu`, `SplitButtonTrigger`, `EntitySwitcher`, `ResourceMenu`, tree and disclosure rows), never per page. `scripts/check_button_chrome.py` fails a hand-written outline override in the header and a chevron on an actions menu trigger. Before and after screenshots are presented at [R].
 - **Tests:** the check; Storybook stories for each variant including the existing button-size check (`buttonHeightViolations`); Playwright for the header on narrow and wide screens, light and dark themes.
+- **Done 2026-12-24:** see `docs/decisions.md` ("Phase 19, button outlines and chevrons") and the style guide's "Pattern: button chrome". The audit read 920 controls on 20 page states in both themes: 6 distinct header controls and the rail's collapse toggle were outlined; every chevron outside the header was a choice or a disclosure, except two move arrows drawn as chevrons. `btn-quiet` (header) and `btn-floating` (rail toggle) replace the `.app-header .btn` override; `scripts/check_button_chrome.py` and `buttonChromeViolations` (after every story, 7,262 stories) keep it. **Decided by: User**: a labelled menu button keeps its chevron (after a comparison with Carbon, Atlassian and Primer) and chrome controls are borderless with a hover tint. A link drawn as a button was underlined and no longer is. Raised, not changed: Move up and Move down rows remain in six editors that predate `RowReorder`. Before and after screenshots are retaken for [R].
 
 ### Phase 20. MCP verification with a fresh AI session
 

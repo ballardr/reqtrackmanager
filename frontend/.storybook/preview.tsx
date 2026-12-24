@@ -2,6 +2,7 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 
 import { ToastProvider } from "../src/context/ToastContext";
+import { buttonChromeViolations } from "../src/testing/buttonChrome";
 import { buttonHeightViolations } from "../src/testing/buttonHeights";
 import { formatFormViolations, formViolations } from "../src/testing/formConformance";
 import { loadMarkdownEditors } from "../src/testing/lazyEditors";
@@ -86,6 +87,10 @@ const preview: Preview = {
   afterEach: ({ canvasElement, parameters }) => {
     const formProblems = parameters.formConformanceMayDiffer ? [] : formViolations();
     if (formProblems.length > 0) throw new Error(`A form breaks the style guide:\n${formatFormViolations(formProblems)}`);
+    // Application chrome has no outline and an icon-only button no chevron ("Pattern: button chrome"); a story that shows
+    // the defect on purpose sets `parameters.buttonChromeMayDiffer` to the reason.
+    const chromeProblems = parameters.buttonChromeMayDiffer ? [] : buttonChromeViolations(canvasElement);
+    if (chromeProblems.length > 0) throw new Error(`A control breaks the button chrome rule:\n${chromeProblems.join("\n")}`);
     if (parameters.buttonSizesMayDiffer) return;
     const violations = buttonHeightViolations(canvasElement);
     if (violations.length > 0) throw new Error(`Neighbouring buttons differ in height:\n${violations.join("\n")}`);

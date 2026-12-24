@@ -173,6 +173,8 @@ textarea {
   min-height: 2.25rem;
   /* A link drawn as a button inherits the page's 1.5 line height and a `button` element does not; one value keeps both 36px. */
   line-height: normal;
+  /* A link drawn as a button is not underlined like running text. */
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -205,6 +207,31 @@ textarea {
 .btn-danger {
   color: var(--color-danger);
   border-color: var(--color-danger);
+}
+
+/* Quiet button (docs/ux-style-guide.md, "Pattern: button chrome"): the control of application chrome (the header),
+   with no outline at rest, the text colour of its bar and a tint on hover. Chrome sets `--quiet-hover-bg` for the tint
+   that suits its background; a region never restyles `.btn` itself. */
+.btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+
+.btn-quiet:hover {
+  background: var(--quiet-hover-bg, var(--color-surface-alt));
+}
+
+/* Floating button: an icon button that straddles an edge (the navigation rail and filter panel collapse toggles), drawn
+   as a filled disc with a soft shadow in place of an outline, so it stays findable on the divider it sits on. */
+.btn-floating {
+  background: var(--color-surface);
+  border-color: transparent;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-floating:hover {
+  background: var(--color-surface-alt);
 }
 
 .btn:disabled,
@@ -334,6 +361,7 @@ textarea {
   position: sticky;
   top: var(--announcement-height);
   z-index: 20;
+  --quiet-hover-bg: var(--color-header-hover-bg);
 }
 
 /* The bar has a fixed height, so nothing in it wraps: the organisation's title and the person's name give way (they are
@@ -408,8 +436,11 @@ textarea {
     justify-content: center;
     min-width: 2.25rem;
     min-height: 2.25rem;
-    border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: var(--radius-md);
+  }
+
+  .app-header__account:hover {
+    background: var(--color-header-hover-bg);
   }
 
   .app-header__account-icon {
@@ -433,16 +464,6 @@ textarea {
     overflow: hidden;
     clip-path: inset(50%);
   }
-}
-
-.app-header .btn {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.25);
-  color: var(--color-header-text);
-}
-
-.app-header .btn:hover {
-  background: var(--color-header-hover-bg);
 }
 
 .app-header .math-text--display {
@@ -612,10 +633,7 @@ select.input[size] {
 }
 
 /* The notification bell's dropdown is a light `.card` rendered inside
-   `.app-header`, so it would inherit the header's white `color` and its
-   `.btn`/`.text-muted` overrides (white-on-white). This selector is more
-   specific than `.app-header .text-muted`/`.app-header .btn`, so it resets them
-   regardless of source order. */
+   `.app-header`, so it would inherit the header's white `color`; this selector restores the text colour. */
 .app-header .notification-dropdown {
   color: var(--color-text);
 }
@@ -711,18 +729,8 @@ select.input[size] {
   color: var(--color-text-muted);
 }
 
-.app-header .notification-dropdown .btn {
-  background: var(--color-surface);
-  border-color: var(--color-border);
-  color: var(--color-text);
-}
-
-.app-header .notification-dropdown .btn:hover {
-  background: var(--color-surface-alt);
-}
-
 /* The global search box in the top bar (components/HeaderSearch.tsx). It sits on the dark header
-   bar, so its field takes the header's translucent-white treatment like `.app-header .btn`; the
+   bar, so its field takes the header's translucent-white treatment; the
    dropdown under it is a normal light card, so it resets the header's white text like
    `.notification-dropdown` above. Below the nav-rail breakpoint the box collapses to an icon button
    and, when opened, covers the header (`--overlay`). */
