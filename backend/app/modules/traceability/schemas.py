@@ -148,6 +148,7 @@ class ProfileProjectOut(BaseModel):
     Attributes:
         project_id: The project.
         project_name: Its name.
+        project_code: Its code.
         outcome: The profile's `ProfileOutcome` for it.
         applies: Whether the profile's policy applies to the project.
         choice: The project's stored choice (`True` opted in, `False` opted out), or `None`.
@@ -158,6 +159,7 @@ class ProfileProjectOut(BaseModel):
 
     project_id: UUID
     project_name: str
+    project_code: str
     outcome: ProfileOutcome
     applies: bool
     choice: bool | None
@@ -556,8 +558,10 @@ class ProjectApprovalTypeOut(ApprovalTypeOut):
         restricted_by: The sources that say so.
         covers_change_requests: With a restriction, change requests need one of the approvers too.
         no_approver: Nobody in the project may approve the type.
+        specific: Whether an applicable profile or project gives the type a row of its own, rather than the general one.
     """
 
+    specific: bool
     own: ApprovalPolicyOut | None
     inherited_from: str | None
     effective: list[ApproverSourceOut]
@@ -676,8 +680,10 @@ class ProjectReviewTypeOut(ReviewTypeOut):
         own: The project's own settings, `null` when it has no row.
         inherited_from: Name of the ancestor project whose row applies, `null` when none does.
         effective: What applies, with its sources.
+        specific: Whether an applicable profile or project gives the type a row of its own, rather than the general one.
     """
 
+    specific: bool
     own: ReviewSettingsOut | None
     inherited_from: str | None
     effective: EffectiveReviewOut

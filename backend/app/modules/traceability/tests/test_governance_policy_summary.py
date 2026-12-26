@@ -278,6 +278,6 @@ def test_the_wording_states_a_rule_with_its_conditions_and_a_row_of_an_unknown_s
         },
     }
     text = policy_wording.describe_rule(rule)
-    assert "Linked" in text and "Required" in text and "switched off" in text and "enforced at Manual approval" in text
+    assert "Linked" in text and "Blocking" in text and "switched off" in text and "enforced at Manual approval" in text
     assert "at least 1 outgoing links to" in text and "Approved" in text and "not Status is one of draft, rejected" in text
     assert policy_wording.describe_fields({"kind": "x", "colour": "blue", "empty": None}) == "Colour: blue"

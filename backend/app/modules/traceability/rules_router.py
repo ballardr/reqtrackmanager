@@ -23,7 +23,7 @@ Design decisions:
   named only to a caller who may read exceptions.
 - A record's status needs the `view` permission on its type and the record to be one the project holds; the list of a
   type's statuses gives each record's id and counts, never another record's code or title. Neither changes anything.
-- A Required rule is returned with where it is enforced, or the reason it is not, so no screen reads it as blocking when
+- A Blocking rule is returned with where it is enforced, or the reason it is not, so no screen reads it as blocking when
   nothing blocks.
 
 Dependencies: `modules.traceability.rules` (service), `services.rbac` (gates).
@@ -665,7 +665,7 @@ def get_record_traceability_status(
     project_id: UUID, artefact_type: str, record_id: UUID,
     current_user: User = Depends(_project_view), db: Session = Depends(get_db),
 ) -> RecordStatusOut:
-    """Every rule that applies to one record, whether it meets each requirement, and where Required rules are enforced.
+    """Every rule that applies to one record, whether it meets each requirement, and where Blocking rules are enforced.
 
     Raises:
         HTTPException: 404 for a type or record the project does not hold (an archived record has no status); 403 when

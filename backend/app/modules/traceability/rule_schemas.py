@@ -135,8 +135,8 @@ class EffectiveRuleOut(RuleOut):
         can_hide: An optional profile gave it and the caller may hide it.
         in_effect: False for a rule of the project's own that takes no effect because the organisation does not allow the
             project to define its own; it can only be deleted.
-        enforced_at: For a Required rule, the baselines and approvals that refuse a record that does not meet it.
-        not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
+        enforced_at: For a Blocking rule, the baselines and approvals that refuse a record that does not meet it.
+        not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
     """
 
     source: Literal["profile", "project", "parent_project"]
@@ -335,9 +335,9 @@ class RuleStatusOut(BaseModel):
 
     Attributes:
         excepted_by: For an `excepted` rule, the covering exception; null for a caller who may not read exceptions.
-        enforced_at: For a Required rule, where a record that does not meet it is refused.
-        not_enforced_reason: For a Required rule that refuses nothing, why; null otherwise.
-        refuses_links: Whether a link that would break the rule is refused when it is made (a Required rule with the option on).
+        enforced_at: For a Blocking rule, where a record that does not meet it is refused.
+        not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
+        refuses_links: Whether a link that would break the rule is refused when it is made (a Blocking rule with the option on).
     """
 
     rule_id: UUID

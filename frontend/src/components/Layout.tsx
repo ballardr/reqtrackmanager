@@ -196,7 +196,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
                   href={clientConfig.help_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn btn-quiet"
+                  className="btn btn-quiet btn-icon"
                   aria-label={strings.nav.helpNewTab}
                 >
                   <HelpCircle />
@@ -217,7 +217,7 @@ function LayoutShell({ children }: { children: ReactNode }) {
               </Link>
             </Tooltip>
             <Tooltip label={strings.nav.signOut}>
-              <button className="btn btn-quiet" onClick={logout} aria-label={strings.nav.signOut}>
+              <button className="btn btn-quiet btn-icon" onClick={logout} aria-label={strings.nav.signOut}>
                 <LogOut />
               </button>
             </Tooltip>

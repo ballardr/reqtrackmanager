@@ -27,6 +27,8 @@ export interface ProjectSeparation {
   separate: boolean;
   /** Only an organisation administrator may approve a record of this type they submitted. */
   self_approval_org_admins_only: boolean;
+  /** The type has a choice or rule of its own rather than following the general ones. */
+  specific: boolean;
 }
 
 /** A project's rules and whether the caller may change them. */
@@ -42,6 +44,8 @@ export interface OrgSeparation {
   label: string;
   module_key: string;
   module_name: string;
+  /** The organisation's rule for the type itself; `null` follows the general rule. */
+  own: boolean | null;
   required: boolean;
   exemptions: LifecycleExemption[];
   /** Only an organisation administrator may approve a record of this type they submitted. */
@@ -73,7 +77,7 @@ export interface ApprovalSeparationApi {
   /** Sets the project's own choice for one type (`null` follows the nearest ancestor project). */
   setProject(projectId: string, artefactType: string, separate: boolean | null): Promise<ProjectSeparations>;
   organization(organizationId: string): Promise<OrgSeparation[]>;
-  setRequired(organizationId: string, artefactType: string, required: boolean): Promise<OrgSeparation[]>;
+  setRequired(organizationId: string, artefactType: string, required: boolean | null): Promise<OrgSeparation[]>;
   addExemption(organizationId: string, artefactType: string, projectId: string, includeChildren: boolean): Promise<OrgSeparation[]>;
   removeExemption(organizationId: string, artefactType: string, projectId: string): Promise<OrgSeparation[]>;
   /** A record's self-approval mark and whether the caller must find another approver. */

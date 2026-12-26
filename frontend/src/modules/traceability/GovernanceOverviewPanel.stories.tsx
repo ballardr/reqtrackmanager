@@ -128,3 +128,11 @@ export const DarkTheme: Story = {
   },
   globals: { theme: "dark" },
 };
+
+/** A person who may change the rules starts a rule from the overview. */
+export const OffersToAddARule: Story = {
+  play: async ({ canvasElement }) => {
+    const link = await within(canvasElement).findByRole("link", { name: "Add a rule for a record type" });
+    await expect(link.getAttribute("href")).toContain("/admin/governance/traceability-rules?add=rule");
+  },
+};

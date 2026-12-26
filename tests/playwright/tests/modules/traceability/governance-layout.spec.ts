@@ -34,6 +34,8 @@ test.describe("Governance configuration layout", () => {
       await expect(page.getByRole("heading", { name: "Layout profile" })).toBeVisible();
     });
 
+    await expect(page.getByRole("tab")).toHaveText(["Overview", "Rules", "Matrices", "Approval", "Lifecycle and review", "Baseline", "Required setup"]);
+
     await test.step("Overview has Details, Reach, Exemptions and Effect on projects, with Name and Mode side by side", async () => {
       for (const name of ["Details", "Reach", "Exemptions", "Effect on projects"]) await expect(group(page, name)).toBeVisible();
       const details = group(page, "Details");
@@ -44,7 +46,8 @@ test.describe("Governance configuration layout", () => {
     });
 
     await test.step("Lifecycle has Required states, Skipping steps and Required stage workflow", async () => {
-      await page.getByRole("tab", { name: "Lifecycle" }).click();
+      await page.getByRole("tab", { name: "Lifecycle and review" }).click();
+      for (const name of ["Lifecycle", "Review schedules", "Link review"]) await expect(group(page, name)).toBeVisible();
       for (const name of ["Required states", "Skipping steps", "Required stage workflow"]) await expect(group(page, name)).toBeVisible();
     });
 
@@ -56,8 +59,8 @@ test.describe("Governance configuration layout", () => {
       await expect(group(page, "Required fields").getByRole("button", { name: "Add required field" })).toBeVisible();
     });
 
-    await test.step("Required groups is one group whose Add button is in its heading row", async () => {
-      await page.getByRole("tab", { name: "Required groups" }).click();
+    await test.step("Required setup holds Required groups as one group whose Add button is in its heading row", async () => {
+      await page.getByRole("tab", { name: "Required setup" }).click();
       await expect(group(page, "Required groups").getByRole("button", { name: "Add required group" })).toBeVisible();
     });
   });
@@ -76,12 +79,12 @@ test.describe("Governance configuration layout", () => {
       await expect(page.getByRole("heading", { name: "Phone layout profile" })).toBeVisible();
     });
 
-    await test.step("the New rule dialog has Details, Applies to, Requires and Applies when", async () => {
+    await test.step("the New rule dialog asks in the order a rule is thought of", async () => {
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Traceability rules", "Governance");
       await page.getByRole("button", { name: /New rule/ }).first().click();
       const dialog = page.getByRole("dialog", { name: "New rule" });
-      for (const name of ["Details", "Applies to", "Requires", "Applies when"]) await expect(group(dialog, name)).toBeVisible();
+      for (const name of ["1. Which records", "Only some of them", "2. What each one must have", "3. If one does not", "4. Name"]) await expect(group(dialog, name)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(dialog).toHaveCount(0);
     });

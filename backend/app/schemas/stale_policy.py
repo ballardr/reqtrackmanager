@@ -38,7 +38,8 @@ class StaleRowOut(BaseModel):
 
 class StaleEffectiveOut(BaseModel):
     """The thresholds in force for one record type of the owner, with the source that decided each, so a screen shows where
-    a value comes from. `profile_names` names the governance profiles behind a `profile` source."""
+    a value comes from. `profile_names` names the governance profiles behind a `profile` source. `specific` says some source
+    gives the type thresholds of its own, rather than the `*` row alone."""
 
     artefact_type: str
     label: str
@@ -48,6 +49,7 @@ class StaleEffectiveOut(BaseModel):
     remind_source: str | None
     abandon_source: str | None
     profile_names: list[str]
+    specific: bool
 
 
 class StaleTypeOut(BaseModel):

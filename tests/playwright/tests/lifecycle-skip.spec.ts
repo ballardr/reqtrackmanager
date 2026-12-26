@@ -122,8 +122,9 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
   test("an exempt project may skip steps again", async () => {
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Lifecycles");
-    const section = page.getByRole("region", { name: "Skipping steps" });
-    await section.getByRole("button", { name: "Exempt a project" }).click();
+    const section = page.getByRole("table", { name: "Lifecycle rules by record type" }).getByRole("row", { name: /All record types/ });
+    await section.getByRole("button", { name: "Actions for All record types" }).click();
+    await page.getByRole("menuitem", { name: "Exempt a project" }).click();
     const dialog = page.getByRole("dialog", { name: "Exempt a project from the ban on skipping steps" });
     await dialog.getByRole("combobox", { name: /Project/ }).selectOption({ label: `${project.code} ${projectName}` });
     await dialog.getByRole("button", { name: "Exempt a project" }).click();

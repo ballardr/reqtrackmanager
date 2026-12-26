@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
+  listRecordType,
   deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, PASSWORD, promoteTo, selectOrgAdminGroup,
   selectProjectAdminGroup,
 } from "./e2e-workflows/helpers";
@@ -67,6 +68,9 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
     await test.step("a project administrator turns Investigating off, so Open promotes straight to Completed", async () => {
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Lifecycles");
+      // The skipping-steps group is drawn with the record types, so the first Add button is theirs.
+      await expect(page.getByRole("region", { name: "Skipping steps" })).toBeVisible();
+      await listRecordType(page, page.getByRole("button", { name: "Add record type" }).first(), "Open Question (Context & Strategy)");
       const investigating = page.getByRole("checkbox", { name: "Use Investigating" });
       await expect(investigating).toBeChecked();
       await investigating.click();
@@ -84,6 +88,8 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
     await test.step("a Decision with its review step off still needs the approval dialog", async () => {
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Lifecycles");
+      await expect(page.getByRole("region", { name: "Skipping steps" })).toBeVisible();
+      await listRecordType(page, page.getByRole("button", { name: "Add record type" }).first(), "Decision (Decision Management)");
       // Several types share these state names, so the row of the Decision type is addressed by its region.
       const row = page.getByRole("region", { name: /^Decision( \(.*\))?$/ });
       await row.getByRole("checkbox", { name: "Use Under review" }).click();
@@ -102,6 +108,8 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
     await test.step("the organisation requires Investigating, which locks the project's row", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Lifecycles");
+      const add = page.getByRole("region", { name: "Rules", exact: true }).getByRole("button", { name: "Add record type" });
+      await listRecordType(page, add, "Open Question (Context & Strategy)");
       await page.getByRole("checkbox", { name: "Require Investigating" }).click();
       await expect(page.getByRole("checkbox", { name: "Require Investigating" })).toBeChecked();
 
@@ -116,8 +124,9 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
     await test.step("an exempt project may turn the required state off again", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
       await selectOrgAdminGroup(page, "Lifecycles");
-      const section = page.getByRole("region", { name: "Open Question" });
-      await section.getByRole("button", { name: "Exempt a project" }).click();
+      const section = page.getByRole("table", { name: "Lifecycle rules by record type" }).getByRole("row", { name: /Open Question/ });
+      await section.getByRole("button", { name: /^Actions for Open Question/ }).click();
+      await page.getByRole("menuitem", { name: "Exempt a project" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("combobox", { name: /Project/ }).selectOption({ label: `${project.code} ${projectName}` });
       await dialog.getByRole("button", { name: "Exempt a project" }).click();

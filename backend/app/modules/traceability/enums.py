@@ -4,7 +4,7 @@ Module: modules.traceability.enums
 Closed vocabularies of the module: how a governance profile binds a project, which projects it reaches, what it does for
 one project, how a profile's stage workflow binds a project, how firmly a traceability rule is expected to hold, which
 approvals baseline checks run before, whose access counts links into other projects, a record's traceability state, the
-states of a traceability exception, where a Required rule is enforced, and how a project's governance health is kept.
+states of a traceability exception, where a Blocking rule is enforced, and how a project's governance health is kept.
 
 Responsibilities:
 - Name each value once; the model stores the value as a plain string and the services validate against these.
@@ -164,7 +164,7 @@ class ExceptionNoCoverReason(str, Enum):
 
 
 class EnforcementPoint(str, Enum):
-    """Where an unmet Required rule refuses something."""
+    """Where an unmet Blocking rule refuses something."""
 
     STAGE_BASELINE = "stage_baseline"
     MANUAL_BASELINE = "manual_baseline"
@@ -185,7 +185,7 @@ class CrossProjectCounting(str, Enum):
 
 
 class NotEnforcedReason(str, Enum):
-    """Why a Required rule refuses nothing in a project."""
+    """Why a Blocking rule refuses nothing in a project."""
 
     BASELINE_POLICIES_OFF = "baseline_policies_off"
     CHECK_NOT_ENABLED = "check_not_enabled"

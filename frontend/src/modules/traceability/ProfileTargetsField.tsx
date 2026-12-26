@@ -15,11 +15,13 @@
  * under the name the profile returned, so the person can still remove it.
  */
 import { Trash2 } from "lucide-react";
-import { useId } from "react";
+import { useId, useState } from "react";
 
+import { CappedList, DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { CheckboxField } from "../../components/FormFields";
 import { FieldCaption } from "../../components/FieldHelp";
+import { FilteredList } from "../../components/FilteredList";
 import { IconAction } from "../../components/IconAction";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
@@ -51,11 +53,35 @@ export function ProfileTargetsField({
 }) {
   const { projects, failed } = useOrgProjectChoices(orgId, within);
   const pickerId = useId();
+  const [search, setSearch] = useState("");
   const chosen = new Set(targets.map((t) => t.project_id));
   const labelOf = (projectId: string): string => {
     const found = projects?.find((p) => p.id === projectId);
     return found ? projectChoiceLabel(found) : names[projectId] ?? projectId;
   };
+
+  const wanted = search.trim().toLocaleLowerCase();
+  const matching = targets.filter((t) => wanted === "" || labelOf(t.project_id).toLocaleLowerCase().includes(wanted));
+  const targetList = (items: ProfileTarget[]) => (
+    <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "var(--space-1)" }}>
+      {items.map((target) => (
+        <li key={target.project_id} className="row" style={{ flexWrap: "nowrap", justifyContent: "space-between" }} data-stress-row>
+          <span style={{ minWidth: 0, flex: "1 1 auto" }}><CellText>{labelOf(target.project_id)}</CellText></span>
+          <span style={{ flex: "none" }}>
+            <CheckboxField
+              helpNotNeeded label="Includes nested projects" ariaLabel={`Includes nested projects of ${labelOf(target.project_id)}`}
+              checked={target.include_children} onChange={(on) => setChildren(target.project_id, on)}
+            />
+          </span>
+          <span style={{ flex: "none" }}>
+            <IconAction label={`Remove ${labelOf(target.project_id)}`} onClick={() => toggle(target.project_id)}>
+              <Trash2 size={14} />
+            </IconAction>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 
   function toggle(projectId: string) {
     onChange(targetKind, chosen.has(projectId)
@@ -85,26 +111,16 @@ export function ProfileTargetsField({
               onToggle: () => toggle(p.id),
             }))}
           />
-          {targets.length > 0 && (
-            <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "var(--space-1)" }}>
-              {targets.map((target) => (
-                <li key={target.project_id} className="row" style={{ flexWrap: "nowrap", justifyContent: "space-between" }} data-stress-row>
-                  <span style={{ minWidth: 0, flex: "1 1 auto" }}><CellText>{labelOf(target.project_id)}</CellText></span>
-                  <span style={{ flex: "none" }}>
-                    <CheckboxField
-                      helpNotNeeded label="Includes nested projects" ariaLabel={`Includes nested projects of ${labelOf(target.project_id)}`}
-                      checked={target.include_children} onChange={(on) => setChildren(target.project_id, on)}
-                    />
-                  </span>
-                  <span style={{ flex: "none" }}>
-                    <IconAction label={`Remove ${labelOf(target.project_id)}`} onClick={() => toggle(target.project_id)}>
-                      <Trash2 size={14} />
-                    </IconAction>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+          {targets.length > DEFAULT_LIST_CAP ? (
+            <FilteredList
+              sectionKey="traceability.profileTargets" total={targets.length} matching={matching.length}
+              search={search} onSearchChange={setSearch} searchPlaceholder="Search the chosen projects"
+            >
+              {matching.length === 0
+                ? <p className="text-muted">No chosen project matches the search.</p>
+                : <CappedList items={matching} noun="projects" modalTitle="Chosen projects" renderList={targetList} />}
+            </FilteredList>
+          ) : targets.length > 0 && targetList(targets)}
         </div>
       )}
     </div>

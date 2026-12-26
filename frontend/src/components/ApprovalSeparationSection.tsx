@@ -15,6 +15,8 @@
  * Design decisions: the default choice stores nothing, so a nested project follows its parent project until it sets its
  * own; a locked type still names the organisation as the reason rather than failing on save.
  */
+import { AddRecordType } from "./AddRecordType";
+import { ALL_TYPES } from "./PolicyTable";
 import { useCallback, useState } from "react";
 
 import { approvalSeparationApi, type ApprovalSeparationApi, type ProjectSeparation, type ProjectSeparations } from "../api/approvalSeparation";
@@ -44,6 +46,7 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectSeparations | null>(null);
   const [failed, setFailed] = useState(false);
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -66,6 +69,8 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
 
   if (failed && !data) return <p className="text-muted" role="alert">{text.loadFailed}</p>;
   if (!data) return <Spinner />;
+  // The general rule, the types with a rule of their own and those added here.
+  const isShown = (type: ProjectSeparation) => type.artefact_type === ALL_TYPES || type.specific || added.has(type.artefact_type);
   const optionsFor = (type: ProjectSeparation) => [
     {
       value: "inherit",
@@ -78,7 +83,15 @@ export function ApprovalSeparationSection({ projectId, api = approvalSeparationA
   return (
     <HeadedSection title={text.heading}>
       {data.types.length === 0 && <p className="text-muted">{text.noTypes}</p>}
-      {data.types.map((type) => {
+      {data.can_manage && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <AddRecordType
+            options={data.types.filter((t) => !isShown(t)).map((t) => ({ value: t.artefact_type, label: t.label }))}
+            onAdd={(type) => setAdded((current) => new Set(current).add(type))}
+          />
+        </div>
+      )}
+      {data.types.filter(isShown).map((type) => {
         const locked = type.required;
         return (
           <div key={type.artefact_type} className="row" style={{ alignItems: "flex-end" }}>

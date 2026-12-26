@@ -2,7 +2,7 @@
 Module: modules.traceability.status
 
 A record's traceability status: every rule that applies to it, whether it meets each requirement of each rule, and where
-an unmet Required rule refuses something. The records' standing is computed from the rules and links each time; nothing is
+an unmet Blocking rule refuses something. The records' standing is computed from the rules and links each time; nothing is
 stored.
 
 Responsibilities:
@@ -10,7 +10,7 @@ Responsibilities:
 - Say where a rule is enforced in a project, or why it is not (`Enforcement`, `enforcement_for`).
 
 Design decisions:
-- Traceability computes and never blocks. A Required rule refuses a baseline or an approval only through the baseline
+- Traceability computes and never blocks. A Blocking rule refuses a baseline or an approval only through the baseline
   policy that enables the module's check (`baseline_checks`), and anywhere it does not, it says so with the reason rather
   than reading as enforced.
 - A rule a record does not meet and an approved exception covers is `excepted`, never `met`, so a waiver reads apart from
@@ -61,7 +61,7 @@ _LEVEL_ORDER = (RuleLevel.INFORMATIONAL, RuleLevel.WARNING, RuleLevel.REQUIRED)
 
 @dataclass(frozen=True)
 class Enforcement:
-    """Where an unmet Required rule refuses something in a project.
+    """Where an unmet Blocking rule refuses something in a project.
 
     Attributes:
         points: The baselines and approvals that run the traceability check and can hold the rule's record type.
@@ -235,7 +235,7 @@ class EnforcementContext:
     cross_project_on: bool
 
     def for_rule(self, entry: rules.EffectiveRule) -> Enforcement | None:
-        """Where the rule is enforced; `None` for a rule below the Required level, which refuses nothing anywhere."""
+        """Where the rule is enforced; `None` for a rule below the Blocking level, which refuses nothing anywhere."""
         if RuleLevel(entry.rule.level) != RuleLevel.REQUIRED:
             return None
         if not entry.active:
@@ -259,7 +259,7 @@ class EnforcementContext:
 
 
 def enforcement_for(db: Session, project: Project) -> EnforcementContext:
-    """Reads what decides where the project's Required rules are enforced.
+    """Reads what decides where the project's Blocking rules are enforced.
 
     Args:
         db: Active session (read only).

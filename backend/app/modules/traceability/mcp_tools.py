@@ -69,8 +69,8 @@ _CONFIGURATION_ROWS = [
         "`sub_component` an optional part of it), `check` (`key` is the namespaced check key the policy read lists, such as "
         "`compliance:standard_assigned`) or `setting` (`key` is a namespaced setting key from the `settings` the read lists, "
         "such as `workflow_capture:content_rule`; a profile's rows only). `sub_component` is null for a check and a setting. "
-        "`level` is `informational`, `warning` or `required`; `required` refuses a stage or manual baseline while the "
-        "requirement is not met. `enforcement` is `check` (report only, the default), `apply` (write the value once; the "
+        "`level` is `informational` (shown as Note), `warning` (Warning) or `required` (Blocking); `required` refuses a stage or manual baseline "
+        "while the requirement is not met. `enforcement` is `check` (report only, the default), `apply` (write the value once; the "
         "project may change it later and the check then reports the drift) or `lock` (write it and refuse the project's own "
         "change; on a module row it keeps the module on). A check takes `check` only and so does a setting the read marks "
         "check only. `value` is for a setting: text for a choice, a list of text for a set, an object of text for a mapping, "
@@ -83,6 +83,11 @@ _ORG_ID = _path("organization_id", "uuid", "The organisation.")
 _PROJECT_ID = _path("project_id", "uuid", "The project.")
 _PROFILE_ID = _path("profile_id", "uuid", "The governance profile (`list_governance_profiles`).")
 _TYPE = _path("artefact_type", "string", "The registered record type, as the policy read lists it (for example `requirement`).")
+_POLICY_TYPE = _path(
+    "artefact_type", "string",
+    "The registered record type, as the policy read lists it (for example `requirement`), or `*` for the general row that "
+    "every type without a row of its own takes.",
+)
 _MODE = (
     "`on_demand` (computed for each viewer), `snapshot_interval` (a stored snapshot refreshed every interval) or "
     "`snapshot_on_change` (a stored snapshot recomputed on the next read after a change)."
@@ -413,7 +418,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval."
             ),
             method="PUT", replaces=True, path_template=f"{_PROJECT}/approval-policies/{{artefact_type}}",
-            params=[_PROJECT_ID, _TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
+            params=[_PROJECT_ID, _POLICY_TYPE, _PROJECT_POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_project_review_policies",
@@ -465,7 +470,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             ),
             method="PUT", replaces=True, path_template=f"{_PROJECT}/review-policies/{{artefact_type}}",
             params=[
-                _PROJECT_ID, _TYPE,
+                _PROJECT_ID, _POLICY_TYPE,
                 _body("settings", "object", "`{interval_days, lead_days, default_owner}`, each optional; null follows the ancestor.", nullable=True),
             ],
         ),
@@ -631,7 +636,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 "or only these. Sends the whole policy. Never performs an approval."
             ),
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/approval/{{artefact_type}}",
-            params=[_ORG_ID, _PROFILE_ID, _TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
+            params=[_ORG_ID, _PROFILE_ID, _POLICY_TYPE, _POLICY_ROLES, *_APPROVAL_EXTRA],
         ),
         McpToolDefinition(
             name="get_profile_review_policy",
@@ -642,7 +647,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="set_profile_review_policy",
             description="Sets the review settings a profile gives one record type (nothing set removes them).",
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/review/{{artefact_type}}",
-            params=[_ORG_ID, _PROFILE_ID, _TYPE, *_REVIEW_SETTINGS],
+            params=[_ORG_ID, _PROFILE_ID, _POLICY_TYPE, *_REVIEW_SETTINGS],
         ),
         McpToolDefinition(
             name="get_profile_link_review_policy",
@@ -733,7 +738,7 @@ _RULE_BODY = [
         required=True,
     ),
     _body("source_subtype", "string", "Limit the rule to one sub-type of the source type."),
-    _body("level", "string", "`informational` (default), `warning` or `required`."),
+    _body("level", "string", "`informational` (Note, default), `warning` (Warning) or `required` (Blocking)."),
     _body(
         "applies_when", "object",
         'Which records are in scope: `all`, `any`, `not` and `{"op": "condition", "field": ..., "operator": ..., "value": ...}`. '
@@ -743,12 +748,12 @@ _RULE_BODY = [
     _body("enabled", "boolean", "Whether the rule is evaluated (default true)."),
     _body(
         "enforce_at", "array",
-        "Where a Required rule refuses: any of `stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`. "
+        "Where a Blocking rule refuses: any of `stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`. "
         "Leave it out to enforce the rule at every point the baseline policy enables.",
     ),
     _body(
         "refuse_link", "boolean",
-        "Whether a Required rule also refuses a link that would take a requirement past its maximum when the link is made "
+        "Whether a Blocking rule also refuses a link that would take a requirement past its maximum when the link is made "
         "(default true; the refusal is a 409 that names the rule). An approved exception for the record lifts it.",
     ),
 ]
@@ -794,7 +799,7 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="create_traceability_rule",
             description=(
                 "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
-                "A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
+                "A Blocking rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
                 "check; the answer's `enforced` and `not_enforced_reason` say whether it does ("
                 "`baseline_policies_off`: the module's baseline policies part is off; `check_not_enabled`: no baseline or approval "
                 "of the project runs the `traceability:traceability_rules` check; `type_not_covered`: the rule's record type has no "

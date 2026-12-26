@@ -30,7 +30,7 @@ flowchart TD
     E --> M["A marked link"]
 ```
 
-- A **profile** holds rows on its **Link review** tab and applies them to the projects it reaches, like its other policies.
+- A **profile** holds rows under **Link review** on its **Lifecycle and review** tab and applies them to the projects it reaches, like its other policies.
 - A **project** with rows of its own uses them with those of its profiles; a project with none follows the nearest parent project. **Use inherited value** returns a project to its parent's rows.
 - An organisation decides in **Control of what projects define** whether projects may keep rows of their own.
 

@@ -186,7 +186,7 @@ export const LongText: Story = {
       return projectApproval({
         types: ["Risk", "Decision", "Requirement"].map((label, i) => ({
           artefact_type: `type-${i}`, label: isLong ? `${long} ${i}` : label, module_key: "", own: null, subtype_options: [],
-          only_these_may_approve: true, restricted_by: [isLong ? long : "Profile"], covers_change_requests: false, no_approver: true,
+          specific: true, only_these_may_approve: true, restricted_by: [isLong ? long : "Profile"], covers_change_requests: false, no_approver: true,
           inherited_from: isLong ? `Programme ${word}` : "Alpha",
           effective: [{
             role: { kind: "custom" as const, key: `r${i}`, label: isLong ? word : "Lead" }, group: null,

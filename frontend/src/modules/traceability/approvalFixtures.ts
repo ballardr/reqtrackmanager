@@ -75,7 +75,7 @@ export function projectApproval(overrides: Partial<ProjectApproval> = {}): Proje
     group_options: GROUP_OPTIONS,
     types: [
       {
-        artefact_type: "requirement", label: "Requirement", module_key: "", own: null, inherited_from: "Programme Alpha", ...open,
+        artefact_type: "requirement", label: "Requirement", module_key: "", specific: true, own: null, inherited_from: "Programme Alpha", ...open,
         subtypes: [], subtype_options: REQUIREMENT_TYPES,
         effective: [
           {
@@ -85,13 +85,13 @@ export function projectApproval(overrides: Partial<ProjectApproval> = {}): Proje
         ],
       },
       {
-        artefact_type: "decision", label: "Decision", module_key: "decisions", ...open,
+        artefact_type: "decision", label: "Decision", module_key: "decisions", specific: true, ...open,
         own: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }), inherited_from: null,
         effective: [{ role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: true }],
         subtypes: [], subtype_options: [],
       },
       {
-        artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [],
+        artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", specific: true, own: null, inherited_from: null, effective: [],
         subtypes: [], subtype_options: [], ...open,
       },
     ],
@@ -126,7 +126,7 @@ export function restrictedProjectApproval(): ProjectApproval {
   return projectApproval({
     types: [
       {
-        artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: null,
+        artefact_type: "risk", label: "Risk", module_key: "risk_management", specific: true, own: null, inherited_from: null,
         subtypes: [], subtype_options: [], only_these_may_approve: true, restricted_by: ["Regulated work"], covers_change_requests: false, no_approver: true,
         effective: [
           { role: null, group: GROUP_OPTIONS[1], sources: ["Regulated work"], applies: true },

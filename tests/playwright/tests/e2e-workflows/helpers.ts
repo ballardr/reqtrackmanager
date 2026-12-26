@@ -1160,3 +1160,28 @@ export async function expectReasonTooltip(page: Page, checkbox: Locator, reason:
   await expect(page.getByRole("tooltip")).toHaveText(reason);
   await page.mouse.move(0, 0);
 }
+
+/**
+ * Gives a record type its own row in a per-type policy table, when it has none yet: the table lists only the general row
+ * and the types added.
+ *
+ * Args:
+ *   page: The page under test.
+ *   add: The policy's own "Add record type" button, which must be on screen.
+ *   label: The record type's name as the dialog lists it.
+ *   editor: The name of the editor dialog the table opens for an added row, which is closed again.
+ */
+export async function listRecordType(page: Page, add: Locator, label: string, editor?: string): Promise<void> {
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "Add record type" });
+  const option = dialog.getByRole("option", { name: label, exact: true });
+  if ((await option.count()) === 0) {
+    await dialog.getByRole("button", { name: "Close" }).click();
+    return;
+  }
+  await dialog.getByRole("combobox", { name: /Record type/ }).selectOption({ label });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  if (editor) {
+    await page.getByRole("dialog", { name: editor }).getByRole("button", { name: "Close" }).click();
+  }
+}

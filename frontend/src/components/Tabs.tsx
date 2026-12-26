@@ -1,4 +1,28 @@
-import { useRef, type KeyboardEvent } from "react";
+/**
+ * Module: components/Tabs
+ *
+ * The one tab strip of the product (style guide "Pattern: Tabs").
+ *
+ * Responsibilities:
+ * - Draw the tab buttons on one line, with the WAI-ARIA tablist semantics and keyboard moves.
+ * - Scroll the line sideways when the tabs do not fit, with an arrow and a fade at each edge that has hidden tabs.
+ * - Keep the selected tab wholly visible, clear of the arrows.
+ *
+ * Design decisions: the arrows are pointer aids outside the tablist and out of the Tab order, because the arrow keys
+ * already reach every tab. Only the strip is ever scrolled, never the page.
+ *
+ * Dependencies: `Tooltip`, the `ResizeObserver` of the browser.
+ */
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+
+import { useStrings } from "../context/TerminologyContext";
+import { Tooltip } from "./Tooltip";
+
+/** Width each edge arrow covers, which a revealed tab stays clear of; matches `.tabs-scroll` in theme.css. */
+const ARROW_PX = 48;
+/** Share of the visible width one press of an arrow moves. */
+const PAGE_SHARE = 0.75;
 
 export interface TabDef<K extends string> {
   key: K;
@@ -9,7 +33,7 @@ export interface TabDef<K extends string> {
  * A shared, accessible horizontal tab bar following the WAI-ARIA APG "Tabs" pattern with automatic activation (arrow
  * keys both move focus and switch the active tab, as a click does).
  *
- * Renders only the tab strip. Pair each panel's wrapper element with `tabPanelProps(idPrefix, key)` so the
+ * Renders only the tab strip, on one line at any width. Pair each panel's wrapper element with `tabPanelProps(idPrefix, key)` so the
  * tablist/tabpanel relationship (`aria-controls`/`aria-labelledby`) is wired up; `idPrefix` must be the same stable
  * string passed to both.
  */
@@ -28,6 +52,70 @@ export function Tabs<K extends string>({
   // DOM and a direct ref `focus()` is synchronous.
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const strings = useStrings();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ start: false, end: false });
+  const activeIndex = tabs.findIndex((tb) => tb.key === active);
+  // Changes when a tab is added, removed or relabelled, each of which can change what fits.
+  const signature = tabs.map((tb) => tb.label).join("\n");
+
+  /** Records which edges have tabs beyond them. */
+  const measure = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const start = list.scrollLeft > 1;
+    const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    setHidden((was) => (was.start === start && was.end === end ? was : { start, end }));
+  }, []);
+
+  /** Scrolls the strip by as little as shows the selected tab clear of both arrows. */
+  const revealActive = useCallback(() => {
+    const list = listRef.current;
+    const tab = buttonRefs.current[activeIndex];
+    if (!list || !tab) return;
+    const box = list.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    const before = rect.left - (box.left + (activeIndex > 0 ? ARROW_PX : 0));
+    const after = rect.right - (box.right - (activeIndex < tabs.length - 1 ? ARROW_PX : 0));
+    if (before < 0) list.scrollLeft += before;
+    else if (after > 0) list.scrollLeft += Math.min(after, before);
+  }, [activeIndex, tabs.length]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return undefined;
+    const update = () => {
+      revealActive();
+      measure();
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    buttonRefs.current.forEach((button) => button && observer.observe(button));
+    return () => observer.disconnect();
+  }, [measure, revealActive, signature]);
+
+  /** Moves the strip most of its width towards one edge. */
+  function scrollTowards(direction: -1 | 1) {
+    const list = listRef.current;
+    if (!list) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollBy({ left: direction * list.clientWidth * PAGE_SHARE, behavior: still ? "auto" : "smooth" });
+  }
+
+  function arrow(side: "start" | "end") {
+    const label = side === "start" ? strings.common.earlierTabs : strings.common.laterTabs;
+    const Icon = side === "start" ? ChevronLeft : ChevronRight;
+    return (
+      <Tooltip label={label} className={`tabs-edge tabs-edge--${side}`}>
+        <button type="button" className="tabs-scroll" tabIndex={-1} aria-label={label} onClick={() => scrollTowards(side === "start" ? -1 : 1)}>
+          <Icon size={16} aria-hidden="true" />
+        </button>
+      </Tooltip>
+    );
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number | null = null;
     if (e.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
@@ -41,26 +129,30 @@ export function Tabs<K extends string>({
   }
 
   return (
-    <div className="tabs-list" role="tablist">
-      {tabs.map((tb, i) => (
-        <button
-          key={tb.key}
-          ref={(el) => {
-            buttonRefs.current[i] = el;
-          }}
-          id={tabId(idPrefix, tb.key)}
-          type="button"
-          role="tab"
-          aria-selected={active === tb.key}
-          aria-controls={panelId(idPrefix, tb.key)}
-          tabIndex={active === tb.key ? 0 : -1}
-          className={`tabs-tab ${active === tb.key ? "tabs-tab--active" : ""}`}
-          onClick={() => onChange(tb.key)}
-          onKeyDown={(e) => handleKeyDown(e, i)}
-        >
-          {tb.label}
-        </button>
-      ))}
+    <div className="tabs">
+      <div ref={listRef} className="tabs-list" role="tablist" onScroll={measure}>
+        {tabs.map((tb, i) => (
+          <button
+            key={tb.key}
+            ref={(el) => {
+              buttonRefs.current[i] = el;
+            }}
+            id={tabId(idPrefix, tb.key)}
+            type="button"
+            role="tab"
+            aria-selected={active === tb.key}
+            aria-controls={panelId(idPrefix, tb.key)}
+            tabIndex={active === tb.key ? 0 : -1}
+            className={`tabs-tab ${active === tb.key ? "tabs-tab--active" : ""}`}
+            onClick={() => onChange(tb.key)}
+            onKeyDown={(e) => handleKeyDown(e, i)}
+          >
+            {tb.label}
+          </button>
+        ))}
+      </div>
+      {hidden.start && arrow("start")}
+      {hidden.end && arrow("end")}
     </div>
   );
 }

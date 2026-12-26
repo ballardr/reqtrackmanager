@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19 and 20 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21g and 21i are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-48 / 52 phases complete. Next: Phase 21.
+58 / 62 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21k so far, all built). Next after the review closes: Phase 22.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -59,6 +59,16 @@
 | 19 | Button outlines and chevrons review | 3 | [x] |
 | 20 | MCP verification with a fresh AI session | 14 | [x] |
 | 21 | **[R] Review**: the user reviews all changes together | all | [ ] |
+| 21b | Review finding 1: a table never paints the card surface off a card | R1 | [x] |
+| 21c | Review finding 2: header icon spacing and navigation row density | R2 | [x] |
+| 21d | Review finding 3: organisation Lifecycles and Approval as tables with exemptions per row | R3 | [x] |
+| 21e | Review finding 4: a row of tabs scrolls sideways instead of wrapping onto a second line | R4 | [x] |
+| 21f | Review finding 5: the profile page's Effect on projects list has search and filters | R5 | [x] |
+| 21g | Review finding 6: the profile Configuration "Add requirement" form is confusing | R6 | [x] |
+| 21h | Review finding 7: policy tables hold a general policy and only the record types given their own row | R7 | [x] |
+| 21i | Review finding 8: the policy rule builder (record type, then a tree of and/or conditions and required links) is hard to find | R8 | [x] |
+| 21j | Review finding 9: tab meaning and order, most common on the left, as a general UX decision | R9 | [x] |
+| 21k | Review finding 10: UX and UI rules live only in the UX style guide, not in `CLAUDE.md` | R10 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -642,7 +652,80 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 ### Phase 21. [R] Review
 
 - **Why:** the user asked to review all changes together, not phase by phase.
-- **Outcome:** a single review pack: a list of changes by review item with screenshots (project creation, merged pages, service users, header and chevrons, the Withdraw and Abandon dialogs, a marked link and the stale policy fields), the module consistency report with what Phase 2b changed and what was accepted, the rule editor with the new conditions, the MCP tool counts before and after, and the interface coverage report and the usability walkthrough results before and after (Phases 15 and 16), and an exported policy file and summary (Phase 17), and the migration result on a copy of demo data. The user's findings are recorded in this plan as new phases or fixes before Phase 22 starts. The phase closes when the user says so.
+- **Decided by: User (2026-12-24):** the user reviews the running stack directly, so no review pack (screenshots, migration run on demo data, tables of counts) is built; the reports below remain the reference material. Findings are added as lettered phases.
+- **Original outcome (superseded by the line above):** a single review pack: a list of changes by review item with screenshots (project creation, merged pages, service users, header and chevrons, the Withdraw and Abandon dialogs, a marked link and the stale policy fields), the module consistency report with what Phase 2b changed and what was accepted, the rule editor with the new conditions, the MCP tool counts before and after, and the interface coverage report and the usability walkthrough results before and after (Phases 15 and 16), and an exported policy file and summary (Phase 17), and the migration result on a copy of demo data. The user's findings are recorded in this plan as new phases or fixes before Phase 22 starts. The phase closes when the user says so.
+
+### Phase 21b. Review finding 1: a table never paints the card surface off a card (R1)
+
+- **Why:** the first column of a list with a minimum-width column (Name on Engagements and People) and the folder-tree lists painted the card surface (white) on every table, so a table placed on the page, not in a card, showed a white column or white rows beside transparent ones.
+- **Risk:** the same defect returns with the next table or sticky column, because nothing in the style guide or the checks named it.
+- **Outcome:** `--ground` (the colour directly behind what is drawn: the page, or the card surface inside `.card`) replaces `--color-surface` in the sticky column and folder-tree fills; "Pattern: table ground" in the style guide and a `CLAUDE.md` rule; `scripts/check_table_ground.py` (stylesheet rules, empty baseline) and `tableGroundViolations` (after every Storybook story, in both themes); a story pair and a Playwright specification that read every rail page of a project in both themes.
+- **Done 2026-12-24:** see `docs/decisions.md` ("Phase 21b, tables never paint the card surface off a card").
+
+### Phase 21c. Review finding 2: header icon spacing and navigation row density (R2)
+
+- **Why:** with the outlines removed (Phase 19), the header's icon buttons (47px wide, 8px apart, 55px between icons) read as widely spaced, and the navigation rows (36.5px, 39px apart) as loose.
+- **Risk:** a number chosen by eye drifts; the figures need a reference and a guard.
+- **Outcome:** icon-only header controls are 36px squares (`btn-icon`) 4px apart (40px between icons); navigation rows are 32px (34px between rows). The figures and the reference platforms are in `docs/decisions.md`; `header-chrome.spec.ts` guards both.
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phase 21c, header icon spacing and navigation row density").
+
+### Phase 21d. Review finding 3: organisation Lifecycles and Approval as tables with exemptions per row (R3)
+
+- **Why:** the organisation's Lifecycles page drew a settings group, an exempt-project list and an Exempt button for the ban on skipping steps and for every record type (and again for every type under Approval): very long, with little content.
+- **Risk:** a long page hides the few rules that are set; a bespoke group per rule is the pattern the style guide names as debt.
+- **Outcome:** the rules are one `PolicyTable` (row "All record types" for skipping steps, then a row per record type) and Approval another; each has an Exempt projects column and the exemption actions in the row menu. Behaviour and API are unchanged. The docs website screenshot of the page (`org-admin-lifecycles.png`) is retaken in Phase 22.
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phase 21d, organisation Lifecycles as tables with exemptions per row").
+
+### Phase 21e. Review finding 4: a row of tabs scrolls sideways instead of wrapping (R4)
+
+- **Why:** a governance profile's ten tabs wrapped onto a second line with the underline under that line only, so the selected view read as detached from its tabs.
+- **Risk:** every strip with many tabs, or a narrow window or phone, shows the same fault.
+- **Outcome:** `Tabs` keeps one line and scrolls sideways, draws an arrow over a fade at each edge with tabs beyond it, and keeps the selected tab in view; "Pattern: Tabs" in the style guide; Storybook stories and `tab-strip.spec.ts`.
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phase 21e, a tab strip scrolls on one line").
+
+### Phase 21f. Review finding 5: the profile page's Effect on projects list has search and filters (R5)
+
+- **Finding (Decided by: User, 2026-12-26):** on a governance profile page (Organisation administration, Governance, Profiles, Reach), the "Effect on projects" section is one long list (Project, Outcome, Applies, Project choice; "Show all 11 projects"). It should have a search and whichever filters are useful.
+- **Scope to settle when built:** draw it with `FilteredList` (the shared filter pattern for a list in an administration panel), search by project name or code, filters for Outcome, Applies and Project choice (and nesting if the list shows it), the sort in the address, a column chooser if it reaches five columns, an empty state for no match, and a count of what is shown against all; check the other long project lists on governance pages for the same gap. Storybook (including `LongText`) and Playwright.
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phase 21f, profile project lists have search and filters").
+
+### Phase 21g. Review finding 6: the profile Configuration "Add requirement" form is confusing (R6)
+
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phases 21g and 21i, plain-language policy forms and finding the rule builder").
+- **Finding (Decided by: User, 2026-12-26):** the "Add requirement" form on a governance profile's Configuration tab (Requires, Module, Part, Level, Action: five selects in a row, two of them dependent on the first) is "incredibly confusing and not intuitive at all".
+- **Scope to settle when built:** work out with the user what a person is trying to say ("this profile requires module X, or its Y part, to be on, as Required or Recommended, and when it is not, do Z") and redraw the form around that sentence (a plain-language summary line, options that name their effect, dependent fields shown only when they apply, defaults that need no change); review the sibling Configuration forms (Requires: Module, a setting, a check) for the same problem; field help per `strings.help`, formal wording, required markers, form header with actions, Storybook and Playwright. Ask the user interactively which of the fields they find unclear before designing.
+
+### Phase 21h. Review finding 7: policy tables hold a general policy and only the record types given their own row (R7)
+
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phases 21h, 21j and 21k").
+- **Finding (Decided by: User, 2026-12-26), a standing principle:** the Review tab of a governance profile lists every record type (Compliance review, Decision, Guiding principle, Requirement, Risk, ...) with "Not set" in every column. A policy page should have a **general policy** for all record types, and a person who wants something specific for a type **adds that row on purpose**; it should not show a row per type that is rarely used. This is to be the standard philosophy for every per-type policy.
+- **Scope (Decided by: User, 2026-12-26):** the same applies to the other tabs of the profile page, Lifecycle and Approval included (and Review, Link review and any other tab that lists a row per record type), and to the matching project panels.
+- **Scope to settle when built (to raise with the user before building):**
+  - The meaning of the general row for each policy: a default that a type with no row of its own takes, so the effective value is the type's own row, else the general one, else unset. Each policy's API, engine and the project's "in force" resolution need this default, and a profile, a project and an organisation tier each need it; export and import files, bundles, MCP tools and reports that read the per-type rows are included.
+  - Which tables are affected: every `PolicyTable` (Lifecycle, Approval, Review, and the project panels), the stale-record thresholds (which already add a row on request, the closest to the target), and the organisation Lifecycles and Approval tables built in Phase 21d (a row for every type that has a rule).
+  - The shared shape: a first "All record types" row that is always present, an "Add record type" control that opens a dialog to give one type its own row, a row menu to edit or remove it; an empty state that says what the general row does.
+  - The rule goes into the style guide's "Pattern: policy table" and `CLAUDE.md`, with a source check so a new policy table cannot list every type.
+  - Where a type genuinely has a behaviour with no meaningful general value (an approval gate that exists for some types only), the general row does not apply to it; state that per policy.
+- **Challenge raised:** this is a data-model change, not only a layout change, because a general default is a new concept for several policies; it may be built policy by policy behind the one shared table, starting with Review.
+
+### Phase 21i. Review finding 8: the policy rule builder is hard to find (R8)
+
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phases 21g and 21i, plain-language policy forms and finding the rule builder").
+- **Finding (Decided by: User, 2026-12-26):** after the governance usability changes the user cannot find "the relatively easy policy development form we had before", where a record type is added and the rule is then built up as a tree of and/or conditions and required links. The tabs on the profile page (Rules and Matrices sit as a second line of tabs) do not say where it is.
+- **Scope to settle when built:** find where the rule builder is now (the profile's Rules tab, the Link review tab, the project policy pages) and what changed from the earlier arrangement (`git log` of the traceability module and `docs/decisions.md`, Phase 16 entries); name the page and the control in terms a person looks for ("Add a rule for a record type"); make the builder reachable from the page a person starts on (the overview's summary and each tab that mentions rules link to it), and keep the flow: choose the record type, build the condition tree, add required links. Part of Phase 21j's tab review; verify with the user on the live stack which screen they expected.
+
+### Phase 21j. Review finding 9: tab meaning and order (R9)
+
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phases 21h, 21j and 21k").
+- **Finding (Decided by: User, 2026-12-26), a general UX decision:** the user does not understand what the profile tabs mean (Overview, Required groups, Lifecycle, Approval, Review, Link review, Baseline, Configuration, then Rules and Matrices) or why they are in that order. **Tabs are ordered by how often they are used: the most common on the left, moving to the least common on the right.**
+- **Scope to settle when built:** write the rule into the style guide's "Pattern: Tabs" (order by use, an overview first only where it is a summary people open first, a name that says what the tab holds, at most about seven tabs in a strip with the rest grouped or moved, a second row of tabs avoided) and review every tab strip in the product against it (profile pages first, then project and organisation administration and module pages); agree each strip's order and names with the user interactively, because "most common" is the user's knowledge of their own use, not something the agent can measure. Works with Phase 21e (scrolling tabs) and Phase 21i (where the rule builder sits).
+
+### Phase 21k. Review finding 10: UX and UI rules live only in the UX style guide (R10)
+
+- **Done 2026-12-26:** see `docs/decisions.md` ("Phases 21h, 21j and 21k").
+- **Finding (Decided by: User, 2026-12-26):** remove the UX and UI design rules from `CLAUDE.md` and keep them only in `docs/ux-style-guide.md`. Agent sessions that do no UI or UX work should not be given UI and UX style guidance.
+- **Scope to settle when built:** `CLAUDE.md` is loaded into every session, so move every rule that concerns the look and behaviour of the frontend (the "Frontend UX Style Guide Adherence" section with its roughly forty bullets, long-text and grid rules, field help, buttons, tables, tabs, selects, menus, detail-page order, Markdown fields, auto-growing text, editor saving, form header, formal wording of visible text) into the style guide, each as a pattern with its check script named. Leave in `CLAUDE.md` only what applies outside UI work, plus one pointer: "Before changing frontend UI, read `docs/ux-style-guide.md`". To make the pointer reliable, `CLAUDE.md` states once that the style guide is always used for UI and UX work, and a project skill (`.claude/skills/`) is added if needed so a UI session loads the style guide before changing the frontend; there is no nested `frontend/CLAUDE.md` (**Decided by: User**, 2026-12-26). Rules that are not UI (module boundary, bundles, codes, search, export and import contracts, time, tests) stay where they are; rules that mix a backend contract with a UI part (codes, tags, list scope, export and import) keep the contract in `CLAUDE.md` and move the screen part. Keep every `scripts/check_*.py` message and test pointing at the style guide section; update the memory index entries that cite the `CLAUDE.md` rules; run `check_doc_links.py`.
+- **Challenge raised:** a rule only in a file a session may not read is a rule that gets missed (the missed-rule history in `docs/decisions.md` is the reason the bullets were put in `CLAUDE.md`); the one `CLAUDE.md` statement, the optional skill and the check scripts are the mitigation, and the check scripts remain the enforcement for anything they can see.
 
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 

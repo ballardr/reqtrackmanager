@@ -36,7 +36,7 @@ A link carried over, for example when a requirement's alias is made independent,
 | Place | What it shows |
 | --- | --- |
 | **Traceability** column on record lists | Each record's status. Shown by default where a rule applies; it can be hidden in the column chooser. |
-| **Traceability** card on a record | Every rule that applies, each link requirement with how many records are linked, and where a Required rule is enforced. |
+| **Traceability** card on a record | Every rule that applies, each link requirement with how many records are linked, and where a Blocking rule is enforced. |
 | **Traceability → Coverage** | Figures per record type and per rule, and the status of every record of a type with **Show record status**, which filters by status and by project. |
 
 | A record's status |
@@ -53,15 +53,15 @@ A link carried over, for example when a requirement's alias is made independent,
 
 | Level | Effect |
 | --- | --- |
-| **Informational** | Records that do not meet the rule are reported. |
+| **Note** | Records that do not meet the rule are reported. |
 | **Warning** | They are highlighted. |
-| **Required** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. |
+| **Blocking** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. |
 
-No level stops a record being created or edited. A Required rule with a maximum can also refuse a link: see [Refusing a link when it is made](#refusing-a-link-when-it-is-made).
+No level stops a record being created or edited. A Blocking rule with a maximum can also refuse a link: see [Refusing a link when it is made](#refusing-a-link-when-it-is-made).
 
 ## From status to refusal
 
-A Required rule refuses something only when a [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check. The rules table and each record say which it is:
+A Blocking rule refuses something only when a [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check. The rules table and each record say which it is:
 
 | Shown | Meaning |
 | --- | --- |
@@ -77,20 +77,20 @@ A Required rule refuses something only when a [baseline policy](./baseline-polic
 flowchart TD
     A["A stage or manual baseline, or an approval"] --> C{"Does the baseline policy run<br/>the traceability check here?"}
     C -->|no| OK["Proceeds"]
-    C -->|yes| R{"Every Required rule met<br/>or excepted, for every record covered?"}
+    C -->|yes| R{"Every Blocking rule met<br/>or excepted, for every record covered?"}
     R -->|yes| OK
     R -->|no| NO["Refused, naming each record and rule<br/>Nothing is approved or stored"]
 ```
 
-Informational and Warning rules never refuse. An **Inherited** record fails the check; an **Excepted** one passes it.
+Note and Warning rules never refuse. An **Inherited** record fails the check; an **Excepted** one passes it.
 
 ## Refusing a link when it is made
 
-A Required rule whose requirement has a **maximum** (for example "at most one Stakeholder Requirement") can refuse a link at the moment a person, the API or an AI client makes it. The option **Refuse a link that exceeds a maximum** is on for a new rule and off for a rule that existed before the option was added, so no link that was valid before is refused after an upgrade.
+A Blocking rule whose requirement has a **maximum** (for example "at most one Stakeholder Requirement") can refuse a link at the moment a person, the API or an AI client makes it. The option **Refuse a link that exceeds a maximum** is on for a new rule and off for a rule that existed before the option was added, so no link that was valid before is refused after an upgrade.
 
 ```mermaid
 flowchart TD
-    L["A link is made"] --> R{"Does an enabled Required rule with the option on<br/>apply to a record at either end?"}
+    L["A link is made"] --> R{"Does an enabled Blocking rule with the option on<br/>apply to a record at either end?"}
     R -->|no| OK["The link is made"]
     R -->|yes| X{"Does the link take a requirement of the rule<br/>past its maximum, so the rule is unmet?"}
     X -->|no| OK

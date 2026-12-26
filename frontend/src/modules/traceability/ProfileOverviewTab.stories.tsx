@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { filterFields } from "../../testing/filterFields";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
@@ -44,7 +45,8 @@ export const DefaultProfileHasNoExemptions: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("button", { name: "Add exemption" })).not.toBeInTheDocument();
     await expect(canvas.getAllByText("Opted out").length).toBeGreaterThan(0);
-    await expect(canvas.getByText("No choice")).toBeInTheDocument();
+    const impact = canvas.getByRole("table", { name: "Projects reached by this profile" });
+    await expect(within(impact).getByText("No choice")).toBeInTheDocument();
   },
 };
 
@@ -54,9 +56,9 @@ export const SaysWhereItHasNoEffect: Story = {
     profile: {
       ...DEFAULT_PROFILE,
       projects: [
-        { project_id: "p-1", project_name: "HBR Harbour crossing", outcome: "default", applies: true, choice: null, module_on: false, parts_off: [] },
-        { project_id: "p-2", project_name: "DEP Depot refit", outcome: "default", applies: true, choice: null, module_on: true, parts_off: ["Approval policies"] },
-        { project_id: "p-3", project_name: "SIG Signalling upgrade", outcome: "default", applies: true, choice: null, module_on: true, parts_off: [] },
+        { project_id: "p-1", project_name: "HBR Harbour crossing", project_code: "HBR", outcome: "default", applies: true, choice: null, module_on: false, parts_off: [] },
+        { project_id: "p-2", project_name: "DEP Depot refit", project_code: "DEP", outcome: "default", applies: true, choice: null, module_on: true, parts_off: ["Approval policies"] },
+        { project_id: "p-3", project_name: "SIG Signalling upgrade", project_code: "SIG", outcome: "default", applies: true, choice: null, module_on: true, parts_off: [] },
       ],
     },
   },
@@ -65,6 +67,48 @@ export const SaysWhereItHasNoEffect: Story = {
     await expect(table.getByText("No: module off in the project")).toBeInTheDocument();
     await expect(table.getByText("In part: Approval policies off")).toBeInTheDocument();
     await expect(table.getByText("Yes")).toBeInTheDocument();
+  },
+};
+
+/** The effect on projects is searched by name or code and narrowed by filters; each filter is removed again. */
+export const SearchesAndFiltersTheEffect: Story = {
+  args: { profile: DEFAULT_PROFILE },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const effect = within(canvas.getByRole("region", { name: "Effect on projects" }));
+    const rows = () => within(effect.getByRole("table", { name: "Projects reached by this profile" })).getAllByRole("row").length - 1;
+    const search = effect.getByRole("textbox", { name: "Search by project name or code" });
+
+    await userEvent.type(search, "dep");
+    await waitFor(() => expect(rows()).toBe(1));
+    await expect(effect.getByText("Depot refit", { exact: false })).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "harbour");
+    await waitFor(() => expect(rows()).toBe(1));
+    await userEvent.clear(search);
+
+    const fields = await filterFields(effect);
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Project choice" }), "Opted out");
+    await waitFor(() => expect(rows()).toBe(1));
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Outcome" }), "Applies by default");
+    await expect(await effect.findByText("No project matches the search and filters.")).toBeInTheDocument();
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Outcome" }), "All outcomes");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Project choice" }), "Any");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Applies" }), "Yes");
+    await waitFor(() => expect(rows()).toBe(1));
+  },
+};
+
+/** The exemptions are searched by project or reason, and say when nothing matches. */
+export const SearchesTheExemptions: Story = {
+  play: async ({ canvasElement }) => {
+    const exemptions = within(within(canvasElement).getByRole("region", { name: "Exemptions" }));
+    const search = exemptions.getByRole("textbox", { name: "Search by project or reason" });
+    await userEvent.type(search, "programme");
+    await expect(exemptions.getByRole("table", { name: "Exempt projects" })).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "nothing");
+    await expect(await exemptions.findByText("No exemption matches the search.")).toBeInTheDocument();
   },
 };
 
@@ -159,7 +203,7 @@ export const ManyProjectsAreCapped: Story = {
     profile: {
       ...DEFAULT_PROFILE,
       projects: Array.from({ length: 14 }, (_, i) => ({
-        project_id: `p-${i}`, project_name: `Project ${String(i).padStart(2, "0")}`, outcome: "default" as const, applies: true, choice: null,
+        project_id: `p-${i}`, project_name: `Project ${String(i).padStart(2, "0")}`, project_code: `P${i}`, outcome: "default" as const, applies: true, choice: null,
         module_on: true, parts_off: [],
       })),
     },

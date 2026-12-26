@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useId, useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { Tabs, tabPanelProps } from "./Tabs";
 
@@ -101,6 +101,73 @@ export const ArrowKeysNavigateAndActivate: Story = {
 
     await userEvent.keyboard("{Home}");
     await expect(overviewTab).toHaveFocus();
+  },
+};
+
+const MANY = [
+  "Overview", "Required groups", "Lifecycle", "Approval", "Review", "Link review", "Baseline", "Configuration", "Rules", "Matrices",
+].map((label) => ({ key: label, label }));
+
+/** More tabs than fit: a narrow box on a page or on a card. */
+function Overflowing({ width = 360, initial = "Overview", card = false }: { width?: number; initial?: string; card?: boolean }) {
+  const idPrefix = useId();
+  const [active, setActive] = useState(initial);
+  return (
+    <div className={card ? "card stack" : "stack"} style={{ width }}>
+      <Tabs idPrefix={idPrefix} tabs={MANY} active={active} onChange={setActive} />
+      <div {...tabPanelProps(idPrefix, active)}>{active} panel</div>
+    </div>
+  );
+}
+
+/** Whether a tab's whole box is inside the visible part of the strip. */
+function showsWhole(tab: HTMLElement): boolean {
+  const list = tab.closest("[role='tablist']")!.getBoundingClientRect();
+  const box = tab.getBoundingClientRect();
+  return box.left >= list.left - 1 && box.right <= list.right + 1;
+}
+
+/** Every tab is on one line, and only the edge with tabs beyond it has an arrow. */
+export const ManyTabsScrollOnOneLine: Story = {
+  render: () => <Overflowing />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tops = canvas.getAllByRole("tab").map((tab) => tab.getBoundingClientRect().top);
+    await expect(new Set(tops).size).toBe(1);
+    await expect(await canvas.findByRole("button", { name: "Show later tabs" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Show earlier tabs" })).not.toBeInTheDocument();
+
+    await userEvent.click(canvas.getByRole("button", { name: "Show later tabs" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Show earlier tabs" }));
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Show earlier tabs" })).not.toBeInTheDocument());
+  },
+};
+
+/** The selected tab is in view from the start, and follows the arrow keys. */
+export const SelectedTabIsKeptInView: Story = {
+  render: () => <Overflowing initial="Matrices" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const last = canvas.getByRole("tab", { name: "Matrices" });
+    await waitFor(() => expect(showsWhole(last)).toBe(true));
+    await expect(canvas.queryByRole("button", { name: "Show later tabs" })).not.toBeInTheDocument();
+
+    last.focus();
+    for (const name of ["Overview", "Matrices", "Rules", "Configuration", "Baseline"]) {
+      await userEvent.keyboard(name === "Overview" ? "{Home}" : name === "Matrices" ? "{End}" : "{ArrowLeft}");
+      const tab = canvas.getByRole("tab", { name, selected: true });
+      await waitFor(() => expect(showsWhole(tab)).toBe(true));
+    }
+  },
+};
+
+/** On a card the fade takes the card's own colour. */
+export const ManyTabsOnACard: Story = { render: () => <Overflowing card initial="Review" />, globals: { theme: "dark" } };
+
+/** Tabs that all fit draw no arrow. */
+export const FittingTabsHaveNoArrows: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: /tabs$/ })).not.toBeInTheDocument();
   },
 };
 

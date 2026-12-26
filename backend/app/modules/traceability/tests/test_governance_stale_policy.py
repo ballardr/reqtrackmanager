@@ -74,6 +74,19 @@ def test_a_project_and_the_organisation_can_only_shorten_what_a_profile_sets(cli
     assert effective["remind_source"] == "project" and effective["abandon_source"] == "project"
 
 
+def test_a_read_says_which_types_have_thresholds_of_their_own(client, admin_token):
+    org, token = _setup(client, admin_token, "Stale Profile Specific Org")
+    project = create_project(client, token, org["id"], "Specific")
+    profile = _create(client, token, org["id"], "General")
+    _set(client, token, org["id"], profile["id"], artefact_type="*", remind=21)
+    general = _effective(client, token, project["id"], artefact_type="*")
+    assert (general["remind_after_days"], general["specific"], general["label"]) == (21, True, "All record types")
+    followed = _effective(client, token, project["id"])
+    assert (followed["remind_after_days"], followed["specific"]) == (21, False)
+    _set(client, token, org["id"], profile["id"], remind=7)
+    assert _effective(client, token, project["id"])["specific"] is True
+
+
 def test_several_profiles_merge_to_the_shortest_and_any_may_ask_for_the_comment(client, admin_token):
     org, token = _setup(client, admin_token, "Stale Profile Merge Org")
     project = create_project(client, token, org["id"], "Merged")

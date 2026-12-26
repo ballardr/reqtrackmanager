@@ -26,7 +26,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint, true
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -172,11 +172,12 @@ class ProjectApprovalSeparationSetting(UUIDPKMixin, TimestampMixin, RequestCache
 
 
 class OrganizationApprovalSeparationRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """An organisation's rule that a separate approver is required for one record type in every project.
+    """An organisation's rule on whether a separate approver is required in every project, for one record type or for all.
 
     Attributes:
         organization_id: The organisation that requires it.
-        artefact_type: The registered record type with an approval gate.
+        artefact_type: The registered record type with an approval gate, or `ALL_TYPES` for every type with no row.
+        required: Whether a separate approver is required; `False` excepts a type from the general rule.
     """
 
     __tablename__ = "organization_approval_separation_requirements"
@@ -190,6 +191,7 @@ class OrganizationApprovalSeparationRequirement(UUIDPKMixin, TimestampMixin, Req
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    required: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
 
 class OrganizationApprovalSeparationExemption(UUIDPKMixin, TimestampMixin, RequestCached, Base):

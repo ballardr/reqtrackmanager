@@ -15,12 +15,12 @@ flowchart LR
     PM["Project managers"] -->|add members| PG
 ```
 
-Required groups are on the **Required groups** tab of a profile. Each names either an **existing organisation group** or a **new project group**, and one or more roles: [project roles](../../concepts/roles-groups-and-access-control.md), roles a module contributes, and the organisation's project-scoped custom roles. Add a project role, such as Member, for members to open the project.
+Required groups are under **Required groups** on the **Required setup** tab of a profile. Each names either an **existing organisation group** or a **new project group**, and one or more roles: [project roles](../../concepts/roles-groups-and-access-control.md), roles a module contributes, and the organisation's project-scoped custom roles. Add a project role, such as Member, for members to open the project.
 
-| Organisation admin: the Required groups tab | Project admin: the group the project holds |
+| Organisation admin: the Required setup tab | Project admin: the group the project holds |
 | --- | --- |
 | The Regulated programmes profile requiring an organisation group | The Engineering review board there by policy, with its role read-only |
-| ![Required groups tab of a profile listing the Safety Assurance organisation group with the Member role and an Add required group button](../../../static/img/screenshots/governance-required-groups.png) | ![Groups table where the Engineering review board shows the Member role and the Source By policy, while other groups read Direct and have a role menu](../../../static/img/screenshots/governance-required-group-project.png) |
+| ![Required groups of a profile listing the Safety Assurance organisation group with the Member role and an Add required group button](../../../static/img/screenshots/governance-required-groups.png) | ![Groups table where the Engineering review board shows the Member role and the Source By policy, while other groups read Direct and have a role menu](../../../static/img/screenshots/governance-required-group-project.png) |
 
 ## What the project can change
 

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../testing/addRecordType";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
@@ -33,6 +34,8 @@ type Story = StoryObj<typeof ProjectLifecyclesPanel>;
 export const EveryOptionalStateIsOffered: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
+    await addRecordType(canvas, "Decision (Decision Management)");
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).toBeChecked();
     await expect(canvas.getByRole("checkbox", { name: "Use Under review" })).toBeChecked();
     // An approval state is never offered.
@@ -43,6 +46,7 @@ export const EveryOptionalStateIsOffered: Story = {
 export const TurningAStateOffSavesTheChoice: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Use Triaged" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", ["triaged"]));
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).not.toBeChecked();

@@ -88,6 +88,20 @@ export const RemovingAProject: Story = {
 };
 
 /** A long project name is cut inside its row; the checkbox and the remove control stay on the row. */
+/** Past ten chosen projects the list is searchable and capped. */
+export const ManyChosenProjects: Story = {
+  args: {
+    initialKind: "selected_projects",
+    initialTargets: Array.from({ length: 14 }, (_, i) => ({ project_id: `p-${String(i).padStart(2, "0")}`, include_children: false })),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Show all 14 projects" })).toBeInTheDocument();
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search the chosen projects" }), "p-13");
+    await waitFor(() => expect(canvas.getAllByRole("button", { name: /^Remove / })).toHaveLength(1));
+  },
+};
+
 export const LongText: Story = {
   render: (args) => (
     <TextStress render={(long) => (

@@ -21,6 +21,7 @@ import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { useUrlSort } from "../../hooks/useUrlFilter";
@@ -52,7 +53,8 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
   const [matrices, setMatrices] = useState<Matrix[] | null>(null);
   const [options, setOptions] = useState<MatrixOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "matrix" ? { kind: "create" } : null);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
 
   const load = useCallback(async () => {

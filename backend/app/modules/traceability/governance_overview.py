@@ -304,8 +304,8 @@ def _plural(count: int, singular: str, plural: str | None = None) -> str:
 
 def _approval(db: Session, project: Project, sources: _Sources) -> tuple[str, list[OverviewSourceOut]]:
     """The approval policy row: how many record types have approvers set here, and from where."""
-    entries = approval_policy.project_policy(db, project)
-    raws: list[str] = []
+    general, *entries = approval_policy.project_policy(db, project)
+    raws: list[str] = ["project"] if general.own is not None else []
     ancestor: str | None = None
     set_here = limited = 0
     for entry in entries:
@@ -334,8 +334,8 @@ def _approval(db: Session, project: Project, sources: _Sources) -> tuple[str, li
 
 def _review(db: Session, project: Project, sources: _Sources) -> tuple[str, list[OverviewSourceOut]]:
     """The review policy row: how many record types have a review interval, lead or default owner."""
-    entries = review_policy.project_policy(db, project)
-    raws: list[str] = []
+    general, *entries = review_policy.project_policy(db, project)
+    raws: list[str] = ["project"] if general.own is not None else []
     ancestor: str | None = None
     set_here = 0
     for entry in entries:

@@ -70,4 +70,4 @@ Pain Point is the only one of the five artefact types with a configurable type �
 
 ## Where this fits
 
-See each artefact's own page — [Strategy](./strategy.md), [Future State](./future-state.md), [Pain Point](./pain-point.md), [Guiding Principle](./guiding-principle.md), [Open Question](./open-question.md) — for its own fields, lifecycle, roles, and relationships in full, and [Requirements management → Traceability links](../../core-features/requirements-management.md#traceability-links) for how a Requirement-side link to a Strategy, Pain Point, or Guiding Principle shows up from that side.
+See each artefact's own page — [Strategy](./strategy.md), [Pain Point](./pain-point.md), [Guiding Principle](./guiding-principle.md), [Open Question](./open-question.md) — for its own fields, lifecycle, roles, and relationships in full, and [Requirements management → Traceability links](../../core-features/requirements-management.md#traceability-links) for how a Requirement-side link to a Strategy, Pain Point, or Guiding Principle shows up from that side.

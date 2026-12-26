@@ -184,7 +184,7 @@ export function HeaderSearch({ api = searchApi }: { api?: SearchApi }) {
       <Tooltip label={strings.search.openSearch}>
         <button
           type="button"
-          className="btn btn-quiet"
+          className="btn btn-quiet btn-icon"
           aria-label={strings.search.openSearch}
           onClick={() => {
             setExpanded(true);
@@ -231,11 +231,11 @@ export function HeaderSearch({ api = searchApi }: { api?: SearchApi }) {
         onKeyDown={onKeyDown}
       />
       {live.slow && <Loader2 className="header-search__spinner" size={14} aria-hidden="true" />}
-      <button type="submit" className="btn btn-quiet" aria-label={strings.search.submit}>
+      <button type="submit" className="btn btn-quiet btn-icon" aria-label={strings.search.submit}>
         <Search />
       </button>
       {isNarrow && (
-        <button type="button" className="btn btn-quiet" aria-label={strings.search.closeSearch} onClick={() => { close(); setExpanded(false); }}>
+        <button type="button" className="btn btn-quiet btn-icon" aria-label={strings.search.closeSearch} onClick={() => { close(); setExpanded(false); }}>
           <X />
         </button>
       )}

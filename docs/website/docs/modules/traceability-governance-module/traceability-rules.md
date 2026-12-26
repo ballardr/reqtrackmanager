@@ -20,16 +20,18 @@ flowchart LR
     BASE -->|"refuses"| STOP["A baseline or an approval"]
 ```
 
-Traceability computes and shows status. A rule refuses in two places only: a [baseline policy](./baseline-policies.md) that runs the **Traceability rules** check refuses a baseline or an approval, and a Required rule that keeps **Refuse a link that exceeds a maximum** on refuses a link when it is made (see [Refusing a link when it is made](./status-and-enforcement.md#refusing-a-link-when-it-is-made)).
+Traceability computes and shows status. A rule refuses in two places only: a [baseline policy](./baseline-policies.md) that runs the **Traceability rules** check refuses a baseline or an approval, and a Blocking rule that keeps **Refuse a link that exceeds a maximum** on refuses a link when it is made (see [Refusing a link when it is made](./status-and-enforcement.md#refusing-a-link-when-it-is-made)).
 
 ## The parts of a rule
+
+The **New rule** dialog asks in this order: **Which records**, **What each one must have**, **If one does not** and **Name**. It states the rule in a sentence, and names a new rule from its record type and requirement until a name is typed.
 
 | Part | What it states |
 | --- | --- |
 | **Name** and **Description** | How the rule is named on records, in refusals and in reports. |
-| **Level** | **Informational**, **Warning** or **Required**: see [Status and enforcement](./status-and-enforcement.md#enforcement-levels). |
-| **Enforced at** | The points where a Required rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. Empty means every point the baseline policy enables. See [Status and enforcement](./status-and-enforcement.md#from-status-to-refusal). |
-| **Refuse a link that exceeds a maximum** | Whether a Required rule also refuses a link that would take a requirement past its maximum when the link is made. On for a new rule; a rule that existed before the option was added keeps it off. |
+| **Level** | **Note**, **Warning** or **Blocking**: see [Status and enforcement](./status-and-enforcement.md#enforcement-levels). |
+| **Enforced at** | The points where a Blocking rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. Empty means every point the baseline policy enables. Offered for a Blocking rule. See [Status and enforcement](./status-and-enforcement.md#from-status-to-refusal). |
+| **Refuse a link that exceeds a maximum** | Whether a Blocking rule also refuses a link that would take a requirement past its maximum when the link is made. On for a new rule; a rule that existed before the option was added keeps it off. |
 | **Switched on** | A rule that is switched off is kept and not evaluated. |
 | **Record type** and **Sub-type** | The records the rule judges, for example Requirement, limited to Project Requirement. |
 | **Applies when** | Optional conditions that narrow those records further. Without one the rule judges all of them. |

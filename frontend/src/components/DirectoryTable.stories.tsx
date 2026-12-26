@@ -7,6 +7,7 @@ import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
 import type { SortState } from "./sortState";
 import { orphanedControlViolations } from "../testing/orphanedControls";
+import { tableGroundViolations } from "../testing/tableGround";
 import { buildPlace, buildPlacementsApi, PLACEMENTS_PROJECT_ID } from "../testing/placementsFixtures";
 import { buildReference, buildReferencesApi } from "../testing/referencesFixtures";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
@@ -602,3 +603,55 @@ const floorAndDrop = (width: number): Story => ({
 export const FloorWidthAndNarrowDrop: Story = floorAndDrop(500);
 /** With room to spare every column is drawn. */
 export const FloorWidthAndRoomyTable: Story = floorAndDrop(900);
+
+const GROUND_COLUMNS: DirectoryColumn<DemoRow>[] = [
+  { key: "name", label: "Name", minWidth: "12rem", render: (row) => row.name },
+  { key: "email", label: "Email", render: (row) => row.email },
+];
+
+/** The first, sticky column keeps an opaque fill that matches what is behind the table: the page, or the surface of a card. */
+export const FloorColumnTakesItsGround: Story = {
+  render: (args) => (
+    <div>
+      <div data-testid="on-page">
+        <DirectoryTable {...args} columns={GROUND_COLUMNS} />
+      </div>
+      <div className="card" data-testid="on-card">
+        <DirectoryTable {...args} columns={GROUND_COLUMNS} />
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const nameCell = (testId: string) => within(canvas.getByTestId(testId)).getAllByRole("cell")[0];
+    await expect(getComputedStyle(nameCell("on-page")).backgroundColor).toBe(getComputedStyle(document.body).backgroundColor);
+    await expect(getComputedStyle(nameCell("on-card")).backgroundColor).toBe(getComputedStyle(canvas.getByTestId("on-card")).backgroundColor);
+    await expect(tableGroundViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** The check reports a cell that paints the card surface on the page, and not the same cell inside a card. */
+export const WhiteCellOffACardIsReported: Story = {
+  parameters: { tableGroundMayDiffer: "shows the defect the check must report" },
+  render: () => (
+    <div>
+      <table data-testid="on-page">
+        <tbody>
+          <tr><td style={{ background: "var(--color-surface)" }}>White on the page</td></tr>
+        </tbody>
+      </table>
+      <div className="card">
+        <table data-testid="on-card">
+          <tbody>
+            <tr><td style={{ background: "var(--color-surface)" }}>White on a card</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const reported = tableGroundViolations(canvasElement);
+    await expect(reported).toHaveLength(1);
+    await expect(reported[0]).toContain("White on the page");
+  },
+};

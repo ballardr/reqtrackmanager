@@ -27,7 +27,7 @@ import { CellText } from "./CellText";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { HeadedSection } from "./HeadedSection";
 import { LoadFailed } from "./LoadFailed";
-import { PolicyTable, type PolicyColumn } from "./PolicyTable";
+import { ALL_TYPES, PolicyTable, type PolicyColumn } from "./PolicyTable";
 import { Spinner } from "./Spinner";
 import { StalePolicyModal } from "./StalePolicyModal";
 
@@ -40,10 +40,11 @@ interface Row extends StaleRow {
  * @param api The tier's calls.
  * @param readOnly True for a person who may not change the tier: no Add control and no row menu.
  * @param showInForce Also lists the thresholds in force for each record type with the source of each.
+ * @param level The heading level: 4 where the section sits inside another headed group.
  */
 export function StalePolicySection({
-  api, readOnly = false, showInForce = true,
-}: { api: StalePolicyApi; readOnly?: boolean; showInForce?: boolean }) {
+  api, readOnly = false, showInForce = true, level = 3,
+}: { api: StalePolicyApi; readOnly?: boolean; showInForce?: boolean; level?: 3 | 4 }) {
   const strings = useStrings();
   const copy = strings.stalePolicy;
   const { showToast } = useToast();
@@ -108,13 +109,14 @@ export function StalePolicySection({
 
   return (
     <HeadedSection
-      title={copy.heading} help={copy.sectionHelp}
+      title={copy.heading} help={copy.sectionHelp} level={level}
       actions={!readOnly && free ? (
         <button type="button" className="btn btn-primary btn--fit" aria-label={copy.add} onClick={() => setEditing("new")}>
           <Plus /> <CellText>{copy.add}</CellText>
         </button>
       ) : undefined}
     >
+      {/* policy-table-exempt: the rows are the thresholds a person added */}
       <PolicyTable
         ariaLabel={copy.tableLabel} rows={rows} columns={columns}
         emptyText={showInForce ? copy.emptyRows : copy.emptyProfile}
@@ -145,7 +147,9 @@ export function StalePolicySection({
 function InForce({ effective }: { effective: StaleEffective[] }) {
   const strings = useStrings();
   const copy = strings.stalePolicy;
-  const applying = effective.filter((row) => row.remind_after_days !== null);
+  const applying = effective.filter(
+    (row) => row.remind_after_days !== null && (row.artefact_type === ALL_TYPES || row.specific),
+  );
   const sourceName = (source: string | null, names: string[]) =>
     source === "profile" ? copy.sourceProfile(names) : source === "project" ? copy.sourceProject : copy.sourceOrganization;
   const rows = applying.map((row) => ({ ...row, label: row.label }));
@@ -162,6 +166,7 @@ function InForce({ effective }: { effective: StaleEffective[] }) {
   ];
   return (
     <HeadedSection title={copy.inForceHeading} level={4}>
+      {/* policy-table-exempt: the rows are limited above to the general row and the types with thresholds */}
       <PolicyTable ariaLabel={copy.inForceLabel} rows={rows} columns={columns} emptyText={copy.inForceEmpty} />
     </HeadedSection>
   );

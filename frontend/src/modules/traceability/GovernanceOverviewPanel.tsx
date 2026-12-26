@@ -19,6 +19,7 @@
  */
 import { Lock } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
@@ -28,6 +29,7 @@ import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { Tooltip } from "../../components/Tooltip";
 import { useStrings } from "../../context/TerminologyContext";
+import { ADD_PARAM } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort } from "../../hooks/useUrlFilter";
@@ -42,6 +44,9 @@ import { OVERVIEW_AREA_LABEL, type GovernanceOverview, type OverviewLockedSettin
 
 const SORT_KEYS = ["name", "area", "summary", "source", "lock", "changers"] as const;
 const LOCKED_SORT_KEYS = ["locked_name", "locked_by", "locked_value"] as const;
+
+/** The row, and section key, of the project's traceability rules. */
+const RULES_ROW = "traceability-rules";
 
 const AREA_ORDER = Object.keys(OVERVIEW_AREA_LABEL);
 
@@ -133,7 +138,12 @@ export function GovernanceOverviewPanel({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
-      {shown.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        {data.rows.some((row) => row.key === RULES_ROW && row.can_change) && (
+          <Link className="btn" to={`${governanceRowPath(projectId, RULES_ROW)}?${ADD_PARAM}=rule`}>Add a rule for a record type</Link>
+        )}
+        {shown.chooser}
+      </div>
       <DirectoryTable
         ariaLabel="Governance settings of this project"
         columns={shown.columns}

@@ -1,17 +1,19 @@
 /**
  * Module: modules/traceability/RuleFormModal
  *
- * The dialog that creates or edits a traceability rule, for a project or a governance profile: its name, level, the
- * records it judges, an optional condition on them and the links they must have.
+ * The dialog that creates or edits a traceability rule, for a project or a governance profile, asked in the order the rule
+ * is thought of: which records it judges, what each of them must have, what happens to one that does not and its name,
+ * with a sentence that states the rule as it stands.
  *
  * Responsibilities:
  * - Hold the two trees (`RuleTreeEditor`) and send the rule, keeping the dialog open with the server's reason when it is
  *   refused.
  * - Offer, where the caller gives `onPreview`, the rule's effect on today's records before it is saved.
  *
- * Design decisions: create and edit share this one form; a new rule may open already filled in from a template; the
- * preview answers for the values as they stand, so the figures change with the form and an earlier answer is dropped once
- * a value changes.
+ * Design decisions: create and edit share this one form; a new rule may open already filled in from a template; a rule with
+ * no name yet is given one from its record type and requirement until a name is typed; the choices that only a Blocking rule
+ * acts on are shown only for that level and keep their values otherwise; the preview answers for the values as they stand, so
+ * the figures change with the form and an earlier answer is dropped once a value changes.
  *
  * Dependencies: `RuleTreeEditor`, `ruleTree`, `RuleCountsSummary`.
  */
@@ -23,13 +25,13 @@ import { CheckboxField, TextAreaField, TextField } from "../../components/FormFi
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
+import { RadioGroupField } from "../../components/RadioGroupField";
 import { Modal } from "../../components/Modal";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { FieldCaption } from "../../components/FieldHelp";
 import { toErrorMessage } from "../../context/ToastContext";
-import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
-import { collapseRoot, newGroup, offeredTypes, openRoot, treeProblem } from "./ruleTree";
+import { collapseRoot, describeNode, newGroup, offeredTypes, openRoot, treeProblem } from "./ruleTree";
 import { RuleCountsSummary } from "./RuleCountsSummary";
 import { RuleTreeEditor } from "./RuleTreeEditor";
 import {
@@ -44,6 +46,20 @@ import {
   type RuleOptions,
   type RuleValues,
 } from "./ruleTypes";
+
+const LEVELS: readonly RuleLevel[] = ["informational", "warning", "required"];
+
+const LEVEL_EFFECT: Record<RuleLevel, string> = {
+  informational: "Records that do not meet it are reported.",
+  warning: "Records that do not meet it are highlighted.",
+  required: "A baseline or approval can be refused, where the baseline policy checks traceability.",
+};
+
+const LEVEL_SENTENCE: Record<RuleLevel, string> = {
+  informational: "One that does not is reported.",
+  warning: "One that does not is highlighted.",
+  required: "One that does not can be refused a baseline or an approval.",
+};
 
 /**
  * @param options What the rule may name (the project's, or the organisation's for a profile).
@@ -64,7 +80,8 @@ export function RuleFormModal({
   onClose: () => void;
 }) {
   const start = initial ?? draft;
-  const [name, setName] = useState(start?.name ?? "");
+  const [typedName, setName] = useState(start?.name ?? "");
+  const [nameTyped, setNameTyped] = useState(Boolean(start?.name));
   const [description, setDescription] = useState(start?.description ?? "");
   const [level, setLevel] = useState<RuleLevel>(start?.level ?? "informational");
   const [enabled, setEnabled] = useState(start?.enabled ?? true);
@@ -82,6 +99,11 @@ export function RuleFormModal({
   const scope = collapseRoot(appliesWhen);
   const wanted = collapseRoot(requires);
   const problem = (scope ? treeProblem(scope) : null) ?? (wanted ? treeProblem(wanted) : "Add at least one link requirement.");
+  const records = source ? `${source.label}${sourceSubtype ? ` (${sourceSubtype})` : ""}` : "";
+  const requirement = wanted && !treeProblem(wanted) ? describeNode(wanted, options, sourceType) : "";
+  const name = nameTyped || !records || !requirement ? typedName : `${records}: ${requirement}`.slice(0, 200);
+  const where = scope && !treeProblem(scope) ? ` where ${describeNode(scope, options, sourceType)}` : "";
+  const summary = records && requirement && !problem ? `Every ${records}${where} must have ${requirement}. ${LEVEL_SENTENCE[level]}` : null;
   const ready = name.trim() !== "" && sourceType !== "" && !problem && !busy;
 
   const values = (): RuleValues | null => (wanted ? {
@@ -124,42 +146,7 @@ export function RuleFormModal({
   return (
     <Modal title={initial ? "Edit rule" : "New rule"} onClose={onClose} size="lg">
       <div className="stack">
-        <HeadedSection title="Details">
-          <FormGrid minColumn="18rem">
-            <FormGridFull>
-              <TextField required helpNotNeeded label="Name" value={name} onChange={setName} inputProps={{ maxLength: 200 }} />
-            </FormGridFull>
-            <FormGridFull>
-              <TextAreaField
-                helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description}
-                onChange={setDescription} inputProps={{ maxLength: 500 }}
-              />
-            </FormGridFull>
-            <LabeledSelect
-              required label="Level" help={RULE_HELP.level} value={level} placeholder={null} options={labelOptions(RULE_LEVEL_LABEL)}
-              onChange={(value) => setLevel(value as RuleLevel)}
-            />
-            <div className="stack" style={{ gap: "var(--space-1)" }}>
-              <FieldCaption label="Enforced at" help={RULE_HELP.enforceAt} />
-              <MultiSelectDropdown
-                triggerLabel="Enforced at" emptyLabel="Every point the policy enables"
-                options={ENFORCEMENT_POINTS.map((point) => {
-                  const checked = enforceAt.includes(point);
-                  return {
-                    value: point, label: ENFORCEMENT_POINT_LABEL[point], checked, optionLabel: ENFORCEMENT_POINT_LABEL[point],
-                    onToggle: () => setEnforceAt(ENFORCEMENT_POINTS.filter((p) => (p === point ? !checked : enforceAt.includes(p)))),
-                  };
-                })}
-              />
-            </div>
-            <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
-            <CheckboxField
-              heading="When a link is made" label="Refuse a link that exceeds a maximum" help={RULE_HELP.refuseLink}
-              checked={refuseLink} onChange={setRefuseLink}
-            />
-          </FormGrid>
-        </HeadedSection>
-        <HeadedSection title="Applies to">
+        <HeadedSection title="1. Which records">
           <FormGrid minColumn="18rem" legend={false}>
             <LabeledSelect
               required label="Record type" help={RULE_HELP.sourceType} value={sourceType}
@@ -173,19 +160,64 @@ export function RuleFormModal({
               />
             )}
           </FormGrid>
+          <HeadedSection title="Only some of them" level={4} help={RULE_HELP.appliesWhen}>
+            <RuleTreeEditor
+              name="Applies when" kind="scope" value={appliesWhen} onChange={setAppliesWhen} options={options} sourceType={sourceType}
+              maxParts={options.max_nodes} maxDepth={options.max_depth}
+            />
+          </HeadedSection>
         </HeadedSection>
-        <HeadedSection title="Requires" help={RULE_HELP.requires} required>
+        <HeadedSection title="2. What each one must have" help={RULE_HELP.requires} required>
           <RuleTreeEditor
             name="Requires" kind="requires" value={requires} onChange={setRequires} options={options} sourceType={sourceType}
             maxParts={options.max_nodes} maxDepth={options.max_depth}
           />
         </HeadedSection>
-        <HeadedSection title="Applies when" help={RULE_HELP.appliesWhen}>
-          <RuleTreeEditor
-            name="Applies when" kind="scope" value={appliesWhen} onChange={setAppliesWhen} options={options} sourceType={sourceType}
-            maxParts={options.max_nodes} maxDepth={options.max_depth}
+        <HeadedSection title="3. If one does not">
+          <RadioGroupField
+            label="Level" helpNotNeeded value={level} onChange={setLevel}
+            options={LEVELS.map((l) => ({ value: l, label: RULE_LEVEL_LABEL[l], description: LEVEL_EFFECT[l] }))}
           />
+          {level === "required" && (
+            <FormGrid minColumn="18rem" legend={false}>
+              <div className="stack" style={{ gap: "var(--space-1)" }}>
+                <FieldCaption label="Enforced at" help={RULE_HELP.enforceAt} />
+                <MultiSelectDropdown
+                  triggerLabel="Enforced at" emptyLabel="Every point the policy enables"
+                  options={ENFORCEMENT_POINTS.map((point) => {
+                    const checked = enforceAt.includes(point);
+                    return {
+                      value: point, label: ENFORCEMENT_POINT_LABEL[point], checked, optionLabel: ENFORCEMENT_POINT_LABEL[point],
+                      onToggle: () => setEnforceAt(ENFORCEMENT_POINTS.filter((p) => (p === point ? !checked : enforceAt.includes(p)))),
+                    };
+                  })}
+                />
+              </div>
+              <CheckboxField
+                heading="When a link is made" label="Refuse a link that exceeds a maximum" help={RULE_HELP.refuseLink}
+                checked={refuseLink} onChange={setRefuseLink}
+              />
+            </FormGrid>
+          )}
         </HeadedSection>
+        <HeadedSection title="4. Name">
+          <FormGrid minColumn="18rem" legend={false}>
+            <FormGridFull>
+              <TextField
+                required helpNotNeeded label="Name" value={name} inputProps={{ maxLength: 200 }}
+                onChange={(next) => { setName(next); setNameTyped(true); }}
+              />
+            </FormGridFull>
+            <FormGridFull>
+              <TextAreaField
+                helpNotNeeded plainText="Configuration text shown in lists" label="Description" value={description}
+                onChange={setDescription} inputProps={{ maxLength: 500 }}
+              />
+            </FormGridFull>
+            <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
+          </FormGrid>
+        </HeadedSection>
+        {summary && <p role="status" style={{ margin: 0, overflowWrap: "anywhere" }}>{summary}</p>}
         {onPreview && (
           <HeadedSection
             title="Effect on today's records" help={RULE_HELP.preview}

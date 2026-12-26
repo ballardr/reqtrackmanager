@@ -36,10 +36,10 @@ test.describe("Configuration requirements", () => {
       await selectProjectAdminGroup(page, "Configuration requirements", "Governance");
       const policy = page.getByRole("region", { name: "Project requirements" });
       await policy.getByRole("button", { name: "Add requirement" }).click();
-      const dialog = page.getByRole("dialog", { name: "Add requirement" });
-      await dialog.getByRole("combobox", { name: /Requires/ }).selectOption({ label: "Check" });
+      await page.getByRole("menuitem", { name: "Require a check to pass" }).click();
+      const dialog = page.getByRole("dialog", { name: "Require a check to pass" });
       await dialog.getByRole("combobox", { name: /Check/ }).selectOption({ label: "A compliance standard is assigned" });
-      await dialog.getByRole("combobox", { name: "Level" }).selectOption({ label: "Required" });
+      await dialog.getByRole("radio", { name: "Blocking" }).check();
       await dialog.getByRole("button", { name: "Add" }).click();
       await policy.getByRole("button", { name: "Save" }).click();
       await expect(page.getByText("Configuration requirements saved.")).toBeVisible();
@@ -83,9 +83,10 @@ test.describe("Configuration requirements", () => {
     await create.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("heading", { name: profileName })).toBeVisible();
 
-    await page.getByRole("tab", { name: "Configuration" }).click();
+    await page.getByRole("tab", { name: "Required setup" }).click();
     await page.getByRole("button", { name: "Add requirement" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add requirement" });
+    await page.getByRole("menuitem", { name: "Require a module" }).click();
+    const dialog = page.getByRole("dialog", { name: "Require a module" });
     await dialog.getByRole("combobox", { name: /Module/ }).selectOption({ label: "Traceability & Governance" });
     await dialog.getByRole("button", { name: "Add" }).click();
     await page.getByRole("button", { name: "Save" }).click();

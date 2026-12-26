@@ -57,7 +57,7 @@ export function NotificationBell() {
     <div style={{ position: "relative" }}>
       <Tooltip label={strings.notifications.title}>
         <button
-          className="btn btn-quiet"
+          className="btn btn-quiet btn-icon"
           style={{ position: "relative" }}
           onClick={() => setOpen((v) => !v)}
           title={strings.notifications.title}

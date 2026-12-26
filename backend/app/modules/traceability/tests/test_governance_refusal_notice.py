@@ -21,7 +21,7 @@ PROJECT_TYPE = "Project Requirement"
 
 
 def _approved_links_rule(scenario: Scenario) -> dict:
-    """A Required rule: a project requirement links to no stakeholder requirement that is not approved."""
+    """A Blocking rule: a project requirement links to no stakeholder requirement that is not approved."""
     leaf = {
         "op": "link", "min": 0, "max": 0,
         "targets": [{"artefact_type": REQ, "subtype": STAKEHOLDER, "approval": "not_approved"}],

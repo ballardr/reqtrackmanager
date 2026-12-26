@@ -20,6 +20,7 @@ from app.modules.decisions.models import Decision, DecisionFile
 from app.modules.decisions.service import DECISION_TYPES
 from app.modules.registry import get_all_module_project_bundle_hooks
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 DECISIONS = "decisions"
 
@@ -141,7 +142,7 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
     assert client.post(f"{base}/{kept_id}/files", files={"file": ("adr.txt", b"adr", "text/plain")}, headers=h).status_code == 201
     assert client.post(f"{base}/{kept_id}/propose", headers=h).status_code == 200
     dropped = client.post(base, json={"title": "Dropped", "decision_statement": "No.", "decision_type_id": types["Regulatory"]}, headers=h)
-    assert client.post(f"{base}/{dropped.json()['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/{dropped.json()['id']}", h).status_code == 200
 
     child = _from_template(client, token, org["id"], template["id"])
 

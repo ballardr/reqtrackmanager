@@ -1,5 +1,5 @@
 """
-Traceability enforcement and status: where a Required rule refuses a baseline or an approval, a record's status against
+Traceability enforcement and status: where a Blocking rule refuses a baseline or an approval, a record's status against
 each rule, and carried-over links reading as inherited until they are confirmed.
 """
 

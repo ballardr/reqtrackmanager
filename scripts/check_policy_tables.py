@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""
+Module: check_policy_tables
+
+Fails when a per-type policy table would list every registered record type. A `PolicyTable` shows its general row and
+only the types that have a rule of their own, which the caller states with `given` (docs/ux-style-guide.md, "Pattern:
+policy table"). A table whose rows are already limited that way says so beside it.
+
+Checks `frontend/src/**/*.tsx` (stories and tests excluded): every `<PolicyTable` element carries `given=`, or the line
+above it holds `policy-table-exempt: <reason>`.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "frontend" / "src"
+
+OPENING = re.compile(r"<PolicyTable\b")
+EXEMPT = re.compile(r"policy-table-exempt:\s*\S")
+# The element ends at the first line that closes it; its attributes hold nested braces and arrows.
+CLOSING = re.compile(r"^\s*/>|/>\s*$")
+
+
+def element_violations(source: str) -> list[int]:
+    """
+    Finds the policy tables that neither filter their rows nor state why.
+
+    Args:
+        source: The text of one TSX file.
+
+    Returns:
+        The line number of each offending `<PolicyTable`.
+    """
+    lines = source.splitlines()
+    found = []
+    for index, line in enumerate(lines):
+        opening = OPENING.search(line)
+        if not opening or line.lstrip().startswith(("//", "*", "/*")):
+            continue
+        if index and EXEMPT.search(lines[index - 1]):
+            continue
+        element = [line[opening.start():]]
+        for following in lines[index + 1:]:
+            if CLOSING.search(element[-1]):
+                break
+            element.append(following)
+        if not re.search(r"\sgiven=", "\n".join(element)):
+            found.append(index + 1)
+    return found
+
+
+def violations() -> list[str]:
+    """Returns `path:line: message` for every policy table that would list every record type."""
+    found = []
+    for path in sorted(SRC.rglob("*.tsx")):
+        if path.name.endswith((".stories.tsx", ".test.tsx")):
+            continue
+        for number in element_violations(path.read_text(encoding="utf-8")):
+            found.append(f"{path.relative_to(SRC).as_posix()}:{number}: pass `given`, or state `policy-table-exempt: <reason>`.")
+    return found
+
+
+def main() -> int:
+    """Prints each offending line and exits 1 when there is any."""
+    found = violations()
+    for item in found:
+        print(item)
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

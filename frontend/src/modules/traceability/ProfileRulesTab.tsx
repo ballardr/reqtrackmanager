@@ -16,6 +16,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { RuleFormModal } from "./RuleFormModal";
@@ -44,7 +45,8 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
   const [rules, setRules] = useState<Rule[] | null>(null);
   const [options, setOptions] = useState<RuleOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "rule" ? { kind: "create" } : null);
 
   const load = useCallback(async () => {
     try {

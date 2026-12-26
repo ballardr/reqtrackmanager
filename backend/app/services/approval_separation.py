@@ -57,6 +57,7 @@ from app.models.lifecycle import (
 )
 from app.models.organization import Organization
 from app.models.project import Project
+from app.models.stale_policy import ALL_TYPES
 from app.models.user import User
 from app.modules.registry import (
     artefact_type_enabled_for_project,
@@ -107,6 +108,7 @@ class ResolvedSeparation:
         source: Where `chosen` came from.
         required: Whether the organisation requires a separate approver.
         exempt: Whether the organisation's requirement does not bind this project.
+        specific: Whether the type has a choice, a requirement or an exemption of its own, rather than the general ones.
     """
 
     gate: ApprovalGate
@@ -115,6 +117,7 @@ class ResolvedSeparation:
     source: Source
     required: bool
     exempt: bool
+    specific: bool = False
 
     @property
     def enforced(self) -> bool:
@@ -156,12 +159,19 @@ def _gate_enabled_for_project(db: Session, gate: ApprovalGate, project_id: uuid.
     return artefact_type_enabled_for_project(db, gate.artefact_type, project_id)
 
 
+def _general_gate() -> ApprovalGate:
+    """The entry of the general rule, which every type without a rule of its own takes."""
+    return ApprovalGate(ALL_TYPES, get_artefact_type_label(ALL_TYPES), "")
+
+
 def _gate(artefact_type: str) -> ApprovalGate:
     """The gate of `artefact_type`.
 
     Raises:
         HTTPException: 404 for a type without an approval gate.
     """
+    if artefact_type == ALL_TYPES:
+        return _general_gate()
     gate = approval_gates().get(artefact_type)
     if gate is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That record type has no approval gate.")
@@ -178,48 +188,81 @@ def _source(depth: int) -> Source:
     return "project" if depth == 0 else "parent_project"
 
 
+def _resolve(
+    gate: ApprovalGate, project_id: uuid.UUID, chain: list[uuid.UUID], own_rows: Mapping[str, Mapping[uuid.UUID, bool]],
+    required_rows: Mapping[str, bool], exemptions: Mapping[str, list[OrganizationApprovalSeparationExemption]],
+) -> ResolvedSeparation:
+    """The rule of one type from rows already read. Each owner's rule for the type replaces its general rule; the general
+    exemptions cover a type the organisation gives no rule of its own."""
+    artefact_type = gate.artefact_type
+    own_rule = artefact_type in required_rows
+    required = required_rows[artefact_type] if own_rule else required_rows.get(ALL_TYPES, False)
+    covering = list(exemptions.get(artefact_type, []))
+    if not own_rule and artefact_type != ALL_TYPES:
+        covering += exemptions.get(ALL_TYPES, [])
+    chosen = False
+    source: Source = "default"
+    for depth, owner in enumerate(chain):
+        choice = own_rows.get(artefact_type, {}).get(owner)
+        if choice is None:
+            choice = own_rows.get(ALL_TYPES, {}).get(owner)
+        if choice is not None:
+            chosen, source = choice, _source(depth)
+            break
+    return ResolvedSeparation(
+        gate=gate, own=own_rows.get(artefact_type, {}).get(project_id), chosen=chosen, source=source, required=required,
+        exempt=required and _exempt(covering, project_id),
+        specific=own_rule or artefact_type in exemptions or artefact_type in own_rows,
+    )
+
+
+def _project_inputs(
+    db: Session, organization_id: uuid.UUID, chain: list[uuid.UUID], artefact_types: list[str] | None,
+) -> tuple[dict[str, dict[uuid.UUID, bool]], dict[str, bool], dict[str, list[OrganizationApprovalSeparationExemption]]]:
+    """The chain's choices, the organisation's rules and the chain's exemptions, of `artefact_types` or of every type."""
+    settings = select(ProjectApprovalSeparationSetting).where(ProjectApprovalSeparationSetting.project_id.in_(chain))
+    if artefact_types is not None:
+        settings = settings.where(ProjectApprovalSeparationSetting.artefact_type.in_(artefact_types))
+    own_rows: dict[str, dict[uuid.UUID, bool]] = {}
+    for row in db.scalars(settings):  # query-order-ok: fills a dict keyed by type and project
+        own_rows.setdefault(row.artefact_type, {})[row.project_id] = row.separate_approver
+    required_rows = _required_rows(db, organization_id, artefact_types)
+    exemptions: dict[str, list[OrganizationApprovalSeparationExemption]] = {}
+    if any(required_rows.values()):
+        query = select(OrganizationApprovalSeparationExemption).where(
+            OrganizationApprovalSeparationExemption.organization_id == organization_id,
+            OrganizationApprovalSeparationExemption.project_id.in_(chain),
+        )
+        if artefact_types is not None:
+            query = query.where(OrganizationApprovalSeparationExemption.artefact_type.in_(artefact_types))
+        for ex in db.scalars(query):  # query-order-ok: read through any() over the exemptions
+            exemptions.setdefault(ex.artefact_type, []).append(ex)
+    return own_rows, required_rows, exemptions
+
+
+def _required_rows(db: Session, organization_id: uuid.UUID, artefact_types: list[str] | None = None) -> dict[str, bool]:
+    """The organisation's rules by type: whether a separate approver is required."""
+    query = select(
+        OrganizationApprovalSeparationRequirement.artefact_type, OrganizationApprovalSeparationRequirement.required,
+    ).where(OrganizationApprovalSeparationRequirement.organization_id == organization_id)
+    if artefact_types is not None:
+        query = query.where(OrganizationApprovalSeparationRequirement.artefact_type.in_(artefact_types))
+    return dict(db.execute(query).tuples().all())  # query-order-ok: fills a dict keyed by type
+
+
 def resolve_project_separations(db: Session, project: Project) -> list[ResolvedSeparation]:
-    """The rule for every gated type of the project's enabled modules, in type-name order.
+    """The general rule, then the rule for every gated type of the project's enabled modules in type-name order.
 
     Args:
         db: Active session (read only).
         project: The project.
     """
     chain = get_project_chain_ids(db, project.id)
-    own_rows: dict[str, dict[uuid.UUID, bool]] = {}
-    for row in db.scalars(  # query-order-ok: fills a dict keyed by type and project
-        select(ProjectApprovalSeparationSetting).where(ProjectApprovalSeparationSetting.project_id.in_(chain))
-    ):
-        own_rows.setdefault(row.artefact_type, {})[row.project_id] = row.separate_approver
-    required = set(db.scalars(
-        select(OrganizationApprovalSeparationRequirement.artefact_type).where(
-            OrganizationApprovalSeparationRequirement.organization_id == project.organization_id
-        )
-    ))
-    exemptions: dict[str, list[OrganizationApprovalSeparationExemption]] = {}
-    if required:
-        for ex in db.scalars(  # query-order-ok: read through any() over the exemptions
-            select(OrganizationApprovalSeparationExemption).where(
-                OrganizationApprovalSeparationExemption.organization_id == project.organization_id,
-                OrganizationApprovalSeparationExemption.project_id.in_(chain),
-            )
-        ):
-            exemptions.setdefault(ex.artefact_type, []).append(ex)
-    out: list[ResolvedSeparation] = []
-    for artefact_type, gate in sorted(approval_gates().items()):
-        if not _gate_enabled_for_project(db, gate, project.id):
-            continue
-        chosen = False
-        source: Source = "default"
-        for depth, project_id in enumerate(chain):
-            if project_id in own_rows.get(artefact_type, {}):
-                chosen, source = own_rows[artefact_type][project_id], _source(depth)
-                break
-        out.append(ResolvedSeparation(
-            gate=gate, own=own_rows.get(artefact_type, {}).get(project.id), chosen=chosen, source=source,
-            required=artefact_type in required, exempt=_exempt(exemptions.get(artefact_type, []), project.id),
-        ))
-    return out
+    own_rows, required_rows, exemptions = _project_inputs(db, project.organization_id, chain, None)
+    gates = [_general_gate()] + [
+        gate for _, gate in sorted(approval_gates().items()) if _gate_enabled_for_project(db, gate, project.id)
+    ]
+    return [_resolve(gate, project.id, chain, own_rows, required_rows, exemptions) for gate in gates]
 
 
 def resolve_separation(
@@ -229,7 +272,7 @@ def resolve_separation(
 
     Args:
         db: Active session (read only).
-        artefact_type: A registered type with an approval gate.
+        artefact_type: A registered type with an approval gate, or `ALL_TYPES` for the general rule.
         organization_id: The record's organisation.
         project_id: The record's project, `None` for a record with no project.
 
@@ -237,43 +280,14 @@ def resolve_separation(
         HTTPException: 404 for a type without an approval gate.
     """
     gate = _gate(artefact_type)
-    required = db.scalar(
-        select(OrganizationApprovalSeparationRequirement.id).where(
-            OrganizationApprovalSeparationRequirement.organization_id == organization_id,
-            OrganizationApprovalSeparationRequirement.artefact_type == artefact_type,
-        )
-    ) is not None
+    types = [artefact_type, ALL_TYPES]
     if project_id is None:
+        rows = _required_rows(db, organization_id, types)
+        required = rows[artefact_type] if artefact_type in rows else rows.get(ALL_TYPES, False)
         return ResolvedSeparation(gate=gate, own=None, chosen=False, source="default", required=required, exempt=False)
     chain = get_project_chain_ids(db, project_id)
-    rows = {
-        row.project_id: row.separate_approver
-        for row in db.scalars(
-            select(ProjectApprovalSeparationSetting).where(
-                ProjectApprovalSeparationSetting.project_id.in_(chain),
-                ProjectApprovalSeparationSetting.artefact_type == artefact_type,
-            )
-        )
-    }
-    chosen = False
-    source: Source = "default"
-    for depth, ancestor in enumerate(chain):
-        if ancestor in rows:
-            chosen, source = rows[ancestor], _source(depth)
-            break
-    exempt = required and _exempt(
-        list(db.scalars(  # query-order-ok: read through any() over the exemptions
-            select(OrganizationApprovalSeparationExemption).where(
-                OrganizationApprovalSeparationExemption.organization_id == organization_id,
-                OrganizationApprovalSeparationExemption.artefact_type == artefact_type,
-                OrganizationApprovalSeparationExemption.project_id.in_(chain),
-            )
-        )),
-        project_id,
-    )
-    return ResolvedSeparation(
-        gate=gate, own=rows.get(project_id), chosen=chosen, source=source, required=required, exempt=exempt,
-    )
+    own_rows, required_rows, exemptions = _project_inputs(db, organization_id, chain, types)
+    return _resolve(gate, project_id, chain, own_rows, required_rows, exemptions)
 
 
 def record_context(db: Session, artefact_type: str, record_id: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID | None, uuid.UUID | None] | None:
@@ -518,9 +532,10 @@ def set_project_separation(
 
 
 def set_org_required(
-    db: Session, *, organization: Organization, artefact_type: str, required: bool, actor_id: uuid.UUID,
+    db: Session, *, organization: Organization, artefact_type: str, required: bool | None, actor_id: uuid.UUID,
 ) -> None:
-    """Sets whether the organisation requires a separate approver for one type in every project that is not exempt.
+    """Sets the organisation's rule for one type, or its general rule (`ALL_TYPES`), on whether every project that is not
+    exempt needs a separate approver. `None` removes the rule, so the type follows the general one.
 
     Raises:
         HTTPException: 404 for a type without an approval gate.
@@ -530,11 +545,16 @@ def set_org_required(
         OrganizationApprovalSeparationRequirement.organization_id == organization.id,
         OrganizationApprovalSeparationRequirement.artefact_type == artefact_type,
     ))
-    previous = row is not None
-    if required and row is None:
-        db.add(OrganizationApprovalSeparationRequirement(organization_id=organization.id, artefact_type=artefact_type))
-    elif not required and row is not None:
-        db.delete(row)
+    previous = None if row is None else row.required
+    if required is None:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(OrganizationApprovalSeparationRequirement(
+            organization_id=organization.id, artefact_type=artefact_type, required=required,
+        ))
+    else:
+        row.required = required
     log_event(
         db, entity_type=AUDIT_ENTITY_TYPE, entity_id=organization.id, action="organization_updated", actor_id=actor_id,
         organization_id=organization.id,
@@ -610,14 +630,11 @@ def organization_separations(db: Session, organization: Organization) -> list[di
     """The organisation-level view: each gated type whose module the organisation has enabled.
 
     Returns:
-        One dict per type (type-name order): `gate`, `required` and `exemptions` (`[(project id, include_children)]`
+        The general entry, then one dict per type (type-name order): `gate`, `own` (the rule of the type itself, `None`
+        when it has none), `required` and `exemptions` (`[(project id, include_children)]`
         in creation order).
     """
-    required = set(db.scalars(
-        select(OrganizationApprovalSeparationRequirement.artefact_type).where(
-            OrganizationApprovalSeparationRequirement.organization_id == organization.id
-        )
-    ))
+    rows = _required_rows(db, organization.id)
     exemptions: dict[str, list[tuple[uuid.UUID, bool]]] = {}
     for ex in db.scalars(
         select(OrganizationApprovalSeparationExemption).where(
@@ -625,10 +642,17 @@ def organization_separations(db: Session, organization: Organization) -> list[di
         ).order_by(OrganizationApprovalSeparationExemption.created_at)
     ):
         exemptions.setdefault(ex.artefact_type, []).append((ex.project_id, ex.include_children))
-    return [
-        {"gate": gate, "required": artefact_type in required, "exemptions": exemptions.get(artefact_type, [])}
-        for artefact_type, gate in sorted(approval_gates().items())
+    gates = [_general_gate()] + [
+        gate for artefact_type, gate in sorted(approval_gates().items())
         if not gate.module_key or enabled_for_organization(db, organization.id, artefact_type, gate.module_key)
+    ]
+    return [
+        {
+            "gate": gate, "own": rows.get(gate.artefact_type),
+            "required": rows.get(gate.artefact_type, rows.get(ALL_TYPES, False)),
+            "exemptions": exemptions.get(gate.artefact_type, []),
+        }
+        for gate in gates
     ]
 
 
@@ -657,7 +681,7 @@ def import_project(
     gates = approval_gates()
     for entry in entries or []:
         artefact_type = str(entry.get("artefact_type", ""))
-        if artefact_type not in gates:
+        if artefact_type not in gates and artefact_type != ALL_TYPES:
             warn(f"The approval settings for {artefact_type or 'an unnamed type'} were not imported: unknown record type.")
             continue
         value = bool(entry.get("separate_approver"))
@@ -683,12 +707,14 @@ def export_org(db: Session, organization: Organization, project_ref_by_id: Mappi
     """The organisation's requirements and exemptions as bundle sections.
 
     Returns:
-        `{"approval_separation_requirements": [artefact type], "approval_separation_exemptions": [{"artefact_type",
-        "project_ref", "include_children"}]}`, ordered by type.
+        `{"approval_separation_requirements": [artefact type], "approval_separation_not_required": [artefact type],
+        "approval_separation_exemptions": [{"artefact_type", "project_ref", "include_children"}]}`, the general entry
+        first and then ordered by type.
     """
     rows = organization_separations(db, organization)
     return {
-        "approval_separation_requirements": [r["gate"].artefact_type for r in rows if r["required"]],
+        "approval_separation_requirements": [r["gate"].artefact_type for r in rows if r["own"] is True],
+        "approval_separation_not_required": [r["gate"].artefact_type for r in rows if r["own"] is False],
         "approval_separation_exemptions": [
             {"artefact_type": r["gate"].artefact_type, "project_ref": project_ref_by_id[pid], "include_children": inc}
             for r in rows for pid, inc in r["exemptions"] if pid in project_ref_by_id
@@ -712,13 +738,14 @@ def import_org(
         actor_id: The acting user.
         warn: Receives a message for each entry that could not be applied.
     """
-    for artefact_type in data.get("approval_separation_requirements") or []:
-        try:
-            set_org_required(
-                db, organization=organization, artefact_type=str(artefact_type), required=True, actor_id=actor_id,
-            )
-        except HTTPException as error:
-            warn(f"An approval requirement was not imported: {error.detail}")
+    for key, required in (("approval_separation_requirements", True), ("approval_separation_not_required", False)):
+        for artefact_type in data.get(key) or []:
+            try:
+                set_org_required(
+                    db, organization=organization, artefact_type=str(artefact_type), required=required, actor_id=actor_id,
+                )
+            except HTTPException as error:
+                warn(f"An approval requirement was not imported: {error.detail}")
     for entry in data.get("approval_separation_exemptions") or []:
         project_id = project_id_by_ref.get(str(entry.get("project_ref", "")))
         project = None if project_id is None else db.get(Project, project_id)

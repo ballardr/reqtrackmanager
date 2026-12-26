@@ -5,12 +5,14 @@ import { api, ApiError } from "../../api/client";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { DEFAULT_PROFILE, ENFORCED_PROFILE, enabledModules, ORG_ID, profileScreenResponse } from "./profileFixtures";
 import { ProfilePage } from "./ProfilePage";
+import { profileLifecycle, profileStageWorkflow } from "./approvalFixtures";
+import { buildProfileLinkReview } from "./policyFixtures";
 
 const meta: Meta<typeof ProfilePage> = {
   title: "Modules/Governance/ProfilePage",
   component: ProfilePage,
   args: { orgId: ORG_ID, profileId: ENFORCED_PROFILE.id, onBack: fn() },
-  decorators: [withToast(), withRouter("/")],
+  decorators: [withToast(), (Story, context) => withRouter((context.parameters.address as string | undefined) ?? "/")(Story, context)],
 };
 export default meta;
 
@@ -22,6 +24,10 @@ function mockProfile(disabled = ["traceability_rules", "traceability_matrices"])
     if (path.endsWith("/enabled-modules")) return enabledModules(disabled);
     if (path.endsWith("/approval")) return { types: [], role_options: [] };
     if (path.endsWith("/modules/traceability/profiles")) return [ENFORCED_PROFILE, DEFAULT_PROFILE];
+    if (path.endsWith("/lifecycle")) return profileLifecycle();
+    if (path.endsWith("/stage-workflow")) return profileStageWorkflow();
+    if (path.endsWith("/review")) return { types: [] };
+    if (path.includes("/link-review")) return buildProfileLinkReview([]);
     const found = profileScreenResponse(path, ENFORCED_PROFILE);
     if (found !== undefined) return found;
     return {};
@@ -35,9 +41,9 @@ export const ShowsTheOverview: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("heading", { name: "Safety critical" })).toBeInTheDocument();
     await expect(canvas.getByRole("tab", { name: "Overview", selected: true })).toBeInTheDocument();
-    for (const name of ["Lifecycle", "Approval", "Review", "Baseline"]) {
-      await expect(canvas.getByRole("tab", { name })).toBeInTheDocument();
-    }
+    await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(
+      ["Overview", "Approval", "Lifecycle and review", "Baseline", "Required setup"],
+    );
     await userEvent.click(canvas.getByRole("button", { name: /Profiles/ }));
     await expect(args.onBack).toHaveBeenCalled();
   },
@@ -66,7 +72,7 @@ export const BackIsALink: Story = {
   },
 };
 
-/** A part that is switched off for the organisation has no tab. */
+/** A part that is switched off for the organisation is left out, and so is a tab with no part left. */
 export const LeavesOutTabsOfPartsThatAreOff: Story = {
   beforeEach: () => mockProfile([
     "lifecycle_policies", "review_policies", "baseline_policies", "required_groups", "traceability_rules", "traceability_matrices",
@@ -74,9 +80,31 @@ export const LeavesOutTabsOfPartsThatAreOff: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("tab", { name: "Approval" });
-    await expect(canvas.queryByRole("tab", { name: "Lifecycle" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("tab", { name: "Review" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("tab", { name: "Lifecycle and review" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("tab", { name: "Baseline" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("tab", { name: "Required setup" })).not.toBeInTheDocument();
+  },
+};
+
+/** The tab of similar policies heads each one with its name. */
+export const HeadsEachSimilarPolicy: Story = {
+  beforeEach: () => mockProfile(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Lifecycle and review" }));
+    for (const name of ["Lifecycle", "Review schedules", "Link review"]) {
+      await expect(await canvas.findByRole("region", { name })).toBeInTheDocument();
+    }
+  },
+};
+
+/** An address that names a part opens the tab the part is drawn on. */
+export const OpensThePartNamedByTheAddress: Story = {
+  parameters: { address: "/?tab=review" },
+  beforeEach: () => mockProfile(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("tab", { name: "Lifecycle and review", selected: true })).toBeInTheDocument();
   },
 };
 

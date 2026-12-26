@@ -30,6 +30,8 @@ export interface StaleEffective {
   remind_source: string | null;
   abandon_source: string | null;
   profile_names: string[];
+  /** Whether some source gives the type thresholds of its own. */
+  specific: boolean;
 }
 
 /** A record type a row may be set for. */

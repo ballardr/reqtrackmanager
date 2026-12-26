@@ -260,7 +260,8 @@ def profile_detail(db: Session, profile: GovernanceProfile) -> ProfileDetailOut:
     gaps = profiles.effect_gaps(db, profile.id, [project.id for project, outcome, _ in reached if outcome.applies])
     projects = [
         ProfileProjectOut(
-            project_id=project.id, project_name=project.name, outcome=outcome, applies=outcome.applies, choice=choice,
+            project_id=project.id, project_name=project.name, project_code=project.code, outcome=outcome, applies=outcome.applies,
+            choice=choice,
             module_on=gaps.get(project.id, (True, []))[0], parts_off=gaps.get(project.id, (True, []))[1],
         )
         for project, outcome, choice in reached

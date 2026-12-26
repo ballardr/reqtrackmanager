@@ -12,18 +12,26 @@
  * - Offer the column chooser (`useOptionalColumns`) when the caller marks columns `optional` and names the table
  *   (`chooserKey`), so a table of five or more data columns lets a person hide the ones they do not need.
  *
+ * - Show the general row (`ALL_TYPES`) first, and of the other rows only those the caller says have a rule of their
+ *   own (`given`), with a control to add one (`AddRecordType`).
+ *
  * Design decisions: the table is a `DirectoryTable`; the caller supplies each column's cell and its sort value, so a
  * cell and its order always agree. A row's one action ("Edit ...") opens the caller's dialog; the table owns no edit state.
  */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
+import { AddRecordType } from "./AddRecordType";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { cycleSort, type SortState } from "./sortState";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useUrlSort } from "../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../utils/sortRows";
+import { useStrings } from "../context/TerminologyContext";
+
+/** The `artefact_type` of the general row, which every type without a row of its own takes. */
+export const ALL_TYPES = "*";
 
 /** A column after the type's name. A row limited to one type of record (`subtype`) is listed after its record type's own row. */
 export interface PolicyColumn<Row> {
@@ -32,8 +40,12 @@ export interface PolicyColumn<Row> {
   render: (row: Row) => ReactNode;
   /** The value the column is ordered by; it matches what the cell shows. */
   sortValue: (row: Row) => SortValue;
+  /** What the column's values mean, one line per option: a `(?)` beside the heading. */
+  help?: string;
   /** A CSS width for a column of short values (a number of days). */
   width?: string;
+  /** A width the column always has, so the same column of two tables stacked on a page lines up (`"16rem"`). */
+  fixedWidth?: string;
   /** The person can hide the column; it is listed in the column chooser. */
   optional?: boolean;
   /** An optional column that is off until the person chooses it. */
@@ -55,9 +67,12 @@ export interface PolicyRow {
  * @param rowMenuLabel The row menu's accessible name, which names the row (`Actions for Decision`).
  * @param emptyText The empty state, shown when there are no rows.
  * @param chooserKey Names the table for the column chooser, which remembers each person's choice; required when a column is `optional`.
+ * @param given Whether a type's row has a rule of its own. When passed, only such rows, the general row, rows limited to
+ *   a sub-type and rows added here are shown.
+ * @param onAdd Called with a row just added, to open its editor.
  */
 export function PolicyTable<Row extends PolicyRow>({
-  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey,
+  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey, given, onAdd,
 }: {
   ariaLabel: string;
   rows: Row[];
@@ -66,17 +81,37 @@ export function PolicyTable<Row extends PolicyRow>({
   rowMenuLabel?: (row: Row) => string;
   emptyText: string;
   chooserKey?: string;
+  given?: (row: Row) => boolean;
+  onAdd?: (row: Row) => void;
 }) {
+  const strings = useStrings();
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const keys = ["type", ...columns.map((c) => c.key)] as const;
   const [sort, setSort] = useUrlSort(keys);
   const values: Record<string, (row: Row) => SortValue> = { type: (row) => row.label };
   for (const column of columns) values[column.key] = column.sortValue;
-  const sorted = sortRows(rows, sort, values);
+  const own = (row: Row) => row.artefact_type === ALL_TYPES || !!row.subtype || (given?.(row) ?? true) || added.has(row.artefact_type);
+  const listed = given ? rows.filter(own) : rows;
+  const ordered = sortRows(listed, sort, values);
+  const sorted = [...ordered.filter((row) => row.artefact_type === ALL_TYPES), ...ordered.filter((row) => row.artefact_type !== ALL_TYPES)];
+  const addable = given ? rows.filter((row) => !own(row)) : [];
+  const add = addable.length > 0 ? (
+    <AddRecordType
+      options={addable.map((row) => ({ value: row.artefact_type, label: row.label }))}
+      onAdd={(type) => {
+        setAdded((current) => new Set(current).add(type));
+        const row = addable.find((candidate) => candidate.artefact_type === type);
+        if (row) onAdd?.(row);
+      }}
+    />
+  ) : null;
+  const general = rows.some((row) => row.artefact_type === ALL_TYPES);
   const hasMenu = rowMenu !== undefined && rows.some((row) => (rowMenu(row) ?? []).length > 0);
 
   const tableColumns: DirectoryColumn<Row>[] = [
     {
       key: "type", label: "Record type", sortable: true, minWidth: "10rem",
+      help: general ? strings.help.policyGeneralRow : undefined,
       render: (row) => row.subtype ? (
         <div className="stack" style={{ gap: "var(--space-1)", paddingLeft: "var(--space-4)", minWidth: 0 }}>
           <CellText lines={2}>{row.label}</CellText>
@@ -85,7 +120,7 @@ export function PolicyTable<Row extends PolicyRow>({
       ) : <CellText lines={2}>{row.label}</CellText>,
     },
     ...columns.map((column): DirectoryColumn<Row> => ({
-      key: column.key, label: column.label, sortable: true, width: column.width, render: column.render,
+      key: column.key, label: column.label, help: column.help, sortable: true, width: column.width, fixedWidth: column.fixedWidth, render: column.render,
       optional: column.optional, defaultHidden: column.defaultHidden,
     })),
   ];
@@ -101,7 +136,7 @@ export function PolicyTable<Row extends PolicyRow>({
     });
   }
 
-  const body = { ariaLabel, rows: sorted, sort, onSort: (key: string) => setSort((current) => cycleSort(current, key as (typeof keys)[number])), emptyText };
+  const body = { ariaLabel, rows: sorted, sort, onSort: (key: string) => setSort((current) => cycleSort(current, key as (typeof keys)[number])), emptyText, add };
   return chooserKey
     ? <ChosenColumnsTable {...body} chooserKey={chooserKey} columns={tableColumns} />
     : <TableBody {...body} columns={tableColumns} chooser={null} />;
@@ -121,18 +156,20 @@ interface BodyProps<Row> {
   onSort: (key: string) => void;
   emptyText: string;
   chooser: ReactNode;
+  add: ReactNode;
 }
 
 /** The chooser above the shared table. */
-function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSort, emptyText, chooser }: BodyProps<Row>) {
+function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSort, emptyText, chooser, add }: BodyProps<Row>) {
   return (
     <div className="stack">
-      {chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{chooser}</div>}
+      {(add || chooser) && <div className="row" style={{ justifyContent: "flex-end" }}>{add}{chooser}</div>}
       <DirectoryTable
         ariaLabel={ariaLabel}
         columns={columns}
         rows={rows}
         rowKey={(row) => `${row.artefact_type}/${row.subtype ?? ""}`}
+        alignTop
         sort={sort}
         onSort={onSort}
         emptyState={<p className="text-muted">{emptyText}</p>}

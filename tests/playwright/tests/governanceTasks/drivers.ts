@@ -234,7 +234,7 @@ export const DRIVERS: Record<string, Driver> = {
     await dialog.getByRole("textbox", { name: "Name" }).fill("Safety critical");
     await dialog.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Enforced" });
     await dialog.getByRole("button", { name: "Create" }).click();
-    await page.getByRole("tab", { name: "Lifecycle" }).click();
+    await page.getByRole("tab", { name: "Lifecycle and review" }).click();
     await page.getByRole("button", { name: "Add threshold" }).click();
     const threshold = page.getByRole("dialog", { name: "Add threshold" });
     await threshold.getByRole("combobox", { name: "Record type" }).selectOption({ label: "Requirement" });
@@ -248,15 +248,15 @@ export const DRIVERS: Record<string, Driver> = {
     await openOrgAdmin(page, w);
     await selectOrgAdminGroup(page, "Profiles", "Governance");
     await page.getByRole("row", { name: /Regulated work/ }).getByText("Regulated work").click();
-    await page.getByRole("tab", { name: "Configuration" }).click();
+    await page.getByRole("tab", { name: "Required setup" }).click();
     await page.getByRole("button", { name: "Add requirement" }).click();
+    await page.getByRole("menuitem", { name: "Require a module" }).click();
     let dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: "Requires" }).selectOption({ label: "Module" });
     await dialog.getByRole("combobox", { name: "Module" }).selectOption({ label: "Compliance" });
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add requirement" }).click();
+    await page.getByRole("menuitem", { name: "Require a check to pass" }).click();
     dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: "Requires" }).selectOption({ label: "Check" });
     await dialog.getByRole("combobox", { name: "Check" }).selectOption({ label: "A compliance standard is assigned" });
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();

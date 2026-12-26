@@ -51,7 +51,7 @@ class Person:
 
 
 class Scenario:
-    """One project with the module on, a Required rule that requirements link to a requirement, one unlinked
+    """One project with the module on, a Blocking rule that requirements link to a requirement, one unlinked
     requirement, a project manager (who may approve) and a stakeholder (who may not)."""
 
     def __init__(self, client, admin_token, name: str) -> None:

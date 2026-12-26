@@ -42,7 +42,7 @@ def seed_governance_profiles(
     also approve requirements of the Business Requirement type, sends a requirement's
     review reminder 14 days ahead with a 90-day review interval and refuses a stage baseline that holds a requirement
     with no description or one the person taking the baseline may not approve; the Opt-in profile forbids skipping steps
-    and makes new stages start in a safety-critical workflow. Its Required rule expects every requirement to have a
+    and makes new stages start in a safety-critical workflow. Its Blocking rule expects every requirement to have a
     verifying action, refused at approval and at a stage baseline only in a project that chooses the profile. The Enforced
     profile expects every Project Requirement to link to a Stakeholder Requirement (a warning) and the Default profile every
     Stakeholder Requirement to link to a Business Requirement (informational).

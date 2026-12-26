@@ -8,6 +8,7 @@
  *
  * Every enum value shown to a person goes through a label map here (docs/ux-style-guide.md, Principle 12).
  */
+import { RULE_LEVEL_LABEL } from "./ruleTypes";
 import type { ProjectScopedRow } from "../../api/projectScope";
 import type { StaleReason, StaleRow, StaleType } from "../../api/stalePolicy";
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
@@ -105,6 +106,7 @@ export interface Profile {
 export interface ProfileProject {
   project_id: string;
   project_name: string;
+  project_code: string;
   outcome: ProfileOutcome;
   applies: boolean;
   /** The project's stored choice: `true` opted in, `false` opted out, `null` none. */
@@ -321,6 +323,8 @@ export interface ProjectSubtypeApproval extends ProjectApprovalPolicy {
 
 export interface ProjectApprovalType extends ProjectApprovalPolicy {
   artefact_type: string;
+  /** Whether an applicable profile or project gives the type a row of its own. */
+  specific: boolean;
   label: string;
   module_key: string;
   /** The policies limited to one type of record that apply in the project. */
@@ -373,6 +377,8 @@ export interface EffectiveReview {
 
 export interface ProjectReviewType {
   artefact_type: string;
+  /** Whether an applicable profile or project gives the type a row of its own. */
+  specific: boolean;
   label: string;
   module_key: string;
   own: ReviewSettings | null;
@@ -1121,10 +1127,16 @@ export type ConfigurationLevel = "informational" | "warning" | "required";
 /** The levels, weakest first. */
 export const CONFIGURATION_LEVELS: readonly ConfigurationLevel[] = ["informational", "warning", "required"];
 
-export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = {
-  informational: "Informational",
-  warning: "Warning",
-  required: "Required",
+export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = RULE_LEVEL_LABEL;
+
+/** What a configuration requirement is about. */
+export type RequirementKind = "module" | "check" | "setting";
+
+/** The title of the dialog that adds each kind, also the rows of the Add requirement menu, in menu order. */
+export const ADD_REQUIREMENT_TITLE: Record<RequirementKind, string> = {
+  module: "Require a module",
+  setting: "Require a setting value",
+  check: "Require a check to pass",
 };
 
 /** What a requirement does beyond reporting a mismatch. */
@@ -1133,11 +1145,28 @@ export type ConfigurationEnforcement = "check" | "apply" | "lock";
 /** The enforcements, weakest first. */
 export const CONFIGURATION_ENFORCEMENTS: readonly ConfigurationEnforcement[] = ["check", "apply", "lock"];
 
-export const CONFIGURATION_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+/** What each enforcement is called for a module: a module is turned on. */
+export const MODULE_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
   check: "Report only",
-  apply: "Apply once",
-  lock: "Apply and lock",
+  apply: "Turn on once",
+  lock: "Turn on and lock",
 };
+
+/** What each enforcement is called for a setting: a value is set. */
+export const SETTING_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Set once",
+  lock: "Set and lock",
+};
+
+/**
+ * @param kind What the requirement is about; a check is only ever reported.
+ * @param enforcement What is done beyond reporting a mismatch.
+ * @returns The enforcement's name for that kind of requirement.
+ */
+export function enforcementLabel(kind: "module" | "check" | "setting", enforcement: ConfigurationEnforcement): string {
+  return (kind === "setting" ? SETTING_ENFORCEMENT_LABEL : MODULE_ENFORCEMENT_LABEL)[enforcement];
+}
 
 /** The value a setting requirement asks for: text for a choice, a list for a set, a mapping of text for a mapping. */
 export type ConfigurationValue = string | string[] | Record<string, string>;

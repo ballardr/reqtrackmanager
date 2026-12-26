@@ -65,7 +65,7 @@ test.describe("Traceability screens", () => {
       const dialog = page.getByRole("dialog", { name: "New rule" });
       await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
       await dialog.getByRole("textbox", { name: "Name" }).fill("Requirements are tested");
-      await dialog.getByRole("combobox", { name: "Level" }).selectOption({ label: "Warning" });
+      await dialog.getByRole("radio", { name: "Warning" }).check();
       await dialog.getByRole("button", { name: "Create" }).click();
       await expect(page.getByText("Rule created.")).toBeVisible();
       await expect(page.getByRole("table", { name: "Traceability rules" }).getByText("Requirements are tested")).toBeVisible();
@@ -164,8 +164,9 @@ test.describe("Traceability screens", () => {
       await dialog.getByRole("combobox", { name: "Mode" }).selectOption({ label: "Enforced" });
       await dialog.getByRole("button", { name: "Create" }).click();
 
-      await page.getByRole("tab", { name: "Rules" }).click();
-      await page.getByRole("button", { name: "New rule" }).click();
+      // The profile's Overview lists what it sets, with a shortcut that opens the rule builder.
+      await page.getByRole("button", { name: "Add a rule for a record type" }).click();
+      await expect(page.getByRole("tab", { name: "Rules" })).toHaveAttribute("aria-selected", "true");
       const rule = page.getByRole("dialog", { name: "New rule" });
       await rule.getByRole("textbox", { name: "Name" }).fill("Safety requirements are tested");
       await rule.getByRole("combobox", { name: "Record type", exact: true }).selectOption({ label: "Requirement" });

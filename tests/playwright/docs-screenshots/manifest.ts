@@ -236,7 +236,7 @@ export const SHOTS: Shot[] = [
     run: async (ctx) => {
       await ctx.orgAdmin("Profiles", "Governance");
       await ctx.open(/Regulated programmes/);
-      await ctx.page.getByRole("tab", { name: "Required groups" }).click();
+      await ctx.page.getByRole("tab", { name: "Required setup" }).click();
       await ctx.shot("governance-required-groups");
     },
   },

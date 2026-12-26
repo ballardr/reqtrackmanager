@@ -31,6 +31,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from app import lookup_cache
+from app.models.stale_policy import ALL_TYPES
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
@@ -6614,11 +6615,17 @@ def artefact_type_enabled_for_org(db: Session, artefact_type: str, organization_
     return is_module_enabled(db, organization_id, definition.key)
 
 
+#: The name of the general row of a per-type policy (`ALL_TYPES`).
+ALL_TYPES_LABEL = "All record types"
+
+
 def get_artefact_type_label(artefact_type: str) -> str:
     """The singular display name of `artefact_type`: a core type's built-in
     label, else the owning module's `artefact_type_labels` entry, else the
     type string title-cased (`"open_question"` -> `"Open question"`). A type the
     project being read renames takes its name there (`services.reading_terms`)."""
+    if artefact_type == ALL_TYPES:
+        return ALL_TYPES_LABEL
     label = _CORE_ARTEFACT_TYPE_LABELS.get(artefact_type)
     if label is not None:
         return reading_terms.type_name(artefact_type, label)

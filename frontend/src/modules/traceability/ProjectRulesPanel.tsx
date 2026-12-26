@@ -30,6 +30,7 @@ import { RestoreOrgDefaultsButton } from "../../components/RestoreOrgDefaultsBut
 import { Spinner } from "../../components/Spinner";
 import { SplitButtonTrigger } from "../../components/SplitButtonTrigger";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
@@ -58,7 +59,8 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
   const [options, setOptions] = useState<RuleOptions | null>(null);
   const [readerOptions, setReaderOptions] = useState<EditorOptions | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog | null>(addRequest === "rule" ? { kind: "create" } : null);
   const definition = useProjectDefinition(projectId, "traceability_rule");
 
   const load = useCallback(async () => {
@@ -138,7 +140,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
         project ariaLabel="Traceability rules" rules={data.rules} options={options ?? readerOptions} rowMenu={rowMenu}
         emptyText="No traceability rule applies to this project. With no rule, no record is required to link to anything."
       />
-      {options && (dialog?.kind === "create" || dialog?.kind === "edit") && (
+      {options && ((dialog?.kind === "create" && definition.allowed) || dialog?.kind === "edit") && (
         <RuleFormModal
           options={options} initial={dialog.kind === "edit" ? dialog.rule : undefined}
           draft={dialog.kind === "create" ? dialog.draft : undefined}

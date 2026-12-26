@@ -20,10 +20,11 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.stale_policy import ALL_TYPES
 from app.models.enums import OrgRole
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import get_lifecycles, get_not_abandonable_types, working_states
+from app.modules.registry import ALL_TYPES_LABEL, get_lifecycles, get_not_abandonable_types, working_states
 from app.routers.withdrawal import _org_record, _project_record
 from app.schemas.stale_policy import (
     StaleEffectiveOut,
@@ -66,15 +67,19 @@ def _policy_out(db: Session, organization_id: UUID, project_id: UUID | None) -> 
     ]
     sources = stale_policy.sources_for(db, organization_id, project_id)
     effective: list[StaleEffectiveOut] = []
-    for artefact_type, (_module_key, definition) in sorted(get_lifecycles().items(), key=lambda item: item[1][1].label.casefold()):
-        if not working_states(definition) or definition.access is None:
-            continue
+    working = [
+        (artefact_type, definition.label)
+        for artefact_type, (_module_key, definition) in sorted(get_lifecycles().items(), key=lambda item: item[1][1].label.casefold())
+        if working_states(definition) and definition.access is not None
+    ]
+    for artefact_type, label in [(ALL_TYPES, ALL_TYPES_LABEL), *working]:
         thresholds = stale_policy.resolve_thresholds(sources, artefact_type)
         effective.append(StaleEffectiveOut(
-            artefact_type=artefact_type, label=definition.label, remind_after_days=thresholds.remind_after_days,
+            artefact_type=artefact_type, label=label, remind_after_days=thresholds.remind_after_days,
             abandon_after_days=None if artefact_type in get_not_abandonable_types() else thresholds.abandon_after_days,
             post_comment=thresholds.post_comment, remind_source=thresholds.remind_source,
             abandon_source=thresholds.abandon_source, profile_names=list(thresholds.profile_names),
+            specific=any(artefact_type in rules for _, rules in sources),
         ))
     return StalePolicyOut(
         rows=rows, effective=effective,

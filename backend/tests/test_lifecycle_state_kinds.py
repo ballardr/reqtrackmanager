@@ -38,8 +38,8 @@ def test_a_type_without_an_approved_state_is_not_judged():
 
 def test_the_approved_states_of_types_whose_records_stay_in_force_after_approval():
     assert registry.approved_states("requirement") == {"approved"}
-    assert registry.approved_states("strategy") == {"approved", "active"}
+    assert registry.approved_states("strategy") == {"active"}
     assert registry.approved_states("decision") == {"approved"}
     assert "superseded" not in (registry.approved_states("strategy") or set())
-    assert registry.approved_states("requirement_action") is None
+    assert registry.approved_states("open_question") is None
     assert registry.approved_states("no_such_type") is None

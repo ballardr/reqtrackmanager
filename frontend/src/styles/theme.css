@@ -23,6 +23,8 @@
   --color-header-active-bg: rgba(255, 255, 255, 0.16);
   --color-header-border: rgba(255, 255, 255, 0.08);
   --header-height: 56px;
+  /* Vertical padding of a navigation row: 32px rows (the common step of a dense navigation list) at 0.92rem text. */
+  --nav-item-pad-y: 0.3rem;
   /* Height of the announcement banner above the top bar; the banner keeps it current (0px when none is shown). */
   --announcement-height: 0px;
   --nav-rail-width: 220px;
@@ -41,6 +43,10 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-pill: 999px;
+  /* The colour directly behind what is drawn: the page, or a card's surface inside one (`.card` below). A table, row or
+     cell that needs an opaque fill (a sticky column) uses it and never `--color-surface`, so a table placed on the page
+     shows no white column. */
+  --ground: var(--color-bg);
 }
 
 :root[data-theme="light"] {
@@ -134,6 +140,7 @@ textarea {
 }
 
 .card {
+  --ground: var(--color-surface);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -308,24 +315,79 @@ textarea {
 /* `Tabs` (style guide "Pattern: Tabs"), distinct from `.btn` so the active tab is
    not identical to a primary button (docs/decisions.md). An underline reads as
    "the current view of this object", not "an action to take". */
+.tabs {
+  position: relative;
+  min-width: 0;
+}
+
+/* One line at any width; the strip scrolls when the tabs do not fit. The rule under the tabs is an inset shadow, so it
+   stays put while they scroll and the selected tab's own underline paints over it. */
 .tabs-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) 1.25rem;
-  border-bottom: 1px solid var(--color-border);
+  gap: 1.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+
+.tabs-list::-webkit-scrollbar {
+  display: none;
 }
 
 .tabs-tab {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   padding: var(--space-3) 0.1rem;
   color: var(--color-text-muted);
   font: inherit;
   cursor: pointer;
+}
+
+/* An edge with tabs beyond it: an arrow over a fade into the colour behind the strip. */
+.tabs-edge {
+  position: absolute;
+  top: 0;
+  bottom: 1px;
+  display: flex;
+}
+
+.tabs-edge--start {
+  left: 0;
+}
+
+.tabs-edge--end {
+  right: 0;
+}
+
+.tabs-scroll {
+  display: flex;
+  align-items: center;
+  width: 3rem;
+  padding: 0;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.tabs-edge--start .tabs-scroll {
+  justify-content: flex-start;
+  background: linear-gradient(to right, var(--ground) 55%, transparent);
+}
+
+.tabs-edge--end .tabs-scroll {
+  justify-content: flex-end;
+  background: linear-gradient(to left, var(--ground) 55%, transparent);
+}
+
+.tabs-scroll:hover {
+  color: var(--color-text);
 }
 
 .tabs-tab:hover {
@@ -334,7 +396,7 @@ textarea {
 
 .tabs-tab:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .tabs-tab--active {
@@ -392,7 +454,7 @@ textarea {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
 }
 
 .app-header__account {
@@ -425,11 +487,6 @@ textarea {
 
   .app-header__actions {
     gap: var(--space-1);
-  }
-
-  .app-header__actions .btn {
-    padding-left: var(--space-3);
-    padding-right: var(--space-3);
   }
 
   .app-header__account {
@@ -1242,6 +1299,19 @@ a.figure-projects-link:hover {
 .checkbox-label > input[type="checkbox"],
 .checkbox-label > input[type="radio"] {
   margin: 0.25em 0 0;
+}
+
+/* `RadioGroupField`: what an option does sits under its label, in line with the label's text. */
+.radio-option {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.radio-option__description {
+  font-size: 0.8rem;
+  padding-inline-start: calc(13px + var(--space-2));
+  overflow-wrap: anywhere;
 }
 
 /* `ItemRow` (components/ItemRow.tsx): text beside controls. The content wraps inside its own box;
@@ -2132,7 +2202,7 @@ a.figure-projects-link:hover {
   gap: 0.6rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.45rem 0.6rem;
+  padding: var(--nav-item-pad-y) 0.6rem;
   border-radius: var(--radius-md);
   color: var(--color-text) !important;
   text-decoration: none !important;
@@ -2175,7 +2245,7 @@ a.figure-projects-link:hover {
   gap: 0.6rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.45rem 0.6rem;
+  padding: var(--nav-item-pad-y) 0.6rem;
   border-radius: var(--radius-md);
   font-size: 0.92rem;
 }
@@ -2827,7 +2897,7 @@ th:has(> .th-with-action > .th-sort) {
 }
 .folder-tree-header,
 .folder-tree-row {
-  --ftl-row-bg: var(--color-surface);
+  --ftl-row-bg: var(--ground);
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
@@ -2865,10 +2935,10 @@ th:has(> .th-with-action > .th-sort) {
   z-index: 1;
 }
 .folder-tree-band {
-  --ftl-row-bg: var(--color-surface-alt);
+  --ftl-row-bg: color-mix(in srgb, var(--color-text) 5%, var(--ground));
 }
 .folder-tree-row:hover {
-  --ftl-row-bg: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  --ftl-row-bg: color-mix(in srgb, var(--color-primary) 10%, var(--ground));
 }
 .folder-tree-row:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -3288,7 +3358,7 @@ td.directory-table-floor,
 th.directory-table-floor {
   position: sticky;
   left: 0;
-  background: var(--color-surface);
+  background: var(--ground);
 }
 /* A record code stays whole up to 12rem, then breaks, so a long organisation-qualified code cannot widen its column. */
 .record-code-cell {

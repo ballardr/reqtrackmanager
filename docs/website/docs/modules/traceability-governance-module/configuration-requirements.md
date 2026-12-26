@@ -4,7 +4,11 @@ sidebar_position: 53.7
 
 # Configuration requirements
 
-A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, a **configuration check** that passes, such as a compliance standard being assigned, or a project **setting** that holds a value. Each requirement has a level, and a requirement at the **Required** level refuses a stage or manual baseline while it is not met. A governance profile can also write a module or setting to its projects and keep it there ([Applying and locking](#applying-and-locking)).
+A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, a **configuration check** that passes, such as a compliance standard being assigned, or a project **setting** that holds a value. Each requirement has a level, and a requirement at the **Blocking** level refuses a stage or manual baseline while it is not met. A governance profile can also write a module or setting to its projects and keep it there ([Applying and locking](#applying-and-locking)).
+
+## Adding a requirement
+
+**Add requirement** offers **Require a module**, **Require a setting value** (profiles only) and **Require a check to pass**. Each dialog asks only the questions of its kind, and states in a sentence what the requirement will do.
 
 ## Rows
 
@@ -16,21 +20,21 @@ A **configuration requirement** says what a project must have set up: a module (
 
 | Level | What it causes |
 | --- | --- |
-| **Informational** | Counted in the project's [governance health](./governance-health.md). |
+| **Note** | Counted in the project's [governance health](./governance-health.md). |
 | **Warning** | Counted and highlighted as a warning. |
-| **Required** | Also refuses a stage baseline or a manual baseline while the requirement is not met. Approvals and record moves are not refused. |
+| **Blocking** | Also refuses a stage baseline or a manual baseline while the requirement is not met. Approvals and record moves are not refused. |
 
 Where several sources name the same requirement, the strictest level applies and each source is named.
 
 ## Applying and locking
 
-Each module row and setting row has an **Action**. A check is always **Report only**.
+Each module row and setting row says what happens when a project does not meet it (the **Action** column). A check is always **Report only**.
 
-| Action | What it does |
-| --- | --- |
-| **Report only** | A project that does not hold the value is reported, nothing is changed. |
-| **Apply once** | The value is written to each project the profile reaches. The project may change it later; the status then shows the difference. |
-| **Apply and lock** | The value is written and kept. The project cannot change it to anything weaker: the setting's own screen shows the field as unavailable and names the profile, and a change made through the API is refused. A project may set a stricter value. |
+| Module | Setting | What it does |
+| --- | --- | --- |
+| **Report only** | **Report only** | A project that does not hold the value is reported, nothing is changed. |
+| **Turn on once** | **Set once** | The value is written to each project the profile reaches. The project may change it later; the status then shows the difference. |
+| **Turn on and lock** | **Set and lock** | The value is written and kept. The project cannot change it to anything weaker: the setting's own screen shows the field as unavailable and names the profile, and a change made through the API is refused. A project may set a stricter value. |
 
 The value is written when the profile is saved, when a project is created, moved, attached or imported, on the scheduled reconcile and on **Apply now** (a row of the actions menu on the profile's **Configuration** tab and on a project's status table). **Apply now** writes the value again, replacing a value the project has changed since.
 
@@ -57,7 +61,7 @@ A module adds a check by registering it; no change to Traceability & Governance 
 
 ## A module that is off
 
-A requirement is never skipped because its module is off. It reports **Module not enabled** and, at the Required level, refuses a baseline.
+A requirement is never skipped because its module is off. It reports **Module not enabled** and, at the Blocking level, refuses a baseline.
 
 Only a module row of an **Enforced** profile keeps the module on in the projects the profile binds, with its switch unavailable on **Project Admin → Modules**. A requirement from any other source (a Default or Opt-in profile, a project's own rows, the module of a required check) does not switch the module on: the module's switch shows **Required by** with the source, and the organisation is warned before it switches the module off.
 
@@ -82,7 +86,7 @@ flowchart TD
     E --> S["Status now, health and baselines"]
 ```
 
-- A **profile** holds requirements on its **Configuration** tab and applies them to the projects it reaches.
+- A **profile** holds requirements on its **Required setup** tab and applies them to the projects it reaches.
 - A **project** with requirements of its own uses them with those of its profiles; a project with none follows the nearest parent project. **Use inherited value** returns a project to its parent's requirements.
 - An organisation decides in **Control of what projects define** whether projects may keep requirements of their own.
 - Only modules the organisation has on are offered.

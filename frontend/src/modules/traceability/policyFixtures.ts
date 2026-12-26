@@ -163,6 +163,7 @@ export function buildProjectReview(canManage = true): ProjectReview {
     types: [
       {
         artefact_type: "requirement", label: "Requirement", module_key: "",
+        specific: true,
         own: { interval_days: 60, lead_days: 7, default_owner: PMO }, inherited_from: null,
         effective: {
           interval_days: 60, interval_source: "project", lead_days: 14, lead_source: "Assurance profile",
@@ -170,7 +171,7 @@ export function buildProjectReview(canManage = true): ProjectReview {
         },
       },
       {
-        artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: "Programme Atlas",
+        artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: "Programme Atlas", specific: true,
         effective: {
           interval_days: 30, interval_source: "parent_project", lead_days: null, lead_source: null, default_owner: null, owner_source: null,
         },

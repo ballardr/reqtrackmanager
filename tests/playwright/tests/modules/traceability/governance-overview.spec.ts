@@ -72,6 +72,15 @@ test.describe("Governance overview", () => {
       await expect(panel).toHaveCount(0);
     });
 
+    await test.step("the rule builder opens from the overview", async () => {
+      await page.getByRole("link", { name: "Add a rule for a record type" }).click();
+      await expect(page).toHaveURL(/\/admin\/governance\/traceability-rules$/);
+      await expect(page.getByRole("dialog", { name: "New rule" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await selectProjectAdminGroup(page, "Governance overview", "Governance");
+    });
+
     await test.step("a row opens its setting", async () => {
       await table.getByRole("row", { name: /^Approval policy/ }).getByRole("link", { name: "Approval policy" }).click();
       await expect(page).toHaveURL(/\/admin\/governance\/governance-approval$/);

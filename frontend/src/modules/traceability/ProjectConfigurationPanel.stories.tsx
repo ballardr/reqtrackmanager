@@ -30,7 +30,7 @@ export const ShowsTheRequirementsInForceWithSources: Story = {
   play: async ({ canvasElement }) => {
     const table = within(await within(canvasElement).findByRole("table", { name: "Configuration requirements in force" }));
     const row = table.getByRole("cell", { name: "Compliance" }).closest("tr")!;
-    await expect(within(row).getByText("Required")).toBeInTheDocument();
+    await expect(within(row).getByText("Blocking")).toBeInTheDocument();
     await expect(within(row).getByText("This project")).toBeInTheDocument();
   },
 };
@@ -93,7 +93,7 @@ export const SettingsShowTheirRequiredAndCurrentValue: Story = {
     const canvas = within(canvasElement);
     const status = within(await canvas.findByRole("table", { name: "Configuration requirement status" }));
     const row = status.getByRole("cell", { name: "Workflow flow check" }).closest("tr")!;
-    await expect(within(row).getByText("Apply and lock")).toBeInTheDocument();
+    await expect(within(row).getByText("Set and lock")).toBeInTheDocument();
     await expect(within(row).getByText("Steps required")).toBeInTheDocument();
     await expect(within(row).getByText("Workflow flow check is Steps optional; Steps required is required.")).toBeInTheDocument();
   },

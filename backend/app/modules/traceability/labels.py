@@ -22,9 +22,9 @@ RECORD_STATUS_LABEL: dict[str, str] = {
 }
 
 RULE_LEVEL_LABEL: dict[str, str] = {
-    RuleLevel.INFORMATIONAL.value: "Informational",
+    RuleLevel.INFORMATIONAL.value: "Note",
     RuleLevel.WARNING.value: "Warning",
-    RuleLevel.REQUIRED.value: "Required",
+    RuleLevel.REQUIRED.value: "Blocking",
 }
 
 EXCEPTION_STATUS_LABEL: dict[str, str] = {

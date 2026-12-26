@@ -25,7 +25,7 @@ export const StartsFromATemplate: Story = {
   },
   play: async ({ args }) => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
-    await expect(requiredCaptions(document.body)).toEqual(expect.arrayContaining(["Name", "Level", "Record type", "Requires"]));
+    await expect(requiredCaptions(document.body)).toEqual(expect.arrayContaining(["Name", "Record type", "2. What each one must have"]));
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
     await userEvent.click(dialog.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(args.onSave).toHaveBeenCalledWith({ ...args.draft, refuse_link: true }));
@@ -67,7 +67,7 @@ export const ShowsWhyTheRuleIsRefused: Story = {
 
 /** A rule is enforced at every point the policy enables until points are chosen, and the choice is saved. */
 export const ChoosesWhereARuleIsEnforced: Story = {
-  args: { draft: { ...buildRule(), enforce_at: null } },
+  args: { draft: { ...buildRule(), level: "required", enforce_at: null } },
   play: async ({ args }) => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("button", { name: "Enforced at" })).toHaveTextContent("Every point the policy enables");
@@ -81,7 +81,7 @@ export const ChoosesWhereARuleIsEnforced: Story = {
 
 /** A stored rule opens with the points it names. */
 export const ShowsTheStoredPoints: Story = {
-  args: { initial: buildRule({ enforce_at: ["manual_approval", "automated_approval"] }) },
+  args: { initial: buildRule({ level: "required", enforce_at: ["manual_approval", "automated_approval"] }) },
   play: async () => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("button", { name: "Enforced at" })).toHaveTextContent("Manual approvals, Automated approvals");
@@ -90,7 +90,7 @@ export const ShowsTheStoredPoints: Story = {
 
 /** A new rule refuses a link that exceeds a maximum unless the choice is cleared, and the choice is saved. */
 export const ChoosesWhetherALinkIsRefused: Story = {
-  args: { draft: { ...buildRule(), refuse_link: undefined } },
+  args: { draft: { ...buildRule(), level: "required", refuse_link: undefined } },
   play: async ({ args }) => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     const box = dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" });
@@ -103,7 +103,7 @@ export const ChoosesWhetherALinkIsRefused: Story = {
 
 /** A rule stored before the option existed opens with it off. */
 export const ShowsTheStoredRefusal: Story = {
-  args: { initial: buildRule({ refuse_link: false }) },
+  args: { initial: buildRule({ level: "required", refuse_link: false }) },
   play: async () => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" })).not.toBeChecked();
@@ -132,5 +132,21 @@ export const SaysWhyThePreviewFailed: Story = {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await userEvent.click(dialog.getByRole("button", { name: "Preview results" }));
     await expect(await dialog.findByText("The rule limit is reached.")).toBeInTheDocument();
+  },
+};
+
+/** A new rule names itself from what it requires and states the rule in one sentence; the choices of a Blocking rule follow the level. */
+export const StatesTheRuleAndShowsOnlyWhatApplies: Story = {
+  args: { draft: { ...buildRule(), name: "", level: "informational" } },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("textbox", { name: "Name" })).not.toHaveValue("");
+    await expect(dialog.getByRole("status")).toHaveTextContent(/^Every .* must have .*\. One that does not is reported\.$/);
+    await expect(dialog.queryByRole("button", { name: "Enforced at" })).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("radio", { name: "Blocking" }));
+    await expect(dialog.getByRole("button", { name: "Enforced at" })).toBeInTheDocument();
+    await expect(dialog.getByRole("status")).toHaveTextContent("can be refused a baseline or an approval");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), " typed");
+    await expect((dialog.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toMatch(/ typed$/);
   },
 };

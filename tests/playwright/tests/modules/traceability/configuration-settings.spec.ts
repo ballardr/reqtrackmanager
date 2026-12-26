@@ -33,18 +33,18 @@ test.describe("Configuration settings", () => {
       await create.getByRole("button", { name: "Create" }).click();
       await expect(page.getByRole("heading", { name: profileName })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Configuration" }).click();
+      await page.getByRole("tab", { name: "Required setup" }).click();
       await page.getByRole("button", { name: "Add requirement" }).click();
-      const dialog = page.getByRole("dialog", { name: "Add requirement" });
-      await dialog.getByRole("combobox", { name: /Requires/ }).selectOption({ label: "Setting" });
+      await page.getByRole("menuitem", { name: "Require a setting value" }).click();
+      const dialog = page.getByRole("dialog", { name: "Require a setting value" });
       await dialog.getByRole("combobox", { name: /^Setting/ }).selectOption({ label: "Terminology" });
       await dialog.getByRole("textbox", { name: "Stage" }).fill("Horizon");
-      await dialog.getByRole("combobox", { name: "Action" }).selectOption({ label: "Apply and lock" });
+      await dialog.getByRole("radio", { name: "Set and lock" }).check();
       await dialog.getByRole("button", { name: "Add" }).click();
       await page.getByRole("button", { name: "Save" }).click();
       await expect(page.getByText("Configuration requirements saved.")).toBeVisible();
       await expect(page.getByRole("list", { name: "Configuration requirements" }))
-        .toContainText("Required · Apply and lock · Stage: Horizon");
+        .toContainText("Blocking · Set and lock · Stage: Horizon");
     });
 
     await test.step("the project holds the value and its field is unavailable with the reason", async () => {
@@ -64,7 +64,7 @@ test.describe("Configuration settings", () => {
     });
   });
 
-  test("a setting that can only be checked offers no action", async ({ page }) => {
+  test("a setting that can only be checked offers no action choice", async ({ page }) => {
     const { org } = await setUpOrg(page, "ConfigCheckOnly", false, MODULE_NAME);
     await page.goto(`/orgs/${org.id}/admin`);
     await selectOrgAdminGroup(page, "Profiles", "Governance");
@@ -72,11 +72,12 @@ test.describe("Configuration settings", () => {
     const create = page.getByRole("dialog", { name: "New profile" });
     await create.getByLabel("Name").fill(`Check only ${Date.now()}`);
     await create.getByRole("button", { name: "Create" }).click();
-    await page.getByRole("tab", { name: "Configuration" }).click();
+    await page.getByRole("tab", { name: "Required setup" }).click();
     await page.getByRole("button", { name: "Add requirement" }).click();
-    const dialog = page.getByRole("dialog", { name: "Add requirement" });
-    await dialog.getByRole("combobox", { name: /Requires/ }).selectOption({ label: "Setting" });
+    await page.getByRole("menuitem", { name: "Require a setting value" }).click();
+    const dialog = page.getByRole("dialog", { name: "Require a setting value" });
     await dialog.getByRole("combobox", { name: /^Setting/ }).selectOption({ label: "AI approvals" });
-    await expect(dialog.getByRole("combobox", { name: "Action" })).toBeDisabled();
+    await dialog.getByRole("combobox", { name: /Required value/ }).selectOption({ index: 1 });
+    await expect(dialog.getByRole("radiogroup", { name: "When a project does not hold the value" })).toHaveCount(0);
   });
 });

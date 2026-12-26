@@ -802,3 +802,35 @@ def test_the_approval_rows_are_template_configuration():
     assert module is not None and module.project_bundle_hooks is not None
     hooks = module.project_bundle_hooks
     assert {bundle.CHOICES_KEY, bundle.APPROVAL_POLICIES_KEY} <= set(hooks.template_configuration_keys)
+
+
+def test_the_general_row_names_approvers_until_a_type_has_a_row_of_its_own(client, admin_token):
+    org, token = _setup(client, admin_token, "Approval General Org")
+    project = create_project(client, token, org["id"], "Approval General")
+    profile = _create(client, token, org["id"], "Regulated", mode="enforced")
+    _set_profile(client, token, org["id"], profile["id"], "*", [{"kind": "project", "key": "project_manager"}])
+    assert _effective(client, token, project["id"], "requirement") == [("project", "project_manager", ("Regulated",))]
+    assert _entry(_policy(client, token, project["id"]), "requirement")["specific"] is False
+
+    _set_profile(client, token, org["id"], profile["id"], "requirement", [{"kind": "project", "key": "stakeholder"}])
+    assert _effective(client, token, project["id"], "requirement") == [("project", "stakeholder", ("Regulated",))]
+    assert _effective(client, token, project["id"], "change_request") == [("project", "project_manager", ("Regulated",))]
+
+
+def test_a_token_cannot_loosen_a_general_restriction_with_a_row_for_one_type(client, admin_token):
+    org, token = _setup(client, admin_token, "Approval General Token Org")
+    create_project(client, token, org["id"], "Approval General Token")
+    profile = _create(client, token, org["id"], "Regulated", mode="enforced")
+    restrict = {"roles": [{"kind": "project", "key": "project_manager"}], "only_these_may_approve": True}
+    resp = client.put(_profile_url(org["id"], profile["id"], "/*"), json=restrict, headers=auth_headers(token))
+    assert resp.status_code == 200, resp.text
+    created = client.post(
+        "/api/v1/me/pats", json={"name": "t", "allowed_organization_ids": [org["id"]]}, headers=auth_headers(token),
+    )
+    assert created.status_code == 201, created.text
+    pat = auth_headers(created.json()["token"])
+    loosen = {"roles": [{"kind": "project", "key": "stakeholder"}]}
+    refused = client.put(
+        _profile_url(org["id"], profile["id"], "/requirement"), json=loosen, headers=pat,
+    )
+    assert refused.status_code == 403, refused.text

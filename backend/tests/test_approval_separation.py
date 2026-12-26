@@ -423,7 +423,7 @@ def test_changes_are_audited_with_the_values_before_and_after(client, admin_toke
             "before": {"separate_approver": None}, "after": {"separate_approver": True},
         }
         assert by_action["organization_updated"].detail == {
-            "artefact_type": "risk", "required": True, "before": {"required": False}, "after": {"required": True},
+            "artefact_type": "risk", "required": True, "before": {"required": None}, "after": {"required": True},
         }
         assert by_action["exemption_added"].organization_control is True
     finally:
@@ -585,3 +585,31 @@ def test_a_risk_acceptance_follows_the_setting(client, admin_token):
     assert _put_project(client, token, project["id"], "risk", False).status_code == 200
     assert _move(client, token, project["id"], risk["id"], "accepted", comment="Signed off").status_code == 200
     assert _status(client, token, project["id"], "risk", risk["id"])["self_approved"] is True
+
+
+def test_the_general_rule_covers_every_type_without_a_rule_of_its_own(client, admin_token):
+    org, project, token = _setup(client, admin_token, "Separation General Org")
+    assert _put_org(client, token, org["id"], "*", True).status_code == 200
+    payload = _get_project(client, token, project["id"])
+    assert payload["types"][0]["artefact_type"] == "*"
+    assert _entry(payload, "requirement")["separate"] is True and _entry(payload, "requirement")["specific"] is False
+
+    # A type the organisation excepts is not bound, and removing its rule binds it again.
+    assert _put_org(client, token, org["id"], "requirement", False).status_code == 200
+    assert _entry(_get_project(client, token, project["id"]), "requirement")["separate"] is False
+    assert _entry(_get_project(client, token, project["id"]), "risk")["separate"] is True
+    assert _put_org(client, token, org["id"], "requirement", None).status_code == 200
+    assert _entry(_get_project(client, token, project["id"]), "requirement")["separate"] is True
+
+    # An exemption from the general rule covers a type with no rule of its own.
+    assert _exempt(client, token, org["id"], "*", project["id"]).status_code in (200, 201)
+    assert _entry(_get_project(client, token, project["id"]), "risk")["separate"] is False
+
+
+def test_a_projects_general_choice_applies_until_a_type_has_its_own(client, admin_token):
+    _, project, token = _setup(client, admin_token, "Separation General Project Org")
+    assert _put_project(client, token, project["id"], "*", True).status_code == 200
+    assert _entry(_get_project(client, token, project["id"]), "requirement")["separate"] is True
+    assert _put_project(client, token, project["id"], "requirement", False).status_code == 200
+    assert _entry(_get_project(client, token, project["id"]), "requirement")["separate"] is False
+    assert _entry(_get_project(client, token, project["id"]), "risk")["separate"] is True

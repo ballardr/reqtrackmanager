@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../../testing/addRecordType";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
@@ -29,7 +30,18 @@ export const ShowsEachRecordTypesSettings: Story = {
     await expect(within(row).getByText("90")).toBeInTheDocument();
     await expect(within(row).getByText("14")).toBeInTheDocument();
     await expect(within(row).getByText("Dana Whitfield")).toBeInTheDocument();
-    const risk = canvas.getByRole("cell", { name: "Risk" }).closest("tr")!;
+    await expect(canvas.queryByRole("cell", { name: "Risk" })).not.toBeInTheDocument();
+  },
+};
+
+/** A type with no settings of its own takes a row when it is added, and its editor opens. */
+export const AddingARecordTypeOpensItsEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await addRecordType(canvas, "Risk");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit review settings: Risk" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    const risk = (await canvas.findByRole("cell", { name: "Risk" })).closest("tr")!;
     await expect(within(risk).getAllByText("Not set")).toHaveLength(3);
   },
 };

@@ -35,7 +35,7 @@ export function ReportRunsIndicator() {
         <button
           ref={triggerRef}
           type="button"
-          className="btn btn-quiet"
+          className="btn btn-quiet btn-icon"
           style={{ position: "relative" }}
           aria-label={label}
           aria-haspopup="dialog"

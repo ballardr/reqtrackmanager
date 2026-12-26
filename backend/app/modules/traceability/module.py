@@ -32,7 +32,7 @@ Registered contributions:
   (`approval_policy`: the roles and groups that may approve a record type), the review policy (`review_policy`: the interval,
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
-  sub-component is effective; and the link guard (`link_guard`: refuses a link that breaks a Required rule when it is made),
+  sub-component is effective; and the link guard (`link_guard`: refuses a link that breaks a Blocking rule when it is made),
   in force with the rules part.
 - `hold_provider` (`hold`): an Enforced profile keeps the module and every part switched on in the projects it applies
   to, and the control of project policy keeps on the parts of the kinds a project is not allowed to define.
@@ -42,7 +42,7 @@ Registered contributions:
   (`definition_kinds`).
 - `managed_group_providers` (`required_groups`): the organisation groups and defined project groups a profile requires
   of the projects it applies to, granted and locked by core (`services.managed_grants`).
-- `baseline_check_providers`: the required-fields, required-approvals and Required traceability rule checks
+- `baseline_check_providers`: the required-fields, required-approvals and Blocking traceability rule checks
   (`baseline_checks`); a check runs only where a baseline policy enables it, before a baseline or an approval.
 - Roles: Governance Manager and Traceability Manager, each as a project role and an organisation role (the organisation
   role also holds the project atom, so it manages every project's policy).

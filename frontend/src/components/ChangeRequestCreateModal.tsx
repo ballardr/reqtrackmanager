@@ -39,6 +39,7 @@ import { FormGrid, FormGridFull } from "./FormGrid";
 import { InlineSelect, LabeledSelect } from "./LabeledSelect";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { Modal } from "./Modal";
+import { RadioGroupField } from "./RadioGroupField";
 import { PrimaryPlaceField } from "./PrimaryPlaceField";
 import { PrincipalPicker } from "./PrincipalPicker";
 import { ProposedLinksEditor } from "./ProposedLinksEditor";
@@ -382,20 +383,13 @@ export function ChangeRequestCreateModal({
   return (
     <Modal title={strings.changeRequests.newChangeRequest} onClose={onClose} size="lg">
     <div className="stack">
-      <div className="row">
-        <label>
-          <input
-            type="radio"
-            checked={kind === "modify_requirement"}
-            onChange={() => setKind("modify_requirement")}
-          />{" "}
-          {strings.changeRequests.kindModify}
-        </label>
-        <label>
-          <input type="radio" checked={kind === "new_requirement"} onChange={() => setKind("new_requirement")} />{" "}
-          {strings.changeRequests.kindNew}
-        </label>
-      </div>
+      <RadioGroupField
+        label={strings.changeRequests.kindLegend} helpNotNeeded value={kind} onChange={setKind}
+        options={[
+          { value: "modify_requirement", label: strings.changeRequests.kindModify },
+          { value: "new_requirement", label: strings.changeRequests.kindNew },
+        ]}
+      />
 
       {kind === "modify_requirement" ? (
         <>

@@ -14,9 +14,9 @@ import type { BadgeTone } from "../../api/types";
 export type RuleLevel = "informational" | "warning" | "required";
 
 export const RULE_LEVEL_LABEL: Record<RuleLevel, string> = {
-  informational: "Informational",
+  informational: "Note",
   warning: "Warning",
-  required: "Required",
+  required: "Blocking",
 };
 
 export const RULE_LEVEL_TONE: Record<RuleLevel, BadgeTone> = { informational: "muted", warning: "warning", required: "danger" };
@@ -71,7 +71,7 @@ export const ENFORCEMENT_POINT_LABEL: Record<EnforcementPoint, string> = {
   automated_approval: "Automated approvals",
 };
 
-/** Every point a Required rule can be enforced at, in the order the screens list them. */
+/** Every point a Blocking rule can be enforced at, in the order the screens list them. */
 export const ENFORCEMENT_POINTS: readonly EnforcementPoint[] = ["stage_baseline", "manual_baseline", "manual_approval", "automated_approval"];
 
 export type NotEnforcedReason =
@@ -206,9 +206,9 @@ export interface Rule {
   sort_order: number;
   applies_when: RuleNode | null;
   requires: RuleNode;
-  /** The points a Required rule is enforced at; `null` for every point the baseline policy enables. */
+  /** The points a Blocking rule is enforced at; `null` for every point the baseline policy enables. */
   enforce_at: EnforcementPoint[] | null;
-  /** A link that would take a requirement past its maximum is refused when it is made (a Required rule only). */
+  /** A link that would take a requirement past its maximum is refused when it is made (a Blocking rule only). */
   refuse_link: boolean;
   problems: string[];
   created_at: string;

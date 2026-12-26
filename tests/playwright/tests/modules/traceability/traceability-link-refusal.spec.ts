@@ -57,8 +57,8 @@ test.describe("Traceability link refusal", () => {
       expect(rule.refuse_link).toBe(true);
       await link(first);
       const refused = await link(second, 409);
-      expect(refused.detail).toContain(`traceability rule "${RULE_NAME}"`);
-      expect(refused.detail).toContain("allows at most 1");
+      expect(refused.detail.message).toContain(`traceability rule "${RULE_NAME}"`);
+      expect(refused.detail.message).toContain("allows at most 1");
     });
 
     await test.step("the rule dialog shows the option on, and clearing it saves", async () => {

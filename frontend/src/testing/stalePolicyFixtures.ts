@@ -28,7 +28,7 @@ export function buildStaleRow(overrides: Partial<StaleRow> = {}): StaleRow {
 export function buildStaleEffective(overrides: Partial<StaleEffective> = {}): StaleEffective {
   return {
     artefact_type: "requirement", label: "Requirement", remind_after_days: 14, abandon_after_days: 60, post_comment: false,
-    remind_source: "organization", abandon_source: "organization", profile_names: [], ...overrides,
+    remind_source: "organization", abandon_source: "organization", profile_names: [], specific: true, ...overrides,
   };
 }
 

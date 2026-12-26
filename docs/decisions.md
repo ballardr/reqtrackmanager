@@ -28142,3 +28142,147 @@ Measured with `scripts/measure_toolsets.py` on 2026-12-24: **276 tools (67,820 t
 ### Review (Decided by: Agent)
 
 SOC 2 identify, verify, remediate: the new tools only proxy existing routes, so the caller's role, project and organisation scope, approval gates, the AI-approval opt-in and audit events are the routes' own; no route, permission, secret or log field is added. The comment tools post through the module's own comment route. Temporary tokens were revoked and the throwaway database dropped after the runs.
+
+## Platform review, December 2026 (second review): Phase 21b, tables never paint the card surface off a card (2026-12-24)
+
+Review finding 1 of the Phase 21 review (**Decided by: User**: "there are still tables with white backgrounds when not on a card; it should never happen; rule it as bad in the style guide and fix it; review all tables").
+
+### Finding (Decided by: Agent)
+
+- A sticky first column (`directory-table-floor`, set by `DirectoryColumn.minWidth`, so the Name column of Engagements, People and others) was filled with `--color-surface` so scrolled content hides behind it; on the page, where the other columns are transparent, it read as a white column. The folder-tree lists (`FolderTreeList`: header, rows, hover) filled `--color-surface` the same way. The two hover tints (`--color-surface-alt`) were almost the page colour, so a hover was invisible off a card.
+- Method: a read of the computed colour of every table, row and cell against the colour behind it (`tableGroundViolations`), over the 51 pages of the first project's rail and administration groups in the running stack, then every one of the 7,265 Storybook stories. Before the change: three pages (People, Engagements, report setup) and 22 of 23 `FolderTreeList` stories reported; after it: none, in both themes. Storybook then found one more: the report grid editor draws the printed page (black on white in both themes) and is exempt with a stated reason (`data-table-ground-ok`).
+
+### What was built
+
+- `--ground` (`theme.css`): the page colour by default, the card surface inside `.card` (dialogs, side panels and popovers are `.card`). The sticky column fills with it; the folder tree's rows, band and hover are `--ground` or a mix of a text or primary colour into it.
+- Style guide "Pattern: table ground" and a `CLAUDE.md` rule. `scripts/check_table_ground.py` (stylesheet rules, empty baseline; `backend/tests/test_table_ground.py`, 11 cases) and `frontend/src/testing/tableGround.ts`, run after every story in `.storybook/preview.tsx` (`parameters.tableGroundMayDiffer` for a story that shows the defect).
+- Stories `FloorColumnTakesItsGround` and `WhiteCellOffACardIsReported`; `tests/playwright/tests/table-ground.spec.ts` reads every rail page of the first project in the light and dark themes.
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: stylesheet and test changes only; no authentication, authorisation, secret, audit, retention or tenant path is touched and nothing is logged.
+
+## Platform review, December 2026 (second review): Phase 21c, header icon spacing and navigation row density (2026-12-26)
+
+Review finding 2 (**Decided by: User**: the borderless header icons feel too spaced, the navigation rows may be too far apart vertically; compare with other platforms).
+
+### Measured and compared (Decided by: Agent)
+
+| | Before | After | Reference |
+| --- | --- | --- | --- |
+| Header icon button | 47 by 36px (the quiet variant kept the text button's 14px side padding) | 36 by 36px (`btn-icon`) | Carbon's UI shell uses 48px square header actions in a 48px bar ([style](https://carbondesignsystem.com/components/UI-shell-header/style)); ours sits in a 56px bar, so 36px is 64% of the bar height, in step with that |
+| Space between header icons | 8px (55px between icon centres) | 4px (40px) | Carbon's header actions touch (no gap); a borderless control needs no gutter because its hover tint is its edge |
+| Navigation row | 36.5px high, 38.9px pitch | 31.7px high (32px), 34px pitch | Carbon's side navigation items are 2rem (32px) ([style](https://carbondesignsystem.com/components/UI-shell-left-panel/style/), the v10 table; the current page was not re-checked) |
+
+The Carbon figures were read from its documentation. The sizes of other products (GitHub's and Atlassian's navigation and header controls, Linear's and Notion's sidebars) were recalled from use, not measured, and are not cited; a search for them returned no pixel values. 32px rows are the common step of dense navigation lists, and the product's own small button is 28px and its medium 36px, so a 32px row sits between its two control heights.
+
+### What was built
+
+- `theme.css`: `--nav-item-pad-y: 0.3rem` replaces the 0.45rem vertical padding of `.nav-link` and `.nav-link-row` (the in-page resource menu reuses `.nav-link`, so administration menus match); `.app-header__actions` gaps with `--space-1`; the phone-width padding override for header buttons is removed because `btn-icon` sets the size.
+- Header controls (`Layout` help and Sign out, `HeaderSearch` open, submit and close, `NotificationBell`, `ReportRunsIndicator`) are `btn btn-quiet btn-icon`.
+- Style guide "Pattern: button chrome" gains the density rule; `header-chrome.spec.ts` asserts the 36px squares, the 4px gaps and the 32px rows. Storybook stories of the header, layout, navigation and resource menu pass (106 tests); `check_button_chrome.py` is clean.
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: stylesheet and class names only; no authentication, authorisation, secret, audit, retention or tenant path is touched.
+
+## Platform review, December 2026 (second review): Phase 21d, organisation Lifecycles as tables with exemptions per row (2026-12-26)
+
+Review finding 3 (**Decided by: User**: the organisation Lifecycles page is very long with little content; a table, or another better format, for the general and per-type settings, with exemptions per row).
+
+### Design (Decided by: Agent)
+
+- The page held a settings group per record type (a checkbox per optional state, an "Exempt projects" list and an "Exempt a project" button each), one more for the ban on skipping steps, and one per record type in Approval: 17 groups under Rules and 10 under Approval at the Solstice Robotics organisation, most of each being a repeated heading, rule and button.
+- Each is now one `PolicyTable` (the shared policy-table pattern in the style guide, so sorting, the URL sort, the column help and the row menu are already there): **Rules** has a first row "All record types" holding "Do not allow skipping steps" and one row per record type holding its "Require ..." checkboxes; **Approval** has a row per record type holding the "Project decides" or "Required for every project" select. Both have an "Exempt projects" column (`ExemptionCell`: one entry per project, with a mark for those that include nested projects) and one row menu (`exemptionMenuItems`): "Exempt a project", and "Remove an exemption" listing each exempt project. The Approval exempt column and menu appear only on a row that is required, as before (an exemption of a rule that is not in force has nothing to lift).
+- Kept as one table with a first "All record types" row rather than a separate skipping-steps table, because the rule is the same kind of thing (a rule with exemptions) and the exemption column and menu then need no second implementation. The row sorts with the others (a header click orders it by name or by the rule), which is acceptable for a first row whose name sorts first.
+- The per-row `(?)` on each checkbox and select moved to the column heading (`strings.help.lifecycleOrgRules`, `approvalSeparationOrganization`, `lifecycleOrgExempt`), which describes every option in one place; the checkboxes pass `helpNotNeeded`. The two approval help texts for "organisation administrators only" types merged into one that names the variation.
+- `PolicyTable` gained `PolicyColumn.help` and `fixedWidth` (the two tables on one page line their columns up), and starts cells at the top of a tall row (`alignTop`), so a checkbox stays level with the kebab when an exempt cell lists several projects. The exempt-project dialog (`ExemptionDialog`), the API calls and the server rules are unchanged: no authorisation, enforcement or audit behaviour moves, only where a person clicks.
+
+### Verification
+
+- Storybook: `OrgLifecyclesPanel` (including a new story that the rules are one table), `OrgApprovalSeparationSection` (long-text stress passes with exemptions of long names), `PolicyTable`, and 47 files and 414 tests across every policy, lifecycle, approval, stale-record, profile and organisation-administration story. The new `testing/rowMenu.ts` helper opens a row menu and chooses an entry (including one under a parent row).
+- Playwright (`--no-deps`): `lifecycle-states`, `lifecycle-skip` and `approval-separation` specs updated to the row menu and passing.
+- The two `e2e-workflows` change request approval specs matched the same file filter and failed at login because the dev stack holds the demo data, not the e2e dataset's personas; they are unrelated to this change.
+
+### Review (Decided by: Agent)
+
+SOC 2 identify, verify, remediate: the organisation's lifecycle requirements, the ban on skipping steps and the separate-approver requirement are governance controls, so the review checked that nothing in them weakened. The same endpoints are called with the same arguments (the old and the new story assertions name the same calls), a project already exempt is still not offered in the dialog, removal still goes through the same call, and the Approval exemption stays limited to a required type. No server code, permission, audit event or retention path is touched, so no control or known gap changes.
+
+## Platform review, December 2026 (second review): Phase 21e, a tab strip scrolls on one line (2026-12-26)
+
+Review finding 4 (**Decided by: User**: tabs must not wrap onto a second line; the strip slides sideways to reach the rest).
+
+### Design
+
+- **Arrows and a fade at each edge with hidden tabs; nothing when all tabs fit (Decided by: User)**, chosen over a fade alone (no obvious way to scroll with a mouse that cannot scroll sideways) and over an additional menu of all tabs (another control on the strip).
+- All of it is in the shared `Tabs` component, the only tab strip in the product, so page tabs, administration pages, the record side panel and dialogs behave alike and no call site changed (**Decided by: Agent**).
+- The arrows are chevrons, the one use that does not open a choice; the exception is stated in the style guide and `CLAUDE.md`. They sit outside the tablist and the Tab order, since the arrow keys already reach every tab, and carry a label and tooltip (**Decided by: Agent**).
+- The selected tab is brought into view by scrolling the strip only, never the page, on load, on selection and on a change of width. A manual scroll is otherwise left alone.
+- The rule under the tabs is an inset shadow and the focus outline is drawn inside the tab, because a scrolling box clips what lies outside it.
+
+### Verification
+
+- Storybook: full suite, 882 files and 7,270 tests; new stories for one line, the two arrows, the selected tab under keyboard moves, a card in the dark theme and a strip that fits.
+- Playwright: `tab-strip.spec.ts` (a governance profile at 700px and 390px: one line, no page scroll, arrows reach the last tab, a tab named by the address is in view after reload), three repeats, all passing. Screenshots read in both themes.
+- Type check, lint and the source checks pass.
+- The documentation website does not describe how tab strips lay out, so it is unchanged.
+
+No authentication, authorisation, data or logging path is touched.
+
+## Platform review, December 2026 (second review): Phase 21f, profile project lists have search and filters (2026-12-26)
+
+Review finding 5 (**Decided by: User**: the "Effect on projects" list of a governance profile is one long list and needs search and useful filters).
+
+### Design
+
+- The list is a `FilteredList`: a search by project name or code, and filters for Outcome, Applies (Yes, In part, No: module off in the project, No) and Project choice, with chips, a count of matches against all and an empty state. Sort, search and filters are in the address (**Decided by: Agent**, following the plan's scope).
+- The ten-row cap with Show all stays, applied to the matching rows (**Decided by: Agent**: it is the shared pattern for a list inside a page).
+- No column chooser and no nesting filter: the table has four data columns and does not show nesting (**Decided by: Agent**).
+- A row shows the project code as a muted suffix, so a search by code is visibly matched. The profile detail response gains `project_code` on each reached project; the branch's own API, so no compatibility shim (**Decided by: Agent**).
+- The same gap on the page (**Decided by: Agent**): Exemptions has a search by project or reason, and the chosen projects of Reach (also in the profile form) gain a search and the cap once more than ten are chosen.
+- Not changed: the exempt-project cells of the organisation's Lifecycles and Approval tables, which are a value inside a row rather than a list (**Decided by: Agent**).
+
+### Verification
+
+- Backend: the profile tests assert the project code; `check_mypy.py` at zero.
+- Storybook: new stories for the effect search and filters, the exemption search and a long chosen-project list; the profile stories and their long-text checks pass.
+- Playwright: `modules/traceability/profile-effect.spec.ts` (search by code and name, kept after reload, a filter with no match), four repeats, and the existing governance layout and governance specifications, against the rebuilt stack.
+
+### Review
+
+SOC 2 identify, verify, remediate: the added `project_code` is returned by the same route, under the same right, for the same projects whose names it already returned; no write path, permission, audit event or retention path changes. No control or known gap changes.
+
+## Platform review, December 2026 (second review): Phases 21g and 21i, plain-language policy forms and finding the rule builder (2026-12-26)
+
+Review findings 6 and 8. Both concern forms that are hard to understand while still needing to build a policy.
+
+- **The Add requirement form asks one intent per dialog (Decided by: User).** Add requirement is a menu: Require a module, Require a setting value, Require a check to pass. The confusing parts named by the user were the purpose of a requirement, the Level and the Requires, Module and Part fields. Part is shown only for a module that has parts. The action and level are radio groups that state each option's effect, and a sentence states what the requirement will do (**Decided by: User**, by approving the preview).
+- **Level names (Decided by: User): Note, Warning, Blocking**, for configuration requirements and traceability rules alike, in screens, reports, exports' readable summaries, search and documentation. Stored keys (`informational`, `warning`, `required`), API values and policy files are unchanged.
+- **Action names (Decided by: User).** A module: Report only, Turn on once, Turn on and lock. A setting: Report only, Set once, Set and lock.
+- **The New rule form asks in the order a rule is thought of (Decided by: User):** which records, what each must have, what happens if one does not, name; with a summary sentence. **Agent:** a new rule without a name is named from its record type and requirement until one is typed; Enforced at and the link refusal choice show only for a Blocking rule and keep their values otherwise (both act on no other level).
+- **Finding the builder (Decided by: User, all three):** the Rules tab is second on a profile; the profile's Overview lists What this profile sets with an add control per kind; the project's Governance overview offers Add a rule for a record type. A shortcut uses the `add` address parameter (`hooks/useAddRequest`), removed once read. The order of the other tabs is unchanged.
+- **Shared radio group (Agent).** `RadioGroupField`, also used by the change request kind and the navigation scope choices. The style guide records it as the one place an option's effect stays on screen.
+- **Time, bundles, users and groups:** no stored field, table or person field changes, so no migration, bundle or seed change. No authorisation path changes: the shortcuts open dialogs whose routes keep their own gates.
+
+
+## Platform review, December 2026 (second review): Phases 21h, 21j and 21k, general policy rows, tab order and where UI rules live (2026-12-26)
+
+Review findings 7, 9 and 10.
+
+### 21h: a general row, then only the types added
+
+- **Decided by: User.** A per-type policy is a general "All record types" row plus rows added on purpose. A type's own row is used whole and the general row is ignored for that type. Approval, Review, inactivity thresholds, approval separation and skipping steps have a general row; Required states (and a baseline's required fields) list only the types added.
+- **Agent.** The general row is the artefact type `*`, as thresholds already used. Each source (a profile, a project, an ancestor) resolves its own row for the type, else its own general row; sources then combine as before. A general approval row takes no sub-type. `scripts/check_policy_tables.py` fails a `PolicyTable` that does not filter its rows. Adding a row saves nothing until its editor is saved.
+- **Agent.** The organisation's approval separation can now state a type is *not* required while the general rule requires it: `organization_approval_separation_requirements.required` (migration 0252). `required: null` removes a type's rule; this changes the released request shape, which `false` previously used to remove the row.
+- **Security review (identify, verify, remediate).** Approval policy and separation are authorisation settings. Identified: a type row could replace a general "only these may approve" restriction, letting a personal access token loosen it through a type row. Verified by test: the loosening guard expands a general restriction to every record type, so the token is refused with 403. No permission or route gate changes; audit events are unchanged in kind, and a removed organisation rule records `required: null` as its earlier value. Project and organisation bundles and the policy files carry general rows and "not required" rules.
+
+### 21j: tabs
+
+- **Decided by: User.** At most about seven tabs, ordered by use. The profile page's tabs are merged to seven: Overview, Rules, Matrices, Approval, Lifecycle and review, Baseline, Required setup. A tab panel may carry a heading where its use could be confused; a page never does. Other tab strips are changed only where they break the rule; none did.
+- **Agent.** The released addresses `?tab=lifecycle`, `?tab=review` and `?tab=groups` still open their part.
+
+### 21k: UI rules live in the style guide
+
+- **Decided by: User.** UI and UX rules are held in `docs/ux-style-guide.md` (its "Checklist for new and changed UI"); `CLAUDE.md` states once that the guide is binding. **Agent:** a `frontend-ui` project skill loads it, and "Formal Wording" stays in `CLAUDE.md` because it also governs documentation, reports and API text.
+
+**Found on the way and fixed (Agent).** `tests/test_template_content.py` called the retired `/archive` route and now ends a record through `tests.record_urls.end_record`. `tests/test_lifecycle_state_kinds.py` expected Strategy to keep an `approved` state beside `active`; approval is the move into Active.

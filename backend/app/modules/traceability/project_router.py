@@ -380,7 +380,7 @@ def _approval_response(db: Session, project: Project, user: User) -> ProjectAppr
                 effective=[source(e) for e in p.effective.approvers],
                 only_these_may_approve=p.effective.only, restricted_by=list(p.effective.restricted_by),
                 covers_change_requests=p.effective.only and p.effective.change_requests, no_approver=p.no_approver,
-                subtypes=[subtype_out(sub) for sub in p.subtypes], subtype_options=list(p.subtype_options),
+                subtypes=[subtype_out(sub) for sub in p.subtypes], subtype_options=list(p.subtype_options), specific=p.specific,
             )
             for p in entries
         ],
@@ -433,7 +433,7 @@ def _review_response(db: Session, project: Project, user: User) -> ProjectReview
         types=[
             ProjectReviewTypeOut(
                 artefact_type=p.review_type.artefact_type, label=p.review_type.label, module_key=p.review_type.module_key,
-                own=None if p.own is None else review_settings_out(db, p.own), inherited_from=p.inherited_from,
+                own=None if p.own is None else review_settings_out(db, p.own), inherited_from=p.inherited_from, specific=p.specific,
                 effective=EffectiveReviewOut(
                     interval_days=p.effective.interval_days, interval_source=p.effective.interval_source,
                     lead_days=p.effective.lead_days, lead_source=p.effective.lead_source,

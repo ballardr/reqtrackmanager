@@ -56,7 +56,7 @@ test.describe("Traceability far-end conditions", () => {
       await chooser.getByRole("combobox", { name: "Linked record type" }).selectOption({ label: "Requirement" });
       await chooser.getByRole("button", { name: "Continue" }).click();
       const dialog = page.getByRole("dialog", { name: "New rule" });
-      await expect(dialog.getByRole("combobox", { name: "Level" })).toHaveValue("required");
+      await expect(dialog.getByRole("radio", { name: "Blocking" })).toBeChecked();
       await expect(dialog.getByRole("button", { name: "Enforced at", exact: true })).toHaveText(/Manual approvals, Automated approvals/);
       await expect(dialog.getByRole("combobox", { name: "Requires 1: approval of linked record" })).toHaveValue("not_approved");
       await dialog.getByRole("button", { name: "Create" }).click();

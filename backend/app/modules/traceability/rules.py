@@ -283,7 +283,7 @@ def create_rule(
         applies_when: The scope tree document, or `None`.
         requires: The requirement tree document.
         enforce_at: The `EnforcementPoint` values the rule is enforced at, or `None` for every point the baseline policy enables.
-        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Required rule only).
+        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Blocking rule only).
             A new rule refuses by default; an imported rule of an earlier export, which has no such field, is passed `False`.
         audited: Whether to record an audit event; a bundle import passes `False` because the import is the recorded act.
 

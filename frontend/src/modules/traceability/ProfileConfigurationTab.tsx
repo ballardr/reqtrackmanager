@@ -5,7 +5,7 @@
  * of the projects it applies to, each with a level and, for a module or a setting, what is done beyond reporting.
  *
  * Responsibilities: read the profile's rows and edit them as one settings group with one Save (`SettingsForm`); offer Apply
- * now (after the rows are saved) to write the Apply once and Apply and lock values to the projects again.
+ * now (after the rows are saved) to apply to the projects again the requirements that turn a module on or set a value.
  *
  * Dependencies: `profileApi`, `ConfigurationSettingsFields`.
  */
@@ -16,6 +16,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { profileApi } from "./api";
 import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
@@ -34,6 +35,7 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
   const [failure, setFailure] = useState<string | null>(null);
   const [confirmApply, setConfirmApply] = useState(false);
   const { showToast } = useToast();
+  const addRequest = useAddRequest();
 
   const load = useCallback(async () => {
     try {
@@ -71,13 +73,14 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
       <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
         <ConfigurationSettingsFields
           rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
+          addRequest={addRequest === "module" || addRequest === "setting" || addRequest === "check" ? addRequest : undefined}
           extraActions={[...exportItems, ...(!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : [])]}
         />
       </SettingsForm>
       {confirmApply && (
         <ConfirmDialog
           title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}
-          message="Every Apply once and Apply and lock requirement of this profile is written again to the projects it reaches, replacing a value a project has changed since it was applied."
+          message="Every requirement of this profile that turns a module on or sets a value is applied again to the projects it reaches, replacing a value a project has changed since it was applied."
         />
       )}
     </>

@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../testing/addRecordType";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi, buildOrgSeparation, buildProjectSeparations } from "../testing/approvalSeparationFixtures";
+import { chooseRowMenuItem } from "../testing/rowMenu";
 import { freshArgs } from "../testing/freshArgs";
+import { withRouter } from "../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { OrgApprovalSeparationSection } from "./OrgApprovalSeparationSection";
@@ -21,6 +24,7 @@ const fakes = freshArgs({ api: () => buildApprovalSeparationApi(buildProjectSepa
 const meta: Meta<typeof OrgApprovalSeparationSection> = {
   title: "Components/OrgApprovalSeparationSection",
   component: OrgApprovalSeparationSection,
+  decorators: [withRouter("/")],
   beforeEach: fakes.beforeEach,
   args: {
     organizationId: "org-1",
@@ -37,10 +41,25 @@ export const RequiringASeparateApproverInEveryProject: Story = {
     const canvas = within(canvasElement);
     const select = await canvas.findByRole("combobox", { name: "Change request approval" });
     await expect(select).toHaveValue("decides");
-    await expect(canvas.queryByRole("button", { name: "Exempt a project" })).not.toBeInTheDocument();
     await userEvent.selectOptions(select, "required");
     await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", true));
     await expect(await canvas.findByRole("combobox", { name: "Change request approval" })).toHaveValue("required");
+  },
+};
+
+/** A type that follows the general rule takes a row when it is added, which saves nothing until a rule is chosen. */
+export const AddingAndRemovingATypeRow: Story = {
+  args: {
+    api: buildApprovalSeparationApi(buildProjectSeparations([]), [buildOrgSeparation({ own: null })]),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await addRecordType(canvas, "Change request");
+    await expect(args.api!.setRequired).not.toHaveBeenCalled();
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Change request approval" }), "required");
+    await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", true));
+    await chooseRowMenuItem(canvas, "Actions for Change request", "Remove record type row");
+    await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", null));
   },
 };
 
@@ -50,8 +69,8 @@ export const ExemptingAProjectFromTheRequirement: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("No project is exempt.")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Exempt a project" }));
+    await expect(await canvas.findByText("None")).toBeInTheDocument();
+    await chooseRowMenuItem(canvas, "Actions for Change request", "Exempt a project");
     const dialog = within(await within(document.body).findByRole("dialog"));
     await userEvent.selectOptions(await dialog.findByRole("combobox", { name: /Project/ }), "p-solo");
     await userEvent.click(dialog.getByRole("button", { name: "Exempt a project" }));
@@ -69,7 +88,7 @@ export const RemovingAnExemption: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Remove the exemption of Solo project" }));
+    await chooseRowMenuItem(canvas, "Actions for Change request", "Remove the exemption of Solo project", "Remove an exemption");
     await waitFor(() => expect(args.api!.removeExemption).toHaveBeenCalledWith("org-1", "change_request", "p-solo"));
   },
 };

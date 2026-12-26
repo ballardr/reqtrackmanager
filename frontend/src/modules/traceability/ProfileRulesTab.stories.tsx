@@ -10,7 +10,7 @@ const meta: Meta<typeof ProfileRulesTab> = {
   title: "Modules/Traceability/ProfileRulesTab",
   component: ProfileRulesTab,
   args: { orgId: "org-1", profileId: "profile-1" },
-  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/"), withToast()],
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withToast()],
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/rules/options") ? buildRuleOptions() : [buildRule()]));
     spyOn(api, "delete").mockResolvedValue(undefined as never);
@@ -19,9 +19,11 @@ const meta: Meta<typeof ProfileRulesTab> = {
 export default meta;
 
 type Story = StoryObj<typeof ProfileRulesTab>;
+const atList = withRouter("/");
 
 /** A profile's rule is deleted after a confirmation. */
 export const DeletesAProfileRule: Story = {
+  decorators: [atList],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Profile rules" });
@@ -35,6 +37,7 @@ export const DeletesAProfileRule: Story = {
 
 /** A template opens in the full editor, and nothing is saved before the editor's own Create. */
 export const StartsARuleFromATemplate: Story = {
+  decorators: [atList],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const page = within(document.body);
@@ -50,6 +53,7 @@ export const StartsARuleFromATemplate: Story = {
 
 /** The Export row writes the profile's rules to the policy file through the profile's own export route. */
 export const ExportsTheRules: Story = {
+  decorators: [atList],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Profile rules" });
@@ -63,5 +67,13 @@ export const ExportsTheRules: Story = {
       "/api/v1/orgs/org-1/modules/traceability/policy-files/export?profile_id=profile-1&kind=traceability%3Atraceability_rules",
     ));
     await expect(await within(document.body).findByText("Exported the rules to a policy file.")).toBeInTheDocument();
+  },
+};
+
+/** A shortcut that asks to add a rule opens the New rule dialog once the rules have loaded. */
+export const OpensTheNewRuleDialogWhenAsked: Story = {
+  decorators: [withRouter("/?add=rule")],
+  play: async () => {
+    await expect(await within(document.body).findByRole("dialog", { name: "New rule" })).toBeInTheDocument();
   },
 };

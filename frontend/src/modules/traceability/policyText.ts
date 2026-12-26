@@ -220,6 +220,40 @@ export function requirementValueText(row: ConfigurationRequirement, settings: Co
   return Object.entries(row.value).map(([key, text]) => `${named(key)}: ${named(text)}`).join(", ");
 }
 
+const LEVEL_SENTENCE: Record<ConfigurationRequirement["level"], string> = {
+  informational: "A gap is noted in governance health.",
+  warning: "A gap is highlighted as a warning.",
+  required: "A gap also refuses a stage or manual baseline.",
+};
+
+/**
+ * @param row One complete requirement.
+ * @param modules The modules a row may name.
+ * @param checks The checks a row may name.
+ * @param settings The settings a row may name.
+ * @param ownedByProfile Whether the requirement is a profile's rather than one project's own.
+ * @returns What the requirement does, in sentences: what must hold, what is done about it and how serious a gap is.
+ */
+export function requirementSummary(
+  row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[], settings: ConfigurationSetting[],
+  ownedByProfile: boolean,
+): string {
+  const subject = ownedByProfile ? "Every project this profile reaches" : "This project";
+  const name = requirementName(row, modules, checks, settings);
+  const setting = settings.find((s) => s.key === row.key);
+  const sentences: string[] = [];
+  if (row.kind === "module") sentences.push(`${subject} must have ${name} switched on.`);
+  else if (row.kind === "check") sentences.push(`${subject} must pass the check "${name}".`);
+  else sentences.push(`${subject} must hold ${name} at: ${requirementValueText(row, settings)}.`);
+  if (row.kind === "module" && row.enforcement === "apply") sentences.push("It is switched on once.");
+  if (row.kind === "module" && row.enforcement === "lock") sentences.push("It is switched on and cannot be switched off.");
+  if (row.kind === "setting" && row.enforcement === "apply") sentences.push("The value is written once.");
+  if (row.kind === "setting" && row.enforcement === "lock") sentences.push("The value is written and locked.");
+  if (row.kind === "setting" && setting?.check_only_reason) sentences.push(`It is reported only: ${setting.check_only_reason}`);
+  sentences.push(LEVEL_SENTENCE[row.level]);
+  return sentences.join(" ");
+}
+
 /**
  * @param apply What re-applying requirements did.
  * @returns One sentence counting what was applied, left as it was, skipped and refused.

@@ -1,7 +1,7 @@
 """
 Module: modules.traceability.link_guard
 
-Refuses a link that breaks a Required traceability rule when the link is made. Registered as the
+Refuses a link that breaks a Blocking traceability rule when the link is made. Registered as the
 `GovernanceSeam.LINK` resolver (`services.link_gate` asks it from `services.link_authoring`).
 
 Responsibilities:
@@ -10,7 +10,7 @@ Responsibilities:
   count of each requirement before the link with the count once the link exists.
 
 Design decisions:
-- A link is refused only when every one of these holds for a record at one of its ends: an active rule of Required level
+- A link is refused only when every one of these holds for a record at one of its ends: an active rule of Blocking level
   with `refuse_link` on applies to the record (its scope tree holds and no approved exception covers it), the rule is unmet
   with the link, and a requirement with a maximum counts more records with the link than without it. A link the rule counts
   but does not exceed, a rule met through another branch of its `requires` tree, and a link that adds nothing to a count
@@ -67,7 +67,7 @@ class _Snapshot:
 
 
 def _refusing(entry: rules.EffectiveRule) -> bool:
-    """Whether a rule in effect may refuse a link: enabled, not hidden, Required and with the option on."""
+    """Whether a rule in effect may refuse a link: enabled, not hidden, Blocking and with the option on."""
     return entry.active and entry.rule.refuse_link and entry.rule.level == RuleLevel.REQUIRED.value
 
 
@@ -84,7 +84,7 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
         scope: `link` asks about a link being made; any other scope is answered `True`.
 
     Returns:
-        `False` when no enabled Required rule of the organisation has the option on; `True` otherwise.
+        `False` when no enabled Blocking rule of the organisation has the option on; `True` otherwise.
     """
     if scope != "link":
         return True

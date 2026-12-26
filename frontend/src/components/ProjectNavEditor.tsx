@@ -36,6 +36,7 @@ import {
   type ProjectNavItem,
 } from "../navigation/projectNav";
 import { Modal } from "./Modal";
+import { RadioGroupField } from "./RadioGroupField";
 import { FormActions } from "./FormActions";
 
 type Scope = "all" | "project";
@@ -188,18 +189,14 @@ export function ProjectNavEditor({
   return (
     <Modal title={customise.title} onClose={onClose}>
       <p className="text-muted" style={{ margin: 0 }}>{customise.intro}</p>
-      <fieldset className="stack" style={{ border: "none", padding: 0, margin: 0, gap: "var(--space-1)" }}>
-        <legend style={{ fontWeight: 600, padding: 0 }}>{customise.scopeLegend}</legend>
-        <label>
-          <input type="radio" name="project-nav-scope" checked={scope === "all"} onChange={() => setScope("all")} />{" "}
-          {customise.scopeAll}
-        </label>
-        <label>
-          <input type="radio" name="project-nav-scope" checked={scope === "project"} onChange={() => setScope("project")} />{" "}
-          {customise.scopeProject}
-        </label>
-        {scope === "all" && hasOverride && <span className="text-muted">{customise.scopeReplacesOverride}</span>}
-      </fieldset>
+      <RadioGroupField
+        label={customise.scopeLegend} helpNotNeeded value={scope} onChange={setScope}
+        options={[
+          { value: "all", label: customise.scopeAll },
+          { value: "project", label: customise.scopeProject },
+        ]}
+      />
+      {scope === "all" && hasOverride && <span className="text-muted">{customise.scopeReplacesOverride}</span>}
       <section className="stack" style={{ gap: "var(--space-2)" }} aria-label={customise.navigationHeading}>
         <h3 style={{ margin: 0, fontSize: "0.95rem" }}>{customise.navigationHeading}</h3>
         <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: "0.3rem" }}>

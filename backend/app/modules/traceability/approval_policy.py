@@ -64,6 +64,8 @@ from app.models.custom_role import CustomRoleDefinition
 from app.models.managed_grant import ManagedProjectGroup
 from app.models.organization import OrgGroup
 from app.models.project import Project, ProjectGroup
+from app.models.stale_policy import ALL_TYPES
+from app.modules import registry
 from app.modules.seams import ApprovalPolicy, ApproverGroup, ApproverRole
 from app.modules.traceability import rule_fields
 from app.modules.traceability._shared import APPROVAL_DEFINITION_KIND, removal_actor_id
@@ -213,6 +215,7 @@ class ProjectTypePolicy:
         no_approver: Only named approvers may approve and nobody in the project is one.
         subtypes: The policies limited to one sub-type that a profile, the project or an ancestor sets, by name.
         subtype_options: The sub-type names a policy of the project may name (empty for a type with no sub-types).
+        specific: Whether an applicable profile or project of the chain gives the type a row of its own.
     """
 
     gate: approval_separation.ApprovalGate
@@ -222,6 +225,7 @@ class ProjectTypePolicy:
     no_approver: bool = False
     subtypes: tuple[ProjectSubtypePolicy, ...] = ()
     subtype_options: tuple[str, ...] = ()
+    specific: bool = False
 
 
 @dataclass(frozen=True)
@@ -301,12 +305,24 @@ def approval_types(db: Session, organization_id: uuid.UUID) -> list[approval_sep
     ]
 
 
+def _general_gate() -> approval_separation.ApprovalGate:
+    """The entry of the general row, which every type without a row of its own takes."""
+    return approval_separation.ApprovalGate(ALL_TYPES, registry.get_artefact_type_label(ALL_TYPES), "")
+
+
+def _known_types() -> set[str]:
+    """The record types a policy row may name."""
+    return {ALL_TYPES, *approval_separation.approval_gates()}
+
+
 def _gate(artefact_type: str) -> approval_separation.ApprovalGate:
     """The gate of `artefact_type`.
 
     Raises:
         HTTPException: 404 for a type without an approval gate.
     """
+    if artefact_type == ALL_TYPES:
+        return _general_gate()
     gate = approval_separation.approval_gates().get(artefact_type)
     if gate is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "That record type has no approval gate.")
@@ -511,6 +527,8 @@ def _checked_subtype(
     """
     if subtype is None:
         return None
+    if artefact_type == ALL_TYPES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The policy for every record type cannot be limited to a kind.")
     name = subtype.strip()
     if not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Name the kind of record the policy is limited to.")
@@ -604,20 +622,23 @@ def set_project_policy(
 _Rows = dict[tuple[uuid.UUID, str], dict[str | None, PolicySpec]]
 
 
-def _pick(rows: Mapping[str | None, PolicySpec] | None, subtype: str | None) -> PolicySpec | None:
-    """The most specific row of one owner for a record of `subtype`: its row for the sub-type, else its whole-type row."""
-    if not rows:
-        return None
-    if subtype is not None and subtype in rows:
-        return rows[subtype]
-    return rows.get(None)
+def _pick(rows: _Rows, owner: uuid.UUID, artefact_type: str, subtype: str | None) -> PolicySpec | None:
+    """The most specific row of one owner for a record of the type and `subtype`: its row for the sub-type, else its
+    whole-type row, else its general row."""
+    own = rows.get((owner, artefact_type)) or {}
+    if subtype is not None and subtype in own:
+        return own[subtype]
+    if None in own:
+        return own[None]
+    return (rows.get((owner, ALL_TYPES)) or {}).get(None)
 
 
 def profile_policy(db: Session, profile: GovernanceProfile) -> list[ProfileTypePolicy]:
-    """The profile's policy for every type with an approval gate that is in effect for its organisation.
+    """The profile's general policy and its policy for every type with an approval gate that is in effect for its
+    organisation.
 
     Returns:
-        One entry per type in type-name order: the whole-type policy (`None` when the profile sets none), the policies
+        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order: the whole-type policy (`None` when the profile sets none), the policies
         limited to one sub-type by name, and the sub-type names the organisation offers.
     """
     rows = list(db.scalars(  # query-order-ok: indexed by type; the result follows `approval_types`
@@ -635,7 +656,7 @@ def profile_policy(db: Session, profile: GovernanceProfile) -> list[ProfileTypeP
             subtypes=tuple(sorted(limited.get(gate.artefact_type, ()), key=lambda entry: entry[0].casefold())),
             subtype_options=tuple(rule_fields.subtype_options(db, profile.organization_id, gate.artefact_type)),
         )
-        for gate in approval_types(db, profile.organization_id)
+        for gate in [_general_gate(), *approval_types(db, profile.organization_id)]
     ]
 
 
@@ -653,7 +674,7 @@ def _project_rows(
         return {}, {}
     query = select(GovernanceApprovalPolicy).where(or_(*owner_filters))
     if artefact_type is not None:
-        query = query.where(GovernanceApprovalPolicy.artefact_type == artefact_type)
+        query = query.where(GovernanceApprovalPolicy.artefact_type.in_([artefact_type, ALL_TYPES]))
     policies = list(db.scalars(query))  # query-order-ok: indexed into dicts by owner, type and sub-type
     specs = _specs(db, policies)
     by_profile: _Rows = defaultdict(dict)
@@ -686,8 +707,15 @@ class _Merged:
     owners: Sequence[uuid.UUID]
 
     def types(self) -> set[str]:
-        """The record types some applicable row is for."""
-        return {t for _, t in self.by_profile} | {t for owner, t in self.by_project if owner in self.owners}
+        """The record types some applicable row applies to; every type with a gate when a general row applies."""
+        named = {t for _, t in self.by_profile} | {t for owner, t in self.by_project if owner in self.owners}
+        return _known_types() if ALL_TYPES in named else named
+
+    def specific(self, artefact_type: str) -> bool:
+        """Whether an applicable profile or project of the chain gives the type a row of its own."""
+        return any(t == artefact_type for _, t in self.by_profile) or any(
+            t == artefact_type and owner in self.owners for owner, t in self.by_project
+        )
 
     def subtypes(self, artefact_type: str) -> list[str]:
         """The sub-type names some applicable row of the type is limited to, in name order."""
@@ -703,11 +731,11 @@ class _Merged:
         project's own, else the nearest ancestor's (named `project` and `parent_project`)."""
         found: list[tuple[str, PolicySpec]] = []
         for profile in self.applied:
-            spec = _pick(self.by_profile.get((profile.profile_id, artefact_type)), subtype)
+            spec = _pick(self.by_profile, profile.profile_id, artefact_type, subtype)
             if spec is not None:
                 found.append((profile.name, spec))
         for owner in self.owners:
-            spec = _pick(self.by_project.get((owner, artefact_type)), subtype)
+            spec = _pick(self.by_project, owner, artefact_type, subtype)
             if spec is not None:
                 found.append(("project" if owner == self.project_id else "parent_project", spec))
                 break
@@ -720,7 +748,7 @@ class _Merged:
     def ancestor(self, artefact_type: str, subtype: str | None) -> uuid.UUID | None:
         """The ancestor whose row applies to the type and sub-type, `None` when the project's own row or none does."""
         for owner in self.owners:
-            if _pick(self.by_project.get((owner, artefact_type)), subtype) is not None:
+            if _pick(self.by_project, owner, artefact_type, subtype) is not None:
                 return None if owner == self.project_id else owner
         return None
 
@@ -786,21 +814,22 @@ def resolve_policy(
 
 
 def project_policy(db: Session, project: Project) -> list[ProjectTypePolicy]:
-    """A project's approval policy for every type with an approval gate that is in effect for its organisation.
+    """A project's general approval policy and its policy for every type with an approval gate that is in effect for its
+    organisation.
 
     Args:
         db: Active session (read only).
         project: The project.
 
     Returns:
-        One entry per type in type-name order, with the project's own policy, the ancestor whose row applies, every
+        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order, with the project's own policy, the ancestor whose row applies, every
         approver with its sources and whether a restriction leaves nobody able to approve, and one entry per sub-type
         some applicable policy is limited to.
     """
     merged = _merge(db, project.id, get_project_chain_ids(db, project.id), None)
     names = project_names(db, [o for o in merged.owners if o != project.id])
     out = []
-    for gate in approval_types(db, project.organization_id):
+    for gate in [_general_gate(), *approval_types(db, project.organization_id)]:
         artefact_type = gate.artefact_type
         options = rule_fields.subtype_options(db, project.organization_id, artefact_type, project.id)
         effective = _effective(db, project.id, merged.sources(artefact_type, None))
@@ -822,7 +851,7 @@ def project_policy(db: Session, project: Project) -> list[ProjectTypePolicy]:
             inherited_from=None if owner is None else names.get(owner),
             effective=effective,
             no_approver=effective.only and policy is not None and not core.has_any_approver(db, project, policy),
-            subtypes=tuple(limited), subtype_options=tuple(options),
+            subtypes=tuple(limited), subtype_options=tuple(options), specific=merged.specific(artefact_type),
         ))
     return out
 
@@ -939,7 +968,7 @@ def _restriction_of(
     kind, owner, artefact_type, subtype = key
     if kind == "profile":
         rows, _ = _project_rows(db, [owner], [], artefact_type)
-        spec = _pick(rows.get((owner, artefact_type)), subtype)
+        spec = _pick(rows, owner, artefact_type, subtype)
         if spec is None or not spec.only:
             return None
         return _named(spec.roles, spec.groups), spec.change_requests
@@ -966,7 +995,9 @@ def _restrictions(db: Session, organization_id: uuid.UUID) -> _Restrictions:
         .order_by(GovernanceApprovalPolicy.id)
     ).tuples():
         if profile_id is not None:
-            keys.add(("profile", profile_id, artefact_type, subtype))
+            # A general restriction binds every type, so a type row that replaces it is judged as a change to that type.
+            covered = _known_types() if artefact_type == ALL_TYPES else {artefact_type}
+            keys.update(("profile", profile_id, t, subtype) for t in covered)
     merges: dict[uuid.UUID, _Merged] = {}
     for project_id in db.scalars(
         select(Project.id).where(Project.organization_id == organization_id).order_by(Project.id)
@@ -1096,8 +1127,7 @@ def types_naming_required_group(db: Session, required_group_id: uuid.UUID) -> li
         .join(GovernanceApprovalPolicyGroup, GovernanceApprovalPolicyGroup.policy_id == GovernanceApprovalPolicy.id)
         .where(GovernanceApprovalPolicyGroup.required_group_id == required_group_id)
     )
-    gates = approval_separation.approval_gates()
-    return sorted(gates[t].label if t in gates else t for t in types)
+    return sorted(registry.get_artefact_type_label(t) for t in types)
 
 
 # --- the profile contributor ---------------------------------------------------------------------
@@ -1297,10 +1327,10 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
             warn("An approval policy entry of an unknown kind was not imported.")
             continue
         artefact_type = str(entry.get("artefact_type", ""))
-        if artefact_type not in gates:
+        if artefact_type not in gates and artefact_type != ALL_TYPES:
             warn(f"The approval policy for {artefact_type or 'an unnamed type'} was not imported: the type has no approval gate here.")
             continue
-        what = _what(gates[artefact_type].label, entry)
+        what = _what(registry.get_artefact_type_label(artefact_type), entry)
         subtype = _import_subtype(
             db, profile.organization_id, artefact_type, entry, warn, what, project_id=None, check=False,
         )
@@ -1345,10 +1375,10 @@ def import_project_rows(
         if bool(entry.get("subtype")) != limited:
             continue
         artefact_type = str(entry.get("artefact_type", ""))
-        if artefact_type not in gates:
+        if artefact_type not in gates and artefact_type != ALL_TYPES:
             warn(f"The approval policy for {artefact_type or 'an unnamed type'} was not imported: the type has no approval gate here.")
             continue
-        what = _what(gates[artefact_type].label, entry)
+        what = _what(registry.get_artefact_type_label(artefact_type), entry)
         subtype = _import_subtype(db, project.organization_id, artefact_type, entry, warn, what, project_id=project.id)
         if subtype is _SKIP:
             continue

@@ -72,7 +72,9 @@ flowchart TD
 
 Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch; an Enforced profile shows no choice. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
 
-The **Overview** tab of a profile lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice. A Default or opted-in profile has no effect where the project has switched the module, or a part the profile holds policy for, off; the **Applies** column says so.
+The **Overview** tab opens with **What this profile sets**: each kind of policy with how many rows the profile holds and a button that adds to it, such as **Add a rule for a record type**. The **Rules** tab is the second tab. A project's **Governance overview** offers the same button for the project's own rules.
+
+The **Overview** tab also lists, for every project in the organisation, the outcome, whether the profile applies and the project's choice. The list is searched by project name or code and filtered by outcome, by whether the profile applies and by the project's choice; **Exemptions** is searched by project or reason. A Default or opted-in profile has no effect where the project has switched the module, or a part the profile holds policy for, off; the **Applies** column says so.
 
 ## How policy combines
 
@@ -147,7 +149,7 @@ Each policy list has an **Export** row in its actions menu, so a single kind of 
 
 | Where | Row | What the file holds |
 | --- | --- | --- |
-| A profile's tab (Required groups, Lifecycle, Approval, Review, Link review, Baseline, Configuration, Rules, Matrices) | For example **Export rules** | That profile's rows of the kind (the Lifecycle tab holds the lifecycle and the stage workflow). |
+| A profile's tab (Rules, Matrices, Approval, Lifecycle and review, Baseline, Required setup) | For example **Export rules** | That profile's rows of the kind (each part of a tab has its own actions menu; the lifecycle part holds the lifecycle and the stage workflow). |
 | A project's Traceability rules, Matrices, Approval policy, Review policy, Link review policy, Baseline policy and Configuration lists | For example **Export rules** | Every row **in effect** for the project, whoever owns it: the organisation's profiles that reach it, the project's own profiles and its own policy. Shown to people who may manage project governance. |
 
 The file is the same policy file, so an import reads it unchanged. A project's file records `source.scope` as `in_effect` and each profile's `owner_project_code`. A profile the project has hidden a row of is still written whole, and importing the file into a project creates the project's own copy of those rows.

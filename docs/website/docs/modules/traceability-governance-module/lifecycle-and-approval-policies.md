@@ -8,7 +8,7 @@ A **lifecycle policy** controls which states a record passes through. An **appro
 
 ## Lifecycle policy
 
-A profile can set three things for the projects it applies to. They are edited on the **Lifecycle** tab of a [profile](./profiles.md).
+A profile can set three things for the projects it applies to. They are edited under **Lifecycle** on the **Lifecycle and review** tab of a [profile](./profiles.md).
 
 | Setting | Effect |
 | --- | --- |
@@ -31,6 +31,8 @@ The project's own **Project administration, Lifecycles** page is where its optio
 A required state unites with the states the organisation requires under **Organisation administration, Lifecycles**; no source relaxes another. A project exempt from the organisation's requirement is still bound by an Enforced profile, and an exemption from a profile lifts only that profile.
 
 ## Approval policy
+
+A policy has one general row, **All record types**, which applies to every record type with an approval step and no row of its own. **Add record type** gives a type its own row; that row replaces the general one for the type, and **Remove record type row** returns the type to the general row. The general row cannot be limited to one type of record. **Required states** have no general row, because the states differ between types: the table lists only the types added.
 
 | Organisation admin: a profile's Approval tab | Project admin: Approval policy |
 | --- | --- |
@@ -74,7 +76,7 @@ Profiles, the project's own policy and (when the project has none of its own) th
 - With no **Only these may approve**, the approvers of every source are added together.
 - With one or more, the approvers are those of the sources that say so, together. Sources that only add are ignored, so a project cannot widen an organisation's restriction.
 
-The Approval policy page lists every record type with an approval step, the **effective approvers**, their **source**, the **rule** and who set it. An ignored approver is marked. A person with **Manage project governance** selects **Edit approvers** on a row. Leaving the value unset follows the nearest ancestor project; a policy that names nobody stops the ancestor's applying, but never removes anything a profile names.
+The Approval policy page lists an **All record types** row, followed by the record types that have a row of their own, the **effective approvers**, their **source**, the **rule** and who set it. An ignored approver is marked. A person with **Manage project governance** selects **Edit approvers** on a row. Leaving the value unset follows the nearest ancestor project; a policy that names nobody stops the ancestor's applying, but never removes anything a profile names.
 
 ### Limiting a policy to one type of record
 

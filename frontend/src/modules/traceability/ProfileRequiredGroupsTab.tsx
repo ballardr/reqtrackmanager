@@ -25,6 +25,7 @@ import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { useToast } from "../../context/ToastContext";
+import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
 import { useUrlSort } from "../../hooks/useUrlFilter";
@@ -71,7 +72,8 @@ export function ProfileRequiredGroupsTab({
   const { ask, dialog: accessDialog } = useAccessConfirm();
   const [data, setData] = useState<ProfileRequiredGroups | null>(null);
   const [failed, setFailed] = useState(false);
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const addRequest = useAddRequest();
+  const [dialog, setDialog] = useState<Dialog>(addRequest === "group" ? { kind: "create" } : null);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
 
   const load = useCallback(async () => {

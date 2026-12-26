@@ -628,9 +628,9 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
         applies_when: The scope tree (`rule_tree`), or `None` for every record of the source type.
         requires: The requirement tree (`rule_tree`).
         schema_version: The version of the tree document format (`rule_tree.SCHEMA_VERSION`).
-        enforce_at: The `EnforcementPoint` values at which an unmet Required rule refuses something, or `None` for every
+        enforce_at: The `EnforcementPoint` values at which an unmet Blocking rule refuses something, or `None` for every
             point the project's baseline policy enables.
-        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Required rule
+        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Blocking rule
             only, `link_guard`). A rule created through the API takes `True` unless it says otherwise.
     """
 

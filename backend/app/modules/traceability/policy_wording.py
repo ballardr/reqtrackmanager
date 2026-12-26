@@ -12,7 +12,7 @@ Design decisions:
 - Every function reads the exported row, never the table, so the summary and the policy file cannot disagree.
 - A value a function does not know is shown as it is stored rather than left out, so a row added to a kind is still
   stated before its wording is written.
-- The wording follows the glossary (Enforced, Default and Opt-in profiles; Informational, Warning and Required levels).
+- The wording follows the glossary (Enforced, Default and Opt-in profiles; Note, Warning and Blocking levels).
 
 Dependencies: `modules.registry` (record type labels), `modules.traceability.labels`.
 """
@@ -26,7 +26,10 @@ from app.modules import registry
 from app.modules.traceability.labels import RULE_LEVEL_LABEL
 
 MODE_LABEL: dict[str, str] = {"enforced": "Enforced", "default": "Default", "opt_in": "Opt-in"}
-_ENFORCEMENT_LABEL = {"check": "reported only", "apply": "applied once", "lock": "applied and locked"}
+_ENFORCEMENT_LABEL = {
+    "module": {"check": "reported only", "apply": "turned on once", "lock": "turned on and locked"},
+    "setting": {"check": "reported only", "apply": "set once", "lock": "set and locked"},
+}
 _APPROVAL_CHECK_LABEL = {
     "off": "no approval", "manual": "manual approvals", "automatic": "automatic approvals", "both": "manual and automatic approvals",
 }
@@ -142,7 +145,9 @@ def describe_configuration(row: Mapping[str, Any]) -> str:
     if row.get("requirement") == "setting":
         value = row.get("value")
         shown = ", ".join(f"{k} = {v}" for k, v in value.items()) if isinstance(value, Mapping) else str(value)
-        text += f"; value {shown}; {_ENFORCEMENT_LABEL.get(str(row.get('enforcement')), words(row.get('enforcement')))}"
+        text += f"; value {shown}; {_ENFORCEMENT_LABEL['setting'].get(str(row.get('enforcement')), words(row.get('enforcement')))}"
+    elif row.get("requirement") == "module" and row.get("enforcement") in ("apply", "lock"):
+        text += f"; {_ENFORCEMENT_LABEL['module'][str(row['enforcement'])]}"
     return _sentence(text)
 
 

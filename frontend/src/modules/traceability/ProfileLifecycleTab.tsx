@@ -14,6 +14,7 @@
  *
  * Dependencies: `profileApi` (`./api`), `PolicyTable`, `LifecycleRequiredModal`, `SettingsForm`, `ConfirmDialog`.
  */
+import { useStrings } from "../../context/TerminologyContext";
 import { useCallback, useMemo, useState } from "react";
 
 import type { StalePolicyApi } from "../../api/stalePolicy";
@@ -63,6 +64,7 @@ function requiredLabels(row: LifecycleTypePolicy): string[] {
 export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profileId: string }) {
   const exportItems = useProfileKindExport(orgId, profileId, [POLICY_KIND.lifecycle, POLICY_KIND.stageWorkflow], "lifecycle policy");
   const { showToast } = useToast();
+  const strings = useStrings();
   const run = useMutation();
   const [lifecycle, setLifecycle] = useState<ProfileLifecycle | null>(null);
   const [workflow, setWorkflow] = useState<ProfileStageWorkflow | null>(null);
@@ -98,6 +100,13 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
     setEditing(null);
   }
 
+  async function removeRequired(type: LifecycleTypePolicy) {
+    await run(
+      async () => setLifecycle(await profileApi.setLifecycleRequired(orgId, profileId, type.artefact_type, [])),
+      { success: `Required states of ${type.label} removed.`, failure: "Could not remove the required states." },
+    );
+  }
+
   async function saveSkip(forbidden: boolean) {
     await run(
       async () => setLifecycle(await profileApi.setLifecycleSkip(orgId, profileId, forbidden)),
@@ -123,11 +132,12 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
-      <HeadedSection title="Required states">
+      <HeadedSection title="Required states" level={4}>
         <PolicyTable
           ariaLabel="Required states by record type"
           rows={lifecycle.types}
           emptyText="No record type of this organisation has an optional state."
+          given={(row) => row.required.length > 0} onAdd={setEditing}
           columns={[{
             key: "required", label: "Required states", sortValue: (row) => requiredLabels(row).join(", "),
             render: (row) => {
@@ -137,14 +147,19 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
               );
             },
           }]}
-          rowMenu={(row) => [{ label: "Edit required states", onSelect: () => setEditing(row) }]}
+          rowMenu={(row) => [
+            { label: "Edit required states", onSelect: () => setEditing(row) },
+            ...(row.required.length > 0
+              ? [{ label: strings.policyTable.remove, danger: true, onSelect: () => void removeRequired(row) }]
+              : []),
+          ]}
           rowMenuLabel={(row) => `Actions for ${row.label} required states`}
         />
       </HeadedSection>
 
-      <StalePolicySection api={staleApi} showInForce={false} />
+      <StalePolicySection api={staleApi} showInForce={false} level={4} />
 
-      <HeadedSection title="Skipping steps">
+      <HeadedSection title="Skipping steps" level={4}>
         <CheckboxField
           label="Forbid skipping steps" checked={lifecycle.skip_forbidden} help={GOVERNANCE_HELP.lifecycleSkip}
           onChange={(forbidden) => void saveSkip(forbidden)}
@@ -152,7 +167,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
       </HeadedSection>
 
       <HeadedSection
-        title="Required stage workflow"
+        title="Required stage workflow" level={4}
         titleExtra={workflow.workflow_id ? (
           <>
             <Badge tone="accent">{workflow.workflow_name ?? ""}</Badge>

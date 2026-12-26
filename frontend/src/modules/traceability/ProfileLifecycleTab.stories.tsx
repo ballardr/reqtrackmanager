@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { addRecordType } from "../../testing/addRecordType";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
@@ -34,7 +35,7 @@ export const ShowsThePolicy: Story = {
     const canvas = within(canvasElement);
     const table = within(await canvas.findByRole("table", { name: "Required states by record type" }));
     await expect(table.getByText("Reviewed")).toBeInTheDocument();
-    await expect(table.getByText("None")).toBeInTheDocument();
+    await expect(table.queryByText("None")).not.toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Forbid skipping steps" })).not.toBeChecked();
   },
 };
@@ -47,8 +48,7 @@ export const EditsRequiredStates: Story = {
   },
   play: async ({ canvasElement }) => {
     const body = within(document.body);
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Risk required states" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Edit required states" }));
+    await addRecordType(within(canvasElement), "Risk");
     const dialog = within(await body.findByRole("dialog", { name: "Required states: Risk" }));
     await userEvent.click(dialog.getByRole("checkbox", { name: "Treated" }));
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));

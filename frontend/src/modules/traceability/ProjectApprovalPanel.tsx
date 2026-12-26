@@ -37,6 +37,7 @@ import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 
 /** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
 interface ApprovalRow extends ProjectApprovalPolicy {
+  specific?: boolean;
   artefact_type: string;
   label: string;
   subtype: string | null;
@@ -144,6 +145,8 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
         ariaLabel="Approval policy by record type"
         rows={rows}
         emptyText="No record type of this organisation has an approval gate."
+        given={(row) => row.specific === true}
+        onAdd={data.can_manage && definition.allowed ? setEditing : undefined}
         columns={[
           {
             key: "effective", label: "Effective approvers",

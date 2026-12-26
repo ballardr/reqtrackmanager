@@ -1,7 +1,7 @@
 """
 Module: modules.traceability.exception_perf
 
-The dataset generator of `traceability_exception`: for each project one Required rule on requirements and exceptions to it
+The dataset generator of `traceability_exception`: for each project one Blocking rule on requirements and exceptions to it
 for a sample of the requirements, most approved, with comments, tags and audit events.
 
 Responsibilities:

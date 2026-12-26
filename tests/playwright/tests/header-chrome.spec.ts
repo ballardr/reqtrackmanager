@@ -46,3 +46,27 @@ test("the rail's collapse toggle is a shadowed disc, not an outline", async ({ p
   await expect(toggle).toHaveCSS("border-top-color", TRANSPARENT);
   await expect(toggle).not.toHaveCSS("box-shadow", "none");
 });
+
+test("header icon buttons are 36px squares 4px apart and navigation rows are 32px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAs(page, "admin@example.com", "ChangeMe123!");
+  await page.goto("/projects");
+  const first = (await page.locator("a[href^='/projects/']").first().getAttribute("href")) ?? "";
+  await page.goto(first);
+  await expect(page.locator(".nav-rail a.nav-link").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
+  const boxes = await page.locator("header.app-header .btn-icon").evaluateAll(
+    (controls) => controls.map((control) => control.getBoundingClientRect()).filter((box) => box.width > 0).map((box) => ({ left: box.left, width: box.width, height: box.height })),
+  );
+  expect(boxes.length).toBeGreaterThanOrEqual(3);
+  for (const box of boxes) expect([box.width, box.height]).toEqual([36, 36]);
+  // Icon buttons that sit together (search, notifications and, when configured, help) are 4px apart; the account name separates the last one.
+  const gaps = boxes.slice(1).map((box, index) => Math.round(box.left - (boxes[index].left + boxes[index].width))).filter((gap) => gap < 20);
+  expect(gaps.length, JSON.stringify(boxes)).toBeGreaterThanOrEqual(1);
+  for (const gap of gaps) expect(gap).toBe(4);
+
+  const rows = await page.locator(".nav-rail a.nav-link").evaluateAll((links) => links.slice(0, 4).map((link) => link.getBoundingClientRect().height));
+  expect(rows.length).toBeGreaterThan(0);
+  for (const height of rows) expect(Math.round(height)).toBe(32);
+});

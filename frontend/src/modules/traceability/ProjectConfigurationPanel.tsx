@@ -39,7 +39,7 @@ import { projectGovernanceApi } from "./api";
 import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
 import { applySummary, requirementName, requirementValueText, sameConfiguration, sourceLabel } from "./policyText";
 import {
-  CONFIGURATION_ENFORCEMENT_LABEL, CONFIGURATION_LEVEL_LABEL, CONFIGURATION_STATE_LABEL, type ConfigurationRequirement, type ConfigurationResult,
+  CONFIGURATION_LEVEL_LABEL, CONFIGURATION_STATE_LABEL, enforcementLabel, type ConfigurationRequirement, type ConfigurationResult,
   type ConfigurationSourcedRow, type ProjectConfiguration,
 } from "./types";
 import { ListMenuItems } from "../../components/ListActions";
@@ -131,7 +131,7 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
       {confirmApply && (
         <ConfirmDialog
           title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}
-          message="Every Apply once and Apply and lock requirement in force is written to this project again, replacing a value the project has changed since it was applied."
+          message="Every requirement in force that turns a module on or sets a value is applied to this project again, replacing a value the project has changed since it was applied."
         />
       )}
     </div>
@@ -151,7 +151,7 @@ function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApp
   const values: Record<string, (row: ConfigurationResult) => SortValue> = {
     status_name: (row) => row.name,
     status_level: (row) => row.level === "required" ? 2 : row.level === "warning" ? 1 : 0,
-    status_action: (row) => row.kind === "check" ? "" : CONFIGURATION_ENFORCEMENT_LABEL[row.enforcement],
+    status_action: (row) => row.kind === "check" ? "" : enforcementLabel(row.kind, row.enforcement),
     status_value: (row) => row.required,
     status_state: (row) => CONFIGURATION_STATE_LABEL[row.state],
     status_missing: (row) => missing(row),
@@ -161,7 +161,7 @@ function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApp
     { key: "status_level", label: "Level", sortable: true, render: (row) => CONFIGURATION_LEVEL_LABEL[row.level] },
     {
       key: "status_action", label: "Action", sortable: true, optional: true,
-      render: (row) => row.kind === "check" ? "" : CONFIGURATION_ENFORCEMENT_LABEL[row.enforcement],
+      render: (row) => row.kind === "check" ? "" : enforcementLabel(row.kind, row.enforcement),
     },
     {
       key: "status_value", label: "Required value", sortable: true, optional: true,
@@ -201,7 +201,7 @@ function RequirementsInForce({ data }: { data: ProjectConfiguration }) {
   const keys = ["requirement_name", "requirement_level", "requirement_action", "requirement_value", "requirement_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
   const name = (row: ConfigurationSourcedRow) => requirementName(row.requirement, data.modules, data.checks, data.settings);
-  const action = (row: ConfigurationSourcedRow) => row.requirement.kind === "check" ? "" : CONFIGURATION_ENFORCEMENT_LABEL[row.requirement.enforcement];
+  const action = (row: ConfigurationSourcedRow) => row.requirement.kind === "check" ? "" : enforcementLabel(row.requirement.kind, row.requirement.enforcement);
   const value = (row: ConfigurationSourcedRow) => requirementValueText(row.requirement, data.settings);
   const values: Record<string, (row: ConfigurationSourcedRow) => SortValue> = {
     requirement_name: (row) => name(row),

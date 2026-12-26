@@ -19,6 +19,7 @@
  * preview draws the steps that are on, so the person sees the path Promote will follow. The skipping switch is one
  * setting for the whole project, not one per type, and shows before the types.
  */
+import { AddRecordType } from "./AddRecordType";
 import { useCallback, useMemo, useState } from "react";
 
 import { approvalSeparationApi, type ApprovalSeparationApi } from "../api/approvalSeparation";
@@ -55,6 +56,7 @@ export function ProjectLifecyclesPanel({
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectLifecycles | null>(null);
   const [failed, setFailed] = useState(false);
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const definition = useProjectDefinition(projectId, "lifecycle", definitionsApi);
   const stale = useMemo(() => staleApi ?? stalePolicyApi.project(projectId), [staleApi, projectId]);
 
@@ -91,13 +93,27 @@ export function ProjectLifecyclesPanel({
   if (failed && !data) return <p className="text-muted" role="alert">{text.loadFailed}</p>;
   if (!data) return <Spinner />;
   const configurable = data.lifecycles.filter((l) => l.path.some((s) => s.optional));
+  // A type is listed when something differs from using every state, or when the person adds it here.
+  const shown = configurable.filter(
+    (l) => l.own_disabled !== null || l.disabled.length > 0 || l.required.length > 0 || l.exempt || added.has(l.artefact_type),
+  );
+  const allowed = definition.allowed;
 
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
       <SkipStepsRow skip={data.skip} canManage={data.can_manage} allowed={definition.allowed} onSave={saveSkip} />
       {configurable.length === 0 && <p className="text-muted">{text.noTypes}</p>}
-      {configurable.map((lifecycle) => (
+      {shown.length === 0 && configurable.length > 0 && <p className="text-muted">{text.allStatesUsed}</p>}
+      {data.can_manage && allowed && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <AddRecordType
+            options={configurable.filter((l) => !shown.includes(l)).map((l) => ({ value: l.artefact_type, label: text.typeOf(l.label, l.module_name) }))}
+            onAdd={(type) => setAdded((current) => new Set(current).add(type))}
+          />
+        </div>
+      )}
+      {shown.map((lifecycle) => (
         <LifecycleTypeRow
           key={lifecycle.artefact_type} lifecycle={lifecycle} canManage={data.can_manage} allowed={definition.allowed} onSave={save}
         />

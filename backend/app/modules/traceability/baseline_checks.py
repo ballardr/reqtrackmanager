@@ -2,7 +2,7 @@
 Module: modules.traceability.baseline_checks
 
 The module's baseline checks, registered as `BaselineCheckProvider`s: required fields and required approvals (the
-`baseline_policies` part) and the traceability rules at the Required level (the `traceability_rules` part). Other modules
+`baseline_policies` part) and the traceability rules at the Blocking level (the `traceability_rules` part). Other modules
 register their own checks through the same hook; whether a check runs is the project's baseline policy (`baseline_policy`).
 
 Responsibilities:
@@ -10,7 +10,7 @@ Responsibilities:
   kind of record (a sub-type) is demanded of records of that kind only.
 - `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, and a manual
   baseline holds only requirements that are already approved.
-- `traceability_rules`: every record meets every Required traceability rule that applies to it.
+- `traceability_rules`: every record meets every Blocking traceability rule that applies to it.
 - `links_reviewed`: no record holds a link marked for review (the record at its other end left force) that the link review policy
   requires to be handled. The check is switched on for a project by a link review row with `review_required`, whatever the
   project's baseline policy enables (`baseline_policy.resolve_project_policy`).
@@ -246,7 +246,7 @@ def _blockers(status: RuleStatus) -> tuple[BlockingRecord, ...]:
 def check_traceability_rules(
     db: Session, context: BaselineCheckContext, record_ids: dict[str, Sequence[uuid.UUID]],
 ) -> list[BaselineCheckFailure]:
-    """`BaselineCheckProvider.check` for the Required traceability rules.
+    """`BaselineCheckProvider.check` for the Blocking traceability rules.
 
     Args:
         db: Active session (read only).
@@ -254,7 +254,7 @@ def check_traceability_rules(
         record_ids: The records by type.
 
     Returns:
-        One failure per record and Required rule it does not meet with links a person authored or confirmed and no approved
+        One failure per record and Blocking rule it does not meet with links a person authored or confirmed and no approved
         exception covers; empty when every record meets, or is excepted from, every rule that applies to it. A rule enforced
         only at other points (`enforce_at`) is not judged. The records the baseline or approval holds count as approved
         where a rule asks about the approval of the record at the other end of a link.

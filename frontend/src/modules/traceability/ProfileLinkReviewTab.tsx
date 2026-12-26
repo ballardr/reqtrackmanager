@@ -56,7 +56,7 @@ export function ProfileLinkReviewTab({ orgId, profileId }: { orgId: string; prof
     <div className="stack">
       <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <SettingsForm dirty={!sameLinkReview(draft, data.rules)} onSave={save} successMessage="Link review policy saved.">
-      <LinkReviewSettingsFields rules={draft} onChange={setDraft} recordTypes={data.record_types} linkTypes={data.link_types} />
+      <LinkReviewSettingsFields nested rules={draft} onChange={setDraft} recordTypes={data.record_types} linkTypes={data.link_types} />
     </SettingsForm>
     </div>
   );
