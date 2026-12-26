@@ -20,10 +20,13 @@ import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import type { ProjectStage } from "../../api/types";
 import { Badge } from "../../components/Badge";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { RecordCode } from "../../components/RecordCode";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { HeadedSection } from "../../components/HeadedSection";
+import { HeadingToolbar } from "../../components/headingActions";
 import { InlineMessage } from "../../components/InlineMessage";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -35,7 +38,7 @@ import { cycleSort } from "../../components/sortState";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { getArtefactPath } from "../artefactPaths";
 import { labelOptions } from "../../utils/labelOptions";
 import { sortRows, type SortValue } from "../../utils/sortRows";
@@ -94,7 +97,7 @@ export function ProjectBaselinePanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
+      {data.can_manage && <HeadingToolbar><ListMenuItems items={exportItems} /></HeadingToolbar>}
       <HeadedSection title="Checks in force">
         <ChecksInForce checks={data.checks} />
       </HeadedSection>
@@ -156,6 +159,7 @@ function ChecksInForce({ checks }: { checks: EffectiveBaselineCheck[] }) {
     { key: "check_source", label: "Source", sortable: true, render: (row) => <CellText lines={2}>{sourcesLabel(row.sources)}</CellText> },
   ];
   return (
+    // filter-not-needed: one row per baseline check, a fixed set
     <DirectoryTable
       ariaLabel="Baseline checks in force" columns={columns} rows={sortRows(checks, sort, values)} rowKey={(row) => row.key}
       sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
@@ -176,6 +180,7 @@ function FieldsInForce({ fields, types }: { fields: EffectiveBaselineField[]; ty
     `${typeName(row.artefact_type)}${row.subtype ? ` (${row.subtype}${row.subtype_available ? "" : ", no longer offered"})` : ""}`;
   const keys = ["field_type", "field", "field_runs", "field_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
+  const [search, setSearch] = useUrlText("field_search");
   const values: Record<string, (row: EffectiveBaselineField) => SortValue> = {
     field_type: (row) => fieldType(row),
     field: (row) => row.field_label ?? row.field_key,
@@ -194,12 +199,20 @@ function FieldsInForce({ fields, types }: { fields: EffectiveBaselineField[]; ty
     { key: "field_source", label: "Source", sortable: true, render: (row) => <CellText lines={2}>{sourcesLabel(row.sources)}</CellText> },
   ];
   return (
-    <DirectoryTable
-      ariaLabel="Required fields in force" columns={columns} rows={sortRows(fields, sort, values)}
-      rowKey={(row) => `${row.artefact_type}/${row.subtype ?? ""}/${row.field_key}`}
-      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
-      emptyState={<p className="text-muted">No field is required for this project.</p>}
-    />
+    <FilteredRows
+      sectionKey="traceability.baselineFieldsInForce" rows={fields} noun="fields" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by record type, field or source" searchAbove={DEFAULT_LIST_CAP}
+      searchText={(row) => [fieldType(row), row.field_label ?? row.field_key, sourcesLabel(row.sources)]}
+    >
+      {(matching) => (
+        <DirectoryTable
+          ariaLabel="Required fields in force" columns={columns} rows={sortRows(matching, sort, values)}
+          rowKey={(row) => `${row.artefact_type}/${row.subtype ?? ""}/${row.field_key}`}
+          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+          emptyState={<p className="text-muted">No field is required for this project.</p>}
+        />
+      )}
+    </FilteredRows>
   );
 }
 
@@ -275,6 +288,7 @@ function BaselinePreviewSection({ projectId }: { projectId: string }) {
 function PreviewResult({ result, projectId }: { result: BaselinePreview; projectId: string }) {
   const keys = ["failure_record", "failure_check", "failure_message"] as const;
   const [sort, setSort] = useUrlSort(keys);
+  const [search, setSearch] = useUrlText("failure_search");
   const values: Record<string, (row: BaselinePreview["failures"][number]) => SortValue> = {
     failure_record: (row) => row.code,
     failure_check: (row) => row.check_name,
@@ -299,12 +313,20 @@ function PreviewResult({ result, projectId }: { result: BaselinePreview; project
       {result.failures.length === 0 ? (
         <InlineMessage tone="success">The baseline would be written: no check fails.</InlineMessage>
       ) : (
-        <DirectoryTable
-          ariaLabel="Baseline check failures" columns={columns} rows={sortRows(result.failures, sort, values)}
-          rowKey={(row) => `${row.check_key}/${row.artefact_id}/${row.message}`}
-          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
-          emptyState={null}
-        />
+        <FilteredRows
+          sectionKey="traceability.baselinePreview" rows={result.failures} noun="failures" search={search} onSearch={setSearch}
+          searchPlaceholder="Search by record, check or message" searchAbove={DEFAULT_LIST_CAP}
+          searchText={(row) => [row.code ?? "", row.check_name, row.message]}
+        >
+          {(matching) => (
+            <DirectoryTable
+              ariaLabel="Baseline check failures" columns={columns} rows={sortRows(matching, sort, values)}
+              rowKey={(row) => `${row.check_key}/${row.artefact_id}/${row.message}`}
+              sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+              emptyState={null}
+            />
+          )}
+        </FilteredRows>
       )}
     </div>
   );

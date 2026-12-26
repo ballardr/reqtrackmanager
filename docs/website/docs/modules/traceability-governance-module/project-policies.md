@@ -8,7 +8,7 @@ Projects can define their own policy: a [lifecycle setting](./lifecycle-and-appr
 
 ```mermaid
 flowchart TD
-    K{"Kind allowed for the project?<br/>nearest exemption, else the setting"}
+    K{"Kind allowed for the project?<br/>nearest exemption, else the kind's own row,<br/>else All kinds"}
     K -->|yes| OWN["The project's own rows apply,<br/>else a parent project's"]
     K -->|no| OFF["Own rows are kept, not in effect"]
     OFF --> I{"Takes a parent project's?"}
@@ -16,22 +16,24 @@ flowchart TD
     I -->|no| ORG["Organisation profiles and built-in defaults only"]
 ```
 
-The settings are under **Organisation administration, Governance, Project policies**. A person who manages organisation governance changes the six governance kinds (lifecycle settings, stage workflows, approval, review, baseline and governance profiles); a person who manages organisation traceability changes rules and matrices. Only a signed-in person saves; an access token and an AI assistant read the settings and never change them.
+The settings are under **Organisation administration, Governance, Project policies**. A person who manages organisation governance changes the six governance kinds (lifecycle settings, stage workflows, approval, review, baseline and governance profiles); a person who manages organisation traceability changes rules and matrices. The **All kinds** row covers both, so changing it needs both rights. Only a signed-in person saves; an access token and an AI assistant read the settings and never change them.
 
 | Organisation admin: Project policies | Saving a change |
 | --- | --- |
-| Each kind of policy with its Projects define their own checkbox, and the Exempt projects list with its Add exemption button | Saving lists each project where policy would stop applying |
-| ![The Project policies page of Organisation Administration listing the eight kinds of policy, each allowed, and an Exempt projects list with an Add exemption button](../../../static/img/screenshots/governance-project-policies.png) | ![The What this change does dialog listing the Falcon-3 Avionics Subsystem project, whose traceability rules would stop applying, with a Save change button](../../../static/img/screenshots/governance-project-policies-confirm.png) |
+| The All kinds row, one kind with a row of its own, and the Exempt projects list with its Add exemption button | Saving lists each project where policy would stop applying |
+| ![The Project policies page of Organisation Administration with an All kinds row, a row for the governance profiles kind, and an Exempt projects list with an Add exemption button](../../../static/img/screenshots/governance-project-policies.png) | ![The What this change does dialog listing the Falcon-3 Avionics Subsystem project, whose traceability rules would stop applying, with a Save change button](../../../static/img/screenshots/governance-project-policies-confirm.png) |
 
 ## Settings and exemptions
 
 | Part | What it does |
 | --- | --- |
+| **All kinds** | The first row. It applies to every kind that has no row of its own, including a kind added to the product later. |
+| **Add kind** | Gives one kind its own row, which replaces the All kinds row for that kind. **Remove kind row** in the row's menu returns the kind to the All kinds row. |
 | **Projects define their own** | Off for a kind: no project may add or change its own policy of that kind. |
 | **Takes a parent project's** | A project that is not allowed still uses the rows of a parent project that may define them and shares them. |
-| **Exempt projects** | A named project, optionally with its nested projects, that the setting does not decide. An exemption either **allows** or **does not allow** the chosen kinds, and keeps that meaning when the setting changes. |
+| **Exempt projects** | A named project, optionally with its nested projects, that the setting does not decide. An exemption either **allows** or **does not allow** the chosen kinds, and keeps that meaning when the setting changes. Search the list by project name, code or reason, and filter it by effect and kind. |
 
-The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the setting. The settings and exemptions are saved together, so a project about to be allowed never loses its policy in between.
+The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the kind's own row, then the All kinds row. The settings and exemptions are saved together, so a project about to be allowed never loses its policy in between.
 
 ## Governance profiles are different
 

@@ -75,7 +75,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (g) => `v${g.version_number}` },
   ];
 
-  const shown = useOptionalColumns("org_guiding_principles", columns);
+  const shown = useOptionalColumns("org_guiding_principles", columns, { empty: guidingPrinciples?.length === 0 && !includeArchived });
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (guidingPrinciples === null) return <Spinner />;

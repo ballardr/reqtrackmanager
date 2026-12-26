@@ -66,7 +66,8 @@ export function DefinitionExemptionModal({
   function save() {
     const project = projects?.find((p) => p.id === projectId);
     onSave({
-      project_id: projectId, project_name: project?.name ?? initial?.project_name ?? "", allows,
+      project_id: projectId, project_name: project?.name ?? initial?.project_name ?? "",
+      project_code: project?.code ?? initial?.project_code ?? "", allows,
       include_children: includeChildren, inherit: !allows && inherit,
       kinds: settings.map((s) => s.kind).filter((kind) => kinds.includes(kind)), reason: reason.trim(),
     });

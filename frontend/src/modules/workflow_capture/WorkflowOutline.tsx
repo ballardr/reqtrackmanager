@@ -362,7 +362,7 @@ export function WorkflowOutline({
       render: (s: Step) => <ActionMenu size="sm" triggerLabel={`Actions for ${s.unique_code ? code(s.unique_code) : s.name}`} items={stepMenu(s)} />,
     }] : []),
   ];
-  const shown = useOptionalColumns("workflow_outline", columns);
+  const shown = useOptionalColumns("workflow_outline", columns, { empty: content.steps.length === 0 });
   // The graph's pointer and focus handling, row shading and fading run only while its column is drawn.
   const flowing = graph !== null && shown.columns.some((c) => c.key === "flow");
 

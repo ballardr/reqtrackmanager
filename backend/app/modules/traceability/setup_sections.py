@@ -148,13 +148,24 @@ POLICY = SetupSection(
 # --- control of what projects define ---------------------------------------------------------------------
 
 
+#: The setup file rows that give one kind a rule of its own.
+_RULE_ROWS = ("allowed", "not_allowed")
+
+
 def _control_read(scope: SetupScope) -> list[dict[str, Any]]:
-    """The kinds projects may not define and the project exemptions, naming projects by code."""
+    """The general rule when set, the kinds with a rule of their own and the project exemptions, naming projects by code."""
     control = definition_control.read(scope.db, scope.organization.id)
     codes = {
         pid: code for pid, code in scope.db.execute(select(Project.id, Project.code).where(Project.organization_id == scope.organization.id)).tuples()
     }
-    rows: list[dict[str, Any]] = [{"kind": "not_allowed", "policy_kind": k, "inherit": control.restricted[k]} for k in sorted(control.restricted)]
+    rows: list[dict[str, Any]] = []
+    if control.general != definition_control.KindRule():
+        rows.append({"kind": "general", "allowed": control.general.allowed, "inherit": control.general.inherit})
+    rows += [
+        {"kind": "allowed", "policy_kind": kind} if rule.allowed
+        else {"kind": "not_allowed", "policy_kind": kind, "inherit": rule.inherit}
+        for kind, rule in sorted(control.rules.items())
+    ]
     rows += sorted(
         (
             {
@@ -169,9 +180,11 @@ def _control_read(scope: SetupScope) -> list[dict[str, Any]]:
 
 
 def _control_key(row: Mapping[str, Any]) -> str:
-    """The identity of a control row."""
-    if row.get("kind") == "not_allowed":
-        return f"not_allowed:{row.get('policy_kind', '')}"
+    """The identity of a control row. A kind allowed in one file and not allowed in another is one changed row."""
+    if row.get("kind") == "general":
+        return "general"
+    if row.get("kind") in _RULE_ROWS:
+        return f"policy_kind:{row.get('policy_kind', '')}"
     return f"exemption:{row.get('project_code', '')}:{'allows' if row.get('allows') else 'disallows'}"
 
 
@@ -180,15 +193,21 @@ def _control_from(
 ) -> definition_control.Control:
     """`current` with the rows added (a merge) or taken away (`remove`)."""
     codes = projects_by_code(scope.db, scope.organization.id)
-    restricted = dict(current.restricted)
+    general = current.general
+    rules = dict(current.rules)
     exemptions = {(e.project_id, e.allows): e for e in current.exemptions}
     for row in rows:
-        if row.get("kind") == "not_allowed":
+        if row.get("kind") == "general":
+            general = definition_control.KindRule() if remove else definition_control.KindRule(
+                bool(row.get("allowed", True)), bool(row.get("inherit")),
+            )
+            continue
+        if row.get("kind") in _RULE_ROWS:
             kind = str(row.get("policy_kind", ""))
             if remove:
-                restricted.pop(kind, None)
+                rules.pop(kind, None)
             else:
-                restricted[kind] = bool(row.get("inherit"))
+                rules[kind] = definition_control.KindRule(row.get("kind") == "allowed", bool(row.get("inherit")))
             continue
         project = codes.get(str(row.get("project_code", "")))
         if project is None:
@@ -202,7 +221,7 @@ def _control_from(
                 project.id, bool(row.get("allows")), bool(row.get("include_children")), bool(row.get("inherit")),
                 frozenset(str(k) for k in row.get("policy_kinds") or []), str(row.get("reason") or "").strip(),
             )
-    return definition_control.Control(restricted, tuple(exemptions.values()))
+    return definition_control.Control(general, rules, tuple(exemptions.values()))
 
 
 def _control_save(scope: SetupScope, after: definition_control.Control) -> None:
@@ -228,7 +247,7 @@ CONTROL = rows_section(
     key="project_control", name="Control of project policy",
     description="Which kinds of policy projects may define for themselves, and the projects exempt from that.",
     levels=ORG, read=_control_read, write=_control_write, remove=_control_remove, row_key=_control_key,
-    label=lambda r: str(r.get("policy_kind") or r.get("project_code") or ""), org_permission=MANAGE_ORG_GOVERNANCE,
+    label=lambda r: str(r.get("policy_kind") or r.get("project_code") or "All kinds"), org_permission=MANAGE_ORG_GOVERNANCE,
 )
 
 

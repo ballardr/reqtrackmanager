@@ -31,7 +31,7 @@ export const ENFORCED_PROFILE: ProfileDetail = {
     { project_id: "proj-1", project_name: "HBR Harbour crossing", include_children: true },
     { project_id: "proj-2", project_name: "SIG Signalling upgrade", include_children: false },
   ],
-  exemptions: [{ project_id: "proj-2", project_name: "SIG Signalling upgrade", include_children: false, reason: "Superseded by the programme profile." }],
+  exemptions: [{ project_id: "proj-2", project_name: "Signalling upgrade", project_code: "SIG", include_children: false, reason: "Superseded by the programme profile." }],
   contributions: [{ key: "traceability:approval", name: "Approval policy", count: 2 }, { key: "traceability:review", name: "Review policy", count: 1 }],
   created_at: STAMP, updated_at: STAMP,
   projects: [

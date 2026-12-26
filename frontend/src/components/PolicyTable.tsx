@@ -24,6 +24,7 @@ import type { ReactNode } from "react";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { AddRecordType } from "./AddRecordType";
 import { CellText } from "./CellText";
+import { HeadingToolbar } from "./headingActions";
 import { UnsavedBadge } from "./UnsavedBadge";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { cycleSort, type SortState } from "./sortState";
@@ -73,10 +74,11 @@ export interface PolicyRow {
  * @param given Whether a type's row has a rule of its own. When passed, only such rows, the general row, rows limited to
  *   a sub-type and rows added here are shown.
  * @param onAdd Called with a row just added, to open its editor.
+ * @param menu The table's own menu (`ListMenuItems`), drawn with its other controls in the heading row.
  * @param onDiscard Called with a row that was added, has no stored rule and is removed, to forget its unsaved edits.
  */
 export function PolicyTable<Row extends PolicyRow>({
-  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey, given, onAdd, onDiscard,
+  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey, given, onAdd, onDiscard, menu,
 }: {
   ariaLabel: string;
   rows: Row[];
@@ -88,6 +90,7 @@ export function PolicyTable<Row extends PolicyRow>({
   given?: (row: Row) => boolean;
   onAdd?: (row: Row) => void;
   onDiscard?: (row: Row) => void;
+  menu?: ReactNode;
 }) {
   const strings = useStrings();
   const keys = ["type", ...columns.map((c) => c.key)] as const;
@@ -157,7 +160,7 @@ export function PolicyTable<Row extends PolicyRow>({
     });
   }
 
-  const body = { ariaLabel, rows: sorted, sort, onSort: (key: string) => setSort((current) => cycleSort(current, key as (typeof keys)[number])), emptyText, add };
+  const body = { ariaLabel, rows: sorted, sort, onSort: (key: string) => setSort((current) => cycleSort(current, key as (typeof keys)[number])), emptyText, add, menu };
   return chooserKey
     ? <ChosenColumnsTable {...body} chooserKey={chooserKey} columns={tableColumns} />
     : <TableBody {...body} columns={tableColumns} chooser={null} />;
@@ -165,7 +168,7 @@ export function PolicyTable<Row extends PolicyRow>({
 
 /** The table with the column chooser bound to its optional columns (`useOptionalColumns` needs the person's preferences). */
 function ChosenColumnsTable<Row extends PolicyRow>({ chooserKey, columns, ...body }: Omit<BodyProps<Row>, "chooser"> & { chooserKey: string }) {
-  const shown = useOptionalColumns(chooserKey, columns);
+  const shown = useOptionalColumns(chooserKey, columns, { empty: body.rows.length === 0 });
   return <TableBody {...body} columns={shown.columns} chooser={shown.chooser} />;
 }
 
@@ -178,13 +181,14 @@ interface BodyProps<Row> {
   emptyText: string;
   chooser: ReactNode;
   add: ReactNode;
+  menu: ReactNode;
 }
 
-/** The chooser above the shared table. */
-function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSort, emptyText, chooser, add }: BodyProps<Row>) {
+/** The table, with its controls in the heading row of the group it belongs to. */
+function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSort, emptyText, chooser, add, menu }: BodyProps<Row>) {
   return (
     <div className="stack">
-      {(add || chooser) && <div className="row" style={{ justifyContent: "flex-end" }}>{add}{chooser}</div>}
+      <HeadingToolbar>{add}{menu}{chooser}</HeadingToolbar>
       <DirectoryTable
         ariaLabel={ariaLabel}
         columns={columns}

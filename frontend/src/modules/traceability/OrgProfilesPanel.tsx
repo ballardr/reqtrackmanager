@@ -20,13 +20,17 @@
  */
 import { useCallback, useMemo, useState } from "react";
 
+import { labelOptions } from "../../utils/labelOptions";
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
+import { RecordSectionCard } from "../../components/RecordSectionCard";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { useStrings } from "../../context/TerminologyContext";
@@ -34,9 +38,10 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { profileApi } from "./api";
+import { GOVERNANCE_HELP } from "./help";
 import { PolicyFileExportModal } from "./PolicyFileExportModal";
 import { PolicySummaryModal } from "./PolicySummaryModal";
 import { PolicyFileImportModal } from "./PolicyFileImportModal";
@@ -46,7 +51,7 @@ import { SetupFileExportModal } from "./SetupFileExportModal";
 import { SetupFileImportModal } from "./SetupFileImportModal";
 import { requiresGroups } from "./profileOptions";
 import { useAccessConfirm } from "./useAccessConfirm";
-import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type Profile } from "./types";
+import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type Profile, type ProfileMode } from "./types";
 
 const SORT_KEYS = ["name", "mode", "reaches", "exemptions", "policy"] as const;
 
@@ -67,12 +72,29 @@ function policyText(profile: Profile): string {
  * @param orgId The organisation whose profiles are administered.
  */
 export function OrgProfilesPanel({ orgId }: { orgId: string }) {
+  const [profileId, setProfileId] = useUrlText("profile");
+  return (
+    <RecordSectionCard sectionKey="governance-profiles" title="Profiles" recordOpen={profileId !== ""}>
+      <OrgProfiles orgId={orgId} profileId={profileId} onOpen={setProfileId} />
+    </RecordSectionCard>
+  );
+}
+
+/**
+ * The list of profiles, or the opened one.
+ *
+ * @param orgId The organisation.
+ * @param profileId The opened profile, `""` for the list.
+ * @param onOpen Opens a profile, or the list with `""`.
+ */
+function OrgProfiles({ orgId, profileId, onOpen: setProfileId }: { orgId: string; profileId: string; onOpen: (profileId: string) => void }) {
   const strings = useStrings();
   const run = useMutation();
   const { showToast } = useToast();
   const { ask, dialog: accessDialog } = useAccessConfirm();
-  const [profileId, setProfileId] = useUrlText("profile");
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("profile_search");
+  const [mode, setMode] = useUrlChoice("profile_mode", Object.keys(PROFILE_MODE_LABEL) as ProfileMode[]);
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -105,7 +127,7 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
       ),
     },
   ];
-  const shown = useOptionalColumns("governance_profiles", columns);
+  const shown = useOptionalColumns("governance_profiles", columns, { empty: profiles?.length === 0 });
 
   const load = useCallback(async () => {
     try {
@@ -135,21 +157,34 @@ export function OrgProfilesPanel({ orgId }: { orgId: string }) {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {shown.chooser}
+      <HeadingToolbar>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New profile</button>
         <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>
-      </div>
-      <DirectoryTable
-        ariaLabel="Governance profiles"
-        columns={shown.columns}
-        rows={sortRows(profiles, sort, values)}
-        rowKey={(row) => row.id}
-        sort={sort}
-        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-        onRowClick={(row) => setProfileId(row.id)}
-        emptyState={<p className="text-muted">No governance profiles yet. A profile sets the lifecycle, approval, review and baseline policy of the projects it reaches.</p>}
-      />
+        {shown.chooser}
+      </HeadingToolbar>
+      <FilteredRows
+        sectionKey="traceability.orgProfiles" rows={profiles} noun="profiles" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by profile name" searchText={(row) => [row.name, row.description]}
+        choices={[
+          {
+            key: "mode", label: "Mode", help: GOVERNANCE_HELP.profileMode, allLabel: "All modes", value: mode, onChange: setMode,
+            options: labelOptions(PROFILE_MODE_LABEL), of: (row) => row.mode,
+          },
+        ]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Governance profiles"
+            columns={shown.columns}
+            rows={sortRows(matching, sort, values)}
+            rowKey={(row) => row.id}
+            sort={sort}
+            onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+            onRowClick={(row) => setProfileId(row.id)}
+            emptyState={<p className="text-muted">No governance profiles yet. A profile sets the lifecycle, approval, review and baseline policy of the projects it reaches.</p>}
+          />
+        )}
+      </FilteredRows>
       {creating && (
         <ProfileFormModal
           orgId={orgId} onClose={() => setCreating(false)}

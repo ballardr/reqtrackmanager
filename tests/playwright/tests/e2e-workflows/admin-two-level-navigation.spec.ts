@@ -56,6 +56,22 @@ test.describe("admin menus: two-level navigation", () => {
     });
   });
 
+  test("the modules' entries follow the page's own, below a line and in alphabetical order", async ({ page }) => {
+    const { org, project } = await setUpOrg(page, "AdminMenuOrder");
+    for (const address of [`/orgs/${org.id}/admin`, `/projects/${project.id}/admin`]) {
+      await page.goto(address);
+      const items = page.locator("nav.resource-menu-nav > ul > li");
+      const divided = page.locator("nav.resource-menu-nav > ul > li.resource-menu-divided");
+      await expect(divided).toHaveCount(1);
+      const labels = await items.evaluateAll((all) => {
+        const first = all.findIndex((item) => item.classList.contains("resource-menu-divided"));
+        return all.slice(first).map((item) => item.querySelector("a, button")!.textContent!.trim());
+      });
+      expect(labels).toContain("Product Feedback");
+      expect(labels, address).toEqual([...labels].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })));
+    }
+  });
+
   test("an address from before the entries were grouped opens the grouped page", async ({ page }) => {
     const { org, project } = await setUpOrg(page, "AdminTwoLevelRedirect");
 

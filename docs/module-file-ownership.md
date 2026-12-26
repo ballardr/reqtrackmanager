@@ -9,6 +9,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | File | Module | Why it stays core |
 | --- | --- | --- |
 | `backend/app/seeding/demo_api.py` | context_strategy | the Pain Point calls are shared by the seed steps of Context & Strategy, Stakeholders and the example templates |
+| `backend/tests/test_admin_sections.py` | traceability | the arrangement check covers every settings screen; a Governance table is the sample of its search rule |
 | `backend/tests/test_bundle_record_links.py` | compliance | bundles carry the links of every linkable type; a compliance record is one link in the chain |
 | `backend/tests/test_external_reference_surfaces.py` | context_strategy | external references are a core mechanism; a strategy record stands in for a module record |
 | `backend/tests/test_link_authoring.py` | decisions | link authoring is a core mechanism; a Decision is the sample linkable record |

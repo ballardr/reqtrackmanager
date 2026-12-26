@@ -81,7 +81,13 @@ export function CollapsibleSection({
     </span>
   ) : heading;
 
-  const actionsPlace = <span ref={setActionsTarget} className="row save-slot" style={{ flex: "none", gap: "var(--space-2)", flexWrap: "nowrap" }} />;
+  // Without a toggle the controls wrap on a narrow screen; beside one they stay on the toggle's line.
+  const actionsPlace = (
+    <span
+      ref={setActionsTarget} className="row save-slot"
+      style={collapsible ? { flex: "none", gap: "var(--space-2)", flexWrap: "nowrap" } : { gap: "var(--space-2)", justifyContent: "flex-end" }}
+    />
+  );
   const inSlots = (content: ReactNode) => (
     <SaveSlotProvider target={actionsTarget}>
       {headingActions ? <HeadingActionsProvider target={actionsTarget}>{content}</HeadingActionsProvider> : content}

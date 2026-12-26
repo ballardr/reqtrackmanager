@@ -170,6 +170,7 @@ export function OutstandingPanel({ projectId, orgId }: { projectId: string; orgI
   return (
     <div className="side-grid">
       <div className="stack">
+        {/* toolbar-row-ok: acts on every list of the page, none of which it belongs to */}
         <div className="row" style={{ justifyContent: "flex-end", gap: "var(--space-3)" }}>
           <ListActions
             projectId={projectId} recordType="compliance_required_action_assessment" kindLabel="outstanding required actions"

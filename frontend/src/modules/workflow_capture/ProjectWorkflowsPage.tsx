@@ -22,6 +22,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlList, useUrlText } from "../../hooks/useUrlFilter";
@@ -95,7 +96,8 @@ export function ProjectWorkflowsPage() {
   });
   const columns = workflowColumns(versionRows.expansion, workflows ?? []);
   const shown = useOptionalColumns("workflows_list", columns, {
-    projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id,
+    empty: usePageListEmpty(workflows),
+    records: { projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id },
   });
 
   if (!projectId) return null;

@@ -30,6 +30,7 @@ import type { DirectoryColumn } from "./DirectoryTable";
 import { DirectoryTable } from "./DirectoryTable";
 import { FieldHelp } from "./FieldHelp";
 import { TextField } from "./FormFields";
+import { HeadingToolbar } from "./headingActions";
 import { InlineMessage } from "./InlineMessage";
 import { cycleSort, type SortState } from "./sortState";
 import { Tabs, tabPanelProps } from "./Tabs";
@@ -149,6 +150,7 @@ export function AnnouncementsPanel({ scope }: { scope: AnnouncementScope }) {
     {
       key: "actions", label: "",
       render: (item) => (
+        // toolbar-row-ok: the row's own actions
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button
             className="btn" aria-label={text.duplicateAria(item.title)} title={text.duplicate}
@@ -170,7 +172,7 @@ export function AnnouncementsPanel({ scope }: { scope: AnnouncementScope }) {
     },
   ];
 
-  const chosen = useOptionalColumns("announcements", columns);
+  const chosen = useOptionalColumns("announcements", columns, { empty: items?.length === 0 });
 
   if (loadError) return <InlineMessage>{loadError}</InlineMessage>;
   if (!items) return null;
@@ -178,10 +180,10 @@ export function AnnouncementsPanel({ scope }: { scope: AnnouncementScope }) {
   const audience = scope.kind === "server" ? text.audienceServer : text.audienceOrganisation;
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {chosen.chooser}
+      <HeadingToolbar>
         <button className="btn btn-primary" onClick={() => { setSaveError(null); setDuplicating(null); setEditing("new"); }}>{text.newMessage}</button>
-      </div>
+        {chosen.chooser}
+      </HeadingToolbar>
       {items.length === 0 ? (
         <div className="text-muted">{text.noMessages}</div>
       ) : (

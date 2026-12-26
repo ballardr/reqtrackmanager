@@ -35,6 +35,7 @@ import { useCommitTags } from "../hooks/useCommitTags";
 import { useCreatedToast } from "../hooks/useCreatedToast";
 import { useProjectScope } from "../hooks/useProjectScope";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { ProjectScopeFilter } from "../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../components/ProjectScopeLabel";
@@ -211,7 +212,8 @@ export function ProjectActionsPage() {
     },
   ];
   const shown = useOptionalColumns("actions", columns, {
-    projectId, artefactType: "requirement_action", rows: actions, rowId: (a) => a.id,
+    empty: usePageListEmpty(actions),
+    records: { projectId, artefactType: "requirement_action", rows: actions, rowId: (a) => a.id },
   });
 
   return (

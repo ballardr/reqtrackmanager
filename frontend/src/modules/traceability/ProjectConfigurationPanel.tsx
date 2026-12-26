@@ -19,10 +19,13 @@
 import { useCallback, useState } from "react";
 
 import { ActionMenu } from "../../components/ActionMenu";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { OverridePill } from "../../components/OverridePill";
 import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
@@ -33,7 +36,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
 import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
@@ -104,7 +107,7 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
+      {data.can_manage && <HeadingToolbar><ListMenuItems items={exportItems} /></HeadingToolbar>}
       {data.can_manage && (
         <StatusNow results={data.results} onApply={() => setConfirmApply(true)} />
       )}
@@ -147,6 +150,7 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
 function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApply: () => void }) {
   const keys = ["status_name", "status_level", "status_action", "status_value", "status_state", "status_missing"] as const;
   const [sort, setSort] = useUrlSort(keys);
+  const [search, setSearch] = useUrlText("status_search");
   const missing = (row: ConfigurationResult) => row.failures.map((f) => (f.code ? `${f.code}: ${f.message}` : f.message)).join(" ");
   const values: Record<string, (row: ConfigurationResult) => SortValue> = {
     status_name: (row) => row.name,
@@ -170,7 +174,7 @@ function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApp
     { key: "status_state", label: "State", sortable: true, render: (row) => CONFIGURATION_STATE_LABEL[row.state] },
     { key: "status_missing", label: "Missing", sortable: true, render: (row) => <CellText lines={3}>{missing(row)}</CellText> },
   ];
-  const shown = useOptionalColumns("configuration_status", columns, undefined, "sm");
+  const shown = useOptionalColumns("configuration_status", columns, { empty: results.length === 0, size: "sm" });
   const writes = results.some((r) => r.enforcement !== "check");
   return (
     <HeadedSection
@@ -182,12 +186,19 @@ function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApp
         </>
       )}
     >
-    <DirectoryTable
-      ariaLabel="Configuration requirement status" columns={shown.columns} rows={sortRows(results, sort, values)}
-      rowKey={(row) => `${row.kind}/${row.key}/${row.sub_component ?? ""}`}
-      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
-      emptyState={<p className="text-muted">No requirement is set for this project.</p>}
-    />
+    <FilteredRows
+      sectionKey="traceability.configurationStatus" rows={results} noun="requirements" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by requirement" searchText={(row) => [row.name, row.required]} searchAbove={DEFAULT_LIST_CAP}
+    >
+      {(matching) => (
+        <DirectoryTable
+          ariaLabel="Configuration requirement status" columns={shown.columns} rows={sortRows(matching, sort, values)}
+          rowKey={(row) => `${row.kind}/${row.key}/${row.sub_component ?? ""}`}
+          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+          emptyState={<p className="text-muted">No requirement is set for this project.</p>}
+        />
+      )}
+    </FilteredRows>
     </HeadedSection>
   );
 }
@@ -200,6 +211,7 @@ function StatusNow({ results, onApply }: { results: ConfigurationResult[]; onApp
 function RequirementsInForce({ data }: { data: ProjectConfiguration }) {
   const keys = ["requirement_name", "requirement_level", "requirement_action", "requirement_value", "requirement_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
+  const [search, setSearch] = useUrlText("requirement_search");
   const name = (row: ConfigurationSourcedRow) => requirementName(row.requirement, data.modules, data.checks, data.settings);
   const action = (row: ConfigurationSourcedRow) => row.requirement.kind === "check" ? "" : enforcementLabel(row.requirement.kind, row.requirement.enforcement);
   const value = (row: ConfigurationSourcedRow) => requirementValueText(row.requirement, data.settings);
@@ -217,15 +229,22 @@ function RequirementsInForce({ data }: { data: ProjectConfiguration }) {
     { key: "requirement_value", label: "Required value", sortable: true, optional: true, render: (row) => <CellText lines={2}>{value(row)}</CellText> },
     { key: "requirement_source", label: "Source", sortable: true, render: (row) => <CellText lines={2}>{sourceLabel(row.source)}</CellText> },
   ];
-  const shown = useOptionalColumns("configuration_in_force", columns, undefined, "sm");
+  const shown = useOptionalColumns("configuration_in_force", columns, { empty: data.effective.length === 0, size: "sm" });
   return (
     <HeadedSection title="Requirements in force" actions={shown.chooser}>
-    <DirectoryTable
-      ariaLabel="Configuration requirements in force" columns={shown.columns} rows={sortRows(data.effective, sort, values)}
-      rowKey={(row) => `${row.source}/${row.requirement.kind}/${row.requirement.key}/${row.requirement.sub_component ?? ""}`}
-      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
-      emptyState={<p className="text-muted">No requirement is set for this project.</p>}
-    />
+    <FilteredRows
+      sectionKey="traceability.configurationInForce" rows={data.effective} noun="requirements" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by requirement or source" searchText={(row) => [name(row), value(row), sourceLabel(row.source)]} searchAbove={DEFAULT_LIST_CAP}
+    >
+      {(matching) => (
+        <DirectoryTable
+          ariaLabel="Configuration requirements in force" columns={shown.columns} rows={sortRows(matching, sort, values)}
+          rowKey={(row) => `${row.source}/${row.requirement.kind}/${row.requirement.key}/${row.requirement.sub_component ?? ""}`}
+          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+          emptyState={<p className="text-muted">No requirement is set for this project.</p>}
+        />
+      )}
+    </FilteredRows>
     </HeadedSection>
   );
 }

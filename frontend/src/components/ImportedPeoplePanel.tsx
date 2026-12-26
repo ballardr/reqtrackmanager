@@ -90,6 +90,7 @@ export function ImportedPeoplePanel({ orgId }: { orgId: string }) {
     {
       key: "actions", label: "",
       render: (p) => (
+        // toolbar-row-ok: the row's own actions
         <span className="row" style={{ gap: "var(--space-2)", justifyContent: "flex-end" }}>
           <button className="btn" onClick={() => setConfirm({ kind: "anonymise", person: p })} disabled={p.display_name === "Former person"}>
             {text.anonymise}

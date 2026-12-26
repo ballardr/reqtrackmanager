@@ -34,6 +34,7 @@ import { ToggleButton } from "./ToggleButton";
 import { StagePlanTable } from "./StagePlanTable";
 import { StageReviewResponses } from "./StageReviewResponses";
 import { Tooltip } from "./Tooltip";
+import { CollapsibleSection } from "./CollapsibleSection";
 
 /**
  * @param projectId The project whose stages and component tracks are shown.
@@ -83,6 +84,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
 
   return (
     <>
+      {/* toolbar-row-ok: switches the whole tab between its views */}
       <div className="row" role="group" aria-label={strings.deliveryPlan.viewAria} style={{ gap: "var(--space-1)", justifyContent: "flex-end" }}>
         {viewButton("table", strings.deliveryPlan.viewTable, <Table2 />)}
         {viewButton("timeline", strings.deliveryPlan.viewTimeline, <ChartGantt />)}
@@ -110,8 +112,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
         </section>
       ) : (
       <>
-      <section className="card stack">
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{t.stagesHeading}</h2>
+      <CollapsibleSection sectionKey="projectStages.stages" title={t.stagesHeading} collapsible={false} headingActions>
         {stages.length === 0 ? (
           <p className="text-muted">{t.noStages}</p>
         ) : (
@@ -124,7 +125,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
             }) : undefined}
           />
         )}
-      </section>
+      </CollapsibleSection>
       {state.mode !== "off" && (
         <section className="card stack">
           <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{t.componentsHeading}</h2>

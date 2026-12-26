@@ -91,7 +91,7 @@ export const SearchesAndFiltersTheEffect: Story = {
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Project choice" }), "Opted out");
     await waitFor(() => expect(rows()).toBe(1));
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Outcome" }), "Applies by default");
-    await expect(await effect.findByText("No project matches the search and filters.")).toBeInTheDocument();
+    await expect(await effect.findByText("No projects match the search and filters.")).toBeInTheDocument();
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Outcome" }), "All outcomes");
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Project choice" }), "Any");
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Applies" }), "Yes");
@@ -103,12 +103,15 @@ export const SearchesAndFiltersTheEffect: Story = {
 export const SearchesTheExemptions: Story = {
   play: async ({ canvasElement }) => {
     const exemptions = within(within(canvasElement).getByRole("region", { name: "Exemptions" }));
-    const search = exemptions.getByRole("textbox", { name: "Search by project or reason" });
-    await userEvent.type(search, "programme");
-    await expect(exemptions.getByRole("table", { name: "Exempt projects" })).toBeInTheDocument();
+    const search = exemptions.getByRole("textbox", { name: "Search by project, code or reason" });
+    for (const text of ["programme", "sig"]) {
+      await userEvent.clear(search);
+      await userEvent.type(search, text);
+      await expect(exemptions.getByRole("table", { name: "Exempt projects" })).toBeInTheDocument();
+    }
     await userEvent.clear(search);
     await userEvent.type(search, "nothing");
-    await expect(await exemptions.findByText("No exemption matches the search.")).toBeInTheDocument();
+    await expect(await exemptions.findByText("No exemptions match the search.")).toBeInTheDocument();
   },
 };
 
@@ -175,7 +178,7 @@ export const RemovesAnExemptionAfterConfirming: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add exemption" }));
     await expect(await within(document.body).findByRole("dialog", { name: "Add exemption" })).toBeInTheDocument();
     await userEvent.click(within(document.body).getByRole("button", { name: "Close" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Actions for the exemption of SIG Signalling upgrade" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for the exemption of Signalling upgrade" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove exemption" }));
     const confirm = within(await within(document.body).findByRole("dialog", { name: "Remove exemption" }));
     await userEvent.click(confirm.getByRole("button", { name: "Remove exemption" }));

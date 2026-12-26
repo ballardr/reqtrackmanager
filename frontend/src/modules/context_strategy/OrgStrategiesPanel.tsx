@@ -82,7 +82,7 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (s) => `v${s.version_number}` },
   ];
 
-  const shown = useOptionalColumns("org_strategies", columns);
+  const shown = useOptionalColumns("org_strategies", columns, { empty: strategies?.length === 0 && !includeArchived });
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (strategies === null) return <Spinner />;

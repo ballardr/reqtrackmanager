@@ -185,9 +185,9 @@ export function OrgAuditLogPanel({ orgId }: { orgId: string }) {
       ),
     },
   ];
-  const shown = useOptionalColumns("org_audit_log", columns);
-
   const filtered = Boolean(period || types.length || actions.length || actors.length);
+  const shown = useOptionalColumns("org_audit_log", columns, { empty: entries?.length === 0 && !filtered });
+
   const filterChips: ActiveFilter[] = [
     ...periodFilterChips(period, () => { setPeriod(""); setSince(""); setUntil(""); }),
     ...(types.length > 0 ? [{ key: "types", label: `${text.type}: ${types.map(typeLabel).join(", ")}`, onRemove: () => setTypes([]) }] : []),

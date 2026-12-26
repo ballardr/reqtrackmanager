@@ -43,6 +43,7 @@ import { useStandardsTabs } from "./StandardsTabs";
 import type { StandardImportResult } from "./types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows";
@@ -124,7 +125,7 @@ export function StandardListPage() {
     { key: "status", label: "Status", sortable: true, render: statusLabel },
   ];
 
-  const shown = useOptionalColumns("compliance_standards", columns);
+  const shown = useOptionalColumns("compliance_standards", columns, { empty: usePageListEmpty(rows) });
 
   async function handleCreate(values: StandardFormValues | EditableStandardFieldValues, organizationId: string) {
     setCreateError(null);

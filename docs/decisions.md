@@ -28356,3 +28356,55 @@ Review finding 12.
 - **Security review of the access reads (identify, verify, remediate; Agent).** The bulk readers in `registry` and `services.rbac` answer the same authorisation questions as the single reads. Identified: a role from a reference project or an organisation-wide grant could be counted as direct, a person could keep a role after a grant changes, and a shared browser read could reach the next signed-in person. Verified: the single-pair function is the bulk function called for one pair, so the two cannot differ; the lookups live for one request and any write to a marked table drops them; a session change clears the shared reads. The permission, role and visibility suites pass. No check is loosened. The withdrawal fix names the owning project, so the existing project permission check applies to the record.
 
 - **Verification (Agent).** Backend: every test file ran, in overlapping parts, and each failure was fixed and its file run again. Storybook 7,313 of 7,313 in the final run. Playwright: every spec that failed in the full run passes on its own rerun, with the specs of the requirement and action lists run again after the Include ended fix. mypy, ruff, eslint, `tsc` and the repository checks report no finding.
+
+
+## Platform review, December 2026 (second review): Phases 21n to 21r, settings menus and governance lists (2026-12-26)
+
+Review findings 13 to 17.
+
+### Phase 21n: the page's own entries, then the modules' (finding 13)
+
+- **Agent.** The modules' entries of a settings menu are in alphabetical order by the text shown, ignoring case, below a faint line; a group is ordered by its name and its sub-pages keep the module's order. The page's own entries keep their task order. One function, `withModuleEntries`, serves organisation administration, project administration and organisation resources. On organisation resources the core entries (Reports, Tags) now come first, so **Reports is the page that opens**, where it was the first module's section; every address is unchanged.
+
+### Phase 21o: one rule for all kinds (finding 14)
+
+- **User.** The organisation's Project policies table starts with an editable **All kinds** row (Allowed, Takes a parent project's) that applies to every kind with no row of its own; a kind is listed only when added. It travels in the bundle, the setup file and the MCP read.
+- **Agent.**
+  - Stored as the reserved kind `*` in the existing table (migration 0253), as thresholds and approval rules store theirs. An organisation with no row behaves as before: every kind is allowed.
+  - Changing the All kinds row needs both rights (governance and traceability), because it decides kinds of both. A person with one right adds and edits rows of their own kinds.
+  - An added kind is stored even while it equals the All kinds row, so it keeps its value when that row changes. It therefore carries no "Not saved" mark, and `check_policy_tables.py` accepts the stated reason.
+  - A file or bundle made before the general rule existed holds no general entry and changes none.
+
+### Phase 21p: a heading on a settings section (finding 15)
+
+- **User.** The list has a heading equal to its menu entry (**Profiles**, **Own profiles**); an opened profile shows only its own header and back link. The rule is limited to sections of a settings menu, so pages with a title of their own are unaffected.
+- **Agent.** `RecordSectionCard` holds the behaviour. The two Governance panels were the only headless settings cards; the default-template card of `OrgAdminPage` and the Compliance outstanding cards have their own heading and are left alone. This replaces row 8 of the navigation controls decision of the earlier December review for these two panels.
+
+### Phase 21q: search and filters on governance lists (finding 16)
+
+- **Agent.** Phase 21f checked the profile page only. Every table of the module was read this time:
+
+| Table | Search and filters |
+|---|---|
+| Exempt projects | Name, code, reason; effect; kind |
+| Profiles (organisation, project, own) | Search; mode; effect on the project, in a project |
+| Effect on projects, Exemptions of a profile | As in Phase 21f; the exemption list also finds a project by code |
+| Rules (profile, project) | Name; record type; level; state |
+| Matrices (profile, project page), required groups, right to grant access, link review, configuration requirements | Search; filters where a column has a fixed set of values |
+| Coverage by rule and by matrix, required fields, preview failures, baseline check results | Search, shown only above a screenful of rows |
+| Kinds of policy, governance overview, locked settings, baseline checks, "What it sets", coverage and health by record type or category | None: one row per item of a fixed set |
+| Matrix result | The search of the matrix page around it |
+
+- **Agent.** `FilteredRows` holds the matching for a list the browser has whole, so no panel keeps a copy. An exemption carries its project's code (`project_code`) in the API for the search and the row. `scripts/check_admin_sections.py` fails a table of the module with neither a search nor a stated reason.
+
+### Phase 21r: controls in the heading row, no chooser on an empty table (finding 17)
+
+- **Agent.**
+  - `HeadingToolbar` draws a table's controls in the heading row of the nearest group or card (Add, actions menu, column chooser, then Save). It covers the profile tabs, the project governance panels, `PolicyTable`, Policies, Messages, Stage workflows, the stage plan and the members of a standard.
+  - `useOptionalColumns` requires `empty`: a list with no rows offers no chooser, everywhere in the product; a list whose filters match nothing keeps it.
+  - **Left as they are:** the organisation's record lists (Strategies, Guiding principles, Elements, Requests, Evidence, Stakeholder groups) keep the list-page arrangement, because they are the same list as the project's page with its Export and Import; the profile Configuration tab keeps its menu in its own group, which is not a table; row actions, a tab's view switch and a dialog's Done carry the stated exception.
+  - `scripts/check_admin_sections.py` fails a right-aligned row of controls in a settings panel. It runs as `backend/tests/test_admin_sections.py`.
+
+- **Defect found by the browser run and fixed (Agent).** `configuration-requirements.spec.ts` once asked for a baseline before its second Save was stored: the message of the first Save was still on screen and satisfied the wait. The spec waits for the second Save's own answer.
+- **Security review (identify, verify, remediate; Agent).** Phase 21o touches who may define policy. Identified: a person with one of the two rights could change the other half through the general rule, by the page, the setup file or a removal. Verified by tests: the route and the setup file refuse a changed general rule without both rights, and a removed row is judged by the kind's own right. The preview before saving lists every project affected by the general rule. The project code added to the exemption response is shown only to people who already read the project's name there.
+- **Time, users and groups:** no field of either kind. **Nested projects:** the general rule is the organisation's; exemptions reach nested projects as before.

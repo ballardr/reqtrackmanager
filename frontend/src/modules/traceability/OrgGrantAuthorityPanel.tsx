@@ -16,9 +16,11 @@
  */
 import { useCallback, useState } from "react";
 
+import { labelOptions } from "../../utils/labelOptions";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { ToggleField } from "../../components/FormFields";
 import { HeadedSection } from "../../components/HeadedSection";
 import { LoadFailed } from "../../components/LoadFailed";
@@ -27,11 +29,11 @@ import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { useStrings } from "../../context/TerminologyContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { grantAuthorityApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
-import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type GrantAuthority, type GrantAuthorityGroup } from "./types";
+import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type GrantAuthority, type GrantAuthorityGroup, type ProfileMode } from "./types";
 
 const SORT_KEYS = ["group", "profile", "mode", "roles"] as const;
 const SORT_VALUES: Record<string, (row: GrantAuthorityGroup) => SortValue> = {
@@ -63,6 +65,8 @@ export function OrgGrantAuthorityPanel({ orgId }: { orgId: string }) {
   const [required, setRequired] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("group_search");
+  const [mode, setMode] = useUrlChoice("group_mode", Object.keys(PROFILE_MODE_LABEL) as ProfileMode[]);
 
   const load = useCallback(async () => {
     try {
@@ -107,15 +111,28 @@ export function OrgGrantAuthorityPanel({ orgId }: { orgId: string }) {
         </SettingsForm>
       </HeadedSection>
       <HeadedSection title="Required groups in place">
-        <DirectoryTable
-          ariaLabel="Required groups in place"
-          columns={COLUMNS}
-          rows={sortRows(saved.groups, sort, SORT_VALUES)}
-          rowKey={(row) => row.required_group_id}
-          sort={sort}
-          onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-          emptyState={<p className="text-muted">No profile requires a group.</p>}
-        />
+        <FilteredRows
+          sectionKey="traceability.requiredGroupsInPlace" rows={saved.groups} noun="required groups" search={search} onSearch={setSearch}
+          searchPlaceholder="Search by group, profile or role" searchText={(row) => [row.group_name, row.profile_name, ...row.roles]}
+          choices={[
+            {
+              key: "mode", label: "Mode", help: GOVERNANCE_HELP.profileMode, allLabel: "All modes", value: mode, onChange: setMode,
+              options: labelOptions(PROFILE_MODE_LABEL), of: (row) => row.mode,
+            },
+          ]}
+        >
+          {(matching) => (
+            <DirectoryTable
+              ariaLabel="Required groups in place"
+              columns={COLUMNS}
+              rows={sortRows(matching, sort, SORT_VALUES)}
+              rowKey={(row) => row.required_group_id}
+              sort={sort}
+              onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+              emptyState={<p className="text-muted">No profile requires a group.</p>}
+            />
+          )}
+        </FilteredRows>
       </HeadedSection>
     </div>
   );

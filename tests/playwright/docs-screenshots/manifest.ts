@@ -101,6 +101,14 @@ const settingsCards = async (ctx: Ctx, open: string[]): Promise<void> => {
 };
 
 /** A workflow of the Falcon-3 project opened from the Workflows list on one of its tabs, then framed by `after`. */
+/** Gives a kind of policy its own row in the open Project policies section. */
+const addPolicyKind = async (ctx: Ctx, label: string): Promise<void> => {
+  await ctx.page.getByRole("button", { name: "Add kind" }).click();
+  const dialog = ctx.page.getByRole("dialog", { name: "Add kind" });
+  await dialog.getByRole("combobox", { name: /Kind of policy/ }).selectOption({ label });
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+};
+
 const workflowPage = (
   file: string, title: string | RegExp, options: { tab: string; wide?: boolean; height?: number; after?: (ctx: Ctx) => Promise<void> },
 ): Shot => ({
@@ -284,6 +292,7 @@ export const SHOTS: Shot[] = [
     file: "governance-project-policies-confirm",
     run: async (ctx) => {
       await ctx.orgAdmin("Project policies", "Governance");
+      await addPolicyKind(ctx, "Traceability rules");
       await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).uncheck();
       await ctx.page.getByRole("button", { name: "Save" }).click();
       await ctx.page.getByRole("dialog").waitFor();
@@ -295,15 +304,16 @@ export const SHOTS: Shot[] = [
     file: "governance-project-policy-refused",
     run: async (ctx) => {
       await ctx.orgAdmin("Project policies", "Governance");
-      const rules = ctx.page.getByRole("checkbox", { name: /their own traceability rules/i });
-      await rules.uncheck();
+      await addPolicyKind(ctx, "Traceability rules");
+      await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).uncheck();
       await ctx.page.getByRole("button", { name: "Save" }).click();
       await ctx.page.getByRole("dialog").getByRole("button", { name: "Save change" }).click();
       await ctx.settle();
       await ctx.admin(DRONE, "Traceability rules", "Governance");
       await ctx.shot("governance-project-policy-refused");
       await ctx.orgAdmin("Project policies", "Governance");
-      await ctx.page.getByRole("checkbox", { name: /their own traceability rules/i }).check();
+      await ctx.page.getByRole("button", { name: "Actions for traceability rules" }).click();
+      await ctx.page.getByRole("menuitem", { name: "Remove kind row" }).click();
       await ctx.page.getByRole("button", { name: "Save" }).click();
       const dialog = ctx.page.getByRole("dialog");
       if (await dialog.isVisible({ timeout: 3000 }).catch(() => false)) await dialog.getByRole("button", { name: "Save change" }).click();

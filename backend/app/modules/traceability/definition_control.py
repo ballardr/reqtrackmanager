@@ -14,7 +14,10 @@ Responsibilities:
   bundle.
 
 Design decisions:
-- A kind is allowed unless the organisation says otherwise. Each exemption stores whether it allows or disallows, so
+- The general rule (`GENERAL_KIND`) decides every kind with no rule of its own, and allows them all until it is set. It
+  reaches kinds of both halves, so changing it needs the permission of every kind. A kind's own rule is kept even when it
+  says what the general rule says, so a later change to the general rule does not move it.
+- Each exemption stores whether it allows or disallows, so
   changing the setting never reverses its meaning. The nearest one decides: the project's own, then an ancestor's that
   includes nested projects, then the setting.
 - Only the organisation's switches decide whether a kind's control is in effect, never a project's: the control keeps
@@ -31,6 +34,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -121,6 +125,26 @@ CONTROLLED_KINDS = (
 _BY_KEY = {kind.key: kind for kind in CONTROLLED_KINDS}
 #: Kinds that reach child projects by their own targets, so "inherit" means nothing for them.
 NOT_INHERITABLE = frozenset({PROFILE_DEFINITION_KIND})
+#: The stored `kind` of the general rule.
+GENERAL_KIND = "*"
+
+
+@dataclass(frozen=True)
+class KindRule:
+    """Whether projects may define a kind of policy.
+
+    Attributes:
+        allowed: Whether they may define their own.
+        inherit: When not allowed, whether such a project still takes a parent project's rows.
+    """
+
+    allowed: bool = True
+    inherit: bool = False
+
+    @property
+    def stored(self) -> KindRule:
+        """The rule with `inherit` cleared where it means nothing."""
+        return KindRule(self.allowed, self.inherit and not self.allowed)
 
 
 @dataclass(frozen=True)
@@ -149,12 +173,27 @@ class Control:
     """An organisation's whole control.
 
     Attributes:
-        restricted: `{kind not allowed: whether such a project inherits a parent's rows}`; other kinds are allowed.
+        general: The rule of every kind not in `rules`.
+        rules: The kinds with a rule of their own.
         exemptions: The named project exemptions.
     """
 
-    restricted: Mapping[str, bool] = field(default_factory=dict)
+    general: KindRule = KindRule()
+    rules: Mapping[str, KindRule] = field(default_factory=dict)
     exemptions: tuple[ExemptionSpec, ...] = ()
+
+    @cached_property
+    def restricted(self) -> dict[str, bool]:
+        """`{kind not allowed: whether such a project inherits a parent's rows}` once the general rule is applied."""
+        return {
+            kind: rule.inherit and kind not in NOT_INHERITABLE
+            for kind in _BY_KEY if not (rule := self.rules.get(kind, self.general)).allowed
+        }
+
+    @property
+    def is_empty(self) -> bool:
+        """Whether nothing is set: every kind allowed by default and no exemption."""
+        return self.general == KindRule() and not self.rules and not self.exemptions
 
     @property
     def limits(self) -> bool:
@@ -164,12 +203,14 @@ class Control:
 
 def read(db: Session, organization_id: uuid.UUID) -> Control:
     """The organisation's stored control, in two reads."""
-    restricted = {
-        row.kind: row.inherit for row in db.scalars(
+    rules = {
+        row.kind: KindRule(row.allowed, row.inherit) for row in db.scalars(
             select(GovernanceDefinitionRestriction)
             .where(GovernanceDefinitionRestriction.organization_id == organization_id)
+            .order_by(GovernanceDefinitionRestriction.kind)
         )
     }
+    general = rules.pop(GENERAL_KIND, KindRule())
     exemptions = tuple(
         ExemptionSpec(
             project_id=row.project_id, allows=row.allows, include_children=row.include_children, inherit=row.inherit,
@@ -180,7 +221,7 @@ def read(db: Session, organization_id: uuid.UUID) -> Control:
             .order_by(GovernanceDefinitionExemption.created_at, GovernanceDefinitionExemption.id)
         )
     )
-    return Control(restricted, exemptions)
+    return Control(general, rules, exemptions)
 
 
 @registry.scoped_memo
@@ -354,10 +395,12 @@ def validated(db: Session, organization_id: uuid.UUID, control: Control) -> Cont
             reason, a project given the same effect twice, a kind both allowed and disallowed for one project, or too
             many exemptions.
     """
-    for kind in control.restricted:
+    for kind in control.rules:
         if kind not in _BY_KEY:
             raise _unprocessable("Unknown kind of project policy.")
-    restricted = {kind: inherit and kind not in NOT_INHERITABLE for kind, inherit in control.restricted.items()}
+    rules = {
+        kind: (KindRule(rule.allowed) if kind in NOT_INHERITABLE else rule.stored) for kind, rule in control.rules.items()
+    }
     if len(control.exemptions) > MAX_EXEMPTIONS:
         raise _unprocessable(f"At most {MAX_EXEMPTIONS} exemptions can be held.")
     ids = {e.project_id for e in control.exemptions}
@@ -386,7 +429,7 @@ def validated(db: Session, organization_id: uuid.UUID, control: Control) -> Cont
             exemption.project_id, exemption.allows, exemption.include_children,
             exemption.inherit and not exemption.allows, exemption.kinds, reason,
         ))
-    return Control(restricted, tuple(cleaned))
+    return Control(control.general.stored, rules, tuple(cleaned))
 
 
 def _kind_view(control: Control, kind: str) -> tuple[Any, ...]:
@@ -394,11 +437,14 @@ def _kind_view(control: Control, kind: str) -> tuple[Any, ...]:
     exemptions = sorted(
         (str(e.project_id), e.allows, e.include_children, e.inherit, e.reason) for e in control.exemptions if kind in e.kinds
     )
-    return kind in control.restricted, control.restricted.get(kind, False), tuple(exemptions)
+    return control.rules.get(kind), kind in control.restricted, control.restricted.get(kind, False), tuple(exemptions)
 
 
 def changed_kinds(before: Control, after: Control) -> list[str]:
-    """The kinds whose setting or exemptions differ, in display order."""
+    """The kinds whose rule or exemptions differ, in display order: every kind when the general rule differs, because it
+    also decides a kind whose own rule is removed later."""
+    if before.general != after.general:
+        return [k.key for k in CONTROLLED_KINDS]
     return [k.key for k in CONTROLLED_KINDS if _kind_view(before, k.key) != _kind_view(after, k.key)]
 
 
@@ -417,10 +463,21 @@ def require_authority(held: set[str], before: Control, after: Control) -> None:
         )
 
 
+def _rule_lists(control: Control) -> dict[str, Any]:
+    """The kinds with a rule of their own, as the audit event and the organisation bundle hold them."""
+    return {
+        "allowed": sorted(kind for kind, rule in control.rules.items() if rule.allowed),
+        "not_allowed": [
+            {"kind": kind, "inherit": rule.inherit} for kind, rule in sorted(control.rules.items()) if not rule.allowed
+        ],
+    }
+
+
 def _values(control: Control) -> dict[str, Any]:
     """A control as an audit event records it."""
     return {
-        "not_allowed": [{"kind": k, "inherit": control.restricted[k]} for k in sorted(control.restricted)],
+        "general": {"allowed": control.general.allowed, "inherit": control.general.inherit},
+        **_rule_lists(control),
         "exemptions": sorted(
             (
                 {
@@ -442,8 +499,11 @@ def _store(db: Session, organization_id: uuid.UUID, control: Control) -> None:
     db.execute(delete(GovernanceDefinitionExemption).where(
         GovernanceDefinitionExemption.organization_id == organization_id
     ))
-    for kind, inherit in control.restricted.items():
-        db.add(GovernanceDefinitionRestriction(organization_id=organization_id, kind=kind, inherit=inherit))
+    general = {} if control.general == KindRule() else {GENERAL_KIND: control.general}
+    for kind, rule in (general | dict(control.rules)).items():
+        db.add(GovernanceDefinitionRestriction(
+            organization_id=organization_id, kind=kind, allowed=rule.allowed, inherit=rule.inherit,
+        ))
     for e in control.exemptions:
         db.add(GovernanceDefinitionExemption(
             organization_id=organization_id, project_id=e.project_id, allows=e.allows,
@@ -689,10 +749,11 @@ def export_org(db: Session, organization_id: uuid.UUID, project_ref_by_id: Mappi
     """The control as a bundle section, naming projects by bundle reference; `None` when nothing is set. An exemption
     of a project outside the bundle is left out."""
     control = read(db, organization_id)
-    if not control.restricted and not control.exemptions:
+    if control.is_empty:
         return None
     return {
-        "not_allowed": [{"kind": k, "inherit": control.restricted[k]} for k in sorted(control.restricted)],
+        "general": {"allowed": control.general.allowed, "inherit": control.general.inherit},
+        **_rule_lists(control),
         "exemptions": sorted(
             (
                 {
@@ -712,15 +773,19 @@ def import_org(
     actor_id: uuid.UUID, warnings: BundleImportWarnings,
 ) -> None:
     """Applies a bundle's control to an organisation that has none; an organisation that already set one keeps it. A
-    kind not known here and an exemption of a project that was not imported are reported and left out."""
+    kind not known here and an exemption of a project that was not imported are reported and left out. A bundle with no
+    general rule allows every kind it does not name."""
     if not isinstance(entry, Mapping):
         return
     current = read(db, organization_id)
-    if current.restricted or current.exemptions:
+    if not current.is_empty:
         warnings.add("The organisation already controls what its projects define; its control was kept unchanged.")
         return
-    restricted = {
-        str(item.get("kind")): bool(item.get("inherit"))
+    stated = entry.get("general")
+    general = KindRule(bool(stated.get("allowed", True)), bool(stated.get("inherit"))) if isinstance(stated, Mapping) else KindRule()
+    rules = {str(kind): KindRule() for kind in entry.get("allowed") or [] if str(kind) in _BY_KEY}
+    rules |= {
+        str(item.get("kind")): KindRule(False, bool(item.get("inherit")))
         for item in entry.get("not_allowed") or [] if isinstance(item, Mapping) and str(item.get("kind")) in _BY_KEY
     }
     exemptions = []
@@ -737,7 +802,7 @@ def import_org(
             str(item.get("reason") or "Imported"),
         ))
     try:
-        if replace(db, organization_id=organization_id, control=Control(restricted, tuple(exemptions)), actor_id=actor_id):
+        if replace(db, organization_id=organization_id, control=Control(general, rules, tuple(exemptions)), actor_id=actor_id):
             warnings.add("The bundle's control of what projects define now applies in this organisation.")
     except HTTPException as error:
         warnings.add(f"The control of what projects define was not imported: {error.detail}")

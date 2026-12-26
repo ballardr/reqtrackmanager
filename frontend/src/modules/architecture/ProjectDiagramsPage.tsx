@@ -39,6 +39,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
@@ -189,7 +190,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
     },
   ];
 
-  const shown = useOptionalColumns("architecture_diagrams", columns, { projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rows: rows, rowId: (r) => r.id });
+  const shown = useOptionalColumns("architecture_diagrams", columns, { empty: usePageListEmpty(blocks && machines && rows), records: { projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rows: rows, rowId: (r) => r.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

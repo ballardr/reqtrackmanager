@@ -27,6 +27,7 @@ import { useViewMode, ViewToggle } from "../components/ViewToggle";
 import { useStrings, useTerm } from "../context/TerminologyContext";
 import { useLatest } from "../hooks/useLatest";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import { Badge } from "../components/Badge";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -239,7 +240,7 @@ export function ChangeRequestsPage() {
     { key: "level", label: "Level", sortable: true, optional: true, render: (cr) => <span className="text-muted">{crLevelLabel(cr)}</span> },
     { key: "created", label: "Created", sortable: true, optional: true, render: (cr) => new Date(cr.created_at).toLocaleString() },
   ];
-  const shown = useOptionalColumns("change_requests", columns, { projectId, artefactType: "change_request", rows: crs, rowId: (cr) => cr.id });
+  const shown = useOptionalColumns("change_requests", columns, { empty: usePageListEmpty(crs), records: { projectId, artefactType: "change_request", rows: crs, rowId: (cr) => cr.id } });
 
   return (
     <div className="stack">

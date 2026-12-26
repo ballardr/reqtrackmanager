@@ -219,6 +219,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             description=(
                 "Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage "
                 "workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. "
+                "`general` is the rule for every kind with `own: false`; each entry of `settings` states what applies to its kind. "
                 "Read only: a signed-in person changes it in the application."
             ),
             method="GET", path_template=f"{_ORG}/definition-control", params=[_ORG_ID],

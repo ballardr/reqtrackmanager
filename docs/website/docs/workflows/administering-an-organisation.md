@@ -33,7 +33,7 @@ flowchart LR
 | --- |
 | ![Organisation resources page listing sections for architecture, strategy, personas, reports and tags, with the Personas list open](../../static/img/screenshots/org-resources.png) |
 
-**Organisation resources** is in the navigation beside **Organisation overview**. A module's sections appear only while the organisation has that module enabled, so a section disappears when its module is switched off. Moving a section from Settings to Resources changed no access: a person with only the report layout permission sees layouts, packs and snippets, and the report configuration appears only to organisation administrators. The Compliance status views (**By standard** and **Outstanding**) are tabs of the **Standards** page, not Resources sections.
+**Organisation resources** is in the navigation beside **Organisation overview**. The page opens on **Reports**; **Reports** and **Tags** come first, and the modules' sections follow below a line, in alphabetical order. Organisation settings and project settings list their entries the same way. A module's sections appear only while the organisation has that module enabled, so a section disappears when its module is switched off. Moving a section from Settings to Resources changed no access: a person with only the report layout permission sees layouts, packs and snippets, and the report configuration appears only to organisation administrators. The Compliance status views (**By standard** and **Outstanding**) are tabs of the **Standards** page, not Resources sections.
 
 ## Usage
 

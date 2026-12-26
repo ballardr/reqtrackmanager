@@ -131,7 +131,7 @@ export function OrgElementsPanel({ orgId }: { orgId: string }) {
     },
   ];
 
-  const chosen = useOptionalColumns("architecture_org_elements", columns);
+  const chosen = useOptionalColumns("architecture_org_elements", columns, { empty: elements?.length === 0 && !showArchived });
 
   if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
   if (elements === null) return <Spinner />;

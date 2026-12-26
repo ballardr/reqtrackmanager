@@ -94,7 +94,10 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
     { key: "status", label: "Status", sortable: true, render: (e) => (e.is_ended ? "Withdrawn" : "Active") },
   ];
 
-  const shown = useOptionalColumns("compliance_evidence", columns, { projectId, artefactType: "compliance_evidence", rows: evidence, rowId: (e) => e.id });
+  const shown = useOptionalColumns("compliance_evidence", columns, {
+    empty: evidence?.length === 0 && !tagFilter.query,
+    records: { projectId, artefactType: "compliance_evidence", rows: evidence, rowId: (e) => e.id },
+  });
 
   if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
   if (evidence === null) return <Spinner />;

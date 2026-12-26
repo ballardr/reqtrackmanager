@@ -37,6 +37,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
@@ -149,7 +150,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     },
   ];
 
-  const shown = useOptionalColumns("architecture_elements", columns, { projectId, artefactType: "architecture_element", rows: rows, rowId: (e) => e.id });
+  const shown = useOptionalColumns("architecture_elements", columns, { empty: usePageListEmpty(elements && rows), records: { projectId, artefactType: "architecture_element", rows: rows, rowId: (e) => e.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

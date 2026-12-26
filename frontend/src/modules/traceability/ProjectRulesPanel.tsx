@@ -115,28 +115,28 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && (
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <RestoreOrgDefaultsButton
-            noun="rules"
-            hidden={data.rules.filter((rule) => rule.hidden).map((rule) => ({ id: rule.id, name: rule.name }))}
-            onRestore={async (ids) => {
-              await ruleApi.restore(projectId, ids);
-              showToast("Rules shown again.");
-              await load();
-            }}
-          />
-          {definition.allowed && (
-            <SplitButtonTrigger
-              icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
-              onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
-              alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
-            />
-          )}
-          <ListMenuItems items={exportItems} />
-        </div>
-      )}
       <RulesTable
+        actions={data.can_manage && (
+          <>
+            <RestoreOrgDefaultsButton
+              noun="rules"
+              hidden={data.rules.filter((rule) => rule.hidden).map((rule) => ({ id: rule.id, name: rule.name }))}
+              onRestore={async (ids) => {
+                await ruleApi.restore(projectId, ids);
+                showToast("Rules shown again.");
+                await load();
+              }}
+            />
+            {definition.allowed && (
+              <SplitButtonTrigger
+                icon={<Plus size={16} aria-hidden="true" />} label="New rule" disabled={!options}
+                onDefaultAction={() => setDialog({ kind: "create" })} menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+                alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+              />
+            )}
+            <ListMenuItems items={exportItems} />
+          </>
+        )}
         project ariaLabel="Traceability rules" rules={data.rules} options={options ?? readerOptions} rowMenu={rowMenu}
         emptyText="No traceability rule applies to this project. With no rule, no record is required to link to anything."
       />

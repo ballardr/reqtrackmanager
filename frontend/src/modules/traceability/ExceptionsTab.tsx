@@ -34,6 +34,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -132,7 +133,7 @@ export function ExceptionsTab({
     { key: "requester", label: "Requester", sortable: true, optional: true, render: (e) => <PrincipalBadge principal={e.requester} /> },
   ];
 
-  const shown = useOptionalColumns("traceability_exceptions_list", columns);
+  const shown = useOptionalColumns("traceability_exceptions_list", columns, { empty: usePageListEmpty(exceptions) });
 
   const needle = search.trim().toLowerCase();
   const loaded = exceptions ?? [];

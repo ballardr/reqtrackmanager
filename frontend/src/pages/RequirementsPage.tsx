@@ -48,6 +48,7 @@ import { useLatest } from "../hooks/useLatest";
 import { useRequestSequence } from "../hooks/useRequestSequence";
 import { Badge } from "../components/Badge";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
 import { usePageReferences } from "../hooks/usePageReferences";
 import { useTagFilter } from "../hooks/useTagFilter";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -466,7 +467,7 @@ export function RequirementsPage() {
       ),
     },
   ];
-  const shown = useOptionalColumns("requirements", columns, { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id });
+  const shown = useOptionalColumns("requirements", columns, { empty: usePageListEmpty(requirements), records: { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id } });
 
   return (
     <div className="stack">

@@ -563,6 +563,7 @@ export function RequirementAssessmentPanel({
             <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => setShowNewEvidenceResourcePicker(true)}>
               <FolderOpen /> Link from shared resources
             </button>
+            {/* toolbar-row-ok: closes the dialog */}
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button className="btn btn-primary" onClick={() => setNewEvidence(null)}>Done</button>
             </div>

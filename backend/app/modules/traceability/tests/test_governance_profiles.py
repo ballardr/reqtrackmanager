@@ -241,7 +241,9 @@ def test_an_enforced_profile_binds_every_targeted_project_until_it_is_exempt(cli
     detail = _exempt(client, token, org["id"], profile["id"], parent["id"], include_children=True, reason="Pilot tree")
     assert _outcome(client, token, child["id"], profile["id"]) == "exempt"
     assert _outcome(client, token, other["id"], profile["id"]) == "enforced"
-    assert [(e["project_name"], e["include_children"], e["reason"]) for e in detail["exemptions"]] == [("Parent", True, "Pilot tree")]
+    assert [(e["project_name"], e["project_code"], e["include_children"], e["reason"]) for e in detail["exemptions"]] == [
+        ("Parent", parent["code"], True, "Pilot tree"),
+    ]
     by_project = {p["project_name"]: p for p in detail["projects"]}
     assert by_project["Child"]["project_code"] == child["code"]
     assert by_project["Child"]["outcome"] == "exempt" and by_project["Child"]["applies"] is False

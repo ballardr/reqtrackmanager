@@ -162,7 +162,7 @@ export function ComponentTracksList({
   }
 
   const arranged = plans ? deliveryLines(columns) : columns;
-  const chosen = useOptionalColumns("component_tracks", arranged);
+  const chosen = useOptionalColumns("component_tracks", arranged, { empty: state.tracks.length === 0 });
 
   return (
     <div className="stack">

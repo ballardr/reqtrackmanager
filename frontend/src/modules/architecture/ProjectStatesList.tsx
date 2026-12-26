@@ -23,6 +23,7 @@ import { Spinner } from "../../components/Spinner";
 import { TagFilterField } from "../../components/TagFilterField";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useUrlChoice, useUrlText } from "../../hooks/useUrlFilter";
@@ -79,7 +80,7 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
     { key: "element", label: "Element", sortable: true, optional: true, render: (s) => `${s.element_code ?? ""} ${s.element_name ?? ""}`.trim() || "—" },
   ];
 
-  const shown = useOptionalColumns("architecture_states", columns, { projectId, artefactType: "architecture_state", rows: states, rowId: (s) => s.id });
+  const shown = useOptionalColumns("architecture_states", columns, { empty: usePageListEmpty(states), records: { projectId, artefactType: "architecture_state", rows: states, rowId: (s) => s.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

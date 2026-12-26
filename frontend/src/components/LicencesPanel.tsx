@@ -148,7 +148,7 @@ function LibrariesTable({ notices }: { notices: ThirdPartyNotices }) {
     { key: "kind", label: text.kind, optional: true, sortable: true, render: kindLabel },
     { key: "usedIn", label: text.usedIn, optional: true, sortable: true, render: (p) => componentTitles(notices, p.components) },
   ];
-  const chosen = useOptionalColumns("licences_libraries", columns);
+  const chosen = useOptionalColumns("licences_libraries", columns, { empty: notices.packages.length === 0 });
   const { user } = useAuth();
   return (
     <section className="stack" aria-labelledby="licences-libraries">

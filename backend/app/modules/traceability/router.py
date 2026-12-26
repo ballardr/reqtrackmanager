@@ -220,7 +220,8 @@ def profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governance
         {t.project_id for ts in rows.targets.values() for t in ts} | {e.project_id for es in rows.exemptions.values() for e in es}
         | {p.project_id for p in chosen if p.project_id is not None}
     )
-    names = profile_resolution.project_names(db, project_ids)
+    labels = profile_resolution.project_labels(db, project_ids)
+    names = {project_id: name for project_id, (name, _) in labels.items()}
     contributions = profiles.contribution_counts(db, organization_id, [p.id for p in chosen])
     return [
         ProfileOut(
@@ -236,8 +237,8 @@ def profile_outs(db: Session, organization_id: UUID, wanted: Sequence[Governance
             exemptions=sorted(
                 (
                     ProfileExemptionOut(
-                        project_id=e.project_id, project_name=names.get(e.project_id, ""), include_children=e.include_children,
-                        reason=e.reason,
+                        project_id=e.project_id, project_name=names.get(e.project_id, ""),
+                        project_code=labels.get(e.project_id, ("", ""))[1], include_children=e.include_children, reason=e.reason,
                     )
                     for e in rows.exemptions.get(p.id, ())
                 ),

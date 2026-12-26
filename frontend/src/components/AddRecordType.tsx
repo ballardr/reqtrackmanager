@@ -18,10 +18,17 @@ import { Modal } from "./Modal";
 /**
  * @param options The record types with no row of their own; nothing is drawn when there are none.
  * @param onAdd Receives the chosen option's value.
+ * @param copy The words for a table with a row per something else than a record type.
  */
-export function AddRecordType({ options, onAdd }: { options: { value: string; label: string }[]; onAdd: (value: string) => void }) {
+export function AddRecordType({
+  options, onAdd, copy,
+}: {
+  options: { value: string; label: string }[];
+  onAdd: (value: string) => void;
+  copy?: { add: string; field: string; help: string };
+}) {
   const strings = useStrings();
-  const copy = strings.policyTable;
+  const { add, field, help } = copy ?? { add: strings.policyTable.add, field: strings.policyTable.recordType, help: strings.help.policyRecordType };
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState("");
 
@@ -29,16 +36,16 @@ export function AddRecordType({ options, onAdd }: { options: { value: string; la
   const value = options.some((option) => option.value === chosen) ? chosen : options[0].value;
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {copy.add}</button>
+      <button type="button" className="btn" onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {add}</button>
       {open && (
-        <Modal title={copy.add} onClose={() => setOpen(false)}>
+        <Modal title={add} onClose={() => setOpen(false)}>
           <div className="stack">
             <FormActions
-              onCancel={() => setOpen(false)} saveLabel={copy.addConfirm}
+              onCancel={() => setOpen(false)} saveLabel={strings.policyTable.addConfirm}
               onSave={() => { setOpen(false); onAdd(value); }}
             />
             <LabeledSelect
-              required label={copy.recordType} help={strings.help.policyRecordType} value={value} onChange={setChosen}
+              required label={field} help={help} value={value} onChange={setChosen}
               placeholder={null} options={options}
             />
           </div>

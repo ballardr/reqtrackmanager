@@ -13,6 +13,11 @@
  * (`useContributedColumns`): they follow the list's own data columns, ahead of any row-controls column, and are chosen
  * in the same chooser.
  *
+ * A list that holds nothing offers no chooser: there is nothing to show a column of. A list narrowed by a search or a filter
+ * to no match keeps it, because the column the person needs may be the one they hid. The caller says which of the two an
+ * empty table is (`empty`), a required argument so that a new list decides; `usePageListEmpty` answers it for a list page
+ * whose filters are in the address.
+ *
  * Dependencies: `ColumnChooser`, `useColumnChoice`, `useContributedColumns`, `DirectoryTable` (the column type).
  */
 import type { ReactNode } from "react";
@@ -22,9 +27,9 @@ import type { DirectoryColumn } from "../components/DirectoryTable";
 import { useColumnChoice } from "./useColumnChoice";
 import { useContributedColumns, type ListRecords } from "./useContributedColumns";
 
-/** Columns that hold row controls, not data: they are never listed as a shown column. */
 /** The row controls that follow the data; a module's column is drawn before the first of them. */
 const TRAILING_CONTROL_COLUMNS: ReadonlySet<string> = new Set(["actions", "preview", "order"]);
+/** Columns that hold row controls, not data: they are never listed as a shown column. */
 const CONTROL_COLUMNS: ReadonlySet<string> = new Set([...TRAILING_CONTROL_COLUMNS, "select", "reorder"]);
 
 /** A column's name for the chooser: its `chooserLabel`, its text label, or its key. */
@@ -35,16 +40,17 @@ function chooserName<Row>(column: DirectoryColumn<Row>): string {
 /**
  * @param key Names the list; each list remembers its own choice (`column_choice_<key>`).
  * @param columns Every column the list can draw, in order. Mark the ones a person may hide `optional`.
- * @param records The list's records, to add the columns modules contribute; omit for a list that holds none.
- * @param size `sm` when the chooser sits beside small buttons (a settings group's actions).
+ * @param options What the hook knows of the list beside its columns.
+ * @param options.empty Whether the list holds nothing at all: loaded, no rows, and no search or filter in use.
+ * @param options.records The list's records, to add the columns modules contribute; omit for a list that holds none.
+ * @param options.size `sm` when the chooser sits beside small buttons (a settings group's actions).
  * @returns `columns`, the ones to draw now, and `chooser`, the control to place in the list's actions (null when the
- *   list offers nothing to choose: fewer than two optional columns and none hidden by default).
+ *   list holds nothing, or offers nothing to choose: fewer than two optional columns and none hidden by default).
  */
 export function useOptionalColumns<Row>(
   key: string,
   columns: DirectoryColumn<Row>[],
-  records?: ListRecords<Row>,
-  size?: "sm",
+  { empty, records, size }: { empty: boolean; records?: ListRecords<Row>; size?: "sm" },
 ): { columns: DirectoryColumn<Row>[]; chooser: ReactNode } {
   const optional = columns.filter((c) => c.optional);
   const idsKey = optional.map((c) => c.key).join("\n");
@@ -62,7 +68,7 @@ export function useOptionalColumns<Row>(
   const drawn = [...own.slice(0, at), ...contributed.columns, ...own.slice(at)];
   // A column that is off by default needs the chooser to be reachable, even when it is the list's only optional one.
   const offered = optional.length >= 2 || optional.some((c) => c.defaultHidden) || contributed.all.length > 0;
-  const chooser = offered ? (
+  const chooser = offered && !empty ? (
     <ColumnChooser
       columns={[...optional.map((c) => ({ id: c.key, label: chooserName(c) })), ...contributed.all.map(({ id, label }) => ({ id, label }))]}
       visible={[...choice.visible, ...contributed.visible]}

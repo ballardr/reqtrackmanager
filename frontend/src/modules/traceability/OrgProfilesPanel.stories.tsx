@@ -41,6 +41,7 @@ export const ListsProfiles: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Governance profiles" });
+    await expect(canvas.getByRole("heading", { name: "Profiles" })).toBeVisible();
     await expect(within(table).getByText("Enforced")).toBeInTheDocument();
     await expect(within(table).getByText("2 projects")).toBeInTheDocument();
     await expect(within(table).getByText("Approval policy 2, Review policy 1")).toBeInTheDocument();
@@ -93,6 +94,7 @@ export const OpensAProfile: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Safety critical" }));
     await expect(await canvas.findByRole("heading", { name: "Safety critical" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: "Profiles" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: /Profiles/ }));
     await expect(await canvas.findByRole("table", { name: "Governance profiles" })).toBeInTheDocument();
   },

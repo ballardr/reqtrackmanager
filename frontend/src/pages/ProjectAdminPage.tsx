@@ -96,7 +96,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { refreshProjectEnabledModules, useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import type { ProjectAdminSectionDef } from "../modules/types";
-import { buildAdminMenuEntries, resolveAdminSection } from "../modules/adminMenu";
+import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { anyChanged } from "../utils/anyChanged";
@@ -1093,7 +1093,7 @@ function ProjectAdminSettings() {
 
   // The title is rendered by the header row below, not `ResourceMenu`'s `title` prop: this page has other chrome beside the h1
   // (the "Add sub-project" button), so passing `project.name` to `ResourceMenu` too would duplicate it.
-  const projectAdminGroups: ResourceMenuGroupDef<ProjectAdminGroupKey>[] = [
+  const projectAdminGroups: ResourceMenuGroupDef<ProjectAdminGroupKey>[] = withModuleEntries<ProjectAdminGroupKey>([
     { key: "overview", label: strings.admin.settings, href: `/projects/${projectId}/admin/overview` },
     { key: "structure", label: strings.admin.structure, href: `/projects/${projectId}/admin/structure` },
     { key: "stagesPhases", label: strings.admin.stagesPhases, href: `/projects/${projectId}/admin/stagesPhases` },
@@ -1104,8 +1104,7 @@ function ProjectAdminSettings() {
     { key: "reportSetup", label: strings.admin.reportSetup, href: `/projects/${projectId}/admin/reportSetup` },
     { key: "tags", label: strings.admin.tagsNav, href: `/projects/${projectId}/admin/tags` },
     { key: "modules", label: strings.admin.modulesNav, href: `/projects/${projectId}/admin/modules` },
-    ...buildAdminMenuEntries(moduleAdminSections, adminBasePath),
-  ];
+  ], moduleAdminSections, adminBasePath);
 
   // An earlier or partial module address (`/admin/<section>`, `/admin/<group>`) is replaced by the current one.
   if (moduleRoute.redirectTo) return <Navigate to={moduleRoute.redirectTo} replace />;
@@ -1398,7 +1397,7 @@ function ProjectAdminSettings() {
       {activeGroup === "stagesPhases" && (
       <div className="stack">
         {structureError && <div style={{ color: "var(--color-danger)" }}>{structureError}</div>}
-        <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stageWorkflows" title={strings.stageWorkflows.heading} defaultCollapsed={false}>
+        <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stageWorkflows" headingActions title={strings.stageWorkflows.heading} defaultCollapsed={false}>
           {projectId && <StageWorkflowsPanel scope={{ kind: "project", projectId }} onChanged={reload} />}
         </CollapsibleSection>
 

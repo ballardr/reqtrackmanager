@@ -45,6 +45,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { projectPainPointApi } from "./api";
 import { PainPointFormModal } from "./PainPointFormModal";
 import { BlockerBadge, PainPointScoreBadge } from "./PainPointScoreBadges";
@@ -227,7 +228,7 @@ export function ProjectPainPointsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("context_pain_points", columns, { projectId, artefactType: "pain_point", rows: painPoints, rowId: (p) => p.id });
+  const shown = useOptionalColumns("context_pain_points", columns, { empty: usePageListEmpty(painPoints), records: { projectId, artefactType: "pain_point", rows: painPoints, rowId: (p) => p.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

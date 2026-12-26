@@ -19,6 +19,7 @@ import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
 import { sortRows } from "../../utils/sortRows";
@@ -88,7 +89,7 @@ export function ProjectBaselinesPage({ chrome }: { chrome?: ArchitectureListChro
     { key: "records", label: "Records", sortable: true, optional: true, render: (b) => baselineRecordCount(b) },
   ];
 
-  const shown = useOptionalColumns("architecture_baselines", columns);
+  const shown = useOptionalColumns("architecture_baselines", columns, { empty: usePageListEmpty(baselines) });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

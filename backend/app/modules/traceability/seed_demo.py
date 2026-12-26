@@ -52,12 +52,13 @@ def seed_governance_profiles(
     The organisation keeps governance health as a snapshot refreshed every 12 hours, and the offered project keeps its own
     as a snapshot recomputed after a change, with `checks_runner_id` as the person its baseline checks run as, so their
     results show without anyone pressing Refresh now. The project `restricted_project_id` is not allowed to define its
-    own traceability rules, by a named exemption from the project policy control. The offered project owns a Default
+    own traceability rules, by a named exemption from the project policy control, which also gives governance profiles a rule
+    of their own beside the general rule. The offered project owns a Default
     profile of its own, reaching it and the projects nested in it, with a 60-day review interval for requirements."""
     enable_module(headers, org_id, "traceability")
     web.put(
         f"{BASE}/orgs/{org_id}/modules/traceability/definition-control",
-        json={"settings": [], "exemptions": [{
+        json={"settings": [{"kind": "governance_profile", "allowed": True}], "exemptions": [{
             "project_id": restricted_project_id, "allows": False, "include_children": False, "inherit": False,
             "kinds": ["traceability_rule"], "reason": "Traceability for this platform is set by the organisation.",
         }]},

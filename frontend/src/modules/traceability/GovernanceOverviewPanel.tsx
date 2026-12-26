@@ -24,6 +24,7 @@ import { Link } from "react-router-dom";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { HeadedSection } from "../../components/HeadedSection";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
@@ -123,7 +124,7 @@ export function GovernanceOverviewPanel({ projectId }: { projectId: string }) {
       ),
     },
   ];
-  const shown = useOptionalColumns("project_governance_overview", columns);
+  const shown = useOptionalColumns("project_governance_overview", columns, { empty: data?.rows.length === 0 });
 
   if (failed && !data) {
     return <LoadFailed message={strings.requestFailure.loadFailed("The governance settings")} onRetry={() => { setFailed(false); void load(); }} />;
@@ -138,12 +139,13 @@ export function GovernanceOverviewPanel({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         {data.rows.some((row) => row.key === RULES_ROW && row.can_change) && (
           <Link className="btn" to={`${governanceRowPath(projectId, RULES_ROW)}?${ADD_PARAM}=rule`}>Add a rule for a record type</Link>
         )}
         {shown.chooser}
-      </div>
+      </HeadingToolbar>
+      {/* filter-not-needed: one row per governance setting, a fixed set */}
       <DirectoryTable
         ariaLabel="Governance settings of this project"
         columns={shown.columns}
@@ -160,6 +162,7 @@ export function GovernanceOverviewPanel({ projectId }: { projectId: string }) {
           help="Project settings a profile requires to hold a value. The setting's own screen shows the lock and the profile that holds it; only a person who can change the profile can lift it."
           titleExtra={<Tooltip label="Locked by an Enforced or applied profile"><Lock size={14} aria-hidden="true" /></Tooltip>}
         >
+          {/* filter-not-needed: the project settings a profile can lock, a fixed set */}
           <DirectoryTable
             ariaLabel="Project settings locked by a profile"
             columns={lockedColumns}

@@ -119,7 +119,7 @@ export const NotAllowedToDefineItsOwn: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Not in effect")).toBeInTheDocument();
+    await expect(await within(await canvas.findByRole("table", { name: "Traceability rules" })).findByText("Not in effect")).toBeInTheDocument();
     await waitFor(() => expect(canvas.queryByRole("button", { name: "New rule" })).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: `Actions for ${buildRule().name}` }));
     const menu = within(document.body);

@@ -36,7 +36,6 @@ import { toErrorMessage, useToast } from "../context/ToastContext";
 import { Badge } from "./Badge";
 import { DefinitionList, type DefinitionListField } from "./DefinitionList";
 import { HeadedSection } from "./HeadedSection";
-import { HeadingActionsProvider } from "./headingActions";
 import { useHasHeadingActions } from "./headingActionsContext";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { Spinner } from "./Spinner";
@@ -184,16 +183,8 @@ function textFieldColumn<T extends { definition?: string | null; url_template?: 
  */
 function VocabularyFrame({ noun, help, children }: { noun: string; help?: string; children: ReactNode }) {
   const inCard = useHasHeadingActions();
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   if (inCard) return <>{children}</>;
-  return (
-    <HeadedSection
-      title={`${noun} types`} help={help}
-      actions={<span ref={setSlot} className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap" }} />}
-    >
-      <HeadingActionsProvider target={slot}>{children}</HeadingActionsProvider>
-    </HeadedSection>
-  );
+  return <HeadedSection title={`${noun} types`} help={help}>{children}</HeadedSection>;
 }
 
 const SOURCE_LABEL: Record<EffectiveTypeRow["source"], string> = {

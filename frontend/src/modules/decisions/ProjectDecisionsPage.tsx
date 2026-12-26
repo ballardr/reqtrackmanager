@@ -42,6 +42,7 @@ import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows, TIME_SORT_VALUES } from "../../utils/sortRows";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
@@ -151,7 +152,7 @@ export function ProjectDecisionsPage() {
     },
   ];
 
-  const shown = useOptionalColumns("decisions_list", columns, { projectId, artefactType: "decision", rows: decisions, rowId: (d) => d.id });
+  const shown = useOptionalColumns("decisions_list", columns, { empty: usePageListEmpty(decisions), records: { projectId, artefactType: "decision", rows: decisions, rowId: (d) => d.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

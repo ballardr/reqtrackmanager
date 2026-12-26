@@ -309,7 +309,7 @@ export function WorkflowStructure({
     }] : []),
   ];
 
-  const lanesShown = useOptionalColumns("workflow_pools_and_lanes", allLaneColumns, undefined, "sm");
+  const lanesShown = useOptionalColumns("workflow_pools_and_lanes", allLaneColumns, { empty: content.lanes.length === 0, size: "sm" });
 
   const areaMenu = (area: Area): ActionMenuItem[] => [
     { label: "Delete area", danger: true, onSelect: () => edit((c) => removeArea(c, area.id)) },

@@ -97,8 +97,9 @@ export function useActivityColumns(projectId: string | undefined, sortable: bool
  *
  * @param key Names the list; its choice is remembered per person (`useOptionalColumns`).
  * @param projectId The project whose activity it is.
+ * @param empty Whether the page has no activity at all, so the chooser is left out.
  * @returns The `columns` to pass to `ProjectActivityTable` and the `chooser` control for the page's actions.
  */
-export function useActivityColumnChoice(key: string, projectId: string | undefined) {
-  return useOptionalColumns(key, useActivityColumns(projectId, true));
+export function useActivityColumnChoice(key: string, projectId: string | undefined, empty: boolean) {
+  return useOptionalColumns(key, useActivityColumns(projectId, true), { empty });
 }

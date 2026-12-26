@@ -47,11 +47,20 @@ class Control(World):
         return f"/api/v1/orgs/{self.org_id}/modules/{TRACEABILITY_MODULE_KEY}/definition-control{tail}"
 
     @staticmethod
-    def body(*not_allowed: str, inherit: bool = False, exemptions=()) -> dict:
+    def body(*not_allowed: str, inherit: bool = False, exemptions=(), allowed=(), general: dict | None = None) -> dict:
         return {
-            "settings": [{"kind": k, "allowed": False, "inherit": inherit} for k in not_allowed],
+            **({} if general is None else {"general": general}),
+            "settings": [
+                *({"kind": k, "allowed": False, "inherit": inherit} for k in not_allowed),
+                *({"kind": k, "allowed": True} for k in allowed),
+            ],
             "exemptions": list(exemptions),
         }
+
+    def save(self, body: dict, status: int = 200, headers=None) -> dict:
+        resp = self.client.put(self.org_url(), json=body, headers=headers or self.headers)
+        assert resp.status_code == status, resp.text
+        return resp.json()
 
     def disallow(self, *kinds: str, inherit: bool = False, exemptions=(), status: int = 200, headers=None) -> dict:
         resp = self.client.put(
@@ -288,6 +297,72 @@ def test_a_default_profile_can_still_be_opted_out_of(world):
     _choose(world.client, world.token, world.project["id"], profile["id"], False)
 
 
+# --- the general rule ------------------------------------------------------------------------------
+
+REFUSE_ALL = {"allowed": False, "inherit": False}
+
+
+def _applied(control: dict) -> dict[str, tuple[bool, bool, bool]]:
+    return {s["kind"]: (s["own"], s["allowed"], s["inherit"]) for s in control["settings"]}
+
+
+def test_a_kind_with_no_rule_of_its_own_takes_the_general_rule(world):
+    project_id = world.project["id"]
+    saved = world.save(world.body(general={"allowed": False, "inherit": True}, allowed=["baseline"]))
+    assert saved["general"] == {"allowed": False, "inherit": True, "can_change": True}
+    applied = _applied(saved)
+    assert applied["baseline"] == (True, True, False)
+    assert applied["approval"] == (False, False, True)
+    # A project's profiles reach nested projects by their own targets, so there is nothing to inherit.
+    assert applied["governance_profile"] == (False, False, False)
+    world.set_approval(project_id, [], status=409)
+    world.set_baseline(project_id, BASELINE)
+    allowed = {kind for kind, entry in world.status(project_id).items() if entry["allowed"]}
+    assert allowed == {"baseline"}
+
+
+def test_a_rule_that_repeats_the_general_rule_is_kept_and_outlives_a_change_to_it(world):
+    saved = world.save(world.body(allowed=["approval"]))
+    assert _applied(saved)["approval"] == (True, True, False)
+    saved = world.save(world.body(general=REFUSE_ALL, allowed=["approval"]))
+    assert {kind for kind, (_own, allowed, _inherit) in _applied(saved).items() if allowed} == {"approval"}
+    saved = world.save(world.body(general=REFUSE_ALL))
+    assert not any(allowed for _own, allowed, _inherit in _applied(saved).values())
+
+
+def test_a_request_with_no_general_rule_allows_every_kind_left_out(world):
+    world.save(world.body(general=REFUSE_ALL))
+    saved = world.disallow("review")
+    assert saved["general"]["allowed"] is True
+    assert {kind for kind, (_own, allowed, _inherit) in _applied(saved).items() if not allowed} == {"review"}
+
+
+def test_an_exemption_lifts_the_general_rule(world):
+    project_id = world.project["id"]
+    world.save(world.body(general=REFUSE_ALL, exemptions=[_exemption(project_id, "approval", allows=True)]))
+    assert world.status(project_id)["approval"]["allowed"] is True
+    assert world.status(world.parent["id"])["approval"]["allowed"] is False
+    listed = world.client.get(world.org_url(), headers=world.headers).json()["exemptions"]
+    assert [(e["project_name"], e["project_code"]) for e in listed] == [(world.project["name"], world.project["code"])]
+
+
+@pytest.mark.parametrize("role_key", [GOVERNANCE_ORG_MANAGER_ROLE, TRACEABILITY_ORG_MANAGER_ROLE])
+def test_the_general_rule_needs_the_right_over_every_kind(world, role_key):
+    headers = _delegate(world, role_key)
+    assert world.client.get(world.org_url(), headers=headers).json()["general"]["can_change"] is False
+    world.save(world.body(general=REFUSE_ALL), status=403, headers=headers)
+    # A general rule sent with a meaningless inherit is the stored one, not a change.
+    kind = "approval" if role_key == GOVERNANCE_ORG_MANAGER_ROLE else "traceability_rule"
+    world.save(world.body(kind, general={"allowed": True, "inherit": True}), headers=headers)
+
+
+def test_a_rule_of_the_other_half_cannot_be_pinned_or_removed(world):
+    headers = _delegate(world, TRACEABILITY_ORG_MANAGER_ROLE)
+    world.save(world.body(allowed=["approval"]), status=403, headers=headers)
+    world.save(world.body(allowed=["approval"]))
+    world.save(world.body(), status=403, headers=headers)
+
+
 # --- exemptions ------------------------------------------------------------------------------------
 
 
@@ -434,10 +509,10 @@ def test_each_change_writes_one_audit_event_with_the_values_before_and_after(wor
     events = _events(DEFINITION_CONTROL_ENTITY_TYPE, world.org_id)
     assert len(events) == 2
     assert events[0].project_id is None
-    assert _detail(events[0])["before"] == {"not_allowed": [], "exemptions": []}
+    assert _detail(events[0])["before"] == {"general": {"allowed": True, "inherit": False}, "allowed": [], "not_allowed": [], "exemptions": []}
     assert _detail(events[0])["after"]["not_allowed"] == [{"kind": "approval", "inherit": False}]
     assert _detail(events[0])["after"]["exemptions"][0]["reason"] == "Agreed by the review board"
-    assert _detail(events[1])["after"] == {"not_allowed": [], "exemptions": []}
+    assert _detail(events[1])["after"] == {"general": {"allowed": True, "inherit": False}, "allowed": [], "not_allowed": [], "exemptions": []}
 
 
 # --- the hold --------------------------------------------------------------------------------------
@@ -538,13 +613,15 @@ def test_a_project_bundle_keeps_rows_and_sharing_and_reports_what_takes_no_effec
 
 
 def test_an_organisation_bundle_carries_the_control(world, client, admin_token):
-    world.disallow(
-        "approval", inherit=True,
+    world.save(world.body(
+        "approval", inherit=True, allowed=["baseline"], general=REFUSE_ALL,
         exemptions=[_exemption(world.parent["id"], "approval", allows=True, include_children=True)],
-    )
+    ))
     exported = client.get(f"/api/v1/orgs/{world.org_id}/export", headers=world.headers)
     assert exported.status_code == 200, exported.text
     entry = json.loads(zipfile.ZipFile(io.BytesIO(exported.content)).read("org.json"))["governance_definition_control"]
+    assert entry["general"] == REFUSE_ALL
+    assert entry["allowed"] == ["baseline"]
     assert entry["not_allowed"] == [{"kind": "approval", "inherit": True}]
     assert entry["exemptions"][0]["kinds"] == ["approval"] and "project_ref" in entry["exemptions"][0]
 
@@ -562,7 +639,8 @@ def test_an_organisation_bundle_carries_the_control(world, client, admin_token):
         control = definition_control.read(db, uuid_lib.UUID(organization_id))
     finally:
         db.close()
-    assert dict(control.restricted) == {"approval": True}
+    assert control.general == definition_control.KindRule(False)
+    assert control.rules == {"approval": definition_control.KindRule(False, True), "baseline": definition_control.KindRule()}
     assert [(e.allows, e.include_children, sorted(e.kinds)) for e in control.exemptions] == [(True, True, ["approval"])]
 
 

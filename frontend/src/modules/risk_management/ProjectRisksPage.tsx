@@ -47,6 +47,7 @@ import { Badge } from "../../components/Badge";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { SortField } from "../../components/SortField";
@@ -245,7 +246,7 @@ export function ProjectRisksPage() {
     },
   ];
 
-  const shown = useOptionalColumns("risks", columns, { projectId, artefactType: "risk", rows: risks, rowId: (r) => r.id });
+  const shown = useOptionalColumns("risks", columns, { empty: usePageListEmpty(risks), records: { projectId, artefactType: "risk", rows: risks, rowId: (r) => r.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

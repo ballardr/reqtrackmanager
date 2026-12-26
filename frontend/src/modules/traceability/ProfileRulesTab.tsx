@@ -79,15 +79,17 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        <SplitButtonTrigger
-          icon={<Plus size={16} aria-hidden="true" />} label="New rule" onDefaultAction={() => setDialog({ kind: "create" })}
-          menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
-          alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
-        />
-        <ListMenuItems items={exportItems} />
-      </div>
       <RulesTable
+        actions={(
+          <>
+            <SplitButtonTrigger
+              icon={<Plus size={16} aria-hidden="true" />} label="New rule" onDefaultAction={() => setDialog({ kind: "create" })}
+              menuTitle="Add a rule" moreOptionsLabel="More ways to add a rule"
+              alternatives={[{ label: "New rule from template", onSelect: () => setDialog({ kind: "template" }) }]}
+            />
+            <ListMenuItems items={exportItems} />
+          </>
+        )}
         ariaLabel="Profile rules" rules={rules} options={options} emptyText="This profile holds no traceability rule."
         rowMenu={(rule) => [
           { label: "Edit rule", onSelect: () => setDialog({ kind: "edit", rule }) },

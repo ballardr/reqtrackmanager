@@ -39,7 +39,7 @@ export const AddsAnExemption: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Reason" }), "Programme policy applies.");
     await userEvent.click(add);
     await expect(args.onSave).toHaveBeenCalledWith({
-      project_id: "proj-3", project_name: "Depot refit", allows: false, include_children: false, inherit: true,
+      project_id: "proj-3", project_name: "Depot refit", project_code: "DEP", allows: false, include_children: false, inherit: true,
       kinds: ["review"], reason: "Programme policy applies.",
     });
   },

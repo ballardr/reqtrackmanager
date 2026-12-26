@@ -56,3 +56,11 @@ def test_a_screen_adding_types_without_the_shared_behaviour_is_caught():
     """`AddRecordType` beside no `useAddedTypes` is a violation; with it the screen passes."""
     assert checker.add_type_violations("<div>\n  <AddRecordType options={o} onAdd={add} />\n</div>") == [2]
     assert checker.add_type_violations("const types = useAddedTypes(ruled);\n<AddRecordType options={o} onAdd={types.add} />") == []
+    assert checker.add_type_violations("{/* policy-table-exempt: saved with the form */}\n<AddRecordType options={o} onAdd={add} />") == []
+
+
+def test_a_kind_table_without_its_general_row_or_add_is_caught():
+    """A table by kind of policy that lists every kind, or cannot add one, is a violation; another file is not checked."""
+    [path] = checker.KIND_TABLES
+    assert checker.kind_table_violations(path, "const rows = settings;") == list(checker.KIND_TABLES[path])
+    assert checker.kind_table_violations("pages/Other.tsx", "const rows = settings;") == []

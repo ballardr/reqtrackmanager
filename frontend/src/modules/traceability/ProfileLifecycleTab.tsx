@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CheckboxField } from "../../components/FormFields";
 import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
@@ -128,7 +129,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
+      <HeadingToolbar><ListMenuItems items={exportItems} /></HeadingToolbar>
       <HeadedSection title="Required states" level={4}>
         <PolicyTable
           ariaLabel="Required states by record type"

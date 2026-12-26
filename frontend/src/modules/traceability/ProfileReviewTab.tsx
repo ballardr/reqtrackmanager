@@ -72,8 +72,8 @@ export function ProfileReviewTab({ orgId, profileId }: { orgId: string; profileI
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <PolicyTable
+        menu={<ListMenuItems items={exportItems} />}
         ariaLabel="Review policy by record type" rows={data.types} emptyText="No record type has a review schedule."
         given={(row) => Object.values(row.settings).some((value) => value !== null)} onAdd={setEditing}
         columns={[

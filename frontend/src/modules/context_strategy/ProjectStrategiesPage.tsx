@@ -37,6 +37,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
 import { rowProjectId } from "../../api/projectScope";
@@ -127,7 +128,7 @@ export function ProjectStrategiesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (s) => `v${s.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_strategies", columns, { projectId, artefactType: "strategy", rows: strategies, rowId: (s) => s.id });
+  const shown = useOptionalColumns("context_strategies", columns, { empty: usePageListEmpty(strategies), records: { projectId, artefactType: "strategy", rows: strategies, rowId: (s) => s.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

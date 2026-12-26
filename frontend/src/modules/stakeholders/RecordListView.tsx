@@ -34,6 +34,7 @@ import type { BadgeTone } from "../../api/types";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { FilterBadge } from "../../components/FilterBadge";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
@@ -309,9 +310,14 @@ export function RecordListView<R extends ListedRecord, V>({
       : []),
   ];
 
-  const shown = useOptionalColumns(sectionKey, columns, tagFilter && (mixedRecordTypes || placementType)
-    ? { projectId: tagFilter.projectId, artefactType: mixedRecordTypes?.of ?? placementType ?? "", rows: records, rowId: (record) => record.id }
-    : undefined);
+  // A list embedded in another page keeps its filters out of the address, which there holds that page's own parameters.
+  const emptyPage = usePageListEmpty(records);
+  const shown = useOptionalColumns(sectionKey, columns, {
+    empty: page ? emptyPage : records.length === 0 && !statusFilter && !includeArchived,
+    records: tagFilter && (mixedRecordTypes || placementType)
+      ? { projectId: tagFilter.projectId, artefactType: mixedRecordTypes?.of ?? placementType ?? "", rows: records, rowId: (record) => record.id }
+      : undefined,
+  });
   const newButton = canCreate && (
     <button className="btn btn-primary" onClick={() => setCreating(true)}>
       {newLabel ?? `New ${noun}`}

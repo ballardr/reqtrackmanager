@@ -24,6 +24,8 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
@@ -37,6 +39,7 @@ import { useMutation } from "../../hooks/useMutation";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
+import { valueOptions } from "../../utils/valueOptions";
 import { POLICY_KIND, usePolicyKindExport } from "./policyExport";
 import { MatrixFormModal } from "./MatrixFormModal";
 import { MatrixViewer } from "./MatrixViewer";
@@ -74,6 +77,8 @@ export function MatricesTab({ projectId }: { projectId: string }) {
   const [adHoc, setAdHoc] = useState<MatrixDefinition | null>(null);
   const [openId, setOpenId] = useUrlText("matrix");
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("matrix_search");
+  const [source, setSource] = useUrlText("matrix_source");
   const definition = useProjectDefinition(projectId, "traceability_matrix");
 
   const load = useCallback(async () => {
@@ -174,7 +179,7 @@ export function MatricesTab({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         <RestoreOrgDefaultsButton
           noun="matrices"
           hidden={data.can_manage ? data.matrices.filter((m) => m.hidden).map((m) => ({ id: m.id, name: m.name })) : []}
@@ -192,14 +197,26 @@ export function MatricesTab({ projectId }: { projectId: string }) {
           />
         )}
         <ListMenuItems items={menuItems} />
-      </div>
+      </HeadingToolbar>
       <div className="card">
-        <DirectoryTable
-          ariaLabel="Traceability matrices" columns={columns} rows={sortRows(visible, sort, values)} rowKey={(m) => m.id}
-          sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-          onRowClick={(matrix) => { if (matrix.in_effect !== false) { setAdHoc(null); setOpenId(matrix.id); } }}
-          emptyState={<p className="text-muted">No matrix is available for this project.</p>}
-        />
+        <FilteredRows
+          sectionKey="traceability.projectMatrices" rows={visible} noun="matrices" search={search} onSearch={setSearch}
+          searchPlaceholder="Search by name or description" searchText={(matrix) => [matrix.name, matrix.description]}
+          choices={[{
+            key: "source", label: "Source", allLabel: "All sources", value: source, onChange: setSource,
+            options: valueOptions(visible.map((matrix) => sourceText(matrix.source, matrix.source_name))),
+            of: (matrix) => sourceText(matrix.source, matrix.source_name),
+          }]}
+        >
+          {(matching) => (
+            <DirectoryTable
+              ariaLabel="Traceability matrices" columns={columns} rows={sortRows(matching, sort, values)} rowKey={(m) => m.id}
+              sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
+              onRowClick={(matrix) => { if (matrix.in_effect !== false) { setAdHoc(null); setOpenId(matrix.id); } }}
+              emptyState={<p className="text-muted">No matrix is available for this project.</p>}
+            />
+          )}
+        </FilteredRows>
       </div>
       {open && open.problems.length > 0 && <p role="alert">{open.problems.join(" ")}</p>}
       {open && open.problems.length === 0 && (

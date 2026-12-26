@@ -92,8 +92,8 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
       <PolicyTable
+        menu={data.can_manage && <ListMenuItems items={exportItems} />}
         ariaLabel="Review policy by record type" chooserKey="governance_project_review" rows={data.types} emptyText="No record type has a review schedule."
         given={(row) => row.specific} onAdd={definition.allowed && data.can_manage ? setEditing : undefined}
         columns={[

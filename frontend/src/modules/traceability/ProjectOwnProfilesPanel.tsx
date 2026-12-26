@@ -19,13 +19,17 @@
  */
 import { useCallback, useMemo, useState } from "react";
 
+import { labelOptions } from "../../utils/labelOptions";
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
+import { RecordSectionCard } from "../../components/RecordSectionCard";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
 import { useStrings } from "../../context/TerminologyContext";
@@ -33,16 +37,17 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { ownProfileApi, profileApi } from "./api";
+import { GOVERNANCE_HELP } from "./help";
 import { PolicyFileExportModal } from "./PolicyFileExportModal";
 import { PolicySummaryModal } from "./PolicySummaryModal";
 import { PolicyFileImportModal } from "./PolicyFileImportModal";
 import { ProfileFormModal } from "./ProfileFormModal";
 import { OWN_PROFILE_PARAM, ProfilePage } from "./ProfilePage";
 import { requiresGroups } from "./profileOptions";
-import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type OwnProfiles, type Profile } from "./types";
+import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type OwnProfiles, type Profile, type ProfileMode } from "./types";
 
 const SORT_KEYS = ["name", "mode", "reaches", "exemptions", "policy"] as const;
 
@@ -71,11 +76,28 @@ const SORT_VALUES: Record<string, (row: Profile) => SortValue> = {
  * @param projectId The project whose own profiles are administered.
  */
 export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
+  const [profileId, setProfileId] = useUrlText(OWN_PROFILE_PARAM);
+  return (
+    <RecordSectionCard sectionKey="governance-own-profiles" title="Own profiles" recordOpen={profileId !== ""}>
+      <OwnProfiles projectId={projectId} profileId={profileId} onOpen={setProfileId} />
+    </RecordSectionCard>
+  );
+}
+
+/**
+ * The list of the project's own profiles, or the opened one.
+ *
+ * @param projectId The project that owns them.
+ * @param profileId The opened profile, `""` for the list.
+ * @param onOpen Opens a profile, or the list with `""`.
+ */
+function OwnProfiles({ projectId, profileId, onOpen: setProfileId }: { projectId: string; profileId: string; onOpen: (profileId: string) => void }) {
   const strings = useStrings();
   const run = useMutation();
   const { showToast } = useToast();
-  const [profileId, setProfileId] = useUrlText(OWN_PROFILE_PARAM);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("profile_search");
+  const [mode, setMode] = useUrlChoice("profile_mode", Object.keys(PROFILE_MODE_LABEL) as ProfileMode[]);
   const [data, setData] = useState<OwnProfiles | null>(null);
   const [failed, setFailed] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -106,7 +128,7 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
       ),
     },
   ];
-  const shown = useOptionalColumns("project_own_profiles", columns);
+  const shown = useOptionalColumns("project_own_profiles", columns, { empty: data?.profiles.length === 0 });
 
   const load = useCallback(async () => {
     try {
@@ -134,21 +156,34 @@ export function ProjectOwnProfilesPanel({ projectId }: { projectId: string }) {
           are not in effect; they cannot be added to or changed, only removed.
         </p>
       )}
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {shown.chooser}
+      <HeadingToolbar>
         {data.can_define && <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New profile</button>}
         <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>
-      </div>
-      <DirectoryTable
-        ariaLabel="Profiles this project owns"
-        columns={shown.columns}
-        rows={sortRows(data.profiles, sort, SORT_VALUES)}
-        rowKey={(row) => row.id}
-        sort={sort}
-        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-        onRowClick={(row) => setProfileId(row.id)}
-        emptyState={<p className="text-muted">This project owns no governance profile. A profile sets policy once for this project and the projects nested in it.</p>}
-      />
+        {shown.chooser}
+      </HeadingToolbar>
+      <FilteredRows
+        sectionKey="traceability.ownProfiles" rows={data.profiles} noun="profiles" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by profile name" searchText={(row) => [row.name, row.description]}
+        choices={[
+          {
+            key: "mode", label: "Mode", help: GOVERNANCE_HELP.profileMode, allLabel: "All modes", value: mode, onChange: setMode,
+            options: labelOptions(PROFILE_MODE_LABEL), of: (row) => row.mode,
+          },
+        ]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Profiles this project owns"
+            columns={shown.columns}
+            rows={sortRows(matching, sort, SORT_VALUES)}
+            rowKey={(row) => row.id}
+            sort={sort}
+            onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+            onRowClick={(row) => setProfileId(row.id)}
+            emptyState={<p className="text-muted">This project owns no governance profile. A profile sets policy once for this project and the projects nested in it.</p>}
+          />
+        )}
+      </FilteredRows>
       {creating && (
         <ProfileFormModal
           orgId={data.organization_id} projectId={projectId} onClose={() => setCreating(false)}

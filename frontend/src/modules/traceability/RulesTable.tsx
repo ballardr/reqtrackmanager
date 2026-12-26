@@ -6,21 +6,28 @@
  * project, where the rule comes from and where it is enforced.
  *
  * Responsibilities:
- * - Order the rows from a header click (the sort in the address) and offer the column chooser.
+ * - Order the rows from a header click, search and filter them (all in the address) and offer the column chooser.
  * - Show a rule's problems and whether it is switched off or hidden.
  *
  * Design decisions: the caller supplies the row menu, so the table owns no dialog and no right.
  *
- * Dependencies: `DirectoryTable`, `ActionMenu`, `ruleTree.describeNode`.
+ * Dependencies: `DirectoryTable`, `FilteredRows`, `HeadingToolbar`, `ActionMenu`, `ruleTree.describeNode`.
  */
+import { labelOptions } from "../../utils/labelOptions";
+import type { ReactNode } from "react";
+
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { cycleSort } from "../../components/sortState";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
+import { valueOptions } from "../../utils/valueOptions";
+import { RULE_HELP } from "./help";
 import { describeNode } from "./ruleTree";
 import {
   ENFORCEMENT_POINT_LABEL,
@@ -58,20 +65,26 @@ const recordTypeText = (rule: Row) => (rule.source_subtype ? `${rule.source_type
  * @param options What a rule's parts are named from; `null` where they cannot be read, which leaves out the requirement column.
  * @param project Whether the rules are a project's rules in effect: adds the source and enforcement columns.
  * @param rowMenu The row's menu items, empty for a row with none.
+ * @param actions The controls ahead of the column chooser in the heading row: the New rule button and the menu.
  * @param ariaLabel The table's accessible name.
  * @param emptyText The empty state.
  */
 export function RulesTable({
-  rules, options, project = false, rowMenu, ariaLabel, emptyText,
+  rules, options, project = false, rowMenu, actions, ariaLabel, emptyText,
 }: {
   rules: Row[];
   options: EditorOptions | null;
   project?: boolean;
   rowMenu: (rule: Row) => ActionMenuItem[];
+  actions?: ReactNode;
   ariaLabel: string;
   emptyText: string;
 }) {
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("rule_search");
+  const [recordType, setRecordType] = useUrlText("rule_type");
+  const [level, setLevel] = useUrlChoice("rule_level", Object.keys(RULE_LEVEL_LABEL) as Rule["level"][]);
+  const [state, setState] = useUrlText("rule_state");
   const requires = (rule: Row) => (options ? describeNode(rule.requires, options, rule.source_type) : "");
   const values: Record<string, (rule: Row) => SortValue> = {
     name: (rule) => rule.name,
@@ -131,16 +144,38 @@ export function RulesTable({
         }]
       : []),
   ];
-  const shown = useOptionalColumns(project ? "traceability_project_rules" : "traceability_profile_rules", columns);
+  const shown = useOptionalColumns(project ? "traceability_project_rules" : "traceability_profile_rules", columns, { empty: rules.length === 0 });
 
   return (
     <div className="stack">
-      {shown.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{shown.chooser}</div>}
-      <DirectoryTable
-        ariaLabel={ariaLabel} columns={shown.columns} rows={sortRows(rules, sort, values)} rowKey={(rule) => rule.id}
-        sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">{emptyText}</p>}
-      />
+      <HeadingToolbar>{actions}{shown.chooser}</HeadingToolbar>
+      <FilteredRows
+        sectionKey={project ? "traceability.projectRules" : "traceability.profileRules"} rows={rules} noun="rules"
+        search={search} onSearch={setSearch} searchPlaceholder="Search by rule or requirement"
+        searchText={(rule) => [rule.name, requires(rule)]}
+        choices={[
+          {
+            key: "type", label: "Record type", allLabel: "All record types", value: recordType, onChange: setRecordType,
+            options: valueOptions(rules.map((rule) => rule.source_type_label)), of: (rule) => rule.source_type_label,
+          },
+          {
+            key: "level", label: "Level", help: RULE_HELP.level, allLabel: "All levels", value: level, onChange: setLevel,
+            options: labelOptions(RULE_LEVEL_LABEL), of: (rule) => rule.level,
+          },
+          {
+            key: "state", label: "State", allLabel: "All states", value: state, onChange: setState,
+            options: valueOptions(rules.map(stateText)), of: stateText,
+          },
+        ]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={ariaLabel} columns={shown.columns} rows={sortRows(matching, sort, values)} rowKey={(rule) => rule.id}
+            sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
+            emptyState={<p className="text-muted">{emptyText}</p>}
+          />
+        )}
+      </FilteredRows>
     </div>
   );
 }

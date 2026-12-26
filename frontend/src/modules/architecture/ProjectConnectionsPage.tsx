@@ -28,6 +28,7 @@ import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { useTagFilter } from "../../hooks/useTagFilter";
@@ -141,7 +142,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
     },
   ];
 
-  const shown = useOptionalColumns("architecture_connections", columns, { projectId, artefactType: "architecture_connection", rows: connections, rowId: (c) => c.id });
+  const shown = useOptionalColumns("architecture_connections", columns, { empty: usePageListEmpty(connections), records: { projectId, artefactType: "architecture_connection", rows: connections, rowId: (c) => c.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

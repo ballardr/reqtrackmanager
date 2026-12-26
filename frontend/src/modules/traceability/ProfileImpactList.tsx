@@ -10,14 +10,13 @@
  * Design decisions: the search, filters and sort live in the address, so Back and a shared link keep them. The caller
  * holds the sort, because every table of the page shares the one `sort` parameter.
  *
- * Dependencies: `FilteredList`, `DirectoryTable`, `CappedList`.
+ * Dependencies: `FilteredRows`, `DirectoryTable`, `CappedList`.
  */
 import { Badge } from "../../components/Badge";
 import { CappedList } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { FilteredList, type ActiveFilter } from "../../components/FilteredList";
-import { FilterSelect } from "../../components/FilterSelect";
+import { FilteredRows } from "../../components/FilteredRows";
 import type { SortState } from "../../components/sortState";
 import { useUrlChoice, useUrlText } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
@@ -124,35 +123,17 @@ export function ProfileImpactList({
 
   if (projects.length === 0) return <p className="text-muted">No project is reached by this profile.</p>;
 
-  const wanted = search.trim().toLocaleLowerCase();
-  const matching = projects.filter((row) =>
-    (wanted === "" || row.project_name.toLocaleLowerCase().includes(wanted) || row.project_code.toLocaleLowerCase().includes(wanted))
-    && (outcome === "" || row.outcome === outcome)
-    && (effect === "" || effectOf(row) === effect)
-    && (choice === "" || choiceOf(row) === choice),
-  );
-  const chips: ActiveFilter[] = [
-    ...(outcome ? [{ key: "outcome", label: `Outcome: ${PROFILE_OUTCOME_LABEL[outcome]}`, onRemove: () => setOutcome("") }] : []),
-    ...(effect ? [{ key: "applies", label: `Applies: ${EFFECT_LABEL[effect]}`, onRemove: () => setEffect("") }] : []),
-    ...(choice ? [{ key: "choice", label: `Project choice: ${CHOICE_LABEL[choice]}`, onRemove: () => setChoice("") }] : []),
-  ];
-
   return (
-    <FilteredList
-      sectionKey="traceability.profileImpact" total={projects.length} matching={matching.length}
-      search={search} onSearchChange={setSearch} searchPlaceholder="Search by project name or code"
-      activeFilters={chips} onClearFilters={() => { setOutcome(""); setEffect(""); setChoice(""); }}
-      filters={(
-        <>
-          <FilterSelect label="Outcome" help={OUTCOME_HELP} value={outcome} onChange={setOutcome} allLabel="All outcomes" options={OUTCOME_OPTIONS} />
-          <FilterSelect label="Applies" help={APPLIES_HELP} value={effect} onChange={setEffect} allLabel="Any" options={labelOptions(EFFECT_LABEL)} />
-          <FilterSelect label="Project choice" help={CHOICE_HELP} value={choice} onChange={setChoice} allLabel="Any" options={labelOptions(CHOICE_LABEL)} />
-        </>
-      )}
+    <FilteredRows
+      sectionKey="traceability.profileImpact" rows={projects} noun="projects" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by project name or code" searchText={(row) => [row.project_name, row.project_code]}
+      choices={[
+        { key: "outcome", label: "Outcome", help: OUTCOME_HELP, allLabel: "All outcomes", value: outcome, onChange: setOutcome, options: OUTCOME_OPTIONS, of: (row) => row.outcome },
+        { key: "applies", label: "Applies", help: APPLIES_HELP, allLabel: "Any", value: effect, onChange: setEffect, options: labelOptions(EFFECT_LABEL), of: effectOf },
+        { key: "choice", label: "Project choice", help: CHOICE_HELP, allLabel: "Any", value: choice, onChange: setChoice, options: labelOptions(CHOICE_LABEL), of: choiceOf },
+      ]}
     >
-      {matching.length === 0 ? (
-        <p className="text-muted">No project matches the search and filters.</p>
-      ) : (
+      {(matching) => (
         <CappedList
           items={sortRows(matching, sort, SORT_VALUES)} noun="projects" modalTitle="Effect on projects"
           renderList={(items) => (
@@ -163,6 +144,6 @@ export function ProfileImpactList({
           )}
         />
       )}
-    </FilteredList>
+    </FilteredRows>
   );
 }

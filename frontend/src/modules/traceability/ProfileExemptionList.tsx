@@ -1,20 +1,20 @@
 /**
  * Module: modules/traceability/ProfileExemptionList
  *
- * The projects exempt from an Enforced profile, as a list narrowed by a search over the project name and the reason.
+ * The projects exempt from an Enforced profile, as a list narrowed by a search over the project's name and code and the reason.
  *
  * Responsibilities: own the search, draw the sortable table with its Remove exemption row action, capped at a screenful
  * with Show all, and say when no project is exempt or none matches.
  *
  * Design decisions: the search and sort live in the address. The caller holds the sort and confirms a removal.
  *
- * Dependencies: `FilteredList`, `DirectoryTable`, `CappedList`, `ActionMenu`.
+ * Dependencies: `FilteredRows`, `DirectoryTable`, `CappedList`, `ActionMenu`.
  */
 import { ActionMenu } from "../../components/ActionMenu";
 import { CappedList } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { FilteredList } from "../../components/FilteredList";
+import { FilteredRows } from "../../components/FilteredRows";
 import type { SortState } from "../../components/sortState";
 import { useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
@@ -47,12 +47,8 @@ export function ProfileExemptionList({
 
   if (exemptions.length === 0) return <p className="text-muted">No project is exempt from this profile.</p>;
 
-  const wanted = search.trim().toLocaleLowerCase();
-  const matching = exemptions.filter((row) =>
-    wanted === "" || row.project_name.toLocaleLowerCase().includes(wanted) || row.reason.toLocaleLowerCase().includes(wanted),
-  );
   const columns: DirectoryColumn<ProfileExemption>[] = [
-    { key: "exempt_project", label: "Project", sortable: true, minWidth: "12rem", render: (row) => <CellText lines={2}>{row.project_name}</CellText> },
+    { key: "exempt_project", label: "Project", sortable: true, minWidth: "12rem", render: (row) => <CellText lines={2}>{row.project_name} <span className="text-muted">{row.project_code}</span></CellText> },
     { key: "exempt_children", label: "Includes nested projects", sortable: true, render: (row) => (row.include_children ? "Yes" : "No") },
     { key: "exempt_reason", label: "Reason", sortable: true, render: (row) => <CellText lines={2}>{row.reason || "None recorded"}</CellText> },
     {
@@ -64,13 +60,11 @@ export function ProfileExemptionList({
   ];
 
   return (
-    <FilteredList
-      sectionKey="traceability.profileExemptions" total={exemptions.length} matching={matching.length}
-      search={search} onSearchChange={setSearch} searchPlaceholder="Search by project or reason"
+    <FilteredRows
+      sectionKey="traceability.profileExemptions" rows={exemptions} noun="exemptions" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by project, code or reason" searchText={(row) => [row.project_name, row.project_code, row.reason]}
     >
-      {matching.length === 0 ? (
-        <p className="text-muted">No exemption matches the search.</p>
-      ) : (
+      {(matching) => (
         <CappedList
           items={sortRows(matching, sort, SORT_VALUES)} noun="exemptions" modalTitle="Exemptions"
           renderList={(items) => (
@@ -81,6 +75,6 @@ export function ProfileExemptionList({
           )}
         />
       )}
-    </FilteredList>
+    </FilteredRows>
   );
 }

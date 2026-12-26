@@ -16,6 +16,8 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
@@ -24,7 +26,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows } from "../../utils/sortRows";
 import { MatrixFormModal } from "./MatrixFormModal";
 import type { Matrix, MatrixOptions, MatrixValues } from "./ruleTypes";
@@ -56,6 +58,7 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
   const addRequest = useAddRequest();
   const [dialog, setDialog] = useState<Dialog | null>(addRequest === "matrix" ? { kind: "create" } : null);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("matrix_search");
 
   const load = useCallback(async () => {
     try {
@@ -113,20 +116,27 @@ export function ProfileMatricesTab({ orgId, profileId }: { orgId: string; profil
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         <SplitButtonTrigger
           icon={<Plus size={16} aria-hidden="true" />} label="New matrix" onDefaultAction={() => setDialog({ kind: "create" })}
           menuTitle="Add a matrix" moreOptionsLabel="More ways to add a matrix"
           alternatives={[{ label: "New matrix from template", onSelect: () => setDialog({ kind: "template" }) }]}
         />
         <ListMenuItems items={exportItems} />
-      </div>
-      <DirectoryTable
-        ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}
-        rows={sortRows(matrices, sort, { name: (m) => m.name, description: (m) => m.description || null })}
-        sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">This profile holds no matrix.</p>}
-      />
+      </HeadingToolbar>
+      <FilteredRows
+        sectionKey="traceability.profileMatrices" rows={matrices} noun="matrices" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by name or description" searchText={(matrix) => [matrix.name, matrix.description]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Profile matrices" columns={columns} rowKey={(m) => m.id}
+            rows={sortRows(matching, sort, { name: (m) => m.name, description: (m) => m.description || null })}
+            sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof SORT_KEYS)[number]))}
+            emptyState={<p className="text-muted">This profile holds no matrix.</p>}
+          />
+        )}
+      </FilteredRows>
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <MatrixFormModal
           options={options} title={dialog.kind === "edit" ? "Edit matrix" : "New matrix"}

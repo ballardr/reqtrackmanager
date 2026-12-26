@@ -123,7 +123,7 @@ import { HeadedSection } from "../components/HeadedSection";
 import { Spinner } from "../components/Spinner";
 import { UserAutocomplete } from "../components/UserAutocomplete";
 import { useFederatedModules } from "../hooks/useFederatedModules";
-import { buildAdminMenuEntries, resolveAdminSection } from "../modules/adminMenu";
+import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadOrgSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { downloadBlob } from "../utils/download";
@@ -209,8 +209,8 @@ function OrgUsersList({
   narrowed: boolean;
   addMenu: ReactNode;
 } & Omit<ComponentProps<typeof DirectoryTable<UsersRow>>, "columns">) {
-  const shown = useOptionalColumns("org_users", columns);
   const matching = table.total ?? table.rows.length;
+  const shown = useOptionalColumns("org_users", columns, { empty: matching === 0 && !narrowed });
   const total = useUnfilteredTotal(matching, narrowed);
   return (
     <FilteredList {...filtered} total={total} matching={matching} toolbar={<>{shown.chooser}{addMenu}</>}>
@@ -1775,7 +1775,7 @@ export function OrgAdminPage() {
   const adminBasePath = `/orgs/${orgId}/admin`;
   const moduleRoute = resolveAdminSection(moduleAdminSections, adminBasePath, groupParam, sectionParam);
 
-  const orgAdminGroups: ResourceMenuGroupDef<OrgAdminGroupKey>[] = [
+  const orgAdminGroups: ResourceMenuGroupDef<OrgAdminGroupKey>[] = withModuleEntries<OrgAdminGroupKey>([
     { key: "overview", label: strings.orgAdmin.groupOverview, href: `/orgs/${orgId}/admin/overview` },
     { key: "details", label: strings.orgAdmin.groupOrganisationDetails(orgLabelCap), href: `/orgs/${orgId}/admin/details` },
     { key: "users", label: strings.orgAdmin.groupUsers, href: `/orgs/${orgId}/admin/users` },
@@ -1794,8 +1794,7 @@ export function OrgAdminPage() {
     ...(canReadAuditLog
       ? [{ key: "audit-log", label: strings.orgAuditLog.heading, href: `/orgs/${orgId}/admin/audit-log` }]
       : []),
-    ...buildAdminMenuEntries(moduleAdminSections, adminBasePath),
-  ];
+  ], moduleAdminSections, adminBasePath);
   // The active entry is a core group key or a module section key; the menu opens the group holding a section.
   const activeGroup: OrgAdminGroupKey = moduleRoute.section
     ? moduleRoute.section.key
@@ -2557,7 +2556,7 @@ export function OrgAdminPage() {
 
         {activeGroup === "workflow" && (
           <div className="stack">
-            <CollapsibleSection sectionKey="orgAdmin.stageWorkflows" title={strings.stageWorkflows.heading}>
+            <CollapsibleSection sectionKey="orgAdmin.stageWorkflows" headingActions title={strings.stageWorkflows.heading}>
               <StageWorkflowsPanel scope={{ kind: "organisation", organizationId: org.id }} />
             </CollapsibleSection>
 
@@ -3007,7 +3006,7 @@ export function OrgAdminPage() {
 
         {activeGroup === "messages" && (
           <div className="stack">
-            <CollapsibleSection sectionKey="orgAdmin.messages" collapsible={false} title={strings.announcements.heading}>
+            <CollapsibleSection sectionKey="orgAdmin.messages" collapsible={false} headingActions title={strings.announcements.heading}>
               <AnnouncementsPanel scope={{ kind: "organisation", organizationId: org.id }} />
             </CollapsibleSection>
           </div>
@@ -3015,7 +3014,7 @@ export function OrgAdminPage() {
 
         {activeGroup === "policies" && (
           <div className="stack">
-            <CollapsibleSection sectionKey="orgAdmin.policies" collapsible={false} title={strings.policies.orgHeading}>
+            <CollapsibleSection sectionKey="orgAdmin.policies" collapsible={false} headingActions title={strings.policies.orgHeading}>
               <PoliciesPanel scope={{ kind: "organisation", organizationId: org.id }} />
             </CollapsibleSection>
           </div>

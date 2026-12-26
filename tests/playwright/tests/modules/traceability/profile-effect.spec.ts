@@ -47,5 +47,5 @@ test("a profile's effect on projects is searched by name or code, filtered, and 
     await choice.focus();
     await choice.selectOption({ label: "Opted in" });
   });
-  await expect(effect.getByText("No project matches the search and filters.")).toBeVisible();
+  await expect(effect.getByText("No projects match the search and filters.")).toBeVisible();
 });

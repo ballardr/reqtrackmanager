@@ -63,8 +63,10 @@ test.describe("Configuration requirements", () => {
       const policy = page.getByRole("region", { name: "Project requirements" });
       await policy.getByRole("button", { name: /^Actions for / }).click();
       await page.getByRole("menuitem", { name: "Remove" }).click();
+      // The message of the first Save may still be on screen, so the second Save's own answer says that it is stored.
+      const stored = page.waitForResponse((response) => response.request().method() === "PUT" && response.url().startsWith(`${base}/`));
       await policy.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Configuration requirements saved.")).toBeVisible();
+      expect((await stored).ok()).toBeTruthy();
       const taken = await page.request.post(`${base}/baselines`, { headers: adminHeaders, data: { label: "Manual" } });
       expect(taken.status(), await taken.text()).toBe(201);
     });

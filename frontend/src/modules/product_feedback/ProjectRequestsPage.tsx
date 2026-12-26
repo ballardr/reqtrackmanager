@@ -39,6 +39,7 @@ import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useContributedColumns } from "../../hooks/useContributedColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { addSharedListFilters } from "../../utils/listFilterParams";
@@ -75,6 +76,7 @@ export function ProjectRequestsPage() {
 
   const painPointsAvailable = usePainPointsAvailable(projectId);
   const filters = useRequestListFilters(scheme, "project", true, painPointsAvailable);
+  const listEmpty = usePageListEmpty(requests);
   const contributed = useContributedColumns<EnhancementRequest>("product_feedback_requests", {
     projectId, artefactType: "enhancement_request", rows: requests, rowId: (r) => r.id,
   });
@@ -159,7 +161,7 @@ export function ProjectRequestsPage() {
       >
         <div className="row" style={{ justifyContent: "flex-end", alignItems: "center" }}>
           <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
-          {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} contributed={contributed} />}
+          {!(access?.can_triage && viewMode === "grid") && <RequestColumnChooser filters={filters} scheme={scheme} empty={listEmpty} contributed={contributed} />}
           {access?.can_triage && <ViewToggle mode={viewMode} onChange={setViewMode} showTilesOption={false} showGridOption />}
         </div>
         {access?.can_triage && viewMode === "grid" ? (

@@ -41,6 +41,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
 import { rowProjectId } from "../../api/projectScope";
@@ -131,7 +132,7 @@ export function ProjectOpenQuestionsPage() {
     { key: "due_date", label: "Due", sortable: true, optional: true, render: (q) => q.due_date ?? "—" },
   ];
 
-  const shown = useOptionalColumns("context_open_questions", columns, { projectId, artefactType: "open_question", rows: openQuestions, rowId: (q) => q.id });
+  const shown = useOptionalColumns("context_open_questions", columns, { empty: usePageListEmpty(openQuestions), records: { projectId, artefactType: "open_question", rows: openQuestions, rowId: (q) => q.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

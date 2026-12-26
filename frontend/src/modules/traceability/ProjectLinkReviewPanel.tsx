@@ -14,9 +14,12 @@
  */
 import { useCallback, useState } from "react";
 
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { HeadedSection } from "../../components/HeadedSection";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { OverridePill } from "../../components/OverridePill";
 import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
@@ -25,7 +28,7 @@ import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { cycleSort } from "../../components/sortState";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
@@ -86,7 +89,7 @@ export function ProjectLinkReviewPanel({ projectId }: { projectId: string }) {
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      {data.can_manage && <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>}
+      {data.can_manage && <HeadingToolbar><ListMenuItems items={exportItems} /></HeadingToolbar>}
       <HeadedSection title="Rules in force">
         <RulesInForce rows={data.effective} recordLabel={recordLabel} linkLabel={linkLabel} />
       </HeadedSection>
@@ -125,6 +128,7 @@ function RulesInForce({
 }: { rows: LinkReviewSourcedRule[]; recordLabel: (type: string | null) => string; linkLabel: (id: string | null) => string }) {
   const keys = ["rule_type", "rule_link", "rule_effect", "rule_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
+  const [search, setSearch] = useUrlText("rule_search");
   const effect = (row: LinkReviewSourcedRule) => [
     row.rule.review_required ? "Review required" : null, row.rule.not_valid ? "Not valid" : null,
     row.rule.notify === false ? "Not notified" : "Notified",
@@ -142,11 +146,19 @@ function RulesInForce({
     { key: "rule_source", label: "Source", sortable: true, render: (row) => <CellText lines={2}>{sourceLabel(row.source)}</CellText> },
   ];
   return (
-    <DirectoryTable
-      ariaLabel="Link review rules in force" columns={columns} rows={sortRows(rows, sort, values)}
-      rowKey={(row) => `${row.source}/${row.rule.artefact_type ?? ""}/${row.rule.link_type_id ?? ""}`}
-      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
-      emptyState={<p className="text-muted">No rule is set: a marked link is reported and its owner and project managers are told.</p>}
-    />
+    <FilteredRows
+      sectionKey="traceability.linkReviewInForce" rows={rows} noun="rules" search={search} onSearch={setSearch}
+      searchPlaceholder="Search by record type, link type or source" searchAbove={DEFAULT_LIST_CAP}
+      searchText={(row) => [recordLabel(row.rule.artefact_type), linkLabel(row.rule.link_type_id), sourceLabel(row.source)]}
+    >
+      {(matching) => (
+        <DirectoryTable
+          ariaLabel="Link review rules in force" columns={columns} rows={sortRows(matching, sort, values)}
+          rowKey={(row) => `${row.source}/${row.rule.artefact_type ?? ""}/${row.rule.link_type_id ?? ""}`}
+          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+          emptyState={<p className="text-muted">No rule is set: a marked link is reported and its owner and project managers are told.</p>}
+        />
+      )}
+    </FilteredRows>
   );
 }

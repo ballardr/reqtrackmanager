@@ -53,7 +53,7 @@ test.describe("Org Resources page", () => {
     await page.getByRole("link", { name: ORG_NAMES.alpha }).click();
     const orgPath = new URL(page.url()).pathname.replace(/\/resources.*$/, "");
 
-    // Alpha has no module sections, so Reports is the landing section: choose Tags first so each choice changes the address.
+    // Reports is the landing section: choose Tags first so each choice changes the address.
     await selectOrgResourcesGroup(page, "Tags");
     await expect(page).toHaveURL(/\/resources\/tags$/);
     await expect(page.getByText("Tags for records the organisation owns")).toBeVisible();

@@ -22,8 +22,10 @@ import { Link } from "react-router-dom";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { LoadFailed } from "../../components/LoadFailed";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
@@ -87,13 +89,14 @@ function TypesTable({
         }]
       : []),
   ];
-  const shown = useOptionalColumns("traceability_coverage_types", columns);
+  const shown = useOptionalColumns("traceability_coverage_types", columns, { empty: types.length === 0 });
   return (
     <section className="card stack" aria-label="Record types">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <h2 style={{ margin: 0 }}>Record types</h2>
         {shown.chooser}
       </div>
+      {/* filter-not-needed: one row per record type */}
       <DirectoryTable
         ariaLabel="Coverage by record type" columns={shown.columns} rows={sortRows(types, sort, values)} rowKey={(row) => row.artefact_type}
         sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof TYPE_KEYS)[number]))}
@@ -109,6 +112,7 @@ function RuleResultsTable({
   rules, onResults, onShowStatus,
 }: { rules: EffectiveRule[]; onResults: (rule: EffectiveRule) => void; onShowStatus: (artefactType: string) => void }) {
   const [sort, setSort] = useUrlSort(RULE_KEYS);
+  const [search, setSearch] = useUrlText("rule_search");
   const columns: DirectoryColumn<EffectiveRule>[] = [
     { key: "rule_name", label: "Rule", sortable: true, minWidth: "10rem", render: (rule) => <CellText lines={2}>{rule.name}</CellText> },
     { key: "rule_type", label: "Record type", sortable: true, render: (rule) => <CellText lines={2}>{rule.source_type_label}</CellText> },
@@ -129,12 +133,19 @@ function RuleResultsTable({
   return (
     <section className="card stack" aria-label="Rules">
       <h2 style={{ margin: 0 }}>Rules</h2>
-      <DirectoryTable
-        ariaLabel="Rules in effect" columns={columns}
-        rows={sortRows(rules, sort, { rule_name: (r) => r.name, rule_type: (r) => r.source_type_label, rule_level: (r) => RULE_LEVEL_LABEL[r.level] })}
-        rowKey={(rule) => rule.id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof RULE_KEYS)[number]))}
-        emptyState={<p className="text-muted">No traceability rule is in effect for this project.</p>}
-      />
+      <FilteredRows
+        sectionKey="traceability.coverageRules" rows={rules} noun="rules" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by rule or record type" searchText={(rule) => [rule.name, rule.source_type_label]} searchAbove={DEFAULT_LIST_CAP}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Rules in effect" columns={columns}
+            rows={sortRows(matching, sort, { rule_name: (r) => r.name, rule_type: (r) => r.source_type_label, rule_level: (r) => RULE_LEVEL_LABEL[r.level] })}
+            rowKey={(rule) => rule.id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof RULE_KEYS)[number]))}
+            emptyState={<p className="text-muted">No traceability rule is in effect for this project.</p>}
+          />
+        )}
+      </FilteredRows>
     </section>
   );
 }
@@ -146,6 +157,7 @@ const reachText = (row: MatrixCoverage) =>
 
 function MatrixCoverageTable({ matrices }: { matrices: MatrixCoverage[] }) {
   const [sort, setSort] = useUrlSort(MATRIX_KEYS);
+  const [search, setSearch] = useUrlText("matrix_search");
   const columns: DirectoryColumn<MatrixCoverage>[] = [
     { key: "matrix_name", label: "Matrix", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{row.name}</CellText> },
     { key: "matrix_total", label: "First-column records", sortable: true, render: (row) => row.total },
@@ -159,12 +171,19 @@ function MatrixCoverageTable({ matrices }: { matrices: MatrixCoverage[] }) {
   return (
     <section className="card stack" aria-label="Matrix coverage">
       <h2 style={{ margin: 0 }}>Matrices</h2>
-      <DirectoryTable
-        ariaLabel="Coverage by matrix" columns={columns}
-        rows={sortRows(matrices, sort, { matrix_name: (m) => m.name, matrix_total: (m) => m.total, matrix_reach: (m) => m.columns[0]?.percent_reached ?? null })}
-        rowKey={(row) => row.matrix_id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof MATRIX_KEYS)[number]))}
-        emptyState={<p className="text-muted">No matrix is in effect for this project.</p>}
-      />
+      <FilteredRows
+        sectionKey="traceability.coverageMatrices" rows={matrices} noun="matrices" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by matrix" searchText={(matrix) => [matrix.name]} searchAbove={DEFAULT_LIST_CAP}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Coverage by matrix" columns={columns}
+            rows={sortRows(matching, sort, { matrix_name: (m) => m.name, matrix_total: (m) => m.total, matrix_reach: (m) => m.columns[0]?.percent_reached ?? null })}
+            rowKey={(row) => row.matrix_id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof MATRIX_KEYS)[number]))}
+            emptyState={<p className="text-muted">No matrix is in effect for this project.</p>}
+          />
+        )}
+      </FilteredRows>
     </section>
   );
 }

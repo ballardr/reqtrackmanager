@@ -21,6 +21,7 @@ import { CellText } from "../../components/CellText";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
 import { cycleSort } from "../../components/sortState";
@@ -28,7 +29,7 @@ import { useToast } from "../../context/ToastContext";
 import { useAddRequest } from "../../hooks/useAddRequest";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useMutation } from "../../hooks/useMutation";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { profileApi } from "./api";
 import { ApproverRoleChips } from "./ApproverRolesField";
@@ -75,6 +76,7 @@ export function ProfileRequiredGroupsTab({
   const addRequest = useAddRequest();
   const [dialog, setDialog] = useState<Dialog>(addRequest === "group" ? { kind: "create" } : null);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("group_search");
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -147,11 +149,18 @@ export function ProfileRequiredGroupsTab({
           </>
         )}
       >
-        <DirectoryTable
-          ariaLabel="Required groups" columns={columns} rows={sortRows(data.groups, sort, SORT_VALUES)} rowKey={(row) => row.id}
-          sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-          emptyState={<p className="text-muted">This profile requires no group.</p>}
-        />
+        <FilteredRows
+          sectionKey="traceability.profileRequiredGroups" rows={data.groups} noun="required groups" search={search} onSearch={setSearch}
+          searchPlaceholder="Search by group" searchText={(row) => [groupName(row)]}
+        >
+          {(matching) => (
+            <DirectoryTable
+              ariaLabel="Required groups" columns={columns} rows={sortRows(matching, sort, SORT_VALUES)} rowKey={(row) => row.id}
+              sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+              emptyState={<p className="text-muted">This profile requires no group.</p>}
+            />
+          )}
+        </FilteredRows>
       </HeadedSection>
       {(dialog?.kind === "create" || dialog?.kind === "edit") && (
         <RequiredGroupModal

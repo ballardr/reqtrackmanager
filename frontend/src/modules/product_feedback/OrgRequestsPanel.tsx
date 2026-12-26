@@ -94,7 +94,7 @@ export function OrgRequestsPanel({ orgId }: { orgId: string }) {
         <ListActions
           organizationId={orgId} recordType="enhancement_request" filters={filters.filterParams().toString()} onImported={reload}
         />
-        <RequestColumnChooser filters={filters} scheme={scheme} />
+        <RequestColumnChooser filters={filters} scheme={scheme} empty={requests.length === 0} />
       </div>
       <div className="side-grid">
         <DirectoryTable

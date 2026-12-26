@@ -10,6 +10,7 @@
  */
 import { useCallback, useState } from "react";
 
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
@@ -54,7 +55,7 @@ export function ProfileLinkReviewTab({ orgId, profileId }: { orgId: string; prof
   if (!data) return <Spinner />;
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
+      <HeadingToolbar><ListMenuItems items={exportItems} /></HeadingToolbar>
       <SettingsForm dirty={!sameLinkReview(draft, data.rules)} onSave={save} successMessage="Link review policy saved.">
       <LinkReviewSettingsFields nested rules={draft} onChange={setDraft} recordTypes={data.record_types} linkTypes={data.link_types} />
     </SettingsForm>

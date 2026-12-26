@@ -28,6 +28,7 @@ import { CurrentDatesCell, ExpectedCell, ScheduleAction, StatusCell } from "./De
 import { DELIVERY_STATUS_WIDTH, deliveryLines } from "./deliveryColumns";
 import { DeliveryTimeline } from "./DeliveryTimeline";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { HeadingToolbar } from "./headingActions";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { ProgressMeter } from "./ProgressMeter";
 
@@ -121,7 +122,7 @@ export function StagePlanTable({
   ];
 
   const lines = deliveryLines(columns);
-  const chosen = useOptionalColumns("stage_plan", lines);
+  const chosen = useOptionalColumns("stage_plan", lines, { empty: stages.length === 0 });
 
   if (view === "timeline") {
     return (
@@ -140,7 +141,7 @@ export function StagePlanTable({
 
   return (
     <>
-      {chosen.chooser && <div className="row" style={{ justifyContent: "flex-end" }}>{chosen.chooser}</div>}
+      <HeadingToolbar>{chosen.chooser}</HeadingToolbar>
       {phaseMove.progress}
       <DirectoryTable
         ariaLabel={t.stagesTable} columns={chosen.columns} rows={table.rows} rowKey={(stage) => stage.id}

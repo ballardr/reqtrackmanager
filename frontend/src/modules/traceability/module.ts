@@ -61,7 +61,8 @@ const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
 
 /**
  * Draws a Governance settings panel as a headed card, like every core administration section, so its tables and forms
- * sit on the card surface (docs/ux-style-guide.md, Principle 1) and its sub-headings follow a section heading.
+ * sit on the card surface (docs/ux-style-guide.md, Principle 1) and its sub-headings follow a section heading. A section
+ * that also shows an opened record draws its own card (`RecordSectionCard`), because its heading depends on that.
  *
  * @param key The section's key.
  * @param title The section's heading.
@@ -69,13 +70,7 @@ const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
  * @returns The card element.
  */
 function inCard(key: string, title: string, panel: ReactNode): ReactNode {
-  return createElement(CollapsibleSection, { sectionKey: key, title, collapsible: false, children: panel });
-}
-
-/** A card with no heading, for a section whose panel opens a record page: that page's back link names the list, and a
- * heading with the same words above it would repeat it. */
-function inCardWithoutHeading(panel: ReactNode): ReactNode {
-  return createElement("div", { className: "card" }, panel);
+  return createElement(CollapsibleSection, { sectionKey: key, title, collapsible: false, headingActions: true, children: panel });
 }
 
 export const moduleDefinition: TierAModuleDefinition = {
@@ -121,7 +116,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Profiles",
       group: GOVERNANCE_ADMIN_GROUP,
       delegates: { permission: "manage_org_governance" },
-      render: ({ orgId }) => inCardWithoutHeading(createElement(OrgProfilesPanel, { orgId })),
+      render: ({ orgId }) => createElement(OrgProfilesPanel, { orgId }),
     },
     {
       key: "governance-project-policies",
@@ -175,7 +170,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       key: "governance-own-profiles",
       label: "Own profiles",
       group: GOVERNANCE_ADMIN_GROUP,
-      render: ({ projectId }) => inCardWithoutHeading(createElement(ProjectOwnProfilesPanel, { projectId })),
+      render: ({ projectId }) => createElement(ProjectOwnProfilesPanel, { projectId }),
     },
     {
       key: "governance-approval",

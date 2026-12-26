@@ -3,6 +3,7 @@ import { expect, within } from "storybook/test";
 
 import { Badge } from "./Badge";
 import { HeadedSection } from "./HeadedSection";
+import { HeadingToolbar } from "./headingActions";
 import { sidewaysOverflow } from "../testing/containerFits";
 import { orphanedControlViolations } from "../testing/orphanedControls";
 import { stressText } from "../testing/stressFixtures";
@@ -37,6 +38,40 @@ export const HelpPillAndActionsShareTheHeadingRow: Story = {
     await expect(within(head as HTMLElement).getByRole("button", { name: "Help: Details" })).toBeVisible();
     await expect(within(head as HTMLElement).getByText("Inherited")).toBeVisible();
     await expect(within(head as HTMLElement).getByRole("button", { name: "Add exemption" })).toBeVisible();
+  },
+};
+
+/** A table's controls stand in the heading row of the nearest group, after the group's own actions, in the order given. */
+export const ATablesControlsStandInTheHeadingRow: Story = {
+  render: () => (
+    <HeadedSection title="Rules">
+      <HeadingToolbar>
+        <button type="button" className="btn">Add rule</button>
+        <button type="button" className="btn">List actions</button>
+      </HeadingToolbar>
+      <p>No rule is set.</p>
+    </HeadedSection>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const head = canvas.getByRole("heading", { name: "Rules" }).closest<HTMLElement>(".headed-section__head")!;
+    await expect(within(head).getAllByRole("button").map((button) => button.textContent)).toEqual(["Add rule", "List actions"]);
+  },
+};
+
+/** With no heading to stand in, the controls are one right-aligned row; with no control there is no row. */
+export const ControlsWithoutAHeading: Story = {
+  render: () => (
+    <>
+      <div data-testid="controls"><HeadingToolbar><button type="button" className="btn">Add rule</button></HeadingToolbar></div>
+      <div data-testid="none"><HeadingToolbar>{null}</HeadingToolbar></div>
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const right = (element: HTMLElement) => element.getBoundingClientRect().right;
+    await expect(right(canvas.getByRole("button", { name: "Add rule" }))).toBeCloseTo(right(canvas.getByTestId("controls")), 0);
+    await expect(canvas.getByTestId("none")).toBeEmptyDOMElement();
   },
 };
 

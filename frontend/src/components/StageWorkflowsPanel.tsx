@@ -23,6 +23,7 @@ import { useProjectDefinition } from "../hooks/useProjectDefinition";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DisclosureRow } from "./DisclosureRow";
+import { HeadingToolbar } from "./headingActions";
 import { ProjectDefinitionNotice } from "./ProjectDefinitionNotice";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { StageWorkflowEditor, type StageWorkflowValues } from "./StageWorkflowEditor";
@@ -113,7 +114,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         {scope.kind === "project" && (
           <RestoreOrgDefaultsButton hidden={hidden} noun={strings.stageWorkflows.nounPlural} onRestore={restore} />
         )}
@@ -122,7 +123,7 @@ export function StageWorkflowsPanel({ scope, onChanged }: { scope: StageWorkflow
             {strings.stageWorkflows.newWorkflow}
           </button>
         )}
-      </div>
+      </HeadingToolbar>
       {shown.length === 0 && <div className="text-muted">{strings.stageWorkflows.noWorkflows}</div>}
       {shown.map((w) => {
         const own = w.scope === ownScope;

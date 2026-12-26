@@ -121,7 +121,9 @@ export function RecordStatusView({ projectId, artefactType, label }: { projectId
     { key: "record_inherited", label: "Rules inherited", sortable: true, optional: true, defaultHidden: true, render: (row) => row.inherited },
     { key: "record_excepted", label: "Rules excepted", sortable: true, optional: true, render: (row) => row.excepted },
   ];
-  const shown = useOptionalColumns("traceability_record_status", columns);
+  const shown = useOptionalColumns("traceability_record_status", columns, {
+    empty: found?.total === 0 && !statusFilter && scope.scope === "this",
+  });
 
   const scopeChips = useRecordFilterChips(undefined, scope);
   const filterChips: ActiveFilter[] = [

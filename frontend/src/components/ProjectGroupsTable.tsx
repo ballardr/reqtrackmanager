@@ -170,7 +170,7 @@ export function ProjectGroupsTable({
         ) : null,
     },
   ];
-  const shown = useOptionalColumns("project_groups", columns);
+  const shown = useOptionalColumns("project_groups", columns, { empty: rows.length === 0 && !narrowed });
 
   const unfilteredTotal = useUnfilteredTotal(total, narrowed);
 

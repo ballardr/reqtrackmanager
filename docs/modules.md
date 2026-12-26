@@ -2060,12 +2060,13 @@ flowchart TD
 - **A new kind** registers a `ProjectDefinitionKind`, reads its project rows only along `effective_chain`, calls
   `require_may_define` in every write path of the project's own rows (API, MCP, import) and decides whether its screen
   lists a refused project's kept rows as not in effect.
+- **The general rule.** The control holds one rule for every kind (`definition_control.GENERAL_KIND`, `*`) and a row only for a kind set on purpose, which replaces it. A new kind therefore follows the organisation's general rule with no change here. The general rule decides kinds of both halves of the module, so changing it needs the right to manage governance and the right to manage traceability.
 - **Rows are kept.** Nothing deletes a refused project's rows. A refused project inherits a parent's rows only where the
   organisation's setting or exemption says so (`inherit`) and the parent has not withheld them
   (`project_definition_withheld`, on by default).
 - **The hold.** `ModuleHold.source_label` lets a hold name its sources; the control keeps the part of each refused kind on.
 - **Bundles.** The project bundle carries each project's withheld kinds (`definition_withheld`), copied to a project
-  made from a template; the organisation bundle carries the setting and exemptions by project reference.
+  made from a template; the organisation bundle carries the general rule, each kind's own row and the exemptions by project reference.
 
 ### 4l21. Governance profiles a project owns
 

@@ -19,6 +19,7 @@ import { useRef, useState } from "react";
 
 import type { OrgGroup, OrgUser } from "../../api/types";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { HeadingToolbar } from "../../components/headingActions";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { Popover } from "../../components/Popover";
@@ -214,11 +215,11 @@ export function StandardMembersSection({
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}>
+      <HeadingToolbar>
         <button ref={addTriggerRef} type="button" className="btn" onClick={() => setAddOpen((o) => !o)}>
           <UserPlus /> Add member
         </button>
-      </div>
+      </HeadingToolbar>
       {addOpen && (
         <Popover anchorRef={addTriggerRef} title="Add a member" onClose={() => setAddOpen(false)}>
           <div className="stack">

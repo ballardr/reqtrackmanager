@@ -48,8 +48,8 @@ export const ListsProfiles: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).toBeInTheDocument());
     await expect(canvas.getByText("Safety critical")).toBeInTheDocument();
-    await expect(canvas.getByText("Applies by default")).toBeInTheDocument();
-    await expect(canvas.getByText("Available to opt in")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Applies by default")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Available to opt in")).toBeInTheDocument();
     await expect(canvas.getByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-checked", "true");
     await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-checked", "false");
     await expect(canvas.queryByRole("switch", { name: "Safety critical applies to this project" })).toBeNull();
@@ -155,7 +155,7 @@ export const OptsOutOfADefaultProfile: Story = {
     await userEvent.click(await canvas.findByRole("switch", { name: "Standard review applies to this project" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/p-2/choice`, { opted_in: false }));
     await waitFor(() => expect(canvas.getByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-checked", "false"));
-    await expect(canvas.getByText("Opted out")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Governance profiles that reach this project" })).getByText("Opted out")).toBeInTheDocument();
     await expect(await within(document.body).findByText("The choice for Standard review is saved.")).toBeInTheDocument();
   },
 };
@@ -173,7 +173,7 @@ export const OptsInToAProfile: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("switch", { name: "Audit ready applies to this project" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/p-3/choice`, { opted_in: true }));
-    await expect(await canvas.findByText("Opted in")).toBeInTheDocument();
+    await expect(await within(await canvas.findByRole("table", { name: "Governance profiles that reach this project" })).findByText("Opted in")).toBeInTheDocument();
   },
 };
 

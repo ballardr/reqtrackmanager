@@ -436,7 +436,7 @@ A named group within a project that a role can be granted to as a whole, so onbo
 
 #### Project policy control
 
-The organisation's setting, with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
+The organisation's setting (one rule for all kinds, and a rule for a single kind where one is added), with named exemptions, of whether projects define their own policy of each kind (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices). A project that is not allowed keeps its own rows, not in effect. See [Project policies](../modules/traceability-governance-module/project-policies.md).
 
 #### Project-owned profile
 

@@ -754,13 +754,14 @@ class GovernanceGrantAuthoritySetting(UUIDPKMixin, TimestampMixin, RequestCached
 
 
 class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """A kind of policy the organisation does not let its projects define, unless a project is excepted. A kind with no
-    row is allowed.
+    """Whether the organisation lets its projects define a kind of policy, unless a project is excepted. The row of kind
+    `*` is the general rule for every kind without a row; with no general row such a kind is allowed.
 
     Attributes:
         organization_id: The organisation.
-        kind: The registered definition kind (`services.project_definitions`).
-        inherit: Whether such a project still takes the rows of a parent project that may define them and shares them.
+        kind: The registered definition kind (`services.project_definitions`), or `*` for the general rule.
+        allowed: Whether projects may define their own.
+        inherit: When not allowed, whether such a project still takes the rows of a parent project that may define them and shares them.
     """
 
     __tablename__ = "governance_definition_restrictions"
@@ -770,6 +771,7 @@ class GovernanceDefinitionRestriction(UUIDPKMixin, TimestampMixin, RequestCached
         UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
     )
     kind: Mapped[str] = mapped_column(String(40))
+    allowed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     inherit: Mapped[bool] = mapped_column(Boolean, default=False)
 
 

@@ -131,7 +131,7 @@ export function ProjectCompliancePage() {
     { key: "target_date", label: "Target date", sortable: true, optional: true, render: (row) => row.assignment.target_compliance_date ?? "—" },
   ];
 
-  const shown = useOptionalColumns("compliance_standards_by_project", columns);
+  const shown = useOptionalColumns("compliance_standards_by_project", columns, { empty: assignments?.length === 0 });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

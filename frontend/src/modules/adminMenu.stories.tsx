@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 
-import { buildAdminMenuEntries, resolveAdminSection, type AdminSectionLike } from "./adminMenu";
+import { buildAdminMenuEntries, resolveAdminSection, withModuleEntries, type AdminSectionLike } from "./adminMenu";
 import { installedModules } from "./registry";
 
 const BASE = "/projects/p1/admin";
@@ -35,6 +35,35 @@ export const GroupedSectionsBecomeOneExpandableEntry: Story = {
       `${BASE}/risk-management/risk-scoring`,
     ]);
     await expect(entries[1].href).toBe(`${BASE}/risk-management/risk-types`);
+  },
+};
+
+/** Module entries follow the core ones alphabetically by the label shown, ignoring case; core order and sub-page order stay. */
+export const ModuleEntriesAreAlphabeticalAfterADivider: Story = {
+  args: {
+    value: withModuleEntries(
+      [{ key: "users", label: "Users", href: `${BASE}/users` }, { key: "email", label: "Email", href: `${BASE}/email` }],
+      [...SECTIONS, { key: "alerts", label: "alert rules" }], BASE,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const entries: { key: string; dividerBefore?: boolean; children?: { key: string }[] }[] = read(canvasElement);
+    await expect(entries.map((e) => e.key)).toEqual(["users", "email", "alerts", "decision-types", "risk-management", "solo-settings"]);
+    await expect(entries.filter((e) => e.dividerBefore).map((e) => e.key)).toEqual(["alerts"]);
+    await expect(entries[4].children?.map((c) => c.key)).toEqual(["risk-types", "risk-scoring"]);
+  },
+};
+
+/** With no module section, or no core entry before them, there is nothing to divide. */
+export const NoDividerWithoutBothKinds: Story = {
+  args: {
+    value: [
+      withModuleEntries([{ key: "users", label: "Users", href: `${BASE}/users` }], [], BASE),
+      withModuleEntries([], SECTIONS, BASE),
+    ].flat(),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(read(canvasElement).some((e: { dividerBefore?: boolean }) => e.dividerBefore)).toBe(false);
   },
 };
 

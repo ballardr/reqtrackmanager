@@ -129,8 +129,8 @@ export function ProfileApprovalTab({ orgId, profileId }: { orgId: string; profil
 
   return (
     <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
       <PolicyTable
+        menu={<ListMenuItems items={exportItems} />}
         ariaLabel="Approval policy by record type"
         rows={rows}
         emptyText="No record type of this organisation has an approval gate."

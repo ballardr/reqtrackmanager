@@ -21,9 +21,11 @@ import { useCallback, useState } from "react";
 
 import { ApiError } from "../../api/client";
 import { Badge } from "../../components/Badge";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { InlineMessage } from "../../components/InlineMessage";
 import { LoadFailed } from "../../components/LoadFailed";
 import { ProgressMeter } from "../../components/ProgressMeter";
@@ -99,6 +101,7 @@ function CategoriesTable({ categories }: { categories: HealthCategory[] }) {
     { key: "total", label: "Records", sortable: true, width: "7rem", render: (row) => row.total.toLocaleString() },
   ];
   return (
+    // filter-not-needed: one row per record category
     <DirectoryTable
       ariaLabel="Progress by record category" columns={columns} rows={sortRows(categories, sort, values)}
       rowKey={(row) => row.key} sort={sort} onSort={onSort} emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
@@ -119,6 +122,7 @@ function ReviewsTable({ reviews }: { reviews: HealthReview[] }) {
     { key: "due", label: "Reviews due", sortable: true, width: "9rem", render: (row) => row.due.toLocaleString() },
   ];
   return (
+    // filter-not-needed: one row per record type
     <DirectoryTable
       ariaLabel="Reviews due by record type" columns={columns} rows={sortRows(reviews, sort, values)}
       rowKey={(row) => row.artefact_type} sort={sort} onSort={onSort} emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
@@ -142,6 +146,7 @@ function StaleTable({ stale }: { stale: HealthStale[] }) {
     { key: "abandon", label: "Due to be abandoned", sortable: true, width: "10rem", render: (row) => row.due_to_abandon.toLocaleString() },
   ];
   return (
+    // filter-not-needed: one row per record type
     <DirectoryTable
       ariaLabel="Inactive records by record type" columns={columns} rows={sortRows(stale, sort, values)}
       rowKey={(row) => row.artefact_type} sort={sort} onSort={onSort} emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
@@ -157,6 +162,7 @@ function StaleTable({ stale }: { stale: HealthStale[] }) {
  */
 function ChecksSection({ health, labels }: { health: Health; labels: Map<string, string> }) {
   const [sort, onSort] = useLocalSort();
+  const [search, setSearch] = useState("");
   const { checks } = health;
   const rows: CheckRow[] = checks.checks.flatMap((check) =>
     check.types.map((type) => ({
@@ -184,11 +190,18 @@ function ChecksSection({ health, labels }: { health: Health; labels: Map<string,
         {ran ? ` ${ran}` : ""}
       </p>
       {checks.status !== "not_enabled" && (
-        <DirectoryTable
-          ariaLabel="Baseline check results" columns={columns} rows={sortRows(rows, sort, values)}
-          rowKey={(row) => row.key} sort={sort} onSort={onSort}
-          emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
-        />
+        <FilteredRows
+          sectionKey="traceability.healthChecks" rows={rows} noun="check results" search={search} onSearch={setSearch}
+          searchPlaceholder="Search by check or record type" searchText={(row) => [row.check, row.typeLabel]} searchAbove={DEFAULT_LIST_CAP}
+        >
+          {(matching) => (
+            <DirectoryTable
+              ariaLabel="Baseline check results" columns={columns} rows={sortRows(matching, sort, values)}
+              rowKey={(row) => row.key} sort={sort} onSort={onSort}
+              emptyState={<p className="text-muted">{EMPTY_FIGURES}</p>}
+            />
+          )}
+        </FilteredRows>
       )}
     </>
   );

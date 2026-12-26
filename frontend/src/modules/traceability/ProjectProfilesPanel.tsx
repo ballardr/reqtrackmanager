@@ -24,10 +24,13 @@
  */
 import { useCallback, useMemo, useState } from "react";
 
+import { labelOptions } from "../../utils/labelOptions";
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FieldHelp } from "../../components/FieldHelp";
+import { FilteredRows } from "../../components/FilteredRows";
+import { HeadingToolbar } from "../../components/headingActions";
 import { ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { Spinner } from "../../components/Spinner";
@@ -39,7 +42,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useToast } from "../../context/ToastContext";
 import { useMutation } from "../../hooks/useMutation";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { projectGovernanceApi } from "./api";
 import { GOVERNANCE_HELP } from "./help";
@@ -55,6 +58,8 @@ import {
   PROFILE_OUTCOME_TONE,
   type ProjectProfile,
   type ProjectProfiles,
+  type ProfileMode,
+  type ProfileOutcome,
 } from "./types";
 
 const SORT_KEYS = ["name", "owner", "mode", "outcome", "choice", "groups"] as const;
@@ -117,6 +122,9 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
   const [data, setData] = useState<ProjectProfiles | null>(null);
   const [failed, setFailed] = useState(false);
   const [sort, setSort] = useUrlSort(SORT_KEYS);
+  const [search, setSearch] = useUrlText("profile_search");
+  const [mode, setMode] = useUrlChoice("profile_mode", Object.keys(PROFILE_MODE_LABEL) as ProfileMode[]);
+  const [outcome, setOutcome] = useUrlChoice("profile_effect", Object.keys(PROFILE_OUTCOME_LABEL) as ProfileOutcome[]);
   const [fileDialog, setFileDialog] = useState<"export" | "import" | null>(null);
   const [openProfileId, setOpenProfileId] = useState<string | null>(null);
   const menuItems = useMemo(
@@ -194,33 +202,47 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       },
     },
   ];
-  const shown = useOptionalColumns("project_governance_profiles", columns);
+  const shown = useOptionalColumns("project_governance_profiles", columns, { empty: data?.profiles.length === 0 });
 
   if (failed && !data) {
     return <LoadFailed message={strings.requestFailure.loadFailed("The governance profiles")} onRetry={() => { setFailed(false); void load(); }} />;
   }
   if (!data) return <Spinner />;
 
-  const rows = sortRows(data.profiles, sort, SORT_VALUES);
-
   return (
     <div className="stack">
-      {(data.profiles.length > 0 || data.can_manage) && (
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          {data.profiles.length > 0 && shown.chooser}
-          {data.can_manage && <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>}
-        </div>
-      )}
-      <DirectoryTable
-        ariaLabel="Governance profiles that reach this project"
-        columns={shown.columns}
-        rows={rows}
-        rowKey={(row) => row.id}
-        onRowClick={(row) => setOpenProfileId(row.id)}
-        sort={sort}
-        onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
-        emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
-      />
+      <HeadingToolbar>
+        {data.can_manage && <ListActionsMenu><ListMenuItems items={menuItems} /></ListActionsMenu>}
+        {shown.chooser}
+      </HeadingToolbar>
+      <FilteredRows
+        sectionKey="traceability.projectProfiles" rows={data.profiles} noun="profiles" search={search} onSearch={setSearch}
+        searchPlaceholder="Search by profile, owner or group" searchText={(row) => [row.name, row.description, ownerText(row), groupsText(row)]}
+        choices={[
+          {
+            key: "mode", label: "Mode", help: GOVERNANCE_HELP.profileMode, allLabel: "All modes", value: mode, onChange: setMode,
+            options: labelOptions(PROFILE_MODE_LABEL), of: (row) => row.mode,
+          },
+          {
+            key: "outcome", label: "Effect on this project", allLabel: "All effects", value: outcome, onChange: setOutcome,
+            options: labelOptions(PROFILE_OUTCOME_LABEL).filter((option) => data.profiles.some((row) => row.outcome === option.value)),
+            of: (row) => row.outcome,
+          },
+        ]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Governance profiles that reach this project"
+            columns={shown.columns}
+            rows={sortRows(matching, sort, SORT_VALUES)}
+            rowKey={(row) => row.id}
+            onRowClick={(row) => setOpenProfileId(row.id)}
+            sort={sort}
+            onSort={(key) => setSort((current) => cycleSort(current, key as (typeof SORT_KEYS)[number]))}
+            emptyState={<p className="text-muted">No governance profile reaches this project.</p>}
+          />
+        )}
+      </FilteredRows>
       {fileDialog === "export" && <SetupFileExportModal scope={{ kind: "project", projectId }} onClose={() => setFileDialog(null)} />}
       {fileDialog === "import" && (
         <SetupFileImportModal

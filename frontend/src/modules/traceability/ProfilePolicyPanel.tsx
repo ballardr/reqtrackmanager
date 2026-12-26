@@ -72,6 +72,7 @@ export function ProfilePolicyView({ view, projectId }: { view: ProjectProfileVie
       <p className="text-muted" style={{ overflowWrap: "anywhere" }}>Defined by {view.owner_project_name ?? "the organisation"}.</p>
 
       <HeadedSection title="What it sets" help="The kinds of policy this profile holds and how many rows of each. Open one to read what applies to this project and where each part comes from.">
+        {/* filter-not-needed: one row per kind of policy, a fixed set */}
         <DirectoryTable
           ariaLabel={`Policy held by ${view.name}`}
           columns={columns}

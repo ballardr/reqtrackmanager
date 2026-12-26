@@ -15,12 +15,14 @@ const COLUMNS: DirectoryColumn<Diagram>[] = [
 ];
 
 /** A list that offers its columns through the hook: the table draws what the hook returns and the chooser sits beside it. */
-function Host({ listKey = "story_diagrams", columns = COLUMNS }: { listKey?: string; columns?: DirectoryColumn<Diagram>[] }) {
-  const shown = useOptionalColumns(listKey, columns);
+function Host({
+  listKey = "story_diagrams", columns = COLUMNS, rows = ROWS, narrowed = false,
+}: { listKey?: string; columns?: DirectoryColumn<Diagram>[]; rows?: Diagram[]; narrowed?: boolean }) {
+  const shown = useOptionalColumns(listKey, columns, { empty: rows.length === 0 && !narrowed });
   return (
     <div className="stack">
       <div className="row">{shown.chooser}</div>
-      <DirectoryTable ariaLabel="Diagrams" columns={shown.columns} rows={ROWS} rowKey={(d) => d.name} emptyState={null} />
+      <DirectoryTable ariaLabel="Diagrams" columns={shown.columns} rows={rows} rowKey={(d) => d.name} emptyState={<p>No diagrams.</p>} />
     </div>
   );
 }
@@ -76,6 +78,23 @@ export const NoChooserForOneOptionalColumnOnByDefault: Story = {
 /** A list whose only optional column is off by default still offers the chooser, or that column could never be shown. */
 export const ChooserForALoneColumnOffByDefault: Story = {
   args: { columns: [COLUMNS[0], COLUMNS[2]] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("button", { name: "Choose columns" })).toBeInTheDocument();
+  },
+};
+
+/** A list that holds nothing has no column to choose, so it shows no chooser. */
+export const NoChooserForAnEmptyList: Story = {
+  args: { rows: [] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("No diagrams.")).toBeInTheDocument();
+    await expect(within(canvasElement).queryByRole("button", { name: "Choose columns" })).not.toBeInTheDocument();
+  },
+};
+
+/** A filter that matches nothing keeps the chooser: the column the person needs may be the one they hid. */
+export const ChooserKeptWhenAFilterMatchesNothing: Story = {
+  args: { rows: [], narrowed: true },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole("button", { name: "Choose columns" })).toBeInTheDocument();
   },

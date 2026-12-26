@@ -11,12 +11,13 @@
  *
  * Design decisions: arrangement only. It holds no state and does not know what a group saves; a group with a Save
  * puts its `SettingsForm` in the body, which draws its Save at the end of the heading row (`SaveSlotProvider`), and the
- * one primary action of a group that adds records is passed as `actions`. The heading wraps its actions below it on a narrow screen, so nothing is cut off on a phone.
+ * one primary action of a group that adds records is passed as `actions`, or drawn in the heading row by the table that owns
+ * it (`HeadingToolbar`, `HeadingActionsProvider`). The heading wraps its actions below it on a narrow screen, so nothing is cut off on a phone.
  */
 import { useId, useState, type ReactNode } from "react";
 
 import { FieldHelp, RequiredMark } from "./FieldHelp";
-import { SaveSlotProvider } from "./headingActions";
+import { HeadingActionsProvider, SaveSlotProvider } from "./headingActions";
 
 /**
  * @param title The group's name; also the accessible name of the region.
@@ -42,6 +43,7 @@ export function HeadedSection({
 }) {
   const headingId = useId();
   const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
   const Heading = level === 3 ? "h3" : "h4";
   return (
     <section className="headed-section" aria-labelledby={headingId}>
@@ -53,10 +55,15 @@ export function HeadedSection({
         </div>
         <div className="headed-section__actions">
           {actions}
+          <span ref={setToolbar} className="row save-slot" />
           <span ref={setSaveSlot} className="save-slot" />
         </div>
       </div>
-      <div className="stack headed-section__body"><SaveSlotProvider target={saveSlot}>{children}</SaveSlotProvider></div>
+      <div className="stack headed-section__body">
+        <SaveSlotProvider target={saveSlot}>
+          <HeadingActionsProvider target={toolbar}>{children}</HeadingActionsProvider>
+        </SaveSlotProvider>
+      </div>
     </section>
   );
 }

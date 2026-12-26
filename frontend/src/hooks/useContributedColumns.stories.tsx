@@ -18,7 +18,7 @@ const COLUMNS: DirectoryColumn<Row>[] = [
 /** A record list whose columns include the ones modules add for its records. */
 function Host() {
   const shown = useOptionalColumns("story_records", COLUMNS, {
-    projectId: "p-1", artefactType: "requirement", rows: ROWS, rowId: (row) => row.id,
+    empty: false, records: { projectId: "p-1", artefactType: "requirement", rows: ROWS, rowId: (row) => row.id },
   });
   return (
     <div className="stack">

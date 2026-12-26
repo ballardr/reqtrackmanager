@@ -5,10 +5,11 @@
  * `ResourceMenu` entries and resolves an admin URL to a section:
  * - `buildAdminMenuEntries`: sections sharing a declared `group` become one expandable entry with sub-pages; a section
  *   with no group, or the only visible section of its group, is a single entry.
+ * - `withModuleEntries`: the core entries, then the modules' entries in alphabetical order with a divider before them.
  * - `resolveAdminSection`: reads `/…/admin/:group/:section?` and finds the section it names, or the redirect to
  *   its canonical address.
  *
- * Shared by `OrgAdminPage` and `ProjectAdminPage` so both pages group, link and redirect identically. It reads only the
+ * Shared by `OrgAdminPage`, `ProjectAdminPage` and `OrgResourcesPage` so they order, group, link and redirect identically. It reads only the
  * generic section shape and names no module. Menus have two levels at most; a section's group never nests.
  */
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
@@ -27,7 +28,7 @@ export function adminSectionPath(basePath: string, section: AdminSectionLike): s
 }
 
 /**
- * Builds the menu entries for module-contributed sections, in the order the modules declared them.
+ * Builds the menu entries for a list of sections, in the order given.
  *
  * Args:
  *   sections: The sections visible to the caller (already filtered by module and sub-component state).
@@ -65,6 +66,29 @@ export function buildAdminMenuEntries(sections: AdminSectionLike[], basePath: st
         : { key: groupKey, label: (members[0].group as AdminSectionGroup).label, href: children[0].href, children };
   }
   return entries;
+}
+
+/**
+ * Places the module-contributed sections after the core entries of a settings menu.
+ *
+ * Module entries are ordered by the label shown (a group by its own label, its sub-pages in the order its module declared
+ * them), because the order modules register in means nothing to a reader. Core entries keep the page's task order.
+ *
+ * Args:
+ *   coreEntries: The page's own entries, in order.
+ *   sections: The module sections visible to the caller.
+ *   basePath: The page path without a trailing slash.
+ *
+ * Returns:
+ *   The menu's entries; the first module entry carries `dividerBefore` when core entries precede it.
+ */
+export function withModuleEntries<K extends string>(
+  coreEntries: ResourceMenuGroupDef<K>[], sections: AdminSectionLike[], basePath: string,
+): ResourceMenuGroupDef<K | string>[] {
+  const added = buildAdminMenuEntries(sections, basePath)
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base", numeric: true }) || a.key.localeCompare(b.key));
+  if (added.length > 0 && coreEntries.length > 0) added[0] = { ...added[0], dividerBefore: true };
+  return [...coreEntries, ...added];
 }
 
 /** The result of reading an admin URL against the visible module sections. */

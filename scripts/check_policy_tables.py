@@ -8,7 +8,8 @@ policy table"). A table whose rows are already limited that way says so beside i
 
 Checks `frontend/src/**/*.tsx` (stories and tests excluded): every `<PolicyTable` element carries `given=`, or the line
 above it holds `policy-table-exempt: <reason>`; and every screen that draws `<AddRecordType` also uses `useAddedTypes`, so
-a type added with no rule yet is marked "Not saved" and can be discarded like on every other such screen.
+a type added with no rule yet is marked "Not saved" and can be discarded like on every other such screen, or states the
+same marker with its reason. A table by kind of policy (`KIND_TABLES`) keeps its general row and its Add button.
 """
 
 import re
@@ -20,6 +21,8 @@ SRC = ROOT / "frontend" / "src"
 
 OPENING = re.compile(r"<PolicyTable\b")
 EXEMPT = re.compile(r"policy-table-exempt:\s*\S")
+# Tables with one row per kind of policy: what each must hold to show the general row and to add a kind on purpose.
+KIND_TABLES = {"modules/traceability/DefinitionKindTable.tsx": ("kind: ALL_KINDS", ".filter((setting) => setting.own)", "<AddRecordType")}
 # The element ends at the first line that closes it; its attributes hold nested braces and arrows.
 CLOSING = re.compile(r"^\s*/>|/>\s*$")
 
@@ -60,11 +63,30 @@ def add_type_violations(source: str) -> list[int]:
         source: The text of one TSX file.
 
     Returns:
-        The line number of each `<AddRecordType` in a file that does not use `useAddedTypes`.
+        The line number of each `<AddRecordType`, with no stated reason above it, in a file that does not use `useAddedTypes`.
     """
     if "useAddedTypes(" in source:
         return []
-    return [index + 1 for index, line in enumerate(source.splitlines()) if re.search(r"<AddRecordType\b", line) and not line.lstrip().startswith(("//", "*", "/*"))]
+    lines = source.splitlines()
+    return [
+        index + 1 for index, line in enumerate(lines)
+        if re.search(r"<AddRecordType\b", line) and not line.lstrip().startswith(("//", "*", "/*"))
+        and not (index and EXEMPT.search(lines[index - 1]))
+    ]
+
+
+def kind_table_violations(relative: str, source: str) -> list[str]:
+    """
+    Finds what a table by kind of policy lacks: its general row, its rows limited to the kinds set on purpose, or Add.
+
+    Args:
+        relative: The path below `frontend/src`.
+        source: The text of the file.
+
+    Returns:
+        Each part of `KIND_TABLES` the file does not hold; empty for a file that is no such table.
+    """
+    return [part for part in KIND_TABLES.get(relative, ()) if part not in source]
 
 
 def violations() -> list[str]:
@@ -73,10 +95,13 @@ def violations() -> list[str]:
     for path in sorted(SRC.rglob("*.tsx")):
         if path.name.endswith((".stories.tsx", ".test.tsx")):
             continue
-        for number in element_violations(path.read_text(encoding="utf-8")):
-            found.append(f"{path.relative_to(SRC).as_posix()}:{number}: pass `given`, or state `policy-table-exempt: <reason>`.")
-        for number in add_type_violations(path.read_text(encoding="utf-8")):
-            found.append(f"{path.relative_to(SRC).as_posix()}:{number}: a screen with `AddRecordType` uses `useAddedTypes` and `UnsavedBadge`.")
+        source = path.read_text(encoding="utf-8")
+        relative = path.relative_to(SRC).as_posix()
+        found += [f"{relative}: a table by kind of policy keeps its general row and Add; missing `{part}`." for part in kind_table_violations(relative, source)]
+        for number in element_violations(source):
+            found.append(f"{relative}:{number}: pass `given`, or state `policy-table-exempt: <reason>`.")
+        for number in add_type_violations(source):
+            found.append(f"{relative}:{number}: a screen with `AddRecordType` uses `useAddedTypes` and `UnsavedBadge`.")
     return found
 
 

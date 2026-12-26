@@ -32,6 +32,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSortParams, useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { SortField } from "../../components/SortField";
 import { sortRows } from "../../utils/sortRows";
 import { rowProjectId } from "../../api/projectScope";
@@ -111,7 +112,7 @@ export function ProjectGuidingPrinciplesPage() {
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (g) => `v${g.version_number}` },
   ];
 
-  const shown = useOptionalColumns("context_guiding_principles", columns, { projectId, artefactType: "guiding_principle", rows: guidingPrinciples, rowId: (g) => g.id });
+  const shown = useOptionalColumns("context_guiding_principles", columns, { empty: usePageListEmpty(guidingPrinciples), records: { projectId, artefactType: "guiding_principle", rows: guidingPrinciples, rowId: (g) => g.id } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;

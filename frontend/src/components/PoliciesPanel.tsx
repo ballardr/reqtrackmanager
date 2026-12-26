@@ -38,6 +38,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { FormActions } from "./FormActions";
 import { InlineMessage } from "./InlineMessage";
 import { CheckboxField, TextAreaField, ToggleField } from "./FormFields";
+import { HeadingToolbar } from "./headingActions";
 import { Modal } from "./Modal";
 import { PolicyAcceptancesDialog } from "./PolicyAcceptancesDialog";
 import { PolicyBodyView } from "./PolicyBodyView";
@@ -272,6 +273,7 @@ export function PoliciesPanel({ scope }: { scope: PolicyScope }) {
     {
       key: "actions", label: "",
       render: (item) => (
+        // toolbar-row-ok: the row's own actions
         <div className="row" style={{ justifyContent: "flex-end" }}>
           {item.id === null ? (
             <button className="btn" onClick={() => void openEditor(item)}>{text.writeSlot(item.title)}</button>
@@ -300,7 +302,7 @@ export function PoliciesPanel({ scope }: { scope: PolicyScope }) {
     },
   ];
 
-  const chosen = useOptionalColumns("policies", columns);
+  const chosen = useOptionalColumns("policies", columns, { empty: items?.length === 0 });
 
   if (loadError) return <InlineMessage>{loadError}</InlineMessage>;
   if (!items) return <Spinner />;
@@ -310,10 +312,10 @@ export function PoliciesPanel({ scope }: { scope: PolicyScope }) {
       {settings && (
         <ToggleField label={text.allowLinks} help={strings.help.policyLinks} checked={settings.allow_links} onChange={(next) => void setAllowLinks(next)} />
       )}
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {chosen.chooser}
+      <HeadingToolbar>
         <button className="btn btn-primary" onClick={() => { setSaveError(null); setEditing({ kind: "new" }); }}>{text.newPolicy}</button>
-      </div>
+        {chosen.chooser}
+      </HeadingToolbar>
       <DirectoryTable
         ariaLabel={text.heading}
         columns={chosen.columns}

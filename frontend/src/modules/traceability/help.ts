@@ -59,6 +59,12 @@ export const GOVERNANCE_HELP = {
     "Takes a parent project's: a project that is not allowed still uses a parent's, where the parent may define them and shares them.",
     "Hiding an organisation default stays possible unless a profile requires it. A project can still opt out of a Default profile.",
   ].join("\n"),
+  definitionGeneralRow: [
+    "All kinds: applies to every kind of policy without a row of its own.",
+    "A row for one kind: replaces the All kinds row for that kind. Add one only for a kind that differs.",
+    "Changing the All kinds row needs the right to manage both governance and traceability.",
+  ].join("\n"),
+  definitionAddKind: "The kind of policy that gets a row of its own. It starts with the values of the All kinds row and keeps its own from then on.",
   definitionExemptions: [
     "Projects the setting does not decide.",
     "The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the setting.",

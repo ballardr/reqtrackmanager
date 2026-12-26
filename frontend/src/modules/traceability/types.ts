@@ -75,6 +75,7 @@ export interface ProfileTargetOut extends ProfileTarget {
 export interface ProfileExemption {
   project_id: string;
   project_name: string;
+  project_code: string;
   include_children: boolean;
   reason: string;
 }

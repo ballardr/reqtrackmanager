@@ -98,10 +98,11 @@ class ExemptionSet(BaseModel):
 
 
 class ProfileExemptionOut(BaseModel):
-    """An exemption with the project's name."""
+    """An exemption with the project's name and code."""
 
     project_id: UUID
     project_name: str
+    project_code: str
     include_children: bool
     reason: str
 
@@ -1267,6 +1268,24 @@ class AccessPreviewOut(BaseModel):
     projects: list[ProjectAccessChangeOut]
 
 
+class DefinitionGeneralSetting(BaseModel):
+    """The organisation's general rule: what a kind with no setting of its own takes.
+
+    Attributes:
+        allowed: Whether projects may define their own.
+        inherit: When not allowed, whether a project still takes the rows of a parent project that may define them.
+    """
+
+    allowed: bool = True
+    inherit: bool = False
+
+
+class DefinitionGeneralSettingOut(DefinitionGeneralSetting):
+    """The general rule with whether the caller may change it (needs the permission of every kind)."""
+
+    can_change: bool
+
+
 class DefinitionKindSetting(BaseModel):
     """The organisation's setting for one kind of project policy.
 
@@ -1302,29 +1321,37 @@ class DefinitionExemptionIn(BaseModel):
 
 
 class DefinitionControlIn(BaseModel):
-    """The whole control, saved together. A kind left out is allowed."""
+    """The whole control, saved together. A kind left out follows `general`, which allows every kind when left out."""
 
+    general: DefinitionGeneralSetting = Field(default_factory=DefinitionGeneralSetting)
     settings: list[DefinitionKindSetting] = Field(max_length=20)
     exemptions: list[DefinitionExemptionIn] = Field(default_factory=list, max_length=200)
 
 
 class DefinitionKindSettingOut(DefinitionKindSetting):
-    """One kind's setting with its name and whether the caller may change it."""
+    """What applies to one kind, with its name and whether the caller may change it.
 
+    Attributes:
+        own: Whether the kind has a setting of its own; otherwise the values are the general rule's.
+    """
+
+    own: bool
     label: str
     can_change: bool
     inheritable: bool = True
 
 
 class DefinitionExemptionOut(DefinitionExemptionIn):
-    """An exemption with its project's name."""
+    """An exemption with its project's name and code."""
 
     project_name: str
+    project_code: str
 
 
 class DefinitionControlOut(BaseModel):
-    """The organisation's control over what its projects define."""
+    """The organisation's control over what its projects define: the general rule and every kind."""
 
+    general: DefinitionGeneralSettingOut
     settings: list[DefinitionKindSettingOut]
     exemptions: list[DefinitionExemptionOut]
 
