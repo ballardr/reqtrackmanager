@@ -7,9 +7,9 @@
  * Responsibilities: list the four bundled families and each provided family
  * (faces, Word/OpenDocument name); per provided family, offer or hide it and set
  * its Word name and generic fallback; rescan and report skipped files and why.
- * Design: rows are the shared `ItemRowList` with a gear for rare settings; every
- * change saves at once with a toast (the Word name has its own Save); hiding is
- * reversible so needs no confirmation. Bundled families carry no controls.
+ * Design: rows are the shared `ItemRowList` with a gear for rare settings; the
+ * switch acts at once with a toast (hiding is reversible, so it needs no confirmation)
+ * and the settings behind the gear have one Save. Bundled families carry no controls.
  */
 import { useEffect, useState } from "react";
 
@@ -37,38 +37,36 @@ const GENERIC_OPTIONS = (Object.keys(REPORT_FONT_GENERIC_LABEL) as ReportFontGen
 
 /** The settings of one provided family: its name for Word and OpenDocument, and its generic fallback. */
 function FontSettings({
-  font, onPersist, onSave,
+  font, onPersist,
 }: {
   font: ReportFont;
   onPersist: (font: ReportFont, change: Partial<ReportFont>) => Promise<void>;
-  onSave: (font: ReportFont, change: Partial<ReportFont>) => void;
 }) {
   const [name, setName] = useState(font.word_name);
+  const [generic, setGeneric] = useState(font.generic);
   return (
-    <div className="stack">
-      <SettingsForm
-        dirty={name.trim() !== font.word_name}
-        onSave={() => onPersist(font, { word_name: name.trim() })}
-        successMessage={strings.reportFonts.saved(font.label)}
-      >
-        <TextField
-          label={strings.reportFonts.wordNameLabel}
-          value={name}
-          onChange={setName}
-          hint={strings.reportFonts.wordNameHint}
-          help={strings.help.reportFontWordName}
-          inputProps={{ maxLength: 100 }}
-        />
-      </SettingsForm>
+    <SettingsForm
+      dirty={name.trim() !== font.word_name || generic !== font.generic}
+      onSave={() => onPersist(font, { word_name: name.trim(), generic })}
+      successMessage={strings.reportFonts.saved(font.label)}
+    >
+      <TextField
+        label={strings.reportFonts.wordNameLabel}
+        value={name}
+        onChange={setName}
+        hint={strings.reportFonts.wordNameHint}
+        help={strings.help.reportFontWordName}
+        inputProps={{ maxLength: 100 }}
+      />
       <LabeledSelect
         label={strings.reportFonts.genericLabel}
-        value={font.generic}
-        onChange={(next) => onSave(font, { generic: next as ReportFontGeneric })}
+        value={generic}
+        onChange={(next) => setGeneric(next as ReportFontGeneric)}
         options={GENERIC_OPTIONS}
         placeholder={null}
         help={strings.help.reportFontGeneric}
       />
-    </div>
+    </SettingsForm>
   );
 }
 
@@ -90,7 +88,7 @@ export function ServerReportFontsTab() {
     setPage(await api.put<ReportFontsPage>(`/api/v1/system/report-fonts/${font.key}`, next));
   }
 
-  /** A change that acts at once (a switch, a select): a toast reports the outcome. */
+  /** Offers or hides a family at once: a toast reports the outcome. */
   async function save(font: ReportFont, change: Partial<ReportFont>) {
     try {
       await persist(font, change);
@@ -151,7 +149,7 @@ export function ServerReportFontsTab() {
                   onChange={(next) => save(font, { enabled: next })}
                 />
                 <SettingsPopoverButton label={strings.reportFonts.settingsLabel(font.label)} title={strings.reportFonts.settingsTitle}>
-                  <FontSettings key={font.word_name} font={font} onPersist={persist} onSave={save} />
+                  <FontSettings key={`${font.word_name}:${font.generic}`} font={font} onPersist={persist} />
                 </SettingsPopoverButton>
               </>
             ),

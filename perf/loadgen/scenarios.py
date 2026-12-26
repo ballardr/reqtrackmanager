@@ -548,7 +548,9 @@ class _TypeReads(PerfUser):
         types = [t for t in self.typed() if self.environment.shared.record_types[t]["has_comments"]]
         if types:
             t = random.choice(types)
-            self.get(f"{self.list_path(t)}/{self.record_of(t)}/comments", f"GET {t} (comments)")
+            shared = self.environment.shared.record_types[t]["shared_comments"]
+            root = f"{self.base}/artefacts/{t}" if shared else self.list_path(t)
+            self.get(f"{root}/{self.record_of(t)}/comments", f"GET {t} (comments)")
 
 
 class ListsByType(_TypeReads):

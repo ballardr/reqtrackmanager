@@ -39,7 +39,7 @@ export const SettingDays: Story = {
     const days = await canvas.findByLabelText("Days");
     await userEvent.clear(days);
     await userEvent.type(days, "14");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save reinstate window" }));
     await waitFor(() => expect(put).toHaveBeenCalledWith("/api/v1/projects/project-1/reinstate-window", { days: 14 }));
     await expect(await canvas.findByText("In force: 14 days (this project).")).toBeInTheDocument();
   },
@@ -52,10 +52,10 @@ export const NeverAndNoLimit: Story = {
     const canvas = within(canvasElement);
     const mode = await canvas.findByLabelText(/^Window/);
     await userEvent.selectOptions(mode, "never");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save reinstate window" }));
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/api/v1/projects/project-1/reinstate-window", { days: 0 }));
     await userEvent.selectOptions(mode, "unlimited");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save reinstate window" }));
     await waitFor(() => expect(put).toHaveBeenLastCalledWith("/api/v1/projects/project-1/reinstate-window", { days: null }));
   },
 };
@@ -71,7 +71,7 @@ export const BackToInherited: Story = {
     const mode = await canvas.findByLabelText(/^Window/);
     await waitFor(() => expect(mode).toHaveValue("days"));
     await userEvent.selectOptions(mode, "inherit");
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save reinstate window" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("/api/v1/projects/project-1/reinstate-window"));
   },
 };

@@ -6,10 +6,13 @@
  *
  * The header (chevron, title, summary) is one real button with `actions` as a sibling, so no control nests in the
  * toggle. The open state is the host's (normally `useDisclosureState`, one stored value per list). It is the
- * row-shaped counterpart of `CollapsibleSection`, with the borderless `.disclosure-toggle` surface.
+ * row-shaped counterpart of `CollapsibleSection`, with the borderless `.disclosure-toggle` surface. A settings group in the
+ * detail draws its Save at the end of the header row (`SaveSlotProvider`).
  */
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+
+import { SaveSlotProvider } from "./headingActions";
 
 /**
  * @param title The item's name (kept visible when closed).
@@ -30,6 +33,7 @@ export function DisclosureRow({
   children: ReactNode;
 }) {
   const contentId = useId();
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
   return (
     <div className="stack" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
       <div className="row" style={{ justifyContent: "space-between" }}>
@@ -42,8 +46,9 @@ export function DisclosureRow({
           {summary && <span className="text-muted">{summary}</span>}
         </button>
         {actions && <div className="row">{actions}</div>}
+        {!collapsed && <span ref={setSaveSlot} className="save-slot" />}
       </div>
-      <div id={contentId} className="stack" hidden={collapsed}>{!collapsed && children}</div>
+      <div id={contentId} className="stack" hidden={collapsed}>{!collapsed && <SaveSlotProvider target={saveSlot}>{children}</SaveSlotProvider>}</div>
     </div>
   );
 }

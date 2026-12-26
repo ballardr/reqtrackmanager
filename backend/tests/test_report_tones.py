@@ -271,10 +271,7 @@ def test_backend_badge_tones_match_the_frontends():
         ("api/types.ts", "REQUIREMENT_STATUS_TONE", REQUIREMENT_STATUS_TONE),
         ("api/types.ts", "CHANGE_REQUEST_STATUS_TONE", CHANGE_REQUEST_STATUS_TONE),
         ("modules/context_strategy/types.ts", "STRATEGY_STATUS_TONE", LIFECYCLE_STATUS_TONE),
-        (
-            "modules/context_strategy/types.ts", "GUIDING_PRINCIPLE_STATUS_TONE",
-            {k: v for k, v in LIFECYCLE_STATUS_TONE.items() if k != "under_review"},  # principles have no review state
-        ),
+        ("modules/context_strategy/types.ts", "GUIDING_PRINCIPLE_STATUS_TONE", LIFECYCLE_STATUS_TONE),
         ("modules/context_strategy/types.ts", "PAIN_POINT_STATUS_TONE", PAIN_POINT_STATUS_TONE),
         ("modules/context_strategy/types.ts", "OPEN_QUESTION_STATUS_TONE", OPEN_QUESTION_STATUS_TONE),
         ("modules/decisions/types.ts", "DECISION_STATUS_TONE", DECISION_STATUS_TONE),

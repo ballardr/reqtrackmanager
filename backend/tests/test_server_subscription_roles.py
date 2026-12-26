@@ -356,6 +356,8 @@ EXPECTED_GATES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", "/api/v1/system/module-defaults/apply"): _MODULE,
     ("POST", "/api/v1/system/module-defaults/apply/preview"): _MODULE,
     ("GET", "/api/v1/system/modules/mcp-tools"): _NONE,
+    ("GET", "/api/v1/system/modules/mcp-record-types"): _NONE,
+    ("GET", "/api/v1/system/modules/mcp-families"): _NONE,
     ("GET", "/api/v1/system/version"): _NONE,
     ("GET", "/api/v1/system/client-config"): _NONE,
     ("GET", "/api/v1/system/storage-health"): _ADMIN,

@@ -10,12 +10,13 @@
  * right of the heading row and the body beneath. The region is named by its heading.
  *
  * Design decisions: arrangement only. It holds no state and does not know what a group saves; a group with a Save
- * puts its `SettingsForm` in the body, and the one primary action of a group that adds records is passed as
- * `actions`. The heading wraps its actions below it on a narrow screen, so nothing is cut off on a phone.
+ * puts its `SettingsForm` in the body, which draws its Save at the end of the heading row (`SaveSlotProvider`), and the
+ * one primary action of a group that adds records is passed as `actions`. The heading wraps its actions below it on a narrow screen, so nothing is cut off on a phone.
  */
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { FieldHelp, RequiredMark } from "./FieldHelp";
+import { SaveSlotProvider } from "./headingActions";
 
 /**
  * @param title The group's name; also the accessible name of the region.
@@ -40,6 +41,7 @@ export function HeadedSection({
   children: ReactNode;
 }) {
   const headingId = useId();
+  const [saveSlot, setSaveSlot] = useState<HTMLElement | null>(null);
   const Heading = level === 3 ? "h3" : "h4";
   return (
     <section className="headed-section" aria-labelledby={headingId}>
@@ -49,9 +51,12 @@ export function HeadedSection({
           {help && <FieldHelp label={title} help={help} />}
           {titleExtra}
         </div>
-        {actions && <div className="headed-section__actions">{actions}</div>}
+        <div className="headed-section__actions">
+          {actions}
+          <span ref={setSaveSlot} className="save-slot" />
+        </div>
       </div>
-      <div className="stack headed-section__body">{children}</div>
+      <div className="stack headed-section__body"><SaveSlotProvider target={saveSlot}>{children}</SaveSlotProvider></div>
     </section>
   );
 }

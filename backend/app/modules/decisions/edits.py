@@ -27,7 +27,7 @@ from app.modules.decisions.models import Decision, ProjectDecisionType
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, resolve_decision_type
 from app.schemas.principal import PrincipalRef
 from app.services.audit import log_event
-from app.services.ended_filter import live_flat
+from app.services.ended_filter import live_flat, shows_ended
 from app.services.markdown_text import MarkdownLimitError, validate_markdown
 from app.services.principals import principal_filter_clause, validate_principal
 from app.services.rbac import user_satisfies_module_role
@@ -93,7 +93,7 @@ def filter_decisions(
     """The project's Decisions the list endpoint's filters keep (type, status, one owner or decision maker, or the
     caller's own and their groups'), oldest first. The tag filter and the search box are applied by the caller."""
     query = select(Decision).where(Decision.project_id == project_id)
-    if not include_archived:
+    if not shows_ended(DECISION_ARTEFACT_TYPE, include_archived, status_filter):
         query = query.where(live_flat(DECISION_ARTEFACT_TYPE, Decision.status))
     if decision_type_id:
         # An id of the project's effective list: a project row, or an organisation type no Decision has used yet.

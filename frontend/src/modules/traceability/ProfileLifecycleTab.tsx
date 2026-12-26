@@ -5,8 +5,8 @@
  * inactivity thresholds it sets, whether it forbids skipping steps and the organisation stage workflow it requires of new stages.
  *
  * Responsibilities: load the profile's lifecycle and stage workflow policy, save each part with its own control and show
- * the response as the new state. Required states are chosen in a dialog per record type; the skipping rule is a single
- * setting that acts at once; the stage workflow is one settings group with one Save and a confirmed removal.
+ * the response as the new state. Required states are chosen in a dialog per record type; the skipping rule and the stage
+ * workflow are settings groups with a Save each, the stage workflow with a confirmed removal.
  *
  * Design decisions: every part of the organisation router needs the organisation governance permission, so every control
  * is editable. A record type with no optional state is absent from the response, so the table lists only types that can
@@ -108,10 +108,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
   }
 
   async function saveSkip(forbidden: boolean) {
-    await run(
-      async () => setLifecycle(await profileApi.setLifecycleSkip(orgId, profileId, forbidden)),
-      { success: "Rule on skipping steps saved.", failure: "Could not save the rule on skipping steps." },
-    );
+    setLifecycle(await profileApi.setLifecycleSkip(orgId, profileId, forbidden));
   }
 
   async function saveWorkflow(workflowId: string, mode: StageWorkflowMode) {
@@ -160,10 +157,7 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
       <StalePolicySection api={staleApi} showInForce={false} level={4} />
 
       <HeadedSection title="Skipping steps" level={4}>
-        <CheckboxField
-          label="Forbid skipping steps" checked={lifecycle.skip_forbidden} help={GOVERNANCE_HELP.lifecycleSkip}
-          onChange={(forbidden) => void saveSkip(forbidden)}
-        />
+        <SkipRuleForm key={String(lifecycle.skip_forbidden)} stored={lifecycle.skip_forbidden} onSave={saveSkip} />
       </HeadedSection>
 
       <HeadedSection
@@ -200,6 +194,24 @@ export function ProfileLifecycleTab({ orgId, profileId }: { orgId: string; profi
 }
 
 /**
+ * The settings group of the rule on skipping steps.
+ *
+ * @param stored Whether the profile forbids skipping.
+ * @param onSave Saves the rule; rejects to report a failure beside the Save button.
+ */
+function SkipRuleForm({ stored, onSave }: { stored: boolean; onSave: (forbidden: boolean) => Promise<void> }) {
+  const [forbidden, setForbidden] = useState(stored);
+  return (
+    <SettingsForm
+      dirty={forbidden !== stored} onSave={() => onSave(forbidden)} successMessage="Rule on skipping steps saved."
+      saveName="Save rule on skipping steps"
+    >
+      <CheckboxField label="Forbid skipping steps" checked={forbidden} help={GOVERNANCE_HELP.lifecycleSkip} onChange={setForbidden} />
+    </SettingsForm>
+  );
+}
+
+/**
  * The settings group that chooses the required workflow and how it binds, saved together.
  *
  * @param workflow The profile's current stage workflow policy and the workflows to choose from.
@@ -216,7 +228,7 @@ function StageWorkflowForm({
   const dirty = workflowId !== "" && (workflowId !== (workflow.workflow_id ?? "") || mode !== workflow.mode);
 
   return (
-    <SettingsForm dirty={dirty} onSave={() => onSave(workflowId, mode)} successMessage="Required stage workflow saved.">
+    <SettingsForm dirty={dirty} onSave={() => onSave(workflowId, mode)} successMessage="Required stage workflow saved." saveName="Save required stage workflow">
       <FormGrid minColumn="18rem">
         <LabeledSelect
           required label="Stage workflow" help={GOVERNANCE_HELP.stageWorkflow} value={workflowId} onChange={setWorkflowId}

@@ -189,8 +189,9 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
           },
         ]}
         rowMenu={data.can_manage ? (row) => {
-          if (!definition.allowed) return row.own === null ? null : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
-          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
+          const remove = row.own === null ? [] : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
+          if (!definition.allowed) return remove.length > 0 ? remove : null;
+          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }, ...remove];
           return row.subtype === null && freeNames(row).length > 0
             ? [...items, { label: `Add approvers limited to one ${row.label} type`, onSelect: () => setAdding(row) }]
             : items;

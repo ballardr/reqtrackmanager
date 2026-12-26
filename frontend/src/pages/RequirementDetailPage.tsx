@@ -73,6 +73,30 @@ import { FormGrid, FormGridFull } from "../components/FormGrid";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
 import { MarkdownView } from "../components/MarkdownView";
+import { SettingsForm } from "../components/SettingsForm";
+import { anyChanged } from "../utils/anyChanged";
+
+/**
+ * @param types The project's requirement types.
+ * @param req The stored requirement.
+ * @returns The requirement's fields as the page edits them, with an empty change note.
+ */
+function storedForm(types: EffectiveTypeRow[], req: Requirement): RequirementFieldValues & { changeNote: string } {
+  return {
+    name: req.name,
+    reasoning: req.reasoning,
+    clarification: req.clarification,
+    description: req.description,
+    changeNote: "",
+    targetStageId: req.target_stage_id,
+    level: req.level,
+    typeId: requirementTypeSelection(types, req),
+    reviewDate: req.review_date ?? "",
+    reviewLeadDays: req.review_lead_days != null ? String(req.review_lead_days) : "",
+    owner: principalRef(req.owner),
+    reviewer: principalRef(req.reviewer),
+  };
+}
 
 /**
  * Requirement detail view: direct editing while unlocked, a discussion thread,
@@ -116,7 +140,6 @@ export function RequirementDetailPage() {
     setForm(updater);
   }
 
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [approving, setApproving] = useState(false);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [customFieldDefs, setCustomFieldDefs] = useState<CustomFieldDefinition[]>([]);
@@ -219,22 +242,14 @@ export function RequirementDetailPage() {
     setProjectActions(allActs);
     setLinksRefreshToken((t) => t + 1);
     if (!formDirtyRef.current) {
-      setForm({
-        name: req.name,
-        reasoning: req.reasoning,
-        clarification: req.clarification,
-        description: req.description,
-        changeNote: "",
-        targetStageId: req.target_stage_id,
-        level: req.level,
-        typeId: requirementTypeSelection(types, req),
-        reviewDate: req.review_date ?? "",
-        reviewLeadDays: req.review_lead_days != null ? String(req.review_lead_days) : "",
-        owner: principalRef(req.owner),
-        reviewer: principalRef(req.reviewer),
-      });
+      setForm(storedForm(types, req));
     }
   }
+
+  /** Whether the draft on screen differs from the stored requirement. */
+  const formChanged = requirement !== null && anyChanged([
+    [form, storedForm(requirementTypes, requirement)], [customFieldValues, requirement.custom_fields],
+  ]);
 
   function stageName(id: string | null) {
     return stages.find((s) => s.id === id)?.name ?? "—";
@@ -421,32 +436,26 @@ export function RequirementDetailPage() {
 
   async function save() {
     if (!requirement) return;
-    setSaveError(null);
-    try {
-      await api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}`, {
-        name: form.name,
-        reasoning: form.reasoning,
-        clarification: form.clarification,
-        description: form.description,
-        component_id: requirement.component_id,
-        category_id: requirement.category_id,
-        owner: form.owner,
-        target_stage_id: form.targetStageId,
-        level: form.level,
-        // Sent only when changed: an unrelated edit leaves the type as it is (it may no longer be on the list).
-        ...(form.typeId !== requirementTypeSelection(requirementTypes, requirement) ? { type_id: form.typeId || null } : {}),
-        custom_fields: customFieldValues,
-        change_note: form.changeNote,
-        review_date: form.reviewDate || null,
-        review_lead_days: form.reviewLeadDays ? Number(form.reviewLeadDays) : null,
-        reviewer: form.reviewer,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("{requirement}", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
+    await api.put(`/api/v1/projects/${projectId}/requirements/${requirementId}`, {
+      name: form.name,
+      reasoning: form.reasoning,
+      clarification: form.clarification,
+      description: form.description,
+      component_id: requirement.component_id,
+      category_id: requirement.category_id,
+      owner: form.owner,
+      target_stage_id: form.targetStageId,
+      level: form.level,
+      // Sent only when changed: an unrelated edit leaves the type as it is (it may no longer be on the list).
+      ...(form.typeId !== requirementTypeSelection(requirementTypes, requirement) ? { type_id: form.typeId || null } : {}),
+      custom_fields: customFieldValues,
+      change_note: form.changeNote,
+      review_date: form.reviewDate || null,
+      review_lead_days: form.reviewLeadDays ? Number(form.reviewLeadDays) : null,
+      reviewer: form.reviewer,
+    });
+    formDirtyRef.current = false;
+    await reload();
   }
 
   async function approveRequirement(comment: string) {
@@ -671,42 +680,43 @@ export function RequirementDetailPage() {
         </DetailCard>
       ) : (
         <DetailCard>
-          <FormGrid minColumn="18rem">
-            <RequirementFields
-              values={form}
-              onChange={(next) => updateForm((f) => ({ ...f, ...next }))}
-              stages={stages}
-              requirementTypes={requirementTypes}
-              currentType={{ id: requirement.type_id, name: requirement.type_name }}
-              orgUsers={orgUsers}
-              organizationId={organizationId ?? undefined}
-              projectId={projectId}
-              saved={{ owner: requirement.owner, reviewer: requirement.reviewer }}
-              ownerRequired
-            />
-            <FormGridFull>
-              <CustomFieldsForm
-                definitions={customFieldDefs}
-                values={customFieldValues}
-                onChange={(fieldId, value) => {
-                  formDirtyRef.current = true;
-                  setCustomFieldValues((v) => ({ ...v, [fieldId]: value }));
-                }}
+          <SettingsForm
+            dirty={formChanged && form.owner !== null} onSave={save} saveName={strings.requirements.save}
+            successMessage={strings.mutation.success("{requirement}", strings.mutation.past.save)}
+          >
+            <FormGrid minColumn="18rem">
+              <RequirementFields
+                values={form}
+                onChange={(next) => updateForm((f) => ({ ...f, ...next }))}
+                stages={stages}
+                requirementTypes={requirementTypes}
+                currentType={{ id: requirement.type_id, name: requirement.type_name }}
+                orgUsers={orgUsers}
+                organizationId={organizationId ?? undefined}
+                projectId={projectId}
+                saved={{ owner: requirement.owner, reviewer: requirement.reviewer }}
+                ownerRequired
               />
-            </FormGridFull>
-            <FormGridFull>
-              <TextField helpNotNeeded
-                label={strings.requirements.changeNote}
-                placeholder={strings.requirements.changeNote}
-                value={form.changeNote}
-                onChange={(next) => updateForm((f) => ({ ...f, changeNote: next }))}
-              />
-            </FormGridFull>
-          </FormGrid>
-          {saveError && <div style={{ color: "var(--color-danger)" }}>{saveError}</div>}
-          <button className="btn btn-primary" onClick={save} disabled={!form.owner} style={{ alignSelf: "flex-start" }}>
-            {strings.requirements.save}
-          </button>
+              <FormGridFull>
+                <CustomFieldsForm
+                  definitions={customFieldDefs}
+                  values={customFieldValues}
+                  onChange={(fieldId, value) => {
+                    formDirtyRef.current = true;
+                    setCustomFieldValues((v) => ({ ...v, [fieldId]: value }));
+                  }}
+                />
+              </FormGridFull>
+              <FormGridFull>
+                <TextField helpNotNeeded
+                  label={strings.requirements.changeNote}
+                  placeholder={strings.requirements.changeNote}
+                  value={form.changeNote}
+                  onChange={(next) => updateForm((f) => ({ ...f, changeNote: next }))}
+                />
+              </FormGridFull>
+            </FormGrid>
+          </SettingsForm>
         </DetailCard>
       )}
 

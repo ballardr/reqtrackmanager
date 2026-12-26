@@ -53,6 +53,9 @@ export function ScoringSchemeEditor({ orgId, schemeKey }: { orgId: string; schem
     };
   }, [orgId, schemeKey, reloadKey]);
 
+  /** Stores a settings group's value; rejects to its form. */
+  const store = async (action: () => Promise<ScoringScheme>) => setScheme(await action());
+
   /** Runs a mutation and toasts the outcome; `after` applies its result,
    * otherwise the scheme is re-fetched. */
   async function mutate(action: () => Promise<unknown>, success: string, after?: (result: unknown) => void) {
@@ -107,7 +110,7 @@ export function ScoringSchemeEditor({ orgId, schemeKey }: { orgId: string; schem
             custom={scheme.enabled_models_source === "org"}
             resetLabel="Reset to module default"
             platformFallback
-            onSave={(models) => mutate(() => criteria.setEnabledModels(models), "Models shown saved.", applySchemeResult)}
+            onSave={(models) => store(() => criteria.setEnabledModels(models))}
             onReset={() => mutate(() => criteria.setEnabledModels(null), "Models shown reset.", applySchemeResult)}
           />
         </ScoringSection>
@@ -136,13 +139,11 @@ export function ScoringSchemeEditor({ orgId, schemeKey }: { orgId: string; schem
           isCustom={(m) => m.bands_source === "org"}
           resetLabel="Reset to module default"
           platformFallback
-          onSave={(model, bands) =>
-            mutate(() => orgScoringApi.setBands(orgId, schemeKey, model, bands), "Rating bands saved.", applySchemeResult)}
+          onSave={(model, bands) => store(() => orgScoringApi.setBands(orgId, schemeKey, model, bands))}
           onReset={(model) =>
             mutate(() => orgScoringApi.setBands(orgId, schemeKey, model, null), "Rating bands reset.", applySchemeResult)}
           isCellsCustom={(m) => m.cell_ratings_source === "org"}
-          onSaveCells={(model, cells) =>
-            mutate(() => orgScoringApi.setCellRatings(orgId, schemeKey, model, cells), "Cell ratings saved.", applySchemeResult)}
+          onSaveCells={(model, cells) => store(() => orgScoringApi.setCellRatings(orgId, schemeKey, model, cells))}
           onResetCells={(model) =>
             mutate(() => orgScoringApi.setCellRatings(orgId, schemeKey, model, null), "Cell ratings reset.", applySchemeResult)}
         />

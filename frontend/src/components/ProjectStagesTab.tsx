@@ -71,7 +71,7 @@ export function ProjectStagesTab({ projectId }: { projectId: string }) {
     }
   }, [base, t.loadFailed]);
   useLoadOnChange(load, [base]);
-  const datesEditor = usePhaseDatesEditor(base, () => void load());
+  const datesEditor = usePhaseDatesEditor(base, load);
 
   if (error) return <p style={{ color: "var(--color-danger)" }}>{error}</p>;
   if (!stages || !state || !plans) return <Spinner />;

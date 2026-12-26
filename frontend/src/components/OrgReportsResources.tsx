@@ -24,12 +24,13 @@ import type { OrgAdvancedSettings } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { anyChanged } from "../utils/anyChanged";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { FileNameField } from "./FileNameField";
 import { CheckboxField, TextField } from "./FormFields";
-import { InlineMessage } from "./InlineMessage";
 import { ReportSetupPanel } from "./ReportSetupPanel";
 import { ReportSnippetsPanel } from "./ReportSnippetsPanel";
+import { SettingsForm } from "./SettingsForm";
 
 /**
  * The organisation's Reports resources.
@@ -51,7 +52,6 @@ export function OrgReportsResources({ orgId }: { orgId: string }) {
   const [footerText, setFooterText] = useState("");
   const [includeCoverPage, setIncludeCoverPage] = useState(false);
   const [chaptersPerComponent, setChaptersPerComponent] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   /** Copies the saved settings into the editable fields. */
   function populate(a: OrgAdvancedSettings) {
@@ -73,23 +73,22 @@ export function OrgReportsResources({ orgId }: { orgId: string }) {
     }
   }, [orgId]);
 
-  /** Saves the five report fields; shows the server's message on failure. */
+  /** Saves the five report fields; rejects with the server's message on failure. */
   async function save() {
-    setError(null);
-    try {
-      const saved = await api.put<OrgAdvancedSettings>(`/api/v1/orgs/${orgId}/advanced-settings`, {
-        report_output_retention_days: outputRetentionDays ? Number(outputRetentionDays) : null,
-        report_file_name: fileName.trim() || null,
-        report_footer_text: footerText.trim() || null,
-        report_include_cover_page: includeCoverPage,
-        report_chapters_per_component: chaptersPerComponent,
-      });
-      populate(saved);
-      showToast(strings.orgAdmin.advancedSaved);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : strings.common.error);
-    }
+    populate(await api.put<OrgAdvancedSettings>(`/api/v1/orgs/${orgId}/advanced-settings`, {
+      report_output_retention_days: outputRetentionDays ? Number(outputRetentionDays) : null,
+      report_file_name: fileName.trim() || null,
+      report_footer_text: footerText.trim() || null,
+      report_include_cover_page: includeCoverPage,
+      report_chapters_per_component: chaptersPerComponent,
+    }));
   }
+
+  const dirty = settings !== null && anyChanged([
+    [outputRetentionDays ? Number(outputRetentionDays) : null, settings.report_output_retention_days || null],
+    [fileName.trim(), settings.report_file_name ?? ""], [footerText.trim(), settings.report_footer_text ?? ""],
+    [includeCoverPage, settings.report_include_cover_page], [chaptersPerComponent, settings.report_chapters_per_component],
+  ]);
 
   return (
     <div className="stack">
@@ -101,47 +100,45 @@ export function OrgReportsResources({ orgId }: { orgId: string }) {
       </CollapsibleSection>
 
       {settings && (
-        <CollapsibleSection sectionKey="orgAdmin.reportConfiguration" title={strings.orgAdmin.reportConfigurationTitle} defaultCollapsed>
-          <FileNameField
-            label={strings.reportFileName.organizationLabel}
-            help={strings.help.reportFileNameOrganization}
-            value={fileName}
-            kind="organization"
-            onChange={setFileName}
-          />
-          <TextField
-            label={strings.orgAdmin.reportOutputRetention}
-            help={strings.help.reportOutputRetention}
-            value={outputRetentionDays}
-            onChange={setOutputRetentionDays}
-            hint={strings.orgAdmin.reportOutputRetentionHint(
-              settings.report_output_default_retention_days, settings.report_output_max_retention_days,
-            )}
-            inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
-          />
-          <TextField
-            label={strings.orgAdmin.reportFooterText}
-            help={strings.help.reportFooterText}
-            value={footerText}
-            onChange={setFooterText}
-            inputProps={{ maxLength: 500 }}
-          />
-          <CheckboxField
-            label={strings.orgAdmin.reportIncludeCoverPage}
-            help={strings.help.reportIncludeCoverPage}
-            checked={includeCoverPage}
-            onChange={setIncludeCoverPage}
-          />
-          <CheckboxField
-            label={strings.orgAdmin.reportChaptersPerComponent}
-            help={strings.help.reportChaptersPerComponent}
-            checked={chaptersPerComponent}
-            onChange={setChaptersPerComponent}
-          />
-          <InlineMessage>{error}</InlineMessage>
-          <button className="btn btn-primary" onClick={() => void save()} style={{ alignSelf: "flex-start" }}>
-            {strings.orgAdmin.saveReportConfiguration}
-          </button>
+        <CollapsibleSection sectionKey="orgAdmin.reportConfiguration" title={strings.orgAdmin.reportConfigurationTitle} defaultCollapsed headingActions>
+          <SettingsForm dirty={dirty} onSave={save} successMessage={strings.orgAdmin.advancedSaved} saveName={strings.orgAdmin.saveReportConfiguration}>
+            <FileNameField
+              label={strings.reportFileName.organizationLabel}
+              help={strings.help.reportFileNameOrganization}
+              value={fileName}
+              kind="organization"
+              onChange={setFileName}
+            />
+            <TextField
+              label={strings.orgAdmin.reportOutputRetention}
+              help={strings.help.reportOutputRetention}
+              value={outputRetentionDays}
+              onChange={setOutputRetentionDays}
+              hint={strings.orgAdmin.reportOutputRetentionHint(
+                settings.report_output_default_retention_days, settings.report_output_max_retention_days,
+              )}
+              inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
+            />
+            <TextField
+              label={strings.orgAdmin.reportFooterText}
+              help={strings.help.reportFooterText}
+              value={footerText}
+              onChange={setFooterText}
+              inputProps={{ maxLength: 500 }}
+            />
+            <CheckboxField
+              label={strings.orgAdmin.reportIncludeCoverPage}
+              help={strings.help.reportIncludeCoverPage}
+              checked={includeCoverPage}
+              onChange={setIncludeCoverPage}
+            />
+            <CheckboxField
+              label={strings.orgAdmin.reportChaptersPerComponent}
+              help={strings.help.reportChaptersPerComponent}
+              checked={chaptersPerComponent}
+              onChange={setChaptersPerComponent}
+            />
+          </SettingsForm>
         </CollapsibleSection>
       )}
     </div>

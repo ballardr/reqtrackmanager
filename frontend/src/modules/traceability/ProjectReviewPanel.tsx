@@ -115,8 +115,9 @@ export function ProjectReviewPanel({ projectId }: { projectId: string }) {
           },
         ]}
         rowMenu={data.can_manage ? (row) => {
-          if (definition.allowed) return [{ label: "Edit review settings", onSelect: () => setEditing(row) }];
-          return row.own === null ? null : [{ label: "Remove own review settings", danger: true, onSelect: () => setRemoving(row) }];
+          const remove = row.own === null ? [] : [{ label: "Remove own review settings", danger: true, onSelect: () => setRemoving(row) }];
+          if (definition.allowed) return [{ label: "Edit review settings", onSelect: () => setEditing(row) }, ...remove];
+          return remove.length > 0 ? remove : null;
         } : undefined}
         rowMenuLabel={(row) => `Actions for ${row.label}`}
       />

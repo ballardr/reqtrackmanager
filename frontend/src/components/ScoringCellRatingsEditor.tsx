@@ -12,7 +12,9 @@
 import { useState } from "react";
 
 import type { ScoringAxis, ScoringBand, ScoringCellRating } from "../api/scoring";
+import { HeadedSection } from "./HeadedSection";
 import { OverridePill } from "./OverridePill";
+import { SettingsForm } from "./SettingsForm";
 import { ScoringMatrixChart } from "./ScoringMatrixChart";
 
 const sameCell = (a: ScoringCellRating, firstId: string, secondId: string) =>
@@ -27,9 +29,8 @@ const sameCell = (a: ScoringCellRating, firstId: string, secondId: string) =>
  * @param defaultLabel What non-custom ratings are inherited from.
  * @param resetLabel Text of the reset action.
  * @param caption Accessible table caption.
- * @param onSave Persists a new set. The caller owns feedback (toast on
- *   success and failure) and must not let errors escape.
- * @param onReset Clears the override; same feedback contract as `onSave`.
+ * @param onSave Persists a new set; rejects to report a failure beside Save.
+ * @param onReset Clears the override; the caller reports the outcome and lets no error escape.
  */
 export function ScoringCellRatingsEditor({
   xAxis, yAxis, bands, cellRatings, custom, defaultLabel, resetLabel, platformFallback, caption, onSave, onReset,
@@ -75,26 +76,27 @@ export function ScoringCellRatingsEditor({
   }
 
   return (
-    <div className="stack" style={{ gap: "var(--space-3)" }}>
-      <div className="row" style={{ gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
-        <span>Cell ratings</span>
+    <HeadedSection
+      title="Cell ratings" level={4}
+      titleExtra={
         <OverridePill custom={custom} defaultLabel={defaultLabel} resetLabel={resetLabel} platformFallback={platformFallback}
           onReset={() => void run(onReset)} disabled={busy} />
-      </div>
-      <p className="text-muted" style={{ margin: 0 }}>
-        Pin a cell to a band to override its threshold band; cells left on Thresholds keep the band their score earns.
-      </p>
-      <ScoringMatrixChart xAxis={xAxis} yAxis={yAxis} bands={bands} cellRatings={draft}
-        onCellRatingChange={change} caption={caption} />
-      <div className="row" style={{ gap: "var(--space-3)" }}>
-        <button type="button" className="btn btn-primary" disabled={!dirty || busy}
-          onClick={() => void run(() => onSave(draft))}>
-          Save cell ratings
-        </button>
-        <button type="button" className="btn" disabled={!dirty || busy} onClick={() => setDraft(cellRatings)}>
-          Discard changes
-        </button>
-      </div>
-    </div>
+      }
+    >
+      <SettingsForm
+        dirty={dirty && !busy} onSave={() => onSave(draft)} successMessage="Cell ratings saved." saveName="Save cell ratings"
+        actions={(
+          <button type="button" className="btn" disabled={!dirty || busy} onClick={() => setDraft(cellRatings)}>
+            Discard changes
+          </button>
+        )}
+      >
+        <p className="text-muted" style={{ margin: 0 }}>
+          Pin a cell to a band to override its threshold band; cells left on Thresholds keep the band their score earns.
+        </p>
+        <ScoringMatrixChart xAxis={xAxis} yAxis={yAxis} bands={bands} cellRatings={draft}
+          onCellRatingChange={change} caption={caption} />
+      </SettingsForm>
+    </HeadedSection>
   );
 }

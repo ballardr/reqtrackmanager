@@ -56,9 +56,7 @@ test("an administrator sets the handle rule and regenerates; a member edits thei
   await test.step("a new rule is previewed, saved, and leaves existing handles alone", async () => {
     await page.getByRole("combobox", { name: /Rule for new handles/ }).selectOption("{given}.{family}");
     await expect(page.getByRole("table", { name: "Handle rule preview" }).getByText("@jane.vanberg")).toBeVisible();
-    // The handle settings' own Save, beside Regenerate: other sections of the tab have one too.
-    const handleActions = page.getByRole("button", { name: "Regenerate handles…" }).locator("xpath=..");
-    await handleActions.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save handle settings" }).click();
     await expect(page.getByText("Handle settings saved.")).toBeVisible();
     const annRow = page.getByRole("table", { name: "Handle rule preview" }).getByRole("row", { name: /Ann Lee/ });
     await expect(annRow.getByText("@leea")).toBeVisible();
@@ -81,10 +79,10 @@ test("an administrator sets the handle rule and regenerates; a member edits thei
     const field = page.getByRole("textbox", { name: /Your handle in/ });
     await expect(field).toHaveValue("bob.ray");
     await field.fill("bobby.r");
-    await page.getByRole("button", { name: "Save handle" }).click();
+    await page.getByRole("button", { name: "Save handle", exact: true }).click();
     await expect(page.getByText("Handle saved.")).toBeVisible();
     await field.fill("ann.lee");
-    await page.getByRole("button", { name: "Save handle" }).click();
+    await page.getByRole("button", { name: "Save handle", exact: true }).click();
     await expect(page.getByText(/already taken/)).toBeVisible();
   });
 });

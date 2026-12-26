@@ -52,6 +52,7 @@ permission-atom vocabulary (Fine-Grained Access Control), independent of the rol
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -287,7 +288,11 @@ _user_lookup_memo: ContextVar[dict | None] = ContextVar("_user_lookup_memo", def
 def memoize_user_lookups() -> Iterator[None]:
     """Caches user-level role-resolution lookups for the duration of the
     block. Use only around read-only code: nothing inside may change org
-    roles or org-group membership and then rely on re-reading them."""
+    roles or org-group membership and then rely on re-reading them. A block
+    inside another shares the outer block's cache."""
+    if _user_lookup_memo.get() is not None:
+        yield
+        return
     token = _user_lookup_memo.set({})
     try:
         yield
@@ -328,6 +333,40 @@ def _all_user_org_group_ids(db: Session, user_id: UUID) -> frozenset[UUID]:
         return frozenset(direct | _ancestor_org_group_ids(db, direct))
 
     return _memoized(db, ("org_group_ids", user_id), compute)
+
+
+def _org_group_ids_by_user(db: Session, user_ids: Collection[UUID]) -> dict[UUID, frozenset[UUID]]:
+    """`_all_user_org_group_ids` for several people: their direct groups in one read, and one read per nesting level."""
+    if len(user_ids) == 1:
+        return {user_id: _all_user_org_group_ids(db, user_id) for user_id in user_ids}
+    direct: dict[UUID, set[UUID]] = {user_id: set() for user_id in user_ids}
+    for user_id, group_id in db.execute(  # query-order-ok: fills sets keyed by user
+        select(OrgGroupMember.user_id, OrgGroupMember.org_group_id).where(OrgGroupMember.user_id.in_(list(direct)))
+    ).all():
+        if user_id is not None:
+            direct[user_id].add(group_id)
+    parents: dict[UUID, set[UUID]] = {}
+    frontier = set().union(*direct.values())
+    while frontier:  # ends: each pass reads only groups not read before
+        parents.update({group_id: set() for group_id in frontier})
+        for member_id, group_id in db.execute(  # query-order-ok: fills sets keyed by group
+            select(OrgGroupMember.member_org_group_id, OrgGroupMember.org_group_id)
+            .where(OrgGroupMember.member_org_group_id.in_(frontier))
+        ).all():
+            if member_id is not None:
+                parents[member_id].add(group_id)
+        frontier = {group_id for groups in parents.values() for group_id in groups} - parents.keys()
+
+    def closure(groups: set[UUID]) -> frozenset[UUID]:
+        reached = set(groups)
+        pending = list(groups)
+        while pending:
+            new = parents[pending.pop()] - reached
+            reached |= new
+            pending.extend(new)
+        return frozenset(reached)
+
+    return {user_id: closure(groups) for user_id, groups in direct.items()}
 
 
 def effective_org_group_ids_for_user(db: Session, user_id: UUID) -> frozenset[UUID]:
@@ -611,57 +650,65 @@ def _direct_effective_project_roles_by_kind(
     need whether a role exists.
 
     Returns a dict with all of `DIRECT_ROLE_KINDS` always present as keys
-    (value possibly an empty set).
+    (value possibly an empty set). The answer is memoized, so a caller never changes it.
     """
-    return _direct_effective_project_roles_by_kind_for_projects(db, user_id, [project_id])[project_id]
+    return _memoized(
+        db, ("direct_roles_by_kind", user_id, project_id),
+        lambda: _direct_roles_by_kind(db, [user_id], [project_id])[(user_id, project_id)],
+    )
 
 
-
-
-def _direct_effective_project_roles_by_kind_for_projects(
-    db: Session, user_id: UUID, project_ids: Collection[UUID]
-) -> dict[UUID, _ByKind]:
-    """`_direct_effective_project_roles_by_kind` for several projects at
-    once: one query per source, not one per source per project. The single-
-    project function delegates here, so both resolve through the same code.
+def _direct_roles_by_kind(
+    db: Session, user_ids: Collection[UUID], project_ids: Collection[UUID],
+) -> dict[tuple[UUID, UUID], _ByKind]:
+    """`_direct_effective_project_roles_by_kind` for several people and several projects at once: one query per source,
+    whatever the number of either. The single-pair function delegates here, so every caller resolves through the same code.
 
     Args:
         db: Database session.
-        user_id: The user whose roles are resolved.
+        user_ids: The people whose roles are resolved.
         project_ids: Projects to resolve.
 
     Returns:
-        `{project_id: by_kind}` for every id in `project_ids`, each with all
-        of `DIRECT_ROLE_KINDS` present as keys (value possibly empty).
+        `{(user_id, project_id): by_kind}` for every pair, each with all of `DIRECT_ROLE_KINDS` present as keys (value
+        possibly empty).
     """
+    users = set(user_ids)
     ids = set(project_ids)
-    result: dict[UUID, _ByKind] = {pid: {kind: set() for kind in DIRECT_ROLE_KINDS} for pid in ids}
-    if not ids:
+    result: dict[tuple[UUID, UUID], _ByKind] = {
+        (user_id, project_id): {kind: set() for kind in DIRECT_ROLE_KINDS} for user_id in users for project_id in ids
+    }
+    if not result:
         return result
 
-    for project_id, role in db.execute(  # query-order-ok: fills sets keyed by project
-        select(UserProjectRole.project_id, UserProjectRole.role).where(
-            UserProjectRole.user_id == user_id, UserProjectRole.project_id.in_(ids)
+    for user_id, project_id, role in db.execute(  # query-order-ok: fills sets keyed by person and project
+        select(UserProjectRole.user_id, UserProjectRole.project_id, UserProjectRole.role).where(
+            UserProjectRole.user_id.in_(users), UserProjectRole.project_id.in_(ids)
         )
     ).all():
-        result[project_id]["direct_role"].add(ProjectRole(role))
+        result[(user_id, project_id)]["direct_role"].add(ProjectRole(role))
 
     # Source 2: same-project group membership, for each role the group holds (`ProjectGroupRole`).
     # Joining through the grant table yields one row per (group, granted role) pair, so a group
     # holding two roles yields two entries.
-    for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
-        select(ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroup.id, ProjectGroup.name)
+    for member_id, project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by person and project
+        select(ProjectGroupMember.user_id, ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroup.id, ProjectGroup.name)
+        .select_from(ProjectGroupRole)
         .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
         .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
-        .where(ProjectGroup.project_id.in_(ids), ProjectGroupMember.user_id == user_id)
+        .where(ProjectGroup.project_id.in_(ids), ProjectGroupMember.user_id.in_(users))
     ).all():
-        result[project_id]["direct_group"].add((ProjectRole(role), group_id, group_name))
+        if member_id is not None:
+            result[(member_id, project_id)]["direct_group"].add((ProjectRole(role), group_id, group_name))
 
-    user_org_group_ids = set(_all_user_org_group_ids(db, user_id))
-    if user_org_group_ids:
+    people_of_group: dict[UUID, set[UUID]] = {}
+    for user_id, group_ids in _org_group_ids_by_user(db, users).items():
+        for group_id in group_ids:
+            people_of_group.setdefault(group_id, set()).add(user_id)
+    if people_of_group:
         # Defence in depth: endpoints reject cross-organisation nesting at write time, and the read
         # side also requires the org group to belong to the project's organisation.
-        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
+        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by person and project
             select(ProjectGroup.project_id, ProjectGroupRole.role, OrgGroup.id, OrgGroup.name)
             .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
             .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
@@ -669,30 +716,32 @@ def _direct_effective_project_roles_by_kind_for_projects(
             .join(OrgGroup, OrgGroup.id == ProjectGroupMember.org_group_id)
             .where(
                 ProjectGroup.project_id.in_(ids),
-                ProjectGroupMember.org_group_id.in_(user_org_group_ids),
+                ProjectGroupMember.org_group_id.in_(list(people_of_group)),
                 OrgGroup.organization_id == Project.organization_id,
             )
         ).all():
-            result[project_id]["direct_org_group"].add((ProjectRole(role), group_id, group_name))
+            for user_id in people_of_group[group_id]:
+                result[(user_id, project_id)]["direct_org_group"].add((ProjectRole(role), group_id, group_name))
 
         # Source 8: org groups holding a role on this project directly (`OrgGroupProjectRole`), not
         # nested in a `ProjectGroup`. Same cross-tenant check as above.
-        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by project
+        for project_id, role, group_id, group_name in db.execute(  # query-order-ok: fills sets keyed by person and project
             select(OrgGroupProjectRole.project_id, OrgGroupProjectRole.role, OrgGroup.id, OrgGroup.name)
             .join(OrgGroup, OrgGroup.id == OrgGroupProjectRole.org_group_id)
             .join(Project, Project.id == OrgGroupProjectRole.project_id)
             .where(
                 OrgGroupProjectRole.project_id.in_(ids),
-                OrgGroupProjectRole.org_group_id.in_(user_org_group_ids),
+                OrgGroupProjectRole.org_group_id.in_(list(people_of_group)),
                 OrgGroup.organization_id == Project.organization_id,
             )
         ).all():
-            result[project_id]["direct_org_group_role"].add((ProjectRole(role), group_id, group_name))
+            for user_id in people_of_group[group_id]:
+                result[(user_id, project_id)]["direct_org_group_role"].add((ProjectRole(role), group_id, group_name))
 
     # Source 7: project-referencing group members ("this group = that other project's direct
     # members"): one hop only, via `_direct_project_member_ids_base`, so it never recurses.
     SourceProject = aliased(Project)
-    project_ref_rows = db.execute(  # query-order-ok: fills sets keyed by project
+    project_ref_rows = db.execute(  # query-order-ok: fills sets keyed by person and project
         select(
             ProjectGroup.project_id, ProjectGroupRole.role, ProjectGroupMember.source_project_id,
             ProjectGroup.id, ProjectGroup.name,
@@ -710,17 +759,36 @@ def _direct_effective_project_roles_by_kind_for_projects(
     member_cache: dict[UUID, set[UUID]] = {}
     for project_id, role, source_id, group_id, group_name in project_ref_rows:
         if source_id not in member_cache:
-            member_cache[source_id] = _direct_project_member_ids_base(db, source_id)
-        if user_id in member_cache[source_id]:
-            result[project_id]["direct_project_ref"].add((ProjectRole(role), group_id, group_name))
+            member_cache[source_id] = _direct_project_member_ids_base(db, source_id) & users
+        for user_id in member_cache[source_id]:
+            result[(user_id, project_id)]["direct_project_ref"].add((ProjectRole(role), group_id, group_name))
 
-    for project_id, visibility, organization_id in db.execute(  # query-order-ok: fills sets keyed by project
-        select(Project.id, Project.visibility, Project.organization_id).where(Project.id.in_(ids))
-    ).all():
-        if visibility == ProjectVisibility.ORG_WIDE and get_effective_org_roles(db, user_id, organization_id):
-            result[project_id]["direct_org_wide"].add(ProjectRole.MEMBER)
+    open_projects = [
+        (project_id, organization_id) for project_id, visibility, organization_id in db.execute(  # query-order-ok: fills sets
+            select(Project.id, Project.visibility, Project.organization_id).where(Project.id.in_(ids))
+        ).all() if visibility == ProjectVisibility.ORG_WIDE
+    ]
+    people_of_org = _people_with_org_roles(db, users, {organization_id for _project_id, organization_id in open_projects})
+    for project_id, organization_id in open_projects:
+        for user_id in people_of_org[organization_id]:
+            result[(user_id, project_id)]["direct_org_wide"].add(ProjectRole.MEMBER)
 
     return result
+
+
+def _people_with_org_roles(db: Session, user_ids: set[UUID], organization_ids: set[UUID]) -> dict[UUID, set[UUID]]:
+    """Those of `user_ids` who hold any role in each of `organization_ids`: `get_effective_org_roles` for several people."""
+    if len(user_ids) == 1:
+        return {org_id: {u for u in user_ids if get_effective_org_roles(db, u, org_id)} for org_id in organization_ids}
+    people: dict[UUID, set[UUID]] = {organization_id: set() for organization_id in organization_ids}
+    if organization_ids:
+        for organization_id, user_id in db.execute(  # query-order-ok: fills sets keyed by organisation
+            select(UserOrgRole.organization_id, UserOrgRole.user_id).where(
+                UserOrgRole.organization_id.in_(organization_ids), UserOrgRole.user_id.in_(user_ids)
+            )
+        ).all():
+            people[organization_id].add(user_id)
+    return people
 
 
 def _direct_effective_project_roles(db: Session, user_id: UUID, project_id: UUID) -> set[ProjectRole]:
@@ -747,12 +815,7 @@ def _direct_effective_project_roles(db: Session, user_id: UUID, project_id: UUID
     entry is normalized down to just its role before being folded into the
     flat set this function returns.
     """
-    def compute() -> frozenset[ProjectRole]:
-        return _flatten_by_kind(_direct_effective_project_roles_by_kind(db, user_id, project_id))
-
-    # Memoized inside `memoize_user_lookups`: inheritance walks re-read an
-    # ancestor's direct roles once per descendant.
-    return set(_memoized(db, ("direct_project_roles", user_id, project_id), compute))
+    return set(_flatten_by_kind(_direct_effective_project_roles_by_kind(db, user_id, project_id)))
 
 
 def _flatten_by_kind(by_kind: _ByKind) -> frozenset[ProjectRole]:
@@ -769,6 +832,16 @@ def _project_inheritance_row(db: Session, project_id: UUID):
         select(Project.parent_project_id, Project.role_inheritance_mode, Project.role_inheritance_filter_role)
         .where(Project.id == project_id)
     ).first())
+
+
+def _prefetch_direct_roles(db: Session, user_ids: Collection[UUID], project_ids: Collection[UUID]) -> None:
+    """Preloads `_direct_effective_project_roles_by_kind` for every pair of a person and a project, in one read per source.
+    A no-op outside `memoize_user_lookups`."""
+    memo = _user_lookup_memo.get()
+    if memo is None:
+        return
+    for (user_id, project_id), by_kind in _direct_roles_by_kind(db, user_ids, project_ids).items():
+        memo.setdefault(("direct_roles_by_kind", user_id, project_id), by_kind)
 
 
 def prefetch_project_roles(db: Session, user_id: UUID, project_ids: Collection[UUID]) -> None:
@@ -789,8 +862,7 @@ def prefetch_project_roles(db: Session, user_id: UUID, project_ids: Collection[U
     ids = set(project_ids)
     if memo is None or not ids:
         return
-    for project_id, by_kind in _direct_effective_project_roles_by_kind_for_projects(db, user_id, ids).items():
-        memo.setdefault(("direct_project_roles", user_id, project_id), _flatten_by_kind(by_kind))
+    _prefetch_direct_roles(db, [user_id], ids)
     rows = {
         row.id: row
         for row in db.execute(
@@ -1150,8 +1222,8 @@ def _member_source_rows(
 def _member_source_rows_cached(
     db: Session, frontier: set[UUID]
 ) -> list[tuple[UUID, UUID, ProjectRoleInheritanceMode, ProjectRole | None]]:
-    """`_member_source_rows`, serving any project `prefetch_project_roles`
-    already preloaded from the request memo and querying only the rest."""
+    """`_member_source_rows`, serving any project already in the request memo (preloaded by `prefetch_project_roles` or
+    read earlier in the block) from it and querying only the rest."""
     memo = _user_lookup_memo.get()
     if memo is None:
         return _member_source_rows(db, frontier)
@@ -1163,73 +1235,28 @@ def _member_source_rows_cached(
             missing.add(project_id)
         else:
             rows.extend(cached)
-    rows.extend(_member_source_rows(db, missing))
+    read: dict[UUID, list] = {project_id: [] for project_id in missing}
+    for row in _member_source_rows(db, missing):
+        read[row[0]].append(row)
+        rows.append(row)
+    memo.update({("member_source_rows", project_id): tuple(found) for project_id, found in read.items()})
     return rows
 
 
 def _direct_project_roles_excluding_org_wide(db: Session, user_id: UUID, project_id: UUID) -> set[ProjectRole]:
-    """Like `_direct_effective_project_roles` but omitting the
-    `ProjectVisibility.ORG_WIDE` baseline grant — the full-role-granularity
-    counterpart to `_direct_project_member_ids`'s boolean membership
-    exclusion of the same source, needed by `_member_source_derived_roles`'s
-    `MIRROR_ALL` case (which must mirror a source's *actual* direct roles,
-    not just "are they a member"). Includes nested-org-group and
-    direct-org-group-role (`OrgGroupProjectRole`, source 8) grants alike.
-    Excluding `ORG_WIDE` here for the same
-    reason `_direct_project_member_ids`'s docstring gives: an ORG_WIDE-
-    visible source project must never flow its entire organisation's
-    implicit membership through the member-source mechanism into a
-    receiving project as if it were a real, explicit grant.
+    """The roles `_member_source_derived_roles`'s `MIRROR_ALL` case mirrors: those of `_direct_effective_project_roles`
+    held personally or through a group with people of its own (direct, same-project group, nested org group and direct
+    org-group role), so two grants that name no person are left out.
+
+    `ProjectVisibility.ORG_WIDE` is left out for the reason `_direct_project_member_ids` gives: an org-wide source
+    project must never flow its entire organisation's implicit membership through the member-source mechanism as if it
+    were an explicit grant. A project-referencing group (source 7) is left out because it is one hop only: mirroring it
+    would pass a third project's members on.
     """
-    roles: set[ProjectRole] = set(
-        db.scalars(
-            select(UserProjectRole.role).where(
-                UserProjectRole.user_id == user_id, UserProjectRole.project_id == project_id
-            )
-        ).all()
-    )
-    roles.update(
-        ProjectRole(r)
-        for r in db.scalars(  # query-order-ok: collected into a set
-            select(ProjectGroupRole.role)
-            .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
-            .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
-            .where(ProjectGroup.project_id == project_id, ProjectGroupMember.user_id == user_id)
-        ).all()
-    )
-    user_org_group_ids = set(_all_user_org_group_ids(db, user_id))
-    if user_org_group_ids:
-        roles.update(
-            ProjectRole(r)
-            for r in db.scalars(  # query-order-ok: collected into a set
-                select(ProjectGroupRole.role)
-                .join(ProjectGroup, ProjectGroup.id == ProjectGroupRole.project_group_id)
-                .join(ProjectGroupMember, ProjectGroupMember.project_group_id == ProjectGroup.id)
-                .join(Project, Project.id == ProjectGroup.project_id)
-                .join(OrgGroup, OrgGroup.id == ProjectGroupMember.org_group_id)
-                .where(
-                    ProjectGroup.project_id == project_id,
-                    ProjectGroupMember.org_group_id.in_(user_org_group_ids),
-                    OrgGroup.organization_id == Project.organization_id,
-                )
-            ).all()
-        )
-        # Source 8: org groups holding a role on `project_id` directly (`OrgGroupProjectRole`), with the
-        # cross-tenant check above, so a `MIRROR_ALL` member-source row mirrors this mechanism's roles too.
-        roles.update(
-            ProjectRole(r)
-            for r in db.scalars(  # query-order-ok: collected into a set
-                select(OrgGroupProjectRole.role)
-                .join(OrgGroup, OrgGroup.id == OrgGroupProjectRole.org_group_id)
-                .join(Project, Project.id == OrgGroupProjectRole.project_id)
-                .where(
-                    OrgGroupProjectRole.project_id == project_id,
-                    OrgGroupProjectRole.org_group_id.in_(user_org_group_ids),
-                    OrgGroup.organization_id == Project.organization_id,
-                )
-            ).all()
-        )
-    return roles
+    by_kind = _direct_effective_project_roles_by_kind(db, user_id, project_id)
+    return set(_flatten_by_kind({
+        kind: held for kind, held in by_kind.items() if kind not in ("direct_org_wide", "direct_project_ref")
+    }))
 
 
 def _member_source_derived_roles(db: Session, user_id: UUID, project_id: UUID) -> set[ProjectRole]:
@@ -1267,10 +1294,15 @@ def _member_source_derived_roles(db: Session, user_id: UUID, project_id: UUID) -
             if mode == ProjectRoleInheritanceMode.MIRROR_ALL:
                 granted |= _direct_project_roles_excluding_org_wide(db, user_id, source_id)
             elif mode == ProjectRoleInheritanceMode.MIRROR_ROLE:
-                if filter_role is not None and user_id in _direct_project_role_holder_ids(db, source_id, filter_role):
+                if filter_role is not None and user_id in _memoized(
+                    db, ("direct_role_holders", source_id, filter_role),
+                    functools.partial(_direct_project_role_holder_ids, db, source_id, filter_role),
+                ):
                     granted.add(filter_role)
             else:  # MEMBER_ONLY — also the default/backward-compatible behavior
-                if user_id in _direct_project_member_ids(db, source_id):
+                if user_id in _memoized(
+                    db, ("direct_members", source_id), functools.partial(_direct_project_member_ids, db, source_id),
+                ):
                     granted.add(ProjectRole.MEMBER)
             if source_id not in visited:
                 next_frontier.add(source_id)
@@ -1819,11 +1851,16 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
         `mirror_mode` (`mirror_all`/`mirror_role`/`member_only`) and `via_project_id` names that hop's source
         project.
 
-    Not optimised for the request-hot-path RBAC checks the rest of this
-    module is (it iterates every user in the organisation) — acceptable
-    here since this is an admin-only view opened occasionally, not
-    something evaluated on every request like `get_effective_project_roles`.
+    It considers every user in the organisation, reading each source once for all of them. A caller that also needs
+    `get_effective_project_roles` for the people returned opens `memoize_user_lookups` around both, and the roles are
+    then answered from what this read.
     """
+    with memoize_user_lookups():
+        return _effective_project_members_with_provenance(db, project_id)
+
+
+def _effective_project_members_with_provenance(db: Session, project_id: UUID) -> dict[UUID, list[dict]]:
+    """The body of `get_effective_project_members_with_provenance`, inside its `memoize_user_lookups` block."""
     project = db.get(Project, project_id)
     if project is None:
         return {}
@@ -1832,6 +1869,7 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
         db.scalars(select(UserOrgRole.user_id).where(UserOrgRole.organization_id == project.organization_id)).all()
     )
 
+    _prefetch_direct_roles(db, candidate_user_ids, [project_id])
     for user_id in candidate_user_ids:
         by_kind = _direct_effective_project_roles_by_kind(db, user_id, project_id)
         for kind, roles in by_kind.items():
@@ -1864,6 +1902,7 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
         if parent_id in visited:
             break
         visited.add(parent_id)
+        _prefetch_direct_roles(db, candidate_user_ids, [parent_id])
         if row.role_inheritance_mode == ProjectRoleInheritanceMode.MIRROR_ALL:
             for user_id in candidate_user_ids:
                 for role in _direct_effective_project_roles(db, user_id, parent_id):
@@ -1902,6 +1941,7 @@ def get_effective_project_members_with_provenance(db: Session, project_id: UUID)
         next_frontier: set[UUID] = set()
         for _owner_id, source_id, mode, filter_role in rows:
             if mode == ProjectRoleInheritanceMode.MIRROR_ALL:
+                _prefetch_direct_roles(db, candidate_user_ids, [source_id])
                 for user_id in candidate_user_ids:
                     for role in _direct_project_roles_excluding_org_wide(db, user_id, source_id):
                         result.setdefault(user_id, []).append(

@@ -77,6 +77,7 @@ from app.services.record_tables_core import (
     count_rows,
     date_parser,
     enum_filter,
+    includes_ended,
     list_cell,
     person_parser,
     text_parser,
@@ -171,7 +172,7 @@ IMPORT_FILTERS = frozenset({"include_archived", "status", "artefact_type", "reco
 def _list_exceptions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Any]:
     """The rows the list page's filters keep."""
     query = select(TraceabilityException).where(TraceabilityException.project_id == project_id)
-    if not filters.flag("include_archived"):
+    if not includes_ended(EXCEPTION_ARTEFACT_TYPE, filters):
         query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
     state = enum_filter(filters, "status", ExceptionStatus)
     if state is not None:
@@ -394,6 +395,6 @@ def _probe_create(api: Any, project_id: str, start: int, count: int) -> list[str
 SCALING_PROBES: dict[str, ScalingProbe] = {
     EXCEPTION_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/exceptions", create=_probe_create,
-        writes=WriteCeilings(create=84, tags=46, steps=(WriteStep("approve", 115, {"comment": "Write guard"}),)),
+        writes=WriteCeilings(create=80, tags=46, steps=(WriteStep("approve", 109, {"comment": "Write guard"}),)),
     ),
 }

@@ -12,6 +12,7 @@
 import { useCallback, useState } from "react";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
@@ -70,13 +71,15 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
   const writes = data.rows.some((row) => row.enforcement !== "check");
   return (
     <>
-      <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
-        <ConfigurationSettingsFields
-          rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
-          addRequest={addRequest === "module" || addRequest === "setting" || addRequest === "check" ? addRequest : undefined}
-          extraActions={[...exportItems, ...(!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : [])]}
-        />
-      </SettingsForm>
+      <HeadedSection title="Configuration requirements">
+        <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
+          <ConfigurationSettingsFields
+            rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
+            addRequest={addRequest === "module" || addRequest === "setting" || addRequest === "check" ? addRequest : undefined}
+            extraActions={[...exportItems, ...(!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : [])]}
+          />
+        </SettingsForm>
+      </HeadedSection>
       {confirmApply && (
         <ConfirmDialog
           title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}

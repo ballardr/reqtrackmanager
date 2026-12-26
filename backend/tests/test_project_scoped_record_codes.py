@@ -20,6 +20,7 @@ from app.database import SessionLocal
 from app.modules.registry import get_all_registered_artefact_types
 from app.services.sequences import generate_unique_code
 from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.record_urls import end_record
 
 
 def _enable(client, token, org_id, module_key) -> None:
@@ -108,10 +109,10 @@ def test_a_code_is_never_reused_after_archive_or_withdraw(client, admin_token):
     base = f"/api/v1/projects/{pid}/modules"
     pain, question = _pain_point(client, token, pid), _open_question(client, token, pid)
     need, evidence, cr = _need(client, token, pid), _evidence(client, token, pid), _change_request(client, token, pid)
-    assert client.post(f"{base}/context_strategy/pain-points/{pain['id']}/archive", headers=h).status_code == 200
-    assert client.post(f"{base}/context_strategy/open-questions/{question['id']}/archive", headers=h).status_code == 200
-    assert client.post(f"{base}/stakeholders/needs/{need['id']}/archive", headers=h).status_code == 200
-    assert client.post(f"{base}/compliance/evidence/{evidence['id']}/archive", headers=h).status_code == 200
+    assert end_record(client, f"{base}/context_strategy/pain-points/{pain['id']}", h).status_code == 200
+    assert end_record(client, f"{base}/context_strategy/open-questions/{question['id']}", h).status_code == 200
+    assert end_record(client, f"{base}/stakeholders/needs/{need['id']}", h).status_code == 200
+    assert end_record(client, f"{base}/compliance/evidence/{evidence['id']}", h).status_code == 200
     assert client.post(f"/api/v1/projects/{pid}/change-requests/{cr['id']}/withdraw", headers=h).status_code == 200
     for key, (create, prefix) in _CREATORS.items():
         assert create(client, token, pid)["unique_code"] == f"{prefix}-002", key

@@ -12,19 +12,22 @@
  * - Offer the column chooser (`useOptionalColumns`) when the caller marks columns `optional` and names the table
  *   (`chooserKey`), so a table of five or more data columns lets a person hide the ones they do not need.
  *
+ * - Mark a type added here that has no rule yet "Not saved": such a row is not kept until a rule is set.
  * - Show the general row (`ALL_TYPES`) first, and of the other rows only those the caller says have a rule of their
  *   own (`given`), with a control to add one (`AddRecordType`).
  *
  * Design decisions: the table is a `DirectoryTable`; the caller supplies each column's cell and its sort value, so a
  * cell and its order always agree. A row's one action ("Edit ...") opens the caller's dialog; the table owns no edit state.
  */
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { AddRecordType } from "./AddRecordType";
 import { CellText } from "./CellText";
+import { UnsavedBadge } from "./UnsavedBadge";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { cycleSort, type SortState } from "./sortState";
+import { useAddedTypes } from "../hooks/useAddedTypes";
 import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useUrlSort } from "../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../utils/sortRows";
@@ -70,9 +73,10 @@ export interface PolicyRow {
  * @param given Whether a type's row has a rule of its own. When passed, only such rows, the general row, rows limited to
  *   a sub-type and rows added here are shown.
  * @param onAdd Called with a row just added, to open its editor.
+ * @param onDiscard Called with a row that was added, has no stored rule and is removed, to forget its unsaved edits.
  */
 export function PolicyTable<Row extends PolicyRow>({
-  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey, given, onAdd,
+  ariaLabel, rows, columns, rowMenu, rowMenuLabel, emptyText, chooserKey, given, onAdd, onDiscard,
 }: {
   ariaLabel: string;
   rows: Row[];
@@ -83,13 +87,15 @@ export function PolicyTable<Row extends PolicyRow>({
   chooserKey?: string;
   given?: (row: Row) => boolean;
   onAdd?: (row: Row) => void;
+  onDiscard?: (row: Row) => void;
 }) {
   const strings = useStrings();
-  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const keys = ["type", ...columns.map((c) => c.key)] as const;
   const [sort, setSort] = useUrlSort(keys);
   const values: Record<string, (row: Row) => SortValue> = { type: (row) => row.label };
   for (const column of columns) values[column.key] = column.sortValue;
+  const ruled = new Set(given ? rows.filter((row) => row.artefact_type !== ALL_TYPES && given(row)).map((row) => row.artefact_type) : []);
+  const { added, add: addType, discard, removing, pending } = useAddedTypes(ruled);
   const own = (row: Row) => row.artefact_type === ALL_TYPES || !!row.subtype || (given?.(row) ?? true) || added.has(row.artefact_type);
   const listed = given ? rows.filter(own) : rows;
   const ordered = sortRows(listed, sort, values);
@@ -99,20 +105,35 @@ export function PolicyTable<Row extends PolicyRow>({
     <AddRecordType
       options={addable.map((row) => ({ value: row.artefact_type, label: row.label }))}
       onAdd={(type) => {
-        setAdded((current) => new Set(current).add(type));
+        addType(type);
         const row = addable.find((candidate) => candidate.artefact_type === type);
         if (row) onAdd?.(row);
       }}
     />
   ) : null;
   const general = rows.some((row) => row.artefact_type === ALL_TYPES);
-  const hasMenu = rowMenu !== undefined && rows.some((row) => (rowMenu(row) ?? []).length > 0);
+  const discardable = (row: Row) => given !== undefined && pending(row.artefact_type);
+  const itemsOf = (row: Row): ActionMenuItem[] => [
+    ...(rowMenu?.(row) ?? [])
+      .filter((item) => !(discardable(row) && item.label === strings.policyTable.remove))
+      .map((item) => (item.danger ? { ...item, onSelect: () => { removing(row.artefact_type); item.onSelect(); } } : item)),
+    ...(discardable(row) ? [{
+      label: strings.policyTable.remove, danger: true,
+      onSelect: () => { discard(row.artefact_type); onDiscard?.(row); },
+    }] : []),
+  ];
+  const hasMenu = rows.some((row) => itemsOf(row).length > 0);
 
   const tableColumns: DirectoryColumn<Row>[] = [
     {
       key: "type", label: "Record type", sortable: true, minWidth: "10rem",
       help: general ? strings.help.policyGeneralRow : undefined,
-      render: (row) => row.subtype ? (
+      render: (row) => discardable(row) ? (
+        <div className="stack" style={{ gap: "var(--space-1)", minWidth: 0, alignItems: "flex-start" }}>
+          <CellText lines={2}>{row.label}</CellText>
+          <UnsavedBadge />
+        </div>
+      ) : row.subtype ? (
         <div className="stack" style={{ gap: "var(--space-1)", paddingLeft: "var(--space-4)", minWidth: 0 }}>
           <CellText lines={2}>{row.label}</CellText>
           <CellText lines={2} className="text-muted">{`Limited to ${row.subtype}`}</CellText>
@@ -124,13 +145,13 @@ export function PolicyTable<Row extends PolicyRow>({
       optional: column.optional, defaultHidden: column.defaultHidden,
     })),
   ];
-  if (hasMenu && rowMenu) {
+  if (hasMenu) {
     tableColumns.push({
       key: "actions",
       label: <span className="sr-only">Actions</span>,
       width: "3rem",
       render: (row) => {
-        const items = rowMenu(row) ?? [];
+        const items = itemsOf(row);
         return items.length > 0 ? <ActionMenu triggerLabel={rowMenuLabel?.(row) ?? `Actions for ${row.label}`} items={items} /> : null;
       },
     });

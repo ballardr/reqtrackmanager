@@ -63,7 +63,7 @@ from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.custom_fields import validate_custom_field_values
-from app.services.ended_filter import live_flat
+from app.services.ended_filter import live_flat, shows_ended
 from app.services.labels import CHANGE_REQUEST_STATUS_TONE, REQUIREMENT_STATUS_TONE
 from app.services.lifecycles_core import ACTION_TYPE
 from app.services.placements import PlacementCells, PlacementPair
@@ -228,6 +228,11 @@ def enum_filter(filters: RecordFilters, key: str, enum_class: type[enum.Enum]) -
         raise HTTPException(422, f"{key} is not a valid value.") from None
 
 
+def includes_ended(artefact_type: str, filters: RecordFilters) -> bool:
+    """Whether a list's rows include ended records, by `ended_filter.shows_ended` over its `include_archived` and `status`."""
+    return shows_ended(artefact_type, bool(filters.flag("include_archived")), filters.one("status"))
+
+
 def _may_edit(db: Session, user: User, project_id: uuid.UUID) -> bool:
     """The check the core create/edit endpoints make: a stakeholder, administrator or manager of the project."""
     return bool(get_effective_project_roles(db, user.id, project_id) & set(CAN_EDIT_ROLES))
@@ -275,7 +280,7 @@ def _list_requirements(db: Session, user: User, project_id: uuid.UUID, filters: 
     found = requirement_service.filter_requirements(
         db, project_id, user.id,
         requirement_service.RequirementFilters(
-            open_only=bool(filters.flag("open_only")), is_completed=filters.flag("is_completed"),
+            open_only=bool(filters.flag("open_only")) or not includes_ended("requirement", filters), is_completed=filters.flag("is_completed"),
             component_ids=uuid_filters(filters, "component_id"), category_ids=uuid_filters(filters, "category_id"),
             keyword=filters.one("keyword"), search=filters.one("search"),
             status=enum_filter(filters, "status", RequirementStatus), target_stage_id=uuid_filter(filters, "target_stage_id"),
@@ -611,7 +616,8 @@ class _ActionTable:
 def _list_actions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[RequirementAction]:
     return action_service.list_actions_filtered(
         db, project_id, outcome_status=enum_filter(filters, "outcome_status", RequirementActionOutcome),
-        action_type_id=uuid_filter(filters, "action_type_id"), open_only=bool(filters.flag("open_only")),
+        action_type_id=uuid_filter(filters, "action_type_id"),
+        open_only=bool(filters.flag("open_only")) or not includes_ended(ACTION_TYPE, filters),
     )
 
 

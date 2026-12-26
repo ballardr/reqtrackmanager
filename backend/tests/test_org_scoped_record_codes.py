@@ -28,6 +28,7 @@ from app.modules.stakeholders.tests.test_persona_api import _create_org_persona,
 from app.modules.stakeholders.tests.test_stakeholder_api import _create_org_stakeholder, _create_project_stakeholder
 from app.services.sequences import generate_unique_code
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
+from tests.record_urls import end_record
 
 
 def _enable(client, token, org_id, module_key) -> None:
@@ -140,7 +141,7 @@ def test_a_code_is_never_reused_after_archive_or_delete(client, admin_token):
         "guiding_principle": _cs(org_url) + "/guiding-principles",
     }
     for key, base in archivable.items():
-        assert client.post(f"{base}/{created[key]['id']}/archive", headers=h).status_code == 200, key
+        assert end_record(client, f"{base}/{created[key]['id']}", h).status_code == 200, key
     group_id = created["stakeholder_group"]["id"]
     assert client.delete(_st(org_url) + f"/stakeholder-groups/{group_id}", headers=h).status_code == 204
     for key, (create, prefix) in _CREATORS.items():

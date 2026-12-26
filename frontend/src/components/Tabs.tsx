@@ -6,7 +6,7 @@
  * Responsibilities:
  * - Draw the tab buttons on one line, with the WAI-ARIA tablist semantics and keyboard moves.
  * - Scroll the line sideways when the tabs do not fit, with an arrow and a fade at each edge that has hidden tabs.
- * - Keep the selected tab wholly visible, clear of the arrows.
+ * - Keep the selected tab wholly visible, clear of the arrows, until the person scrolls the line away from it.
  *
  * Design decisions: the arrows are pointer aids outside the tablist and out of the Tab order, because the arrow keys
  * already reach every tab. Only the strip is ever scrolled, never the page.
@@ -59,6 +59,20 @@ export function Tabs<K extends string>({
   // Changes when a tab is added, removed or relabelled, each of which can change what fits.
   const signature = tabs.map((tb) => tb.label).join("\n");
 
+  /** True once the person has scrolled the selected tab out of view: a resize (content loading, a scroll bar appearing) must
+   * then leave the line where they put it. Choosing a tab ends it. */
+  const browsing = useRef(false);
+
+  /** Whether any of the selected tab is outside the visible line. */
+  const activeIsHidden = useCallback(() => {
+    const list = listRef.current;
+    const tab = buttonRefs.current[activeIndex];
+    if (!list || !tab) return false;
+    const box = list.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    return rect.left < box.left - 1 || rect.right > box.right + 1;
+  }, [activeIndex]);
+
   /** Records which edges have tabs beyond them. */
   const measure = useCallback(() => {
     const list = listRef.current;
@@ -85,9 +99,10 @@ export function Tabs<K extends string>({
     const list = listRef.current;
     if (!list) return undefined;
     const update = () => {
-      revealActive();
+      if (!browsing.current) revealActive();
       measure();
     };
+    browsing.current = false;
     update();
     if (typeof ResizeObserver === "undefined") return undefined;
     const observer = new ResizeObserver(update);
@@ -100,8 +115,19 @@ export function Tabs<K extends string>({
   function scrollTowards(direction: -1 | 1) {
     const list = listRef.current;
     if (!list) return;
+    startBrowsing();
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     list.scrollBy({ left: direction * list.clientWidth * PAGE_SHARE, behavior: still ? "auto" : "smooth" });
+  }
+
+  /** Notes that the person is moving the line; a scroll the strip makes itself never counts. */
+  function startBrowsing() {
+    browsing.current = true;
+  }
+
+  /** Ends it when the line comes to rest with the selected tab in view. */
+  function settle() {
+    if (browsing.current) browsing.current = activeIsHidden();
   }
 
   function arrow(side: "start" | "end") {
@@ -130,7 +156,10 @@ export function Tabs<K extends string>({
 
   return (
     <div className="tabs">
-      <div ref={listRef} className="tabs-list" role="tablist" onScroll={measure}>
+      <div
+        ref={listRef} className="tabs-list" role="tablist" onScroll={measure} onScrollEnd={settle}
+        onWheel={startBrowsing} onTouchMove={startBrowsing}
+      >
         {tabs.map((tb, i) => (
           <button
             key={tb.key}

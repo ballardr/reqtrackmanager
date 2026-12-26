@@ -43,11 +43,25 @@ export const EveryOptionalStateIsOffered: Story = {
   },
 };
 
+/** A type added with no rule yet is marked "Not saved" and can be discarded. */
+export const AnAddedTypeWithNoRuleIsMarkedAndCanBeDiscarded: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await addRecordType(canvas, "Pain Point (Context & Strategy)");
+    await expect(await canvas.findByText("Not saved")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove record type row" }));
+    await waitFor(() => expect(canvas.queryByRole("checkbox", { name: "Use Triaged" })).not.toBeInTheDocument());
+    await expect(canvas.queryByText("Not saved")).not.toBeInTheDocument();
+  },
+};
+
 export const TurningAStateOffSavesTheChoice: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await addRecordType(canvas, "Pain Point (Context & Strategy)");
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Use Triaged" }));
+    await expect(args.api!.setProject).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", ["triaged"]));
     await expect(await canvas.findByRole("checkbox", { name: "Use Triaged" })).not.toBeChecked();
   },
@@ -114,6 +128,7 @@ export const ANestedProjectNamesTheInheritedChoice: Story = {
     await expect(await canvas.findByText("Inherited from parent project")).toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Use Triaged" })).not.toBeChecked();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Use Triaged" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "pain_point", []));
   },
 };
@@ -155,6 +170,7 @@ export const SkippingStepsIsOffByDefaultAndSavedWhenAllowed: Story = {
     await expect(canvas.queryByText("Custom")).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /inherited|Turn skipping/ })).not.toBeInTheDocument();
     await userEvent.click(box);
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProjectSkip).toHaveBeenCalledWith("project-1", true));
     await expect(await canvas.findByRole("checkbox", { name: "Allow skipping steps" })).toBeChecked();
   },
@@ -197,6 +213,7 @@ export const ANestedProjectNamesTheInheritedSkipChoice: Story = {
     const section = within(await canvas.findByRole("region", { name: "Skipping steps" }));
     await expect(section.getByText("Inherited from parent project")).toBeInTheDocument();
     await userEvent.click(section.getByRole("checkbox", { name: "Allow skipping steps" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setProjectSkip).toHaveBeenCalledWith("project-1", false));
   },
 };

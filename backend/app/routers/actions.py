@@ -58,6 +58,7 @@ from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_manage, require_project_view
 from app.services.relationships import get_all_links as get_all_artefact_links
+from app.services.requirement_state import live_requirement
 from app.services.tags import TagFilter
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/actions", tags=["actions"])
@@ -97,16 +98,17 @@ def create_action(
 @router.get("", response_model=list[RequirementActionOut])
 def list_actions(
     project_id: UUID, outcome_status: RequirementActionOutcome | None = None,
-    action_type_id: UUID | None = None, open_only: bool = False, tag_filter: TagFilter = Depends(),
+    action_type_id: UUID | None = None, open_only: bool = False, include_archived: bool = False, tag_filter: TagFilter = Depends(),
     project_scope: ProjectScope = Depends(),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Lists the project's actions; `tag`/`tag_mode` narrow to actions carrying those tags and
-    `project_scope` widens the list to the parent and/or child projects the caller can open."""
+    """Lists the project's actions, leaving out withdrawn ones unless `include_archived`; `tag`/`tag_mode` narrow
+    to actions carrying those tags and `project_scope` widens the list to the parent and/or child projects the caller can open."""
 
     def rows_for(pid: UUID) -> list[RequirementActionOut]:
         actions = list_actions_filtered(
-            db, pid, outcome_status=outcome_status, action_type_id=action_type_id, open_only=open_only,
+            db, pid, outcome_status=outcome_status, action_type_id=action_type_id,
+            open_only=open_only or not include_archived,
         )
         actions = tag_filter.keep(db, pid, "requirement_action", actions)
         ids = [a.id for a in actions]
@@ -154,7 +156,7 @@ def list_linked_requirements(
         .join(RequirementVersion, RequirementVersion.requirement_id == Requirement.id)
         .where(
             Requirement.id.in_(requirement_ids), Requirement.project_id == project_id,
-            RequirementVersion.valid_to.is_(None),
+            RequirementVersion.valid_to.is_(None), live_requirement(),
         )
         .order_by(Requirement.unique_code)
     ).all()

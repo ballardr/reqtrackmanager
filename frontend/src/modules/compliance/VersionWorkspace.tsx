@@ -17,11 +17,13 @@
 import { useMemo, useState } from "react";
 
 import { BackLink } from "../../components/BackLink";
+import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EntitySwitcher, type EntitySwitcherOption } from "../../components/EntitySwitcher";
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { ListActions, ListActionsMenu, ListMenuItems } from "../../components/ListActions";
 import { PageTitle } from "../../components/PageTitle";
+import { SettingsForm } from "../../components/SettingsForm";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
 import { RequirementTree } from "./RequirementTree";
@@ -50,21 +52,11 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
   const [confirming, setConfirming] = useState<"publish" | "retire" | null>(null);
   const [showDiff, setShowDiff] = useState(false);
   const [summary, setSummary] = useState(version.summary);
-  const [savingSummary, setSavingSummary] = useState(false);
 
   useResetOnChange([version.id, version.summary], () => setSummary(version.summary));
 
   async function handleSaveSummary() {
-    setSavingSummary(true);
-    try {
-      const updated = await complianceApi.updateStandardVersion(orgId, standard.id, version.id, summary);
-      showToast("Version summary updated.");
-      onVersionChanged(updated);
-    } catch (err) {
-      showToast(toErrorMessage(err, "Could not update version summary."), "error");
-    } finally {
-      setSavingSummary(false);
-    }
+    onVersionChanged(await complianceApi.updateStandardVersion(orgId, standard.id, version.id, summary));
   }
 
   async function handleConfirm() {
@@ -145,19 +137,18 @@ export function VersionWorkspace({ orgId, standard, version, versions, actionTyp
         </p>
       )}
 
-      <div className="card stack" style={{ gap: "var(--space-2)" }}>
-        <TextAreaField markdown helpNotNeeded
-          label="Version summary"
-          value={summary}
-          onChange={setSummary}
-          inputProps={{ placeholder: "This version's current standing — e.g. note that a withdrawn version is deprecated." }}
-        />
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn btn-primary" disabled={summary === version.summary || savingSummary} onClick={handleSaveSummary}>
-            {savingSummary ? "Saving…" : "Save summary"}
-          </button>
-        </div>
-      </div>
+      <CollapsibleSection sectionKey="compliance.version.summary" title="Summary" collapsible={false}>
+        <SettingsForm
+          dirty={summary !== version.summary} onSave={handleSaveSummary} successMessage="Version summary updated." saveName="Save summary"
+        >
+          <TextAreaField markdown helpNotNeeded
+            label="Version summary"
+            value={summary}
+            onChange={setSummary}
+            inputProps={{ placeholder: "This version's current standing — e.g. note that a withdrawn version is deprecated." }}
+          />
+        </SettingsForm>
+      </CollapsibleSection>
 
       <RequirementTree
         orgId={orgId}

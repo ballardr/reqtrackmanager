@@ -154,7 +154,8 @@ def _access(definition: LifecycleDefinition) -> StateAccess:
 
 
 def owner_of(db: Session, definition: LifecycleDefinition, record_id: uuid.UUID) -> RecordOwner:
-    """The owner of a record, read from the type's record model.
+    """The owner of a record, read from the type's record model, or through `StateAccess.project_id` for a type whose
+    table names neither a project nor an organisation.
 
     Raises:
         HTTPException: 404 when the record does not exist.
@@ -163,8 +164,9 @@ def owner_of(db: Session, definition: LifecycleDefinition, record_id: uuid.UUID)
     record = None if model is None else db.get(model, record_id)
     if record is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"{definition.label} not found.")
-    project_id = getattr(record, "project_id", None)
-    if project_id is not None:
+    owning_project = None if definition.access is None else definition.access.project_id
+    project_id = getattr(record, "project_id", None) if owning_project is None else owning_project(db, record_id)
+    if project_id is not None or owning_project is not None:
         project = db.get(Project, project_id)
         if project is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, f"{definition.label} not found.")

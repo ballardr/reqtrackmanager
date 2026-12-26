@@ -153,10 +153,11 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     // disambiguate this page's back link (`DecisionDetailPage.tsx`) from the nav-rail "Decisions" link, which
     // also matches a plain substring search.
     await page.getByRole("link", { name: "← Decisions", exact: true }).click();
-    // The list opens on Decisions still to be made; the approved and withdrawn ones need the filter cleared.
+    // The list opens on Decisions still to be made, and a withdrawn one is listed only when the Status filter names it.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.getByRole("link", { name: /^(\w+-)?DEC-001$/ })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
+    await page.getByRole("combobox", { name: "Status", exact: true }).selectOption({ label: "Withdrawn" });
     await page.getByRole("link", { name: /^(\w+-)?DEC-001$/ }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/decisions/[^/]+$`));
     // The URL changes before the list page unmounts; until it does, its table badge and status filter

@@ -16,37 +16,41 @@ installCleanupHook();
  * the watching through the UI.
  */
 test.describe("Watching tab on a requirement and a change request", () => {
-  test("a manager adds a user and a group, a reader sees them, and removing a watcher updates the count", async ({ page }) => {
-    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "WatchTab");
-    const api = `${API_BASE_URL}/api/v1`;
-    const post = async (path: string, data: unknown) => {
-      const resp = await page.request.post(`${api}${path}`, { headers: adminHeaders, data });
-      expect(resp.ok(), await resp.text()).toBeTruthy();
-      const body = await resp.text();
-      return body ? JSON.parse(body) : null;
-    };
-    const personName = `Watch Person ${suffix}`;
-    const readerEmail = `e2e-watchtab-reader-${suffix}@example.com`;
-    const person = await post(`/orgs/${org.id}/users`, {
-      email: `e2e-watchtab-person-${suffix}@example.com`, display_name: personName, password: PASSWORD, role: "member",
-    });
-    const reader = await post(`/orgs/${org.id}/users`, {
-      email: readerEmail, display_name: `Watch Reader ${suffix}`, password: PASSWORD, role: "member",
-    });
-    await post(`/projects/${project.id}/roles`, { user_id: person.user_id, role: "stakeholder" });
-    await post(`/projects/${project.id}/roles`, { user_id: reader.user_id, role: "stakeholder" });
-    const groupName = `Watch Group ${suffix}`;
-    await post(`/orgs/${org.id}/groups`, { name: groupName });
-    const component = await post(`/projects/${project.id}/components`, { name: "Watch", prefix: "WT" });
-    const category = await post(`/projects/${project.id}/categories`, { name: "Tab", prefix: "TAB", component_id: component.id });
-    const base = await post(`/projects/${project.id}/requirements`, { name: `Watched ${suffix}`, component_id: component.id, category_id: category.id });
-    await post(`/projects/${project.id}/requirements/${base.id}/approve`, {});
-    const cr = await post(`/projects/${project.id}/change-requests`, {
-      kind: "modify_requirement", requirement_id: base.id, changed_fields: ["name"], proposed_name: `Watched v2 ${suffix}`, reason: "Watching",
-    });
-    await post(`/projects/${project.id}/change-requests/${cr.id}/submit`, {});
+  for (const record of ["requirement", "change request"] as const) {
+    test(`${record}: a manager adds a user and a group, a reader sees them, and removing a watcher updates the count`, async ({ page }) => {
+      const { suffix, org, project, adminHeaders } = await setUpOrg(page, "WatchTab");
+      const api = `${API_BASE_URL}/api/v1`;
+      const post = async (path: string, data: unknown) => {
+        const resp = await page.request.post(`${api}${path}`, { headers: adminHeaders, data });
+        expect(resp.ok(), await resp.text()).toBeTruthy();
+        const body = await resp.text();
+        return body ? JSON.parse(body) : null;
+      };
+      const personName = `Watch Person ${suffix}`;
+      const readerEmail = `e2e-watchtab-reader-${suffix}@example.com`;
+      const person = await post(`/orgs/${org.id}/users`, {
+        email: `e2e-watchtab-person-${suffix}@example.com`, display_name: personName, password: PASSWORD, role: "member",
+      });
+      const reader = await post(`/orgs/${org.id}/users`, {
+        email: readerEmail, display_name: `Watch Reader ${suffix}`, password: PASSWORD, role: "member",
+      });
+      await post(`/projects/${project.id}/roles`, { user_id: person.user_id, role: "stakeholder" });
+      await post(`/projects/${project.id}/roles`, { user_id: reader.user_id, role: "stakeholder" });
+      const groupName = `Watch Group ${suffix}`;
+      await post(`/orgs/${org.id}/groups`, { name: groupName });
+      const component = await post(`/projects/${project.id}/components`, { name: "Watch", prefix: "WT" });
+      const category = await post(`/projects/${project.id}/categories`, { name: "Tab", prefix: "TAB", component_id: component.id });
+      const base = await post(`/projects/${project.id}/requirements`, { name: `Watched ${suffix}`, component_id: component.id, category_id: category.id });
+      await post(`/projects/${project.id}/requirements/${base.id}/approve`, {});
+      let path = `/projects/${project.id}/requirements/${base.id}`;
+      if (record === "change request") {
+        const cr = await post(`/projects/${project.id}/change-requests`, {
+          kind: "modify_requirement", requirement_id: base.id, changed_fields: ["name"], proposed_name: `Watched v2 ${suffix}`, reason: "Watching",
+        });
+        await post(`/projects/${project.id}/change-requests/${cr.id}/submit`, {});
+        path = `/projects/${project.id}/change-requests/${cr.id}`;
+      }
 
-    for (const path of [`/projects/${project.id}/requirements/${base.id}`, `/projects/${project.id}/change-requests/${cr.id}`]) {
       await page.goto(path);
 
       // --- Nothing watching: a plain tab, no permanent picker or explanation on the page.
@@ -93,8 +97,6 @@ test.describe("Watching tab on a requirement and a change request", () => {
       await expect(page.getByText("No one is watching.")).toBeVisible();
       await expect(page.getByRole("button", { name: "Subscribe", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Add watching user or group" })).toHaveCount(0);
-      await logout(page);
-      await loginAs(page, `e2e-watchtab-admin-${suffix}@example.com`, PASSWORD);
-    }
-  });
+    });
+  }
 });

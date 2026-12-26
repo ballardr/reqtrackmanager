@@ -27,10 +27,10 @@ export interface PhaseDatesTarget {
 
 /**
  * @param base The project's API base (`/api/v1/projects/{id}`).
- * @param onSaved Called after a successful save, so the host reloads.
+ * @param onSaved Called after a successful save, so the host reloads; `apply` settles when the promise it returns does.
  * @returns `open` to start editing, `dialog`, the editor element to render once, and `apply` to save changed ranges directly.
  */
-export function usePhaseDatesEditor(base: string, onSaved: () => void): {
+export function usePhaseDatesEditor(base: string, onSaved: () => void | Promise<void>): {
   open: (target: PhaseDatesTarget) => void;
   dialog: ReactNode;
   apply: (target: { stageId: string; componentId: string | null }, ranges: StatusRange[]) => Promise<void>;
@@ -54,7 +54,7 @@ export function usePhaseDatesEditor(base: string, onSaved: () => void): {
       return;
     }
     setTarget(null);
-    onSaved();
+    await onSaved();
   }
 
   async function apply(on: { stageId: string; componentId: string | null }, ranges: StatusRange[]) {
@@ -63,11 +63,11 @@ export function usePhaseDatesEditor(base: string, onSaved: () => void): {
       await api.put(`${base}/stages/${on.stageId}/phase-plans`, { component_id: on.componentId, ranges });
     } catch (err) {
       showToast(toErrorMessage(err, strings.mutation.failure("save", strings.phaseSchedule.nounPlan)), "error");
-      onSaved();
+      await onSaved();
       return;
     }
     showToast(strings.mutation.success(strings.phaseSchedule.nounPlan, strings.mutation.past.save));
-    onSaved();
+    await onSaved();
   }
 
   const dialog = target && (

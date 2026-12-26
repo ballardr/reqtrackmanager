@@ -1791,7 +1791,7 @@ export const GroupsSectionSyncToggleDefaultsCheckedWhenAlreadySynced: Story = {
   },
 };
 
-/** Unchecking the toggle clears the sync name and granted role at once through the `PATCH` Save uses, since no fields remain to edit. */
+/** Unticking the sync hides its fields and stores nothing; Save then clears the sync name and the granted role together. */
 export const GroupsSectionToggleSyncOffClearsFields: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
@@ -1808,7 +1808,11 @@ export const GroupsSectionToggleSyncOffClearsFields: Story = {
 
     const toggle = within(panel).getByRole("checkbox", { name: "Sync membership and role from an SSO/IdP group" });
     await expect(toggle).toBeChecked();
+    await expect(within(panel).getByRole("button", { name: "Save sync settings" })).toBeDisabled();
     await userEvent.click(toggle);
+    await expect(api.patch).not.toHaveBeenCalled();
+    await expect(within(panel).queryByPlaceholderText("e.g. eng-team")).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Save sync settings" }));
 
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(
@@ -1816,7 +1820,6 @@ export const GroupsSectionToggleSyncOffClearsFields: Story = {
         { idp_synced_group_name: null, granted_org_role: null }
       )
     );
-    await expect(within(panel).queryByPlaceholderText("e.g. eng-team")).not.toBeInTheDocument();
   },
 };
 
@@ -2665,6 +2668,7 @@ export const SavesSendOnlyTheirOwnGroup: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Email" }));
     await waitFor(() => expect(canvas.getByLabelText("SMTP host")).toBeInTheDocument());
+    await userEvent.type(canvas.getByLabelText("SMTP host"), "x");
     await userEvent.click(canvas.getByRole("button", { name: "Save email settings" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     const emailBody = putBody(0);
@@ -2673,16 +2677,20 @@ export const SavesSendOnlyTheirOwnGroup: Story = {
     await expect(emailBody).not.toHaveProperty("pat_max_lifetime_days");
 
     await userEvent.click(canvas.getByRole("link", { name: "Security" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Save security settings" }));
+    const security = await canvas.findByRole("button", { name: "Save security settings" });
+    await expect(security).toBeDisabled();
+    await userEvent.click(canvas.getByRole("switch", { name: /two-factor/i }));
+    await userEvent.click(security);
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
     const securityBody = putBody(1);
     await expect(securityBody).toHaveProperty("require_2fa");
     await expect(securityBody).not.toHaveProperty("smtp_host");
     await expect(securityBody).not.toHaveProperty("pat_max_lifetime_days");
 
+    await userEvent.type(canvas.getByRole("spinbutton", { name: /lifetime/i }), "30");
     await userEvent.click(canvas.getByRole("button", { name: "Save token lifetime" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3));
-    await expect(putBody(2)).toEqual({ pat_max_lifetime_days: null });
+    await expect(putBody(2)).toEqual({ pat_max_lifetime_days: 30 });
   },
 };
 
@@ -2695,7 +2703,8 @@ export const SsoSaveShowsAToast: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "OAuth/SSO" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Save SSO settings" }));
+    await userEvent.type(await canvas.findByLabelText("OIDC client ID"), "2");
+    await userEvent.click(canvas.getByRole("button", { name: "Save SSO settings" }));
     await expect(await within(document.body).findByText("SSO settings saved.")).toBeInTheDocument();
   },
 };

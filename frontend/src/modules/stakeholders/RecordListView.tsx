@@ -137,6 +137,8 @@ export function RecordListView<R extends ListedRecord, V>({
   projectScope,
   includeArchived = false,
   onIncludeArchivedChange,
+  statusFilter: heldStatus,
+  onStatusFilterChange,
   includeHidden = false,
   onIncludeHiddenChange,
   onShowHidden,
@@ -189,6 +191,10 @@ export function RecordListView<R extends ListedRecord, V>({
   includeArchived?: boolean;
   /** Offered when passed; omit for a kind that cannot be archived. */
   onIncludeArchivedChange?: (next: boolean) => void;
+  /** The Status filter, when the caller holds it (with `onStatusFilterChange`) to ask the server for ended records; the list
+   * holds it itself when omitted (in the URL with `page`, where the page reads it). */
+  statusFilter?: string;
+  onStatusFilterChange?: (next: string) => void;
   includeHidden?: boolean;
   /** Offered on the project page only; omit where there is nothing to hide. */
   onIncludeHiddenChange?: (next: boolean) => void;
@@ -206,7 +212,9 @@ export function RecordListView<R extends ListedRecord, V>({
   // On a list page the filters live in the URL, so it comes back as it was left after a visit to a record;
   // embedded in another page (an organisation panel) they stay local, leaving that page's own parameters alone.
   const [search, setSearch] = useUrlText("q", !!page);
-  const [statusFilter, setStatusFilter] = useUrlText("status", !!page);
+  const [ownStatus, setOwnStatus] = useUrlText("status", !!page);
+  const statusFilter = heldStatus ?? ownStatus;
+  const setStatusFilter = onStatusFilterChange ?? setOwnStatus;
   const [typeFilter, setTypeFilter] = useUrlText("type", !!page);
   // The sort follows the filters: in the URL on a list page, local when embedded.
   const sortValues: Record<string, (record: R) => SortValue> = {

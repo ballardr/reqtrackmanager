@@ -64,6 +64,7 @@ from app.services.record_tables_core import (
     cached_lookup,
     count_rows,
     enum_filter,
+    includes_ended,
     list_cell,
     list_parser,
     person_parser,
@@ -163,7 +164,7 @@ def _list_project(db: Session, user: User, project_id: uuid.UUID, filters: Recor
     project = project_or_404(db, project_id)
     return _filtered(
         db, RecordOwner.of_project(project),
-        list_project_requests(db, project_id, include_archived=bool(filters.flag("include_archived"))), filters,
+        list_project_requests(db, project_id, include_archived=includes_ended(REQUEST_ARTEFACT_TYPE, filters)), filters,
     )
 
 
@@ -172,7 +173,7 @@ def _list_organization(
 ) -> list[EnhancementRequest]:
     return _filtered(
         db, RecordOwner(organization.id),
-        list_organization_requests(db, organization.id, include_archived=bool(filters.flag("include_archived"))),
+        list_organization_requests(db, organization.id, include_archived=includes_ended(REQUEST_ARTEFACT_TYPE, filters)),
         filters,
     )
 

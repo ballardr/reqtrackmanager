@@ -336,6 +336,7 @@ export function LinkTypesPanel({ scope }: { scope: LinkTypesScope }) {
       minItems={isProject ? 0 : 1}
       extraContent="controls"
       renderExtra={(item) => (
+        // acts-at-once: a property of one row of the list
         <InlineSelect<LinkFlow>
           key="flow"
           maxWidth={180}
@@ -369,6 +370,7 @@ export function LinkTypesPanel({ scope }: { scope: LinkTypesScope }) {
             </div>
             <span className="text-muted">{strings.orgAdmin.linkTypeNesting}</span>
             <div className="stack" style={{ gap: "0.125rem", maxWidth: 280 }}>
+              {/* acts-at-once: a property of one row of the list */}
               <InlineSelect<LinkNestingScope>
                 ariaLabel={strings.orgAdmin.linkTypeNestingLabel(item.forward_name)}
                 inputProps={{ "aria-describedby": `nesting-hint-${item.id}` }}
@@ -411,6 +413,7 @@ export function LinkTypesPanel({ scope }: { scope: LinkTypesScope }) {
           {!isProject && customisation && (
             <div className="stack" style={{ gap: "var(--space-1)" }}>
               <div className="row" style={{ gap: "var(--space-4)" }}>
+                {/* acts-at-once: a lone switch that asks for confirmation */}
                 <ToggleSwitch
                   checked={!customisation.locks.includes("link_types")}
                   label={strings.orgAdmin.projectCustomisationLinkTypes}

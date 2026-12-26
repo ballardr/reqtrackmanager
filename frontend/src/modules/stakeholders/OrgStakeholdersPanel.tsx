@@ -15,6 +15,7 @@ import { api } from "../../api/client";
 import type { OrgUser } from "../../api/types";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { showsEnded } from "../../utils/endedFilter";
 import { orgStakeholderApi, orgStakeholderGroupApi, orgStakeholderTypeApi } from "./api";
 import { createStakeholderWithGroups } from "./createStakeholder";
 import { StakeholderListView } from "./StakeholderListView";
@@ -30,6 +31,8 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const scheme = useStakeholderScheme({ orgId });
 
   const [refreshKey, setRefreshKey] = useState(0);
@@ -38,7 +41,7 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
   useEffect(() => {
     let active = true;
     Promise.all([
-      orgStakeholderApi.list(orgId, { include_archived: includeArchived }),
+      orgStakeholderApi.list(orgId, { include_archived: listEnded }),
       orgStakeholderTypeApi.list(orgId),
       orgStakeholderGroupApi.list(orgId).catch(() => [] as StakeholderGroup[]),
     ])
@@ -55,7 +58,7 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
     return () => {
       active = false;
     };
-  }, [orgId, includeArchived, refreshKey]);
+  }, [orgId, listEnded, refreshKey]);
 
   useEffect(() => {
     api.get<OrgUser[]>(`/api/v1/orgs/${orgId}/users`).then(setOrgUsers).catch(() => setOrgUsers([]));
@@ -80,6 +83,8 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
       loadHint={(influence, interest) => orgStakeholderApi.cadenceHint(orgId, influence, interest)}
       includeArchived={includeArchived}
       onIncludeArchivedChange={setIncludeArchived}
+      statusFilter={statusFilter}
+      onStatusFilterChange={setStatusFilter}
       exportRecords={{ organizationId: orgId, onImported: reload }}
       onOpen={(s) => navigate(`/orgs/${orgId}/modules/stakeholders/stakeholders/${s.id}`)}
       onCreate={async (values, groupIds) => {

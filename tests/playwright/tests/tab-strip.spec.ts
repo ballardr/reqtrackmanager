@@ -5,7 +5,7 @@ import { setUpOrg } from "./modules/stakeholders/helpers";
 
 /**
  * Job to be done: a person reaches every tab of a page that has more tabs than fit, on one line. A governance profile's
- * page has ten tabs; at tablet and phone widths the strip scrolls sideways, draws an arrow at each edge with tabs beyond
+ * page has seven tabs; at tablet and phone widths the strip scrolls sideways, draws an arrow at each edge with tabs beyond
  * it, keeps the selected tab in view and never widens the page (docs/ux-style-guide.md, "Pattern: Tabs").
  *
  * Builds its own disposable organisation and profile.
@@ -30,7 +30,7 @@ test("a governance profile's tabs stay on one line and scroll to the last", asyn
   const tabs = page.getByRole("tab");
   const earlier = page.getByRole("button", { name: "Show earlier tabs" });
   const later = page.getByRole("button", { name: "Show later tabs" });
-  const last = page.getByRole("tab", { name: "Matrices" });
+  const last = page.getByRole("tab", { name: "Required setup" });
   const oneLine = async () => new Set(await tabs.evaluateAll((all) => all.map((tab) => Math.round(tab.getBoundingClientRect().top)))).size;
   const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 

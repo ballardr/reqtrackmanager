@@ -28286,3 +28286,73 @@ Review findings 7, 9 and 10.
 - **Decided by: User.** UI and UX rules are held in `docs/ux-style-guide.md` (its "Checklist for new and changed UI"); `CLAUDE.md` states once that the guide is binding. **Agent:** a `frontend-ui` project skill loads it, and "Formal Wording" stays in `CLAUDE.md` because it also governs documentation, reports and API text.
 
 **Found on the way and fixed (Agent).** `tests/test_template_content.py` called the retired `/archive` route and now ends a record through `tests.record_urls.end_record`. `tests/test_lifecycle_state_kinds.py` expected Strategy to keep an `approved` state beside `active`; approval is the move into Active.
+
+## Platform review, December 2026 (second review): Phase 21l, a record type row can always be removed (2026-12-26)
+
+Review finding 11.
+
+- **Decided by: User.** Every per-type row added to a policy table has a way to remove it.
+- **Found:** the organisation's Lifecycles table (Phase 21d) listed an added type but offered only the exemption entries in its row menu; a removed type row stayed listed until reload because `PolicyTable` kept the type in its added set; project Review and Approval panels offered "Remove own ..." only when the project may not define its own policy.
+- **Agent.** Organisation Lifecycles gets **Remove record type row**: it sets the type's required states to none and removes each exemption, in that order, then shows the result of the last call. No API or permission changes; each call keeps its audit event. `PolicyTable` drops a type from its added set once the type had a rule and no longer does, and lists **Remove record type row** itself for a row that was added and has no rule yet. Project Review and Approval panels list their remove entry whenever the project has an own row.
+- **Verification.** Storybook: OrgLifecyclesPanel (removing a rule), PolicyTable (discarding an added row), ProjectReviewPanel (removing an own row); Playwright: `lifecycle-states.spec.ts` removes the rule and checks the row stays gone after a reload. SOC 2: no authorisation, secret or logging change; removal uses the existing manage-gated routes.
+- **Agent (follow-up, same day).** A row added and not yet given a rule listed **Remove record type row** twice (the table's own discard entry and the Lifecycles panel's). The table's entry replaces a caller's entry of the same name for such a row. A row added with no rule is not stored, so it is gone after a reload: an empty rule and no rule mean the same thing.
+- **Agent (follow-up, same day).** A type added with no rule is marked **Not saved** (`UnsavedBadge`) so its disappearance on reload is explained. `useAddedTypes` holds the added set for every screen with **Add record type**: `PolicyTable`, the project Lifecycles panel and the project Approval panel, which kept private copies with no marker and no way to discard a row. `scripts/check_policy_tables.py` fails a screen with `AddRecordType` and no `useAddedTypes`.
+- **Agent (follow-up, same day).** A rule emptied by an edit (unticking its last state, setting a choice back to the default) made its row vanish, so a mistaken click left nothing to see. Such a row now stays listed as **Not saved** until the person chooses **Remove record type row** (any danger entry of a `PolicyTable` row menu counts as that choice; `useAddedTypes.removing`). A removal that is cancelled or fails leaves that choice recorded for the type until its rule next disappears.
+
+
+## Platform review, December 2026 (second review): Phase 21m, one rule for Save on settings screens (2026-12-26)
+
+Review finding 12.
+
+- **Decided by: User.**
+  - Related settings share one Save. The Lifecycles and Approval tables of an organisation and a project each have one Save for the whole table.
+  - Save is at the right of the group's heading row, everywhere; a second Save stands beneath the group only when the group is taller than 1.5 windows, because a Save only at the foot of a long list always needs a scroll.
+  - An exemption and **Remove record type row** act at once. A Save covering several types may partly succeed: the refused row is named.
+  - Lone controls act at once (requirement aliases, component phases mode, Pain Point submission, the Compliance default managers group, module switches), except the skipping-steps switch, which has a Save.
+  - One Save per small group: who can see members' roles, the Product feedback settings, the reminder lead time, and the owner of each stage. The personal data policy has one Save with one confirmation when it widens. Record code prefixes keep a Save per row.
+  - A source check, with stated exceptions.
+- **Agent.**
+  - `SettingsForm` places its Save through a slot offered by the heading component (`SaveSlotProvider`: `HeadedSection`, `CollapsibleSection`, `DetailCard`, `DisclosureRow`), so a caller cannot place it differently. The visible text is always "Save"; the accessible name says what is saved.
+  - Every hand-made Save of a settings screen, and Save on the requirement and action pages, is a `SettingsForm`: unavailable until something differs from the stored value, and no persistent "Saved". The project Settings tab is five cards, one per group, instead of one card with several Saves.
+  - `useRuleDrafts` holds a table's changes and stores them one after another, stopping at the first refusal; the rows stored before it stay stored and the rest stay in the table. The existing routes are used, so each row keeps its own permission check and audit event.
+  - A group's SSO sync (tick, group name and role) is one Save: unticking stores nothing until it is saved.
+  - Left as they are: "Update applicability" and "Update assessment" (actions on a record in a side panel), a person's handle in each organisation (one record per row), the properties of a link type (one row of a definition list), and the list choices of a workflow's Configuration tab (an earlier user decision).
+  - `scripts/check_settings_save.py` fails a settings screen with two or more controls that store from their change handler; `acts-at-once: <reason>` exempts one. It runs in `.githooks/pre-commit`, the CI `docs` job and `backend/tests/test_settings_save.py`.
+- **Security review (identify, verify, remediate).** The screens edit authorisation and personal-data settings. No route, permission, payload meaning or audit event changes. Identified: with values held in the browser, a person could believe a stricter rule is in force before it is stored. Remediated by the enabled Save beside the heading and the "Not saved" marker of an added row, and by asking once before a Save that widens the personal data policy.
+- **Time, bundles, users and groups, MCP:** no stored field, table, route or tool changes.
+- **Defects found by the full browser run and fixed (Decided by: Agent).**
+
+| Defect | Cause | Fix and guard |
+|---|---|---|
+| A list set to Status = Withdrawn or Abandoned was empty until Show ended was ticked | Only the Architecture list routes applied `shows_ended`; pages that filter in the browser never loaded ended records | `shows_ended` / `includes_ended` in every list route and export that takes a status, `showsEnded` in every list page; `tests/test_ended_filter.py`, `endedFilter.stories.tsx` |
+| **Include ended** had no effect on the Requirements and Actions lists or their exports, and the MCP requirement list returned ended records it says it leaves out | The released `include_archived` parameter was accepted and ignored, with ended records always listed | The released default is restored: left out unless `include_archived` or a `status` names an ended state; the unfiltered total follows it; `tests/test_ended_filter.py` covers every type's default, switch and status |
+| `GET .../project_compliance_requirement/{id}/end-state` answered 500 | The withdrawal service read a project column the table does not have | `StateAccess.project_id`; a test over every registered type |
+| Project screens were slow with several people working | Module state ran three statements per module, and the effective-member list several per person | Bulk reads (below); `test_access_lookups_scale.py`, lowered write ceilings |
+| A requirement page read the same address up to ten times on load | Each component reads what it needs | Identical reads starting within 100 ms share one request (`api/client.ts`); any write or session change ends the sharing; stories |
+| A click aimed at Create in New project could land on Next | One element changed its action when the steps became known | Two elements, and Create waits for the answer; story |
+| A tab strip scrolled by its arrows jumped back to the selected tab | Every resize (content loading) revealed the selected tab again | A resize follows the selection only while the person has not scrolled away; story |
+| A key pressed at "Picked up" was ignored when reordering by keyboard | The announcement came before the drag library listened for keys | It is announced once the listener is attached; story |
+| Save in a popover or dialog could be drawn in the heading of the page behind it, and a dragged calendar bar could be moved again while it was stored | The slot crossed the dialog boundary; the bar had no storing state | `NoHeading`; the bar is unavailable while storing |
+| An action listed ended requirements among its active linked requirements | `list_linked_requirements` had no live condition | `live_requirement()`; `test_requirement_action_links.py`. Every other query that changed from the archived flag to a status was read: each filters by status |
+| Ending a record stored `end_reason` without a history group, and activity showed two stale-record actions by their internal name | The field and the actions were not registered | Registered in `activity_kinds` and `ACTIVITY_ACTION_LABEL`; `test_history_filters.py` |
+| The load scenario requested comments of architecture and workflow records at an address that does not exist | Those types use the shared record comment address | The dataset manifest carries `shared_comments`; `test_perf_dataset.py` |
+| `watching-tab.spec.ts` reached its 30 s limit while another suite used the same machine | One test walked the whole journey twice (a requirement, then a change request) with eight sign-ins: 22 s on an idle machine. The product is not the cause: 387 to 406 API requests per journey, median 67 to 73 ms, 95th percentile 204 to 243 ms | One test per record type, 13 s each |
+| A database upgraded from `main` had two unique constraints of the inactivity policy tables under names the models do not use | Migration 0250 named them differently; a fresh database is built from the models, which hid it | The unreleased migration uses the models' names; the round trip in `test_end_state_migration.py` compares the upgraded schema with the models |
+| Downgrading the end state migrations gave `change_requests` archive columns it never had | `unmigrate_flat` restored the archive flag for every table | `flagged=False` for change requests; the same test |
+| Four stories that draw a line on the diagram canvas failed together in one full Storybook run and passed alone | The `settled` helper waited by timers. A page starved of frames has not registered its attach points, and its view does not move, so the helper returned too early. A person cannot meet it: without frames nothing is on the screen to press | `settled` counts drawn frames. With frames held back for 1.2 s, three of the five drawing stories fail with the timer wait and none with the frame wait |
+| Seed tests called the running local server instead of the test application | A test patched a method of the shared client, and undoing the patch left it bound to the live server | The test replaces the client's target |
+
+  - Specs that named controls this branch had renamed or moved (Promote, Propose, Reopen, Archive selected, the workflow failure Save, the last tab of a profile) name the current ones.
+
+- **Measured, statements per request on the seeded data (Agent).**
+
+| Request | Before | After |
+|---|---|---|
+| Project enabled modules, navigation labels | 48 each | 24 each |
+| Organisation users | 37 | 13 |
+| Module filter options | 61 | 23 |
+| Effective members | 96 | 27 |
+
+- **Security review of the access reads (identify, verify, remediate; Agent).** The bulk readers in `registry` and `services.rbac` answer the same authorisation questions as the single reads. Identified: a role from a reference project or an organisation-wide grant could be counted as direct, a person could keep a role after a grant changes, and a shared browser read could reach the next signed-in person. Verified: the single-pair function is the bulk function called for one pair, so the two cannot differ; the lookups live for one request and any write to a marked table drops them; a session change clears the shared reads. The permission, role and visibility suites pass. No check is loosened. The withdrawal fix names the owning project, so the existing project permission check applies to the record.
+
+- **Verification (Agent).** Backend: every test file ran, in overlapping parts, and each failure was fixed and its file run again. Storybook 7,313 of 7,313 in the final run. Playwright: every spec that failed in the full run passes on its own rerun, with the specs of the requirement and action lists run again after the Include ended fix. mypy, ruff, eslint, `tsc` and the repository checks report no finding.

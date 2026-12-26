@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { loadOrgProjects } from "../../api/lifecycles";
+import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
@@ -90,22 +91,21 @@ export function ProfileBaselineTab({ orgId, profileId }: { orgId: string; profil
   if (data.check_options.length === 0) return <p className="text-muted">No baseline checks are available for this organisation.</p>;
 
   return (
-    <div className="stack">
-      <div className="row" style={{ justifyContent: "flex-end" }}><ListMenuItems items={exportItems} /></div>
+    <HeadedSection title="Baseline policy" actions={<ListMenuItems items={exportItems} />}>
       <SettingsForm dirty={!sameBaseline(draft, data.settings) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved.">
-      <BaselineSettingsFields
-        settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={fieldOptions} subtypeOptions={data.subtype_options}
-        fieldsSlot={(
-          <>
-            <LabeledSelect
-              label="Project for field choices" help={GOVERNANCE_HELP.baselineFieldsProject} value={projectId} onChange={setProjectId}
-              placeholder={null} options={projects.map((p) => ({ value: p.id, label: p.name }))}
-            />
-            {fieldsFailed && <p className="text-muted" role="alert">The fields of this project could not be loaded.</p>}
-          </>
-        )}
-      />
-    </SettingsForm>
-    </div>
+        <BaselineSettingsFields
+          settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={fieldOptions} subtypeOptions={data.subtype_options}
+          fieldsSlot={(
+            <>
+              <LabeledSelect
+                label="Project for field choices" help={GOVERNANCE_HELP.baselineFieldsProject} value={projectId} onChange={setProjectId}
+                placeholder={null} options={projects.map((p) => ({ value: p.id, label: p.name }))}
+              />
+              {fieldsFailed && <p className="text-muted" role="alert">The fields of this project could not be loaded.</p>}
+            </>
+          )}
+        />
+      </SettingsForm>
+    </HeadedSection>
   );
 }

@@ -60,6 +60,7 @@ import {
   type ArchitectureRecordStatus, type DiagramKind, type StateMachineDiagram,
 } from "./types";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 const KINDS = Object.keys(DIAGRAM_KIND_LABEL) as DiagramKind[];
@@ -88,6 +89,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
   const [kindFilter, setKindFilter] = useUrlChoice("type", KINDS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("diagrams", DIAGRAM_SORT_KEYS, "code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -104,7 +106,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    const filters = { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope };
+    const filters = { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope };
     const mine = <T,>(call: Promise<T[]>): Promise<T[] | null> => call.catch((err) => {
       if (isRefused(err)) return null;
       throw err;
@@ -119,7 +121,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
       })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId || !creating) return;

@@ -4,6 +4,7 @@ import { useOptionalColumns } from "../hooks/useOptionalColumns";
 import { useGroupMembers } from "../hooks/useGroupMembers";
 import { useUnfilteredTotal } from "../hooks/useUnfilteredTotal";
 import { useTableSort } from "../hooks/useTableSort";
+import { anyChanged } from "../utils/anyChanged";
 import { instantOf, type SortValue } from "../utils/sortRows";
 import { usePlatformBranding } from "../hooks/usePlatformBranding";
 import { ImportWarnings } from "../components/ImportWarnings";
@@ -117,6 +118,8 @@ import { GroupHistorySection } from "../components/GroupHistorySection";
 import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { cycleSort, type SortState } from "../components/sortState";
+import { SettingsForm } from "../components/SettingsForm";
+import { HeadedSection } from "../components/HeadedSection";
 import { Spinner } from "../components/Spinner";
 import { UserAutocomplete } from "../components/UserAutocomplete";
 import { useFederatedModules } from "../hooks/useFederatedModules";
@@ -331,8 +334,7 @@ export function OrgAdminPage() {
   // Organisation group pending deletion in its Tier 1 `ConfirmDialog`, or null.
   const [deletingOrgGroupId, setDeletingOrgGroupId] = useState<string | null>(null);
   const [inUseOrgGroup, setInUseOrgGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
-  // Per-group SSO-sync toggle: `undefined` means untouched this session, so the checkbox derives from `idp_synced_group_name != null`.
-  // Unchecking clears both synced fields at once through the `PATCH` the "Save sync settings" button uses (`toggleGroupSync`).
+  // Per-group SSO-sync tick held until Save: with no entry the checkbox derives from `idp_synced_group_name != null`.
   const [syncEnabledEdits, setSyncEnabledEdits] = useState<Record<string, boolean>>({});
     const [templateProjects, setTemplateProjects] = useState<ProjectListItem[]>([]);
   // Fine-Grained Access Control (core): the organisation's projects the caller can see (`GET /api/v1/projects`, already fetched for
@@ -361,7 +363,6 @@ export function OrgAdminPage() {
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
   const [testEmailError, setTestEmailError] = useState<string | null>(null);
   const [testEmailSuccess, setTestEmailSuccess] = useState(false);
-  const [advancedError, setAdvancedError] = useState<string | null>(null);
   // The organisation's enable/disable choice among modules it is entitled to. Fetched in the same try/catch-403 block as `advanced` above
   // (non-admins do not see the section); `[]` until it resolves or when no module is registered.
   const [modules, setModules] = useState<OrgModule[]>([]);
@@ -476,7 +477,6 @@ export function OrgAdminPage() {
   const [reportColourScheme, setReportColourScheme] = useState<ColourEntry[]>([]);
   const [reportIncludeLogo, setReportIncludeLogo] = useState(true);
   const [headerTitleInput, setHeaderTitleInput] = useState("");
-  const [brandingError, setBrandingError] = useState<string | null>(null);
 
   const USERS_PAGE_SIZE = 30;
   const GROUPS_PAGE_SIZE = 20;
@@ -809,10 +809,10 @@ export function OrgAdminPage() {
    * saved nor overwritten.
    *
    * @param group `email` (SMTP), `security` (sign-in and project policies) or `pats` (token lifetime).
+   * @throws The request's error, which the group's form shows beside its Save.
    */
   async function saveAdvanced(group: AdvancedGroup) {
     if (!orgId) return;
-    setAdvancedError(null);
     const fields: Record<AdvancedGroup, Record<string, unknown>> = {
       email: {
         smtp_host: smtpHost || null,
@@ -833,17 +833,27 @@ export function OrgAdminPage() {
         allow_imported_approval_state: allowImportedApprovalState,
       },
     };
-    try {
-      const saved = await api.put<OrgAdvancedSettings>(`/api/v1/orgs/${orgId}/advanced-settings`, fields[group]);
-      setAdvanced(saved);
-      if (group === "email") setSmtpPassword("");
-      // The group's fields now match the server, so a later reload() may repopulate them.
-      advancedDirtyRef.current[group] = false;
-      showToast(strings.orgAdmin.advancedSaved);
-    } catch (err) {
-      setAdvancedError(err instanceof Error ? err.message : strings.common.error);
-    }
+    setAdvanced(await api.put<OrgAdvancedSettings>(`/api/v1/orgs/${orgId}/advanced-settings`, fields[group]));
+    if (group === "email") setSmtpPassword("");
+    // The group's fields match the server from here, so a later reload() may repopulate them.
+    advancedDirtyRef.current[group] = false;
   }
+
+  /** Whether each group of the advanced settings on screen differs from the stored values. */
+  const advancedChanged: Record<AdvancedGroup, boolean> = advanced === null ? { email: false, security: false, pats: false } : {
+    email: anyChanged([
+      [smtpHost, advanced.smtp_host ?? ""], [smtpPort, advanced.smtp_port ? String(advanced.smtp_port) : ""],
+      [smtpUsername, advanced.smtp_username ?? ""], [smtpPassword, ""], [smtpUseTls, advanced.smtp_use_tls],
+    ]),
+    security: anyChanged([
+      [require2fa, advanced.require_2fa], [allowSelfSignup, advanced.allow_self_signup],
+      [autoAcceptEmailDomain, advanced.auto_accept_email_domain ?? ""], [externalUserPolicy, advanced.external_user_policy],
+      [allowRelaxedChildProjectCreation, advanced.allow_relaxed_child_project_creation],
+      [forceRequireCrForLinks, advanced.force_require_change_request_for_approved_links],
+      [allowAiApprovals, advanced.allow_ai_approvals], [allowImportedApprovalState, advanced.allow_imported_approval_state ?? true],
+    ]),
+    pats: patMaxLifetimeDays !== (advanced.pat_max_lifetime_days ? String(advanced.pat_max_lifetime_days) : ""),
+  };
 
   async function revokeOrgPat(patId: string) {
     if (!orgId) return;
@@ -1420,65 +1430,48 @@ export function OrgAdminPage() {
     reload();
   }
 
+  // The sync name and the granted role of a group are stored together: a role is meaningful only with a sync name, and the backend rejects
+  // one without the other.
   const [idpSyncEdits, setIdpSyncEdits] = useState<Record<string, string>>({});
-  // Granted-role edits are saved with the sync name above by one button: a role is meaningful only with a sync name, and separate saves could
-  // represent the "role with no sync target" state the backend rejects.
   const [grantedRoleEdits, setGrantedRoleEdits] = useState<Record<string, OrgRole | "">>({});
-  const [idpSyncErrors, setIdpSyncErrors] = useState<Record<string, string | null>>({});
 
-  async function saveIdpSync(groupId: string, syncName: string, grantedRole: OrgRole | "") {
-    setIdpSyncErrors((prev) => ({ ...prev, [groupId]: null }));
-    try {
-      await api.patch(`/api/v1/orgs/${orgId}/groups/${groupId}`, {
-        idp_synced_group_name: syncName.trim() || null,
-        granted_org_role: grantedRole || null,
-      });
-      setIdpSyncEdits((prev) => {
-        const next = { ...prev };
-        delete next[groupId];
-        return next;
-      });
-      setGrantedRoleEdits((prev) => {
-        const next = { ...prev };
-        delete next[groupId];
-        return next;
-      });
-      // Principle 7: feedback on every mutation.
-      showToast(strings.orgAdmin.groupSyncUpdated);
-      reload();
-    } catch (err) {
-      setIdpSyncErrors((prev) => ({ ...prev, [groupId]: err instanceof ApiError ? err.message : strings.common.error }));
-    }
+  /** @returns What Save stores for a group's SSO sync: the fields on screen, or nothing for both while the sync is off. */
+  function groupSyncDraft(g: OrgGroup) {
+    if (!(syncEnabledEdits[g.id] ?? g.idp_synced_group_name != null)) return { idp_synced_group_name: null, granted_org_role: null };
+    return {
+      idp_synced_group_name: (idpSyncEdits[g.id] ?? g.idp_synced_group_name ?? "").trim() || null,
+      granted_org_role: (grantedRoleEdits[g.id] ?? g.granted_org_role ?? "") || null,
+    };
   }
 
-  /** The SSO-sync enable/disable checkbox: checking it only reveals the name and role fields (no request until "Save sync settings"); unchecking
-   * clears both through the `PATCH` Save uses, since nothing is left to edit once sync is off. */
-  async function toggleGroupSync(groupId: string, enabled: boolean) {
-    setSyncEnabledEdits((prev) => ({ ...prev, [groupId]: enabled }));
-    if (!enabled) {
-      await saveIdpSync(groupId, "", "");
-    }
+  /** Stores a group's SSO sync and drops its draft; rejects when the server refuses it. */
+  async function saveGroupSync(g: OrgGroup) {
+    await api.patch(`/api/v1/orgs/${orgId}/groups/${g.id}`, groupSyncDraft(g));
+    const without = <T,>(edits: Record<string, T>) => Object.fromEntries(Object.entries(edits).filter(([id]) => id !== g.id));
+    await reload();
+    setSyncEnabledEdits(without);
+    setIdpSyncEdits(without);
+    setGrantedRoleEdits(without);
   }
+
+  const branding = {
+    accent_color_hex: useOwnAccentColor ? accentColorInput : null,
+    logo_band_color_hex: logoBandInput || null,
+    logo_band_text_color_hex: logoBandTextInput || null,
+    footer_position: footerPositionInput || null,
+    report_accent_color_hex: useOwnReportAccent ? reportAccentInput : null,
+    report_include_logo: reportIncludeLogo,
+    report_colour_scheme: reportColourScheme,
+    header_title: headerTitleInput || null,
+  };
+  /** Whether the branding on screen differs from the stored one. */
+  const brandingChanged = org !== null && anyChanged(
+    (Object.keys(branding) as (keyof typeof branding)[]).map((key) => [branding[key], org[key] ?? (key === "report_colour_scheme" ? [] : null)]),
+  );
 
   async function saveBranding() {
-    setBrandingError(null);
-    try {
-      await api.put<Organization>(`/api/v1/orgs/${orgId}/branding`, {
-        accent_color_hex: useOwnAccentColor ? accentColorInput : null,
-        logo_band_color_hex: logoBandInput || null,
-        logo_band_text_color_hex: logoBandTextInput || null,
-        footer_position: footerPositionInput || null,
-        report_accent_color_hex: useOwnReportAccent ? reportAccentInput : null,
-        report_include_logo: reportIncludeLogo,
-        report_colour_scheme: reportColourScheme,
-        header_title: headerTitleInput || null,
-      });
-      showToast(strings.orgAdmin.brandingSaved);
-      reload();
-    } catch (err) {
-      setBrandingError(err instanceof Error ? err.message : strings.common.error);
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
+    await api.put<Organization>(`/api/v1/orgs/${orgId}/branding`, branding);
+    await reload();
   }
 
   const [loginBackgroundUploading, setLoginBackgroundUploading] = useState(false);
@@ -1516,24 +1509,25 @@ export function OrgAdminPage() {
     }
   }
 
+  /** Whether the single sign-on settings on screen differ from the stored ones; a typed secret always counts (the stored one is never shown). */
+  const ssoChanged = ssoConfig !== null && anyChanged([
+    [slugInput, ssoConfig.slug ?? ""], [ssoEnabled, ssoConfig.sso_enabled], [ssoOnly, ssoConfig.sso_only],
+    [oidcIssuerUrl, ssoConfig.oidc_issuer_url ?? ""], [oidcClientId, ssoConfig.oidc_client_id ?? ""], [oidcClientSecret, ""],
+    [oidcRequiredGroup, ssoConfig.oidc_required_group ?? ""], [oidcAllowAccountCreation, ssoConfig.oidc_allow_account_creation ?? true],
+  ]);
+
   async function saveSso() {
-    try {
-      const saved = await api.put<OrgSsoConfig>(`/api/v1/orgs/${orgId}/sso-config`, {
-        slug: slugInput || null,
-        sso_enabled: ssoEnabled,
-        sso_only: ssoOnly,
-        oidc_issuer_url: oidcIssuerUrl || null,
-        oidc_client_id: oidcClientId || null,
-        oidc_client_secret: oidcClientSecret || null,
-        oidc_required_group: oidcRequiredGroup || null,
-        oidc_allow_account_creation: oidcAllowAccountCreation,
-      });
-      setSsoConfig(saved);
-      setOidcClientSecret("");
-      showToast(strings.mutation.success(strings.orgAdmin.ssoSettingsNoun, strings.mutation.past.save));
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
+    setSsoConfig(await api.put<OrgSsoConfig>(`/api/v1/orgs/${orgId}/sso-config`, {
+      slug: slugInput || null,
+      sso_enabled: ssoEnabled,
+      sso_only: ssoOnly,
+      oidc_issuer_url: oidcIssuerUrl || null,
+      oidc_client_id: oidcClientId || null,
+      oidc_client_secret: oidcClientSecret || null,
+      oidc_required_group: oidcRequiredGroup || null,
+      oidc_allow_account_creation: oidcAllowAccountCreation,
+    }));
+    setOidcClientSecret("");
   }
 
   async function regenerateScimToken() {
@@ -2294,7 +2288,7 @@ export function OrgAdminPage() {
               </SidePanel>
             )}
             {serviceUserDialogs.dialogs}
-            <CollapsibleSection sectionKey="orgAdmin.handles" title={strings.handles.panelTitle}>
+            <CollapsibleSection sectionKey="orgAdmin.handles" title={strings.handles.panelTitle} headingActions>
               {orgId && <HandleSettingsPanel organizationId={orgId} />}
             </CollapsibleSection>
             <CollapsibleSection sectionKey="orgAdmin.importedPeople" title={strings.importPeople.panelTitle}>
@@ -2363,14 +2357,17 @@ export function OrgAdminPage() {
 
                     {/* SSO sync sub-section, fully gated on `ssoConfigured`: with no SSO configured only the muted hint renders. */}
                     {ssoConfigured ? (
-                      <div className="stack" style={{ gap: "var(--space-3)" }}>
-                        <CheckboxField help={strings.help.ssoGroupSync}
-                          label={strings.orgAdmin.syncFromSso}
-                          checked={syncEnabled}
-                          onChange={(next) => toggleGroupSync(g.id, next)}
-                        />
-                        {syncEnabled && (
-                          <>
+                      <HeadedSection title={strings.orgAdmin.groupSyncHeading}>
+                        <SettingsForm
+                          dirty={anyChanged([[groupSyncDraft(g), { idp_synced_group_name: g.idp_synced_group_name, granted_org_role: g.granted_org_role }]])}
+                          onSave={() => saveGroupSync(g)} saveName={strings.orgAdmin.saveIdpSync} successMessage={strings.orgAdmin.groupSyncUpdated}
+                        >
+                          <CheckboxField help={strings.help.ssoGroupSync}
+                            label={strings.orgAdmin.syncFromSso}
+                            checked={syncEnabled}
+                            onChange={(next) => setSyncEnabledEdits((prev) => ({ ...prev, [g.id]: next }))}
+                          />
+                          {syncEnabled && (
                             <FormGrid minColumn="16rem">
                               <TextField help={strings.help.ssoGroupName}
                                 label={strings.orgAdmin.idpSyncedGroupName}
@@ -2390,22 +2387,9 @@ export function OrgAdminPage() {
                                 placeholder={strings.orgAdmin.grantedOrgRoleNone}
                               />
                             </FormGrid>
-                            <button
-                              className="btn" style={{ alignSelf: "flex-start" }}
-                              onClick={() =>
-                                saveIdpSync(
-                                  g.id,
-                                  idpSyncEdits[g.id] ?? g.idp_synced_group_name ?? "",
-                                  grantedRoleEdits[g.id] ?? g.granted_org_role ?? ""
-                                )
-                              }
-                            >
-                              {strings.orgAdmin.saveIdpSync}
-                            </button>
-                            <InlineMessage>{idpSyncErrors[g.id]}</InlineMessage>
-                          </>
-                        )}
-                      </div>
+                          )}
+                        </SettingsForm>
+                      </HeadedSection>
                     ) : (
                       <span className="text-muted" style={{ fontSize: "0.8rem" }}>{strings.orgAdmin.ssoNotConfiguredHint(orgLabel)}</span>
                     )}
@@ -2522,7 +2506,7 @@ export function OrgAdminPage() {
               <RecordCodePrefixPanel scope={{ kind: "organization", organizationId: org.id }} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.memberRoleVisibility" title={strings.memberRoleVisibility.heading}>
+            <CollapsibleSection sectionKey="orgAdmin.memberRoleVisibility" title={strings.memberRoleVisibility.heading} headingActions>
               <MemberRoleVisibilitySettingsPanel scope={{ kind: "organization", organizationId: org.id }} />
             </CollapsibleSection>
 
@@ -2581,7 +2565,7 @@ export function OrgAdminPage() {
               <LinkTypesPanel scope={{ kind: "organization", orgId: org.id }} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.navLabels" title={strings.navLabels.heading}>
+            <CollapsibleSection sectionKey="orgAdmin.navLabels" title={strings.navLabels.heading} headingActions>
               <NavLabelsPanel scope={{ kind: "organisation", organizationId: org.id }} />
             </CollapsibleSection>
           </div>
@@ -2597,7 +2581,7 @@ export function OrgAdminPage() {
 
         {activeGroup === "branding-defaults" && (
           <div className="stack">
-            <CollapsibleSection sectionKey="orgAdmin.branding" title={strings.orgAdmin.branding}>
+            <CollapsibleSection sectionKey="orgAdmin.branding" title={strings.orgAdmin.branding} headingActions>
               {/* The login background sits beside the logo (style guide "Branding — logo, colour, footer"), not in the SSO section. */}
               <BrandingImageField
                 id="org-login-background-input"
@@ -2612,67 +2596,68 @@ export function OrgAdminPage() {
                 height={100}
               />
 
-              <TextField help={strings.help.orgHeaderTitle}
-                label={strings.orgAdmin.headerTitle}
-                placeholder={platformBranding?.default_header_title || strings.appName}
-                value={headerTitleInput}
-                onChange={setHeaderTitleInput}
-                inputProps={{ id: "org-header-title" }}
-              />
-              <CheckboxField help={strings.help.orgOwnAccentColor}
-                label={strings.orgAdmin.useOwnAccentColor(orgLabel)}
-                checked={useOwnAccentColor}
-                onChange={setUseOwnAccentColor}
-              />
-              {useOwnAccentColor && (
-                <ColorField help={strings.help.orgAccentColor} label={strings.admin.accentColor} value={accentColorInput} onChange={setAccentColorInput} />
-              )}
-              <LogoBandField
-                value={logoBandInput} onChange={setLogoBandInput}
-                textValue={logoBandTextInput} onTextChange={setLogoBandTextInput}
-                logoFileId={org.logo_file_id ?? platformBranding?.default_logo_file_id ?? null}
-                title={org.name}
-                platformHex={platformBranding?.logo_band_color_hex ?? null}
-                platformTextHex={platformBranding?.logo_band_text_color_hex ?? null}
-              />
-              <LabeledSelect
-                help={strings.help.orgFooterPosition} label={strings.serverSettings.footerPosition}
-                placeholder={strings.footerPosition.followPlatform(FOOTER_POSITION_LABEL[platformBranding?.footer_position ?? "after_content"])}
-                value={footerPositionInput} onChange={(value) => setFooterPositionInput(value as FooterPosition | "")}
-                options={labelOptions(FOOTER_POSITION_LABEL)} autoWidth
-              />
-              <CheckboxField
-                help={strings.help.reportAccentColor}
-                label={strings.orgAdmin.useOwnReportAccent}
-                checked={useOwnReportAccent}
-                onChange={setUseOwnReportAccent}
-              />
-              {useOwnReportAccent && (
-                <ColorField help={strings.help.reportAccentColor} label={strings.orgAdmin.reportAccentColor} value={reportAccentInput} onChange={setReportAccentInput} />
-              )}
-              <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend><strong>{strings.orgAdmin.reportColourScheme}</strong> <FieldHelp label={strings.orgAdmin.reportColourScheme} help={strings.help.reportColourScheme} /></legend>
-                <ReportColourSchemeEditor
-                  mode="organization" value={reportColourScheme} onChange={setReportColourScheme}
-                  context={{
-                    ...DEFAULT_COLOUR_CONTEXT, accent: useOwnReportAccent ? reportAccentInput : useOwnAccentColor ? accentColorInput : DEFAULT_COLOUR_CONTEXT.accent,
-                  }}
+              <SettingsForm
+                dirty={brandingChanged} onSave={saveBranding} successMessage={strings.orgAdmin.brandingSaved} saveName={strings.orgAdmin.saveBranding}
+              >
+                <TextField help={strings.help.orgHeaderTitle}
+                  label={strings.orgAdmin.headerTitle}
+                  placeholder={platformBranding?.default_header_title || strings.appName}
+                  value={headerTitleInput}
+                  onChange={setHeaderTitleInput}
+                  inputProps={{ id: "org-header-title" }}
                 />
-              </fieldset>
-              <CheckboxField
-                help={strings.help.reportIncludeLogo}
-                label={strings.admin.includeLogo(orgLabel)}
-                checked={reportIncludeLogo}
-                onChange={setReportIncludeLogo}
-              />
-              <InlineMessage>{brandingError}</InlineMessage>
-              <button className="btn btn-primary" onClick={saveBranding} style={{ alignSelf: "flex-start" }}>
-                {strings.orgAdmin.saveBranding}
-              </button>
+                <CheckboxField help={strings.help.orgOwnAccentColor}
+                  label={strings.orgAdmin.useOwnAccentColor(orgLabel)}
+                  checked={useOwnAccentColor}
+                  onChange={setUseOwnAccentColor}
+                />
+                {useOwnAccentColor && (
+                  <ColorField help={strings.help.orgAccentColor} label={strings.admin.accentColor} value={accentColorInput} onChange={setAccentColorInput} />
+                )}
+                <LogoBandField
+                  value={logoBandInput} onChange={setLogoBandInput}
+                  textValue={logoBandTextInput} onTextChange={setLogoBandTextInput}
+                  logoFileId={org.logo_file_id ?? platformBranding?.default_logo_file_id ?? null}
+                  title={org.name}
+                  platformHex={platformBranding?.logo_band_color_hex ?? null}
+                  platformTextHex={platformBranding?.logo_band_text_color_hex ?? null}
+                />
+                <LabeledSelect
+                  help={strings.help.orgFooterPosition} label={strings.serverSettings.footerPosition}
+                  placeholder={strings.footerPosition.followPlatform(FOOTER_POSITION_LABEL[platformBranding?.footer_position ?? "after_content"])}
+                  value={footerPositionInput} onChange={(value) => setFooterPositionInput(value as FooterPosition | "")}
+                  options={labelOptions(FOOTER_POSITION_LABEL)} autoWidth
+                />
+                <CheckboxField
+                  help={strings.help.reportAccentColor}
+                  label={strings.orgAdmin.useOwnReportAccent}
+                  checked={useOwnReportAccent}
+                  onChange={setUseOwnReportAccent}
+                />
+                {useOwnReportAccent && (
+                  <ColorField help={strings.help.reportAccentColor} label={strings.orgAdmin.reportAccentColor} value={reportAccentInput} onChange={setReportAccentInput} />
+                )}
+                <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+                  <legend><strong>{strings.orgAdmin.reportColourScheme}</strong> <FieldHelp label={strings.orgAdmin.reportColourScheme} help={strings.help.reportColourScheme} /></legend>
+                  <ReportColourSchemeEditor
+                    mode="organization" value={reportColourScheme} onChange={setReportColourScheme}
+                    context={{
+                      ...DEFAULT_COLOUR_CONTEXT, accent: useOwnReportAccent ? reportAccentInput : useOwnAccentColor ? accentColorInput : DEFAULT_COLOUR_CONTEXT.accent,
+                    }}
+                  />
+                </fieldset>
+                <CheckboxField
+                  help={strings.help.reportIncludeLogo}
+                  label={strings.admin.includeLogo(orgLabel)}
+                  checked={reportIncludeLogo}
+                  onChange={setReportIncludeLogo}
+                />
+              </SettingsForm>
             </CollapsibleSection>
 
             {defaultTemplateOptions.length > 0 && (
               <div className="card">
+                {/* acts-at-once: the one setting of its card */}
                 <LabeledSelect
                   label={strings.orgAdmin.defaultTemplate}
                   help={strings.help.orgDefaultTemplate}
@@ -2691,35 +2676,36 @@ export function OrgAdminPage() {
           <div className="stack">
             {ssoConfig && (
               <CollapsibleSection sectionKey="orgAdmin.sso" collapsible={false} title={strings.orgAdmin.ssoConfig} help={strings.orgAdmin.ssoMappingsMovedHint}>
-                <TextField help={strings.help.organizationSlug(orgLabel)}
-                  label={strings.orgAdmin.slug}
-                  value={slugInput}
-                  onChange={setSlugInput}
-                />
-                <CheckboxField help={strings.help.ssoEnable} label={strings.orgAdmin.ssoEnabled} checked={ssoEnabled} onChange={setSsoEnabled} />
-                <CheckboxField help={strings.help.ssoNativeFormHidden} label={strings.orgAdmin.ssoOnly} checked={ssoOnly} onChange={setSsoOnly} />
-                <TextField help={strings.help.ssoIssuerUrl} label={strings.orgAdmin.oidcIssuerUrl} value={oidcIssuerUrl} onChange={setOidcIssuerUrl} />
-                <TextField help={strings.help.ssoClientId} label={strings.orgAdmin.oidcClientId} value={oidcClientId} onChange={setOidcClientId} />
-                <TextField help={strings.help.ssoClientSecret}
-                  label={strings.orgAdmin.oidcClientSecret}
-                  value={oidcClientSecret}
-                  onChange={setOidcClientSecret}
-                  inputProps={{ type: "password" }}
-                />
-                <TextField help={strings.help.ssoRequiredGroup}
-                  label={strings.orgAdmin.oidcRequiredGroup}
-                  value={oidcRequiredGroup}
-                  onChange={setOidcRequiredGroup}
-                />
-                <CheckboxField help={strings.help.ssoAllowAccountCreation} label={strings.orgAdmin.oidcAllowAccountCreation}
-                  checked={oidcAllowAccountCreation} onChange={setOidcAllowAccountCreation} />
+                <SettingsForm
+                  dirty={ssoChanged} onSave={saveSso} saveName={strings.orgAdmin.saveSso}
+                  successMessage={strings.mutation.success(strings.orgAdmin.ssoSettingsNoun, strings.mutation.past.save)}
+                >
+                  <TextField help={strings.help.organizationSlug(orgLabel)}
+                    label={strings.orgAdmin.slug}
+                    value={slugInput}
+                    onChange={setSlugInput}
+                  />
+                  <CheckboxField help={strings.help.ssoEnable} label={strings.orgAdmin.ssoEnabled} checked={ssoEnabled} onChange={setSsoEnabled} />
+                  <CheckboxField help={strings.help.ssoNativeFormHidden} label={strings.orgAdmin.ssoOnly} checked={ssoOnly} onChange={setSsoOnly} />
+                  <TextField help={strings.help.ssoIssuerUrl} label={strings.orgAdmin.oidcIssuerUrl} value={oidcIssuerUrl} onChange={setOidcIssuerUrl} />
+                  <TextField help={strings.help.ssoClientId} label={strings.orgAdmin.oidcClientId} value={oidcClientId} onChange={setOidcClientId} />
+                  <TextField help={strings.help.ssoClientSecret}
+                    label={strings.orgAdmin.oidcClientSecret}
+                    value={oidcClientSecret}
+                    onChange={setOidcClientSecret}
+                    inputProps={{ type: "password" }}
+                  />
+                  <TextField help={strings.help.ssoRequiredGroup}
+                    label={strings.orgAdmin.oidcRequiredGroup}
+                    value={oidcRequiredGroup}
+                    onChange={setOidcRequiredGroup}
+                  />
+                  <CheckboxField help={strings.help.ssoAllowAccountCreation} label={strings.orgAdmin.oidcAllowAccountCreation}
+                    checked={oidcAllowAccountCreation} onChange={setOidcAllowAccountCreation} />
 
-                {/* The SSO group-to-role mapping is a property of the organisation group being synced into (`OrgGroup.granted_org_role` beside
-                    `idp_synced_group_name`), managed from the Groups section. */}
-
-                <button className="btn btn-primary" onClick={saveSso} style={{ alignSelf: "flex-start" }}>
-                  {strings.orgAdmin.saveSso}
-                </button>
+                  {/* The SSO group-to-role mapping is a property of the organisation group being synced into (`OrgGroup.granted_org_role` beside
+                      `idp_synced_group_name`), managed from the Groups section. */}
+                </SettingsForm>
               </CollapsibleSection>
             )}
 
@@ -2760,57 +2746,58 @@ export function OrgAdminPage() {
           <div className="stack">
             {advanced && (
               <CollapsibleSection sectionKey="orgAdmin.smtpEmail" collapsible={false} title={strings.orgAdmin.smtpEmailTitle}>
-                <FormGrid minColumn="14rem">
-                  <TextField help={strings.help.smtpHost}
-                    label={strings.orgAdmin.smtpHost}
-                    value={smtpHost}
-                    onChange={(next) => {
-                      advancedDirtyRef.current.email = true;
-                      setSmtpHost(next);
-                    }}
-                  />
-                  <TextField help={strings.help.smtpPort}
-                    label={strings.orgAdmin.smtpPort}
-                    value={smtpPort}
-                    onChange={(next) => {
-                      advancedDirtyRef.current.email = true;
-                      setSmtpPort(next);
-                    }}
-                  />
-                  <TextField help={strings.help.smtpUsername}
-                    label={strings.orgAdmin.smtpUsername}
-                    value={smtpUsername}
-                    onChange={(next) => {
-                      advancedDirtyRef.current.email = true;
-                      setSmtpUsername(next);
-                    }}
-                  />
-                  <TextField help={strings.help.smtpPassword}
-                    label={strings.orgAdmin.smtpPassword}
-                    value={smtpPassword}
-                    onChange={(next) => {
-                      advancedDirtyRef.current.email = true;
-                      setSmtpPassword(next);
-                    }}
-                    inputProps={{ type: "password" }}
-                  />
-                  <FormGridFull>
-                    <CheckboxField help={strings.help.smtpUseTls}
-                      label={strings.orgAdmin.smtpUseTls}
-                      checked={smtpUseTls}
+                <SettingsForm
+                  dirty={advancedChanged.email} onSave={() => saveAdvanced("email")} successMessage={strings.orgAdmin.advancedSaved}
+                  saveName={strings.orgAdmin.saveEmailSettings}
+                >
+                  <FormGrid minColumn="14rem">
+                    <TextField help={strings.help.smtpHost}
+                      label={strings.orgAdmin.smtpHost}
+                      value={smtpHost}
                       onChange={(next) => {
                         advancedDirtyRef.current.email = true;
-                        setSmtpUseTls(next);
+                        setSmtpHost(next);
                       }}
                     />
-                  </FormGridFull>
-                </FormGrid>
+                    <TextField help={strings.help.smtpPort}
+                      label={strings.orgAdmin.smtpPort}
+                      value={smtpPort}
+                      onChange={(next) => {
+                        advancedDirtyRef.current.email = true;
+                        setSmtpPort(next);
+                      }}
+                    />
+                    <TextField help={strings.help.smtpUsername}
+                      label={strings.orgAdmin.smtpUsername}
+                      value={smtpUsername}
+                      onChange={(next) => {
+                        advancedDirtyRef.current.email = true;
+                        setSmtpUsername(next);
+                      }}
+                    />
+                    <TextField help={strings.help.smtpPassword}
+                      label={strings.orgAdmin.smtpPassword}
+                      value={smtpPassword}
+                      onChange={(next) => {
+                        advancedDirtyRef.current.email = true;
+                        setSmtpPassword(next);
+                      }}
+                      inputProps={{ type: "password" }}
+                    />
+                    <FormGridFull>
+                      <CheckboxField help={strings.help.smtpUseTls}
+                        label={strings.orgAdmin.smtpUseTls}
+                        checked={smtpUseTls}
+                        onChange={(next) => {
+                          advancedDirtyRef.current.email = true;
+                          setSmtpUseTls(next);
+                        }}
+                      />
+                    </FormGridFull>
+                  </FormGrid>
+                </SettingsForm>
 
-                <div className="stack" style={{ gap: "var(--space-2)" }}>
-                  <span className="row" style={{ gap: "var(--space-2)" }}>
-                    <strong>{strings.orgAdmin.testEmail}</strong>
-                    <FieldHelp label={strings.orgAdmin.testEmail} help={strings.orgAdmin.testEmailHint(orgLabel)} />
-                  </span>
+                <HeadedSection title={strings.orgAdmin.testEmail} help={strings.orgAdmin.testEmailHint(orgLabel)}>
                   <div className="row" style={{ alignItems: "flex-end" }}>
                     <TextField help={strings.help.testEmailRecipient}
                       label={strings.orgAdmin.testEmailRecipient}
@@ -2825,15 +2812,7 @@ export function OrgAdminPage() {
                   {!smtpHost && <span className="text-muted" style={{ fontSize: "0.8rem" }}>{strings.orgAdmin.testEmailNoSmtp}</span>}
                   <InlineMessage>{testEmailError}</InlineMessage>
                   {testEmailSuccess && <InlineMessage tone="success">{strings.orgAdmin.testEmailSent}</InlineMessage>}
-                </div>
-                <InlineMessage>{advancedError}</InlineMessage>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => void saveAdvanced("email")}
-                  style={{ alignSelf: "flex-start" }}
-                >
-                  {strings.orgAdmin.saveEmailSettings}
-                </button>
+                </HeadedSection>
               </CollapsibleSection>
             )}
           </div>
@@ -2842,121 +2821,117 @@ export function OrgAdminPage() {
         {activeGroup === "security" && (
           <div className="stack">
             {advanced && (
-              <CollapsibleSection sectionKey="orgAdmin.security" title={strings.orgAdmin.securityTitle}>
-                <ToggleField help={strings.help.requireTwoFactor(orgLabel)}
-                  label={strings.orgAdmin.require2fa}
-                  checked={require2fa}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setRequire2fa(next);
-                  }}
-                />
-
-                <ToggleField help={strings.help.allowSelfSignup(orgLabel)}
-                  label={strings.orgAdmin.allowSelfSignup}
-                  checked={allowSelfSignup}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setAllowSelfSignup(next);
-                  }}
-                />
-
-                {selfSignupConflict && (
-                  <InlineMessage>{strings.orgAdmin.selfSignupSsoConflict(orgLabel)}</InlineMessage>
-                )}
-
-                <TextField help={strings.help.acceptedEmailDomain}
-                  label={strings.orgAdmin.autoAcceptEmailDomain}
-                  value={autoAcceptEmailDomain}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setAutoAcceptEmailDomain(next);
-                  }}
-                  placeholder="acme.com"
-                />
-
-                <LabeledSelect help={strings.help.externalUserPolicy}
-                  label={strings.orgAdmin.externalUserPolicy}
-                  value={externalUserPolicy}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setExternalUserPolicy(next as ExternalUserPolicy);
-                  }}
-                  options={[{ value: "disabled", label: strings.orgAdmin.externalUserPolicyDisabled(orgLabel) }, { value: "org_domain_only", label: strings.orgAdmin.externalUserPolicyDomainOnly }, { value: "anyone", label: strings.orgAdmin.externalUserPolicyAnyone }]}
-                  placeholder={null}
-                />
-
-                <ToggleField help={strings.help.allowRelaxedChildProjectCreation}
-                  label={strings.orgAdmin.allowRelaxedChildProjectCreation}
-                  checked={allowRelaxedChildProjectCreation}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setAllowRelaxedChildProjectCreation(next);
-                  }}
-                />
-
-                <ToggleField help={strings.help.forceChangeRequestForLinks}
-                  label={strings.orgAdmin.forceRequireChangeRequestForApprovedLinks}
-                  checked={forceRequireCrForLinks}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setForceRequireCrForLinks(next);
-                  }}
-                />
-
-                <ToggleField help={strings.help.allowImportedApprovalState}
-                  label={strings.orgAdmin.allowImportedApprovalState}
-                  checked={allowImportedApprovalState}
-                  onChange={(next) => {
-                    advancedDirtyRef.current.security = true;
-                    setAllowImportedApprovalState(next);
-                  }}
-                />
-
-                {/* AI approval via MCP (docs/decisions.md) */}
-                <ToggleField help={strings.help.orgAllowAiApprovals}
-                  label={strings.orgAdmin.allowAiApprovals}
-                  checked={allowAiApprovals}
-                  onChange={(next) => {
-                    if (next) {
-                      setAiApprovalsAckChecked(false);
-                      setAiApprovalsAckPending(true);
-                    } else {
-                      advancedDirtyRef.current.security = true;
-                      setAllowAiApprovals(false);
-                    }
-                  }}
-                />
-
-                <InlineMessage>{advancedError}</InlineMessage>
-                <button
-                  className="btn btn-primary"
-                  onClick={() => void saveAdvanced("security")}
-                  disabled={selfSignupConflict}
-                  style={{ alignSelf: "flex-start" }}
+              <CollapsibleSection sectionKey="orgAdmin.security" title={strings.orgAdmin.securityTitle} headingActions>
+                <SettingsForm
+                  dirty={advancedChanged.security && !selfSignupConflict} onSave={() => saveAdvanced("security")}
+                  successMessage={strings.orgAdmin.advancedSaved} saveName={strings.orgAdmin.saveAdvanced}
                 >
-                  {strings.orgAdmin.saveAdvanced}
-                </button>
+                  <ToggleField help={strings.help.requireTwoFactor(orgLabel)}
+                    label={strings.orgAdmin.require2fa}
+                    checked={require2fa}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setRequire2fa(next);
+                    }}
+                  />
+
+                  <ToggleField help={strings.help.allowSelfSignup(orgLabel)}
+                    label={strings.orgAdmin.allowSelfSignup}
+                    checked={allowSelfSignup}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setAllowSelfSignup(next);
+                    }}
+                  />
+
+                  {selfSignupConflict && (
+                    <InlineMessage>{strings.orgAdmin.selfSignupSsoConflict(orgLabel)}</InlineMessage>
+                  )}
+
+                  <TextField help={strings.help.acceptedEmailDomain}
+                    label={strings.orgAdmin.autoAcceptEmailDomain}
+                    value={autoAcceptEmailDomain}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setAutoAcceptEmailDomain(next);
+                    }}
+                    placeholder="acme.com"
+                  />
+
+                  <LabeledSelect help={strings.help.externalUserPolicy}
+                    label={strings.orgAdmin.externalUserPolicy}
+                    value={externalUserPolicy}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setExternalUserPolicy(next as ExternalUserPolicy);
+                    }}
+                    options={[{ value: "disabled", label: strings.orgAdmin.externalUserPolicyDisabled(orgLabel) }, { value: "org_domain_only", label: strings.orgAdmin.externalUserPolicyDomainOnly }, { value: "anyone", label: strings.orgAdmin.externalUserPolicyAnyone }]}
+                    placeholder={null}
+                  />
+
+                  <ToggleField help={strings.help.allowRelaxedChildProjectCreation}
+                    label={strings.orgAdmin.allowRelaxedChildProjectCreation}
+                    checked={allowRelaxedChildProjectCreation}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setAllowRelaxedChildProjectCreation(next);
+                    }}
+                  />
+
+                  <ToggleField help={strings.help.forceChangeRequestForLinks}
+                    label={strings.orgAdmin.forceRequireChangeRequestForApprovedLinks}
+                    checked={forceRequireCrForLinks}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setForceRequireCrForLinks(next);
+                    }}
+                  />
+
+                  <ToggleField help={strings.help.allowImportedApprovalState}
+                    label={strings.orgAdmin.allowImportedApprovalState}
+                    checked={allowImportedApprovalState}
+                    onChange={(next) => {
+                      advancedDirtyRef.current.security = true;
+                      setAllowImportedApprovalState(next);
+                    }}
+                  />
+
+                  {/* AI approval via MCP (docs/decisions.md) */}
+                  <ToggleField help={strings.help.orgAllowAiApprovals}
+                    label={strings.orgAdmin.allowAiApprovals}
+                    checked={allowAiApprovals}
+                    onChange={(next) => {
+                      if (next) {
+                        setAiApprovalsAckChecked(false);
+                        setAiApprovalsAckPending(true);
+                      } else {
+                        advancedDirtyRef.current.security = true;
+                        setAllowAiApprovals(false);
+                      }
+                    }}
+                  />
+                </SettingsForm>
               </CollapsibleSection>
             )}
 
             {advanced && (
               <CollapsibleSection sectionKey="orgAdmin.pats" title={strings.orgAdmin.pats}>
-                <div className="row" style={{ alignItems: "flex-end", gap: "var(--space-3)" }}>
-                  <TextField help={strings.help.patMaxLifetime}
-                    label={strings.orgAdmin.patMaxLifetime}
-                    value={patMaxLifetimeDays}
-                    onChange={(next) => {
-                      advancedDirtyRef.current.pats = true;
-                      setPatMaxLifetimeDays(next);
-                    }}
-                    inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
-                  />
-                  <button className="btn btn-primary" onClick={() => void saveAdvanced("pats")}>
-                    {strings.orgAdmin.savePatLifetime}
-                  </button>
-                </div>
-                <InlineMessage>{advancedError}</InlineMessage>
+                <HeadedSection title={strings.orgAdmin.patLifetimeHeading}>
+                  <SettingsForm
+                    dirty={advancedChanged.pats} onSave={() => saveAdvanced("pats")} successMessage={strings.orgAdmin.advancedSaved}
+                    saveName={strings.orgAdmin.savePatLifetime}
+                  >
+                    <TextField help={strings.help.patMaxLifetime}
+                      label={strings.orgAdmin.patMaxLifetime}
+                      value={patMaxLifetimeDays}
+                      onChange={(next) => {
+                        advancedDirtyRef.current.pats = true;
+                        setPatMaxLifetimeDays(next);
+                      }}
+                      inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
+                    />
+                  </SettingsForm>
+                </HeadedSection>
 
                   <SortedDirectoryTable
                     ariaLabel={strings.orgAdmin.pats}

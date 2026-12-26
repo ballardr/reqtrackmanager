@@ -56,6 +56,7 @@ from app.modules.architecture.state_machine_svg import render_state_machine
 from app.modules.architecture.symbol_routes import SVG_HEADERS
 from app.modules.architecture.visibility import Viewer
 from app.services import lifecycle_parts, report_images
+from app.services.ended_filter import shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -118,14 +119,18 @@ def add_state_machine_routes(router: APIRouter) -> None:
         tag_filter: TagFilter = Depends(), current_user: User = Depends(view), db: Session = Depends(get_db),
         project_scope: ProjectScope = Depends(),
     ):
-        """The project's state machine diagrams (whose element the caller may read); archived ones only with
-        `include_archived`."""
+        """The project's state machine diagrams (whose element the caller may read); ended ones only with
+        `include_archived` or a status filter naming an ended state."""
         request_project = project_or_404(db, project_id)
         viewer = Viewer.of_user(current_user, request_project)
 
         def rows_for(pid: uuid.UUID) -> list[StateMachineDiagramOut]:
             found = machines.filter_state_machines(
-                machines.list_state_machines(db, viewer, pid, include_archived=include_archived),
+                machines.list_state_machines(
+                    db, viewer, pid, include_archived=shows_ended(
+                        STATE_MACHINE_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+                    ),
+                ),
                 status_=status_filter.value if status_filter else None, open_only=open_only, search=search, element_id=element_id,
             )
             return machines.state_machine_outs(db, tag_filter.keep(db, pid, STATE_MACHINE_ARTEFACT_TYPE, found), viewer)

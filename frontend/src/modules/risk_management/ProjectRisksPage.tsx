@@ -64,6 +64,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 type View = "register" | "matrix";
 
@@ -148,6 +149,7 @@ export function ProjectRisksPage() {
   const [overdueOnly, setOverdueOnly] = useUrlFlag("overdue");
   const [untreatedOnly, setUntreatedOnly] = useUrlFlag("untreated");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("risks", RISK_SORT_KEYS, "code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -172,7 +174,7 @@ export function ProjectRisksPage() {
     if (!projectId) return;
     let active = true;
     riskApi
-      .list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+      .list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
       .then((list) => {
         if (!active) return;
         setRisks(list);
@@ -184,7 +186,7 @@ export function ProjectRisksPage() {
     return () => {
       active = false;
     };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   /** The register's filters by the names its export takes; the server applies the same rules the page does. */
   function filterParams(): URLSearchParams {

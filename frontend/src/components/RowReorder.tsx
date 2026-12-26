@@ -155,6 +155,8 @@ export function RowReorder({
   const slotsRef = useRef<ReorderSlot[]>([]);
   const [line, setLine] = useState<LineBox | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  /** The words for the row just picked up, spoken once its arrow keys are heard. */
+  const pickedUp = useRef("");
 
   const slotsOf = (id: string): ReorderSlot[] => {
     const { rows: current, nest: canNest, allowParent: allow, allowSlot: allowAt } = live.current;
@@ -213,6 +215,14 @@ export function RowReorder({
     return () => moving.forEach((e) => e.classList.remove("row-reorder__moving"));
   }, [activeId, rows]);
 
+  // The drag library starts listening for arrow keys in a timer it sets as the row is picked up. This one is set after it,
+  // so the row is announced as movable only when a key press moves it.
+  useEffect(() => {
+    if (!activeId) return undefined;
+    const timer = setTimeout(() => setAnnouncement(pickedUp.current));
+    return () => clearTimeout(timer);
+  }, [activeId]);
+
   const coordinateGetter: KeyboardCoordinateGetter = (event, { currentCoordinates }) => {
     const key = ARROW[event.code];
     const id = activeRef.current;
@@ -242,11 +252,9 @@ export function RowReorder({
     choose(null, null);
     setActiveId(id);
     const { nest: canNest, labelOf: name } = live.current;
-    setAnnouncement(
-      `Picked up ${name(id)}. ${keyboard
-        ? `Use Up and Down to choose where it goes${canNest ? ", Right and Left to change its parent" : ""}. Space drops it and Escape cancels.`
-        : "Drag to the place it should go."}`,
-    );
+    pickedUp.current = `Picked up ${name(id)}. ${keyboard
+      ? `Use Up and Down to choose where it goes${canNest ? ", Right and Left to change its parent" : ""}. Space drops it and Escape cancels.`
+      : "Drag to the place it should go."}`;
   }
 
   function onDragMove(event: DragMoveEvent) {

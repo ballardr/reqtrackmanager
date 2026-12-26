@@ -94,7 +94,9 @@ An organisation has **one report look**. On **Branding & defaults**, set the log
 
 The header title and the company details on **Organisation details** use the platform's values until the organisation sets its own. An empty field shows the platform value as its placeholder, so emptying a field and saving returns to it. The logo and the login page background are files: **Remove** appears while the organisation has its own, and the platform picture is shown dimmed when it has none.
 
-Each **Save** button under **Email**, **Security** (including **Save token lifetime**) and **Organisation resources → Reports → Configuration** saves only the settings on its own page; an unsaved change on another page is neither saved nor lost.
+### Saving settings
+
+Settings that belong together share one **Save**, at the right of their heading, which is unavailable until something changes. It stores only its own group; an unsaved change in another group is neither saved nor lost. A group taller than one and a half windows has a second **Save** beneath it. A single switch, a picture and an action on one row (an exemption, a module switch) take effect at once.
 
 ## Tags
 

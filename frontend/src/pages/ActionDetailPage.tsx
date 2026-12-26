@@ -24,13 +24,26 @@ import { PrincipalBadge } from "../components/PrincipalBadge";
 import { Spinner } from "../components/Spinner";
 import { useAuth } from "../context/AuthContext";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
+import { toErrorMessage } from "../context/ToastContext";
 import { RecordHeader } from "../components/RecordHeader";
 import { lifecycleSteps } from "../components/lifecycleSteps";
 import { ActionFields } from "../components/ActionFields";
 import { ActionResultsCard } from "../components/ActionResultsCard";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
+import { SettingsForm } from "../components/SettingsForm";
+import { anyChanged } from "../utils/anyChanged";
+
+/** The fields of an action as the page edits them. */
+interface ActionForm { title: string; description: string; actionTypeId: string; assignee: PrincipalRef | null; dueDate: string }
+
+/** @param action The stored action. @returns Its fields as the page edits them. */
+function storedForm(action: RequirementAction): ActionForm {
+  return {
+    title: action.title, description: action.description, actionTypeId: action.action_type_id,
+    assignee: principalRef(action.assignee), dueDate: action.due_date ?? "",
+  };
+}
 
 /**
  * Detail view for a single requirement action: its fields, the result recorded for each requirement it serves
@@ -42,7 +55,6 @@ export function ActionDetailPage() {
   const strings = useStrings();
   const { projectId, actionId } = useParams<{ projectId: string; actionId: string }>();
   const { user } = useAuth();
-  const { showToast } = useToast();
   const [action, setAction] = useState<RequirementAction | null>(null);
   const [actionTypes, setActionTypes] = useState<ActionTypeDefinition[]>([]);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
@@ -50,10 +62,7 @@ export function ActionDetailPage() {
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
 
-  const [form, setForm] = useState<{
-    title: string; description: string; actionTypeId: string; assignee: PrincipalRef | null; dueDate: string;
-  }>({ title: "", description: "", actionTypeId: "", assignee: null, dueDate: "" });
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [form, setForm] = useState<ActionForm>({ title: "", description: "", actionTypeId: "", assignee: null, dueDate: "" });
   // Guards `form` against `reload()`, which runs after every unrelated mutation on this page (comment, file upload,
   // requirement link) and is not awaited, so it can still be in flight when the form is edited and saved and would
   // reset the edit to its last-saved value before Save is clicked (the race `advancedDirtyRef` in OrgAdminPage.tsx
@@ -79,10 +88,7 @@ export function ActionDetailPage() {
     setComments(comm);
     setFiles(fls);
     if (!formDirtyRef.current) {
-      setForm({
-        title: a.title, description: a.description, actionTypeId: a.action_type_id,
-        assignee: principalRef(a.assignee), dueDate: a.due_date ?? "",
-      });
+      setForm(storedForm(a));
     }
   }
 
@@ -113,21 +119,15 @@ export function ActionDetailPage() {
   }, [projectId]);
 
   async function save() {
-    setSaveError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
-        title: form.title,
-        description: form.description,
-        action_type_id: form.actionTypeId,
-        assignee: form.assignee,
-        due_date: form.dueDate || null,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("action", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
+    await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
+      title: form.title,
+      description: form.description,
+      action_type_id: form.actionTypeId,
+      assignee: form.assignee,
+      due_date: form.dueDate || null,
+    });
+    formDirtyRef.current = false;
+    await reload();
   }
 
   async function uploadFile(file: File) {
@@ -214,23 +214,22 @@ export function ActionDetailPage() {
       />
 
           <DetailCard>
-            <ActionFields
-              values={form}
-              onChange={(v) => updateForm(() => v)}
-              actionTypes={actionTypes}
-              orgUsers={orgUsers}
-              organizationId={organizationId}
-              projectId={projectId}
-              disabled={isWithdrawn}
-              assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
-              archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
-            />
-            {saveError && <div style={{ color: "var(--color-danger)" }}>{saveError}</div>}
-            {!isWithdrawn && (
-              <button className="btn btn-primary" onClick={save} style={{ alignSelf: "flex-start" }}>
-                {strings.common.save}
-              </button>
-            )}
+            <SettingsForm
+              dirty={anyChanged([[form, storedForm(action)]])} onSave={save} readOnly={isWithdrawn}
+              successMessage={strings.mutation.success("action", strings.mutation.past.save)}
+            >
+              <ActionFields
+                values={form}
+                onChange={(v) => updateForm(() => v)}
+                actionTypes={actionTypes}
+                orgUsers={orgUsers}
+                organizationId={organizationId}
+                projectId={projectId}
+                disabled={isWithdrawn}
+                assigneeDisplay={savedPrincipalDisplay(form.assignee, action.assignee)}
+                archivedAssignee={<PrincipalBadge principal={action.assignee} placeholder={strings.reviews.unassigned} />}
+              />
+            </SettingsForm>
           </DetailCard>
 
           {projectId && (

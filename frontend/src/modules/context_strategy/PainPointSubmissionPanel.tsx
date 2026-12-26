@@ -58,6 +58,7 @@ export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: stri
   if (settings === null) return <Spinner />;
   return (
     <div className="stack">
+      {/* acts-at-once: the one setting of its panel */}
       <LabeledSelect
         help={CONTEXT_STRATEGY_HELP.painPointSubmissionProject}
         label="Who can submit a Pain Point"
@@ -104,6 +105,7 @@ export function OrgPainPointSubmissionPanel({ orgId }: { orgId: string }) {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (settings === null) return <Spinner />;
   return (
+    // acts-at-once: the one setting of its panel
     <LabeledSelect
       help={CONTEXT_STRATEGY_HELP.painPointSubmission}
       label="Who can submit a Pain Point by default"

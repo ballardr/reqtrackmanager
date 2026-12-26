@@ -333,6 +333,31 @@ export const CreateWithTheStartingModules: Story = {
   },
 };
 
+/** Resolves the Modules step's preview a story holds back. */
+let releaseCreationModules: (creation: unknown) => void = () => {};
+
+/** Until it is known whether there is a Modules step, the main button is unavailable, so it cannot turn from Create into Next under a click. */
+export const CreateWaitsUntilTheStepsAreKnown: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    const pending = new Promise<unknown>((resolve) => { releaseCreationModules = resolve; });
+    spyOn(api, "post").mockImplementation(async (path: string) => (path.endsWith("/creation-modules") ? pending : { id: "new-project" }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(within(document.body).getByRole("dialog", { name: "New project" }));
+    await userEvent.type(await dialog.findByLabelText("Name"), "Early");
+    const early = dialog.getByRole("button", { name: "Create" });
+    await expect(early).toBeDisabled();
+    releaseCreationModules(CREATION_MODULES);
+    const next = await waitFor(() => { const button = dialog.getByRole("button", { name: "Next" }); expect(button).toBeEnabled(); return button; });
+    await expect(next).not.toBe(early);
+    await expect(dialog.getByRole("button", { name: "Create" })).toBeEnabled();
+  },
+};
+
 /** A creator who may not choose modules sees no steps, and Create is the one primary button. */
 export const NoModulesStepWithoutTheRightToChoose: Story = {
   beforeEach: () => {

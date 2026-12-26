@@ -48,7 +48,7 @@ from app.services.list_sort import apply_direction, code_order_columns, instant,
 from app.services.lookups import present, project_or_404
 from app.services.principals import principal_columns, principal_labels, principal_ref, validate_principal
 from app.services.rbac import lock_project_for_update, lock_row_for_update
-from app.services.requirement_state import END_REQUIREMENT_STATUSES
+from app.services.requirement_state import live_requirement
 from app.services.requirement_types import matching_type_row_ids, resolve_requirement_type
 from app.services.requirement_types import type_names as requirement_type_names
 
@@ -562,7 +562,7 @@ class FilteredRows:
     Attributes:
         rows: The matching rows (the requested page when `limit` was given), in the requested order.
         total: How many rows match the filters, before paging.
-        unfiltered: How many requirements the project has before any filter beyond archived visibility.
+        unfiltered: How many requirements the project has before any filter beyond whether ended ones are listed.
     """
 
     rows: list[ListRow]
@@ -578,7 +578,7 @@ class FilteredRequirements:
         requirements: The matching requirements, in component/category order when asked.
         prefetch: The lookups for exactly those rows (versions, people, counts); empty when the caller asked
             for none (`prefetch=False`).
-        unfiltered: How many requirements the project has before any filter beyond archived visibility.
+        unfiltered: How many requirements the project has before any filter beyond whether ended ones are listed.
     """
 
     requirements: list[Requirement]
@@ -736,6 +736,8 @@ def filter_requirement_rows(
         HTTPException: 500 if a requirement has no current version (broken data).
     """
     conditions = [Requirement.project_id == project_id]
+    if filters.open_only:
+        conditions.append(live_requirement())
     unfiltered = db.scalar(select(func.count()).select_from(Requirement).where(*conditions)) or 0
 
     if filters.is_completed is not None:
@@ -783,8 +785,6 @@ def filter_requirement_rows(
         ))
     if filters.status:
         conditions.append(RequirementVersion.status == filters.status)
-    if filters.open_only:
-        conditions.append(RequirementVersion.status.notin_(END_REQUIREMENT_STATUSES))
     if filters.search:
         needle = filters.search.lower()
         conditions.append(or_(

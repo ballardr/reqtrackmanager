@@ -94,7 +94,7 @@ export function ProjectRequestsPage() {
     if (!projectId) return;
     try {
       setRequests(await projectRequestApi.list(projectId, {
-        include_archived: filters.includeArchived, scoring_model: filters.requestedModels,
+        include_archived: filters.listEnded, scoring_model: filters.requestedModels,
         ...tagFilter.listFilters, project_scope: projectScope.scope,
       }));
       setLoadError(null);
@@ -103,7 +103,7 @@ export function ProjectRequestsPage() {
     }
   }
 
-  useLoadOnChange(reload, [projectId, filters.includeArchived, filters.requestedModels.join(","), tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reload, [projectId, filters.listEnded, filters.requestedModels.join(","), tagFilter.query, projectScope.scope]);
 
   async function create(values: RequestFormValues, quickLinks: Parameters<typeof commitQuickLinks>[1], tags: string[]) {
     if (!projectId) return;

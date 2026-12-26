@@ -110,7 +110,7 @@ def test_the_server_admin_flag_opens_nothing_inside_an_organisation(client, admi
 
 def test_a_server_administrator_who_is_a_member_gains_no_approval_right(client, admin_token):
     from app.modules.decisions.models import Decision
-    from app.modules.decisions.service import propose_decision, submit_decision_for_review
+    from app.modules.decisions.service import submit_decision_for_review
     from app.modules.decisions.tests.test_decisions_api import _base
     from app.modules.decisions.tests.test_decisions_workflow import (
         _create_decision,
@@ -136,7 +136,6 @@ def test_a_server_administrator_who_is_a_member_gains_no_approval_right(client, 
     try:
         decision = db.get(Decision, decision_id)
         assert decision is not None
-        propose_decision(db, decision, owner_id)
         submit_decision_for_review(db, decision, owner_id)
         db.commit()
     finally:

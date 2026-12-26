@@ -1,7 +1,12 @@
 /**
  * Module: components/headingActionsContext
  *
- * The context behind `headingActions.tsx`, kept apart so that file exports only components (Fast Refresh).
+ * The contexts through which a heading row offers places to what stands beneath it, kept apart from the components so
+ * those files export only components (Fast Refresh): `HeadingActionsContext` for a list's Add control
+ * (`headingActions.tsx`) and `SaveSlotContext` for a settings group's Save (`SettingsForm`).
+ *
+ * Design decisions: the two are separate because a list changes its own heading when a card offers it a place, while
+ * every heading can offer a place for Save without affecting the lists inside it.
  */
 import { createContext, useContext } from "react";
 
@@ -12,3 +17,6 @@ export const HeadingActionsContext = createContext<{ target: HTMLElement | null 
 export function useHasHeadingActions(): boolean {
   return useContext(HeadingActionsContext) !== null;
 }
+
+/** The heading's place for Save: `null` when no heading offers one; `target` is `null` until the element is mounted. */
+export const SaveSlotContext = createContext<{ target: HTMLElement | null } | null>(null);

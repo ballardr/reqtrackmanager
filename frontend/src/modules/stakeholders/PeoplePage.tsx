@@ -32,6 +32,8 @@ import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectEnabledModules } from "../../hooks/useProjectEnabledModules";
+import { useUrlText } from "../../hooks/useUrlFilter";
+import { showsEnded } from "../../utils/endedFilter";
 import { projectPersonaApi, projectStakeholderApi, projectStakeholderGroupApi } from "./api";
 import { createStakeholderWithGroups } from "./createStakeholder";
 import { PeopleKindIcon } from "./PeopleKindIcon";
@@ -90,6 +92,8 @@ export function PeoplePage() {
   const [data, setData] = useState<"loading" | "ready">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [statusFilter] = useUrlText("status");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const [includeHidden, setIncludeHidden] = useState(false);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -111,9 +115,9 @@ export function PeoplePage() {
       const mine = ++loadSeq.current;
       const on = (k: PeopleKind) => enabled.includes(k);
       Promise.all([
-        on("persona") ? projectPersonaApi.list(projectId, { include_archived: includeArchived, include_hidden: includeHidden, ...tagFilter.listFilters, project_scope: projectScope.scope }) : [],
+        on("persona") ? projectPersonaApi.list(projectId, { include_archived: listEnded, include_hidden: includeHidden, ...tagFilter.listFilters, project_scope: projectScope.scope }) : [],
         on("persona") ? projectPersonaApi.listTypes(projectId) : [],
-        on("stakeholder") ? projectStakeholderApi.list(projectId, { include_archived: includeArchived, include_hidden: includeHidden, ...tagFilter.listFilters, project_scope: projectScope.scope }) : [],
+        on("stakeholder") ? projectStakeholderApi.list(projectId, { include_archived: listEnded, include_hidden: includeHidden, ...tagFilter.listFilters, project_scope: projectScope.scope }) : [],
         on("stakeholder") ? projectStakeholderApi.listTypes(projectId) : [],
         on("group") ? projectStakeholderGroupApi.list(projectId, { ...tagFilter.listFilters, project_scope: projectScope.scope }).catch(() => [] as StakeholderGroup[]) : [],
       ])
@@ -131,7 +135,7 @@ export function PeoplePage() {
           if (mine === loadSeq.current) setLoadError(toErrorMessage(err, NOT_AVAILABLE));
         });
     },
-    [projectId, loaded, enabledKey, includeArchived, includeHidden, refreshKey, tagFilter.query, projectScope.scope],
+    [projectId, loaded, enabledKey, listEnded, includeHidden, refreshKey, tagFilter.query, projectScope.scope],
   );
 
   useLoadOnChange(

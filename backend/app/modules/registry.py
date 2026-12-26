@@ -31,9 +31,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session
 
 from app import lookup_cache
-from app.models.stale_policy import ALL_TYPES
 from app.config import get_settings
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.models.stale_policy import ALL_TYPES
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
     ApprovalGateDefinition,
@@ -65,6 +65,14 @@ from app.services import reading_terms
 if TYPE_CHECKING:
     from alembic.config import Config
     from app.models.file import FileAsset
+    from app.models.module import (
+        OrganizationModuleEnablement,
+        OrganizationModuleEntitlement,
+        OrganizationModuleSubComponentDefault,
+        ProjectModuleEnablement,
+        ProjectModuleSubComponentEnablement,
+        ServerModuleDefault,
+    )
     from app.models.organization import Organization
     from app.models.project import Project
     from app.models.user import User
@@ -161,21 +169,19 @@ def prefetch_project_module_state(db: Session, project_ids: Collection[uuid.UUID
         select(Project.id, Project.organization_id).where(Project.id.in_(ids))
     ).all():
         memo[("_project_organization_id", (project_id,), ())] = organization_id
-    module_rows = {
-        (row.project_id, row.module_key): row
-        for row in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id.in_(ids)))
-    }
-    sub_rows = {
-        (row.project_id, row.module_key, row.subcomponent_key): row
-        for row in db.scalars(select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id.in_(ids)))
-    }
-    for definition in get_module_registry().values():
-        for project_id in ids:
-            memo[("_project_module_override", (project_id, definition.key), ())] = module_rows.get((project_id, definition.key))
-            for sub in definition.sub_components:
-                memo[("_project_subcomponent_override", (project_id, definition.key, sub.key), ())] = sub_rows.get(
-                    (project_id, definition.key, sub.key)
-                )
+    modules: dict[uuid.UUID, dict[str, ProjectModuleEnablement]] = {project_id: {} for project_id in ids}
+    for module_row in db.scalars(  # query-order-ok: fills a memo keyed by project
+        select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id.in_(ids))
+    ):
+        modules[module_row.project_id][module_row.module_key] = module_row
+    subs: dict[uuid.UUID, dict[tuple[str, str], ProjectModuleSubComponentEnablement]] = {project_id: {} for project_id in ids}
+    for sub_row in db.scalars(  # query-order-ok: fills a memo keyed by project
+        select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id.in_(ids))
+    ):
+        subs[sub_row.project_id][(sub_row.module_key, sub_row.subcomponent_key)] = sub_row
+    for project_id in ids:
+        memo[("_project_module_rows", (project_id,), ())] = modules[project_id]
+        memo[("_project_subcomponent_rows", (project_id,), ())] = subs[project_id]
 
 
 @dataclass(frozen=True)
@@ -3134,11 +3140,14 @@ class StateAccess:
             refuses.
         version_id: `version_id(db, record_id)` is the id of the record's current version before a move (a versioned type),
             or `None`; Reinstate restores that content.
+        project_id: `project_id(db, record_id)` is the project that owns the record, for a type whose table has neither a
+            `project_id` nor an `organization_id` column because the record is part of another one.
     """
 
     current: Callable[[Session, uuid.UUID], str | None]
     move: Callable[[Session, User, uuid.UUID, str, str | None], None]
     version_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
+    project_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
 
 
 STATE_KIND_DRAFT = "draft"
@@ -4502,6 +4511,40 @@ def get_module(module_key: str) -> ModuleDefinition | None:
     return get_module_registry().get(module_key)
 
 
+# A page asks for the state of every module at once, so each tier below is read whole, in one statement for all the
+# modules, and shared by the questions that follow. The mappings are kept, so a caller never changes one.
+
+
+@lookup_memo
+def _organization_entitlements(db: Session, organization_id: uuid.UUID) -> Mapping[str, OrganizationModuleEntitlement]:
+    """The organisation's own `OrganizationModuleEntitlement` rows by module key."""
+    from app.models.module import OrganizationModuleEntitlement
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleEntitlement).where(OrganizationModuleEntitlement.organization_id == organization_id)
+    )
+    return {row.module_key: row for row in rows}
+
+
+@lookup_memo
+def _organization_module_rows(db: Session, organization_id: uuid.UUID) -> Mapping[str, OrganizationModuleEnablement]:
+    """The organisation's own `OrganizationModuleEnablement` rows by module key."""
+    from app.models.module import OrganizationModuleEnablement
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleEnablement).where(OrganizationModuleEnablement.organization_id == organization_id)
+    )
+    return {row.module_key: row for row in rows}
+
+
+@lookup_memo
+def _server_module_defaults(db: Session) -> Mapping[str, ServerModuleDefault]:
+    """The server's `ServerModuleDefault` rows by module key. A module without one falls to its own `default_enabled`."""
+    from app.models.module import ServerModuleDefault
+
+    return {row.module_key: row for row in db.scalars(select(ServerModuleDefault))}  # query-order-ok: a mapping by unique key
+
+
 @lookup_memo
 def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str) -> bool:
     """Resolves whether `organization_id` is entitled to use `module_key` (the
@@ -4521,15 +4564,9 @@ def is_module_entitled(db: Session, organization_id: uuid.UUID, module_key: str)
     # Deferred import: avoids an unnecessary top-level coupling for a registry
     # whose other functions do not need `app.models.organization`.
     from app.models.enums import ModuleEntitlementPolicy
-    from app.models.module import OrganizationModuleEntitlement
     from app.models.organization import ServerSettings
 
-    override = db.scalar(
-        select(OrganizationModuleEntitlement).where(
-            OrganizationModuleEntitlement.organization_id == organization_id,
-            OrganizationModuleEntitlement.module_key == module_key,
-        )
-    )
+    override = _organization_entitlements(db, organization_id).get(module_key)
     if override is not None:
         return override.entitled
 
@@ -4564,30 +4601,13 @@ def is_module_enabled(db: Session, organization_id: uuid.UUID, module_key: str) 
     if not is_module_entitled(db, organization_id, module_key):
         return False
 
-    from app.models.module import OrganizationModuleEnablement
-
-    override = db.scalar(
-        select(OrganizationModuleEnablement).where(
-            OrganizationModuleEnablement.organization_id == organization_id,
-            OrganizationModuleEnablement.module_key == module_key,
-        )
-    )
+    override = _organization_module_rows(db, organization_id).get(module_key)
     if override is not None:
         return override.enabled
-    server_default = _server_module_default(db, module_key)
+    server_default = _server_module_defaults(db).get(module_key)
     if server_default is not None:
         return server_default.org_enabled
     return definition.default_enabled
-
-
-@lookup_memo
-def _server_module_default(db: Session, module_key: str):
-    """Returns the `ServerModuleDefault` row for `module_key`, or `None` when
-    the server has no explicit default for it (the registry's own
-    `default_enabled` then applies)."""
-    from app.models.module import ServerModuleDefault
-
-    return db.scalar(select(ServerModuleDefault).where(ServerModuleDefault.module_key == module_key))
 
 
 @lookup_memo
@@ -4614,47 +4634,50 @@ def resolve_default_project_enabled(db: Session, organization_id: uuid.UUID, mod
     if definition is None:
         return False
 
-    from app.models.module import OrganizationModuleEnablement
-
-    row = db.scalar(
-        select(OrganizationModuleEnablement).where(
-            OrganizationModuleEnablement.organization_id == organization_id,
-            OrganizationModuleEnablement.module_key == module_key,
-        )
-    )
+    row = _organization_module_rows(db, organization_id).get(module_key)
     if row is not None:
         return row.default_project_enabled
-    server_default = _server_module_default(db, module_key)
+    server_default = _server_module_defaults(db).get(module_key)
     if server_default is not None:
         return server_default.project_default_enabled
     return definition.default_enabled
 
 
 @lookup_memo
-def _project_module_override(db: Session, project_id: uuid.UUID, module_key: str):
-    """The project's own `ProjectModuleEnablement` row for `module_key`, or `None`."""
+def _project_module_rows(db: Session, project_id: uuid.UUID) -> Mapping[str, ProjectModuleEnablement]:
+    """The project's own `ProjectModuleEnablement` rows by module key."""
     from app.models.module import ProjectModuleEnablement
 
-    return db.scalar(
-        select(ProjectModuleEnablement).where(
-            ProjectModuleEnablement.project_id == project_id,
-            ProjectModuleEnablement.module_key == module_key,
-        )
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == project_id)
     )
+    return {row.module_key: row for row in rows}
 
 
 @lookup_memo
-def _project_subcomponent_override(db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str):
-    """The project's own `ProjectModuleSubComponentEnablement` row for one sub-component, or `None`."""
+def _project_subcomponent_rows(
+    db: Session, project_id: uuid.UUID,
+) -> Mapping[tuple[str, str], ProjectModuleSubComponentEnablement]:
+    """The project's own `ProjectModuleSubComponentEnablement` rows by (module key, sub-component key)."""
     from app.models.module import ProjectModuleSubComponentEnablement
 
-    return db.scalar(
-        select(ProjectModuleSubComponentEnablement).where(
-            ProjectModuleSubComponentEnablement.project_id == project_id,
-            ProjectModuleSubComponentEnablement.module_key == module_key,
-            ProjectModuleSubComponentEnablement.subcomponent_key == subcomponent_key,
-        )
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(ProjectModuleSubComponentEnablement).where(ProjectModuleSubComponentEnablement.project_id == project_id)
     )
+    return {(row.module_key, row.subcomponent_key): row for row in rows}
+
+
+@lookup_memo
+def _organization_subcomponent_rows(
+    db: Session, organization_id: uuid.UUID,
+) -> Mapping[tuple[str, str], OrganizationModuleSubComponentDefault]:
+    """The organisation's own `OrganizationModuleSubComponentDefault` rows by (module key, sub-component key)."""
+    from app.models.module import OrganizationModuleSubComponentDefault
+
+    rows = db.scalars(  # query-order-ok: a mapping by unique key
+        select(OrganizationModuleSubComponentDefault).where(OrganizationModuleSubComponentDefault.organization_id == organization_id)
+    )
+    return {(row.module_key, row.subcomponent_key): row for row in rows}
 
 
 @lookup_memo
@@ -4710,7 +4733,7 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
     if not is_module_enabled(db, organization_id, module_key):
         return False
 
-    project_override = _project_module_override(db, project_id, module_key)
+    project_override = _project_module_rows(db, project_id).get(module_key)
     # Floor already confirmed True above — a project's own choice is
     # symmetric from here: it may widen past the organisation's own
     # `default_project_enabled`, or narrow below it, either way.
@@ -4838,15 +4861,7 @@ def resolve_org_subcomponent_state(
     if subcomponent is None:
         return None
 
-    from app.models.module import OrganizationModuleSubComponentDefault
-
-    row = db.scalar(
-        select(OrganizationModuleSubComponentDefault).where(
-            OrganizationModuleSubComponentDefault.organization_id == organization_id,
-            OrganizationModuleSubComponentDefault.module_key == module_key,
-            OrganizationModuleSubComponentDefault.subcomponent_key == subcomponent_key,
-        )
-    )
+    row = _organization_subcomponent_rows(db, organization_id).get((module_key, subcomponent_key))
     if row is not None:
         return row.enabled, row.default_project_enabled
     return subcomponent.default_enabled, subcomponent.default_enabled
@@ -4912,7 +4927,7 @@ def _project_subcomponent_in_effect(
     if definition.organization_only:
         own = True
     else:
-        project_override = _project_subcomponent_override(db, project_id, module_key, subcomponent_key)
+        project_override = _project_subcomponent_rows(db, project_id).get((module_key, subcomponent_key))
         own = project_override.enabled if project_override is not None else org_default_project_enabled
         if not own:
             hold = project_module_hold(db, project_id, module_key)

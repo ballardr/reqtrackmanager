@@ -19,9 +19,9 @@ function orgPersona(overrides: Partial<Persona> = {}): Persona {
   return buildPersona({ scope: "organization", organization_id: ORG_ID, project_id: null, effective_weight: null, weight_source: null, ...overrides });
 }
 
-function mockPanelApis(personas: Persona[]) {
+function mockPanelApis(personas: Persona[] | ((path: string) => Persona[])) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
-    if (path.startsWith(`${BASE}/personas`)) return personas;
+    if (path.startsWith(`${BASE}/personas`)) return typeof personas === "function" ? personas(path) : personas;
     if (path === `${BASE}/persona-types`) return TYPES;
     throw new Error(`Unmocked GET: ${path}`);
   });
@@ -84,3 +84,17 @@ export const CreatePersona: Story = {
 };
 
 export const DarkTheme: Story = { ...ListsOrgPersonasWithoutScopeColumn, globals: { theme: "dark" } };
+
+/** The panel holds the Status filter, so choosing Withdrawn asks the server for ended personas without Show ended. */
+export const TheWithdrawnStatusFindsWithdrawnPersonas: Story = {
+  beforeEach: () => mockPanelApis((path) => [
+    orgPersona(), ...(path.includes("include_archived=true") ? [orgPersona({ id: "persona-2", name: "Former Dispatcher", status: "withdrawn" })] : []),
+  ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Field Technician");
+    await userEvent.selectOptions(canvas.getByLabelText("Status"), "withdrawn");
+    await expect(await canvas.findByText("Former Dispatcher")).toBeInTheDocument();
+    await expect(canvas.queryByText("Field Technician")).not.toBeInTheDocument();
+  },
+};

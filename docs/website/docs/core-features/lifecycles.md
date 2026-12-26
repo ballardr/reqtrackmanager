@@ -56,6 +56,7 @@ flowchart LR
 - **Withdraw** and **Abandon** are rows of the record's actions menu, and each opens one dialog. Choose a **Reason**, add a **Note** and, for **Superseded** or **Replaced**, name the record that replaces it; for a type that has a **Supersedes** link (Decisions, Strategies, Guiding principles and Workflows), the replacing record is also linked to it with that link, so it appears in the Links panel of both records. **Revoked** takes back an approval and needs a note. Withdraw is offered only for a record in force, and Abandon only for a record that is not.
 - The reasons for Withdraw are **Superseded**, **Retired**, **Revoked** and **Other**; the reasons for Abandon are **Not needed**, **Replaced**, **Inactive** and **Other**. An organisation administrator can add names for them (for example "Obsolete" as a Retired reason) under **Organisation administration, End reasons**, and a project can hide, restore or add reasons of its own under **Project administration, End reasons**. Ended records are out of the default lists, which open on open records only.
 - A withdrawn or abandoned record is frozen, and its page says how it ended (for example "Withdrawn (Retired)") with the note and, for a withdrawn record, the date until which it can be reinstated.
+- A list leaves Withdrawn and Abandoned records out. Tick **Show ended** to add them, or set **Status** to Withdrawn or Abandoned to list only those; an export follows the same filters.
 - Each link that points at a record that ends (Withdrawn, Rejected or Abandoned) is [marked for review](links-and-traceability.md#links-to-records-that-left-force).
 - **Reinstate** returns a withdrawn record to Approved with a comment, and is offered only inside the **reinstate window**. **Restart** of a withdrawn record makes a **new draft copy** with its own code that carries the content, tags, places and every link; the withdrawn record stays as it was and names the copy as its successor.
 - The **reinstate window** is set under **Reinstate window**, beside **End reasons**, as a number of days, **Never** or **No limit**. The shortest window set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten the organisation's window but not lengthen it; with none set the default is 7 days.
@@ -85,7 +86,7 @@ flowchart LR
 
 ## Turning a state off in a project
 
-A project administrator opens **Project administration, Lifecycles**. The page lists the record types that differ from using every state; **Add record type** lists another. Each lists its optional states with a checkbox; clear one and the record moves past it. The track under the type shows the path that results.
+A project administrator opens **Project administration, Lifecycles**. The page lists the record types that differ from using every state; **Add record type** lists another. Each lists its optional states with a checkbox; clear one and the record moves past it. The track under the type shows the path that results. Changes take effect when you choose **Save** in the heading of the group, which stores every type you changed together.
 
 | Project Admin → Lifecycles: optional states per record type, each with its track |
 | --- |
@@ -97,13 +98,13 @@ A project administrator opens **Project administration, Lifecycles**. The page l
 
 ## Requiring a state in an organisation
 
-An organisation administrator opens **Organisation administration, Lifecycles**, where one **Rules** table has a row for the ban on skipping steps (**All record types**) and a row for each record type with a rule, adds a type with **Add record type**, and selects **Require** beside a state in the type's row. No project of the organisation can turn it off, and a project that had turned it off uses it again from then on; its records are not changed. The project's row shows **Required by the organisation** and cannot be edited.
+An organisation administrator opens **Organisation administration, Lifecycles**, where one **Rules** table has a row for the ban on skipping steps (**All record types**) and a row for each record type with a rule, adds a type with **Add record type**, selects **Require** beside a state in the type's row, and chooses **Save** in the heading of the table. One **Save** stores every row that was changed; if a row is refused, a message names it, the rows before it are stored, and it and the rows after it stay in the table to be saved again. No project of the organisation can turn it off, and a project that had turned it off uses it again from then on; its records are not changed. The project's row shows **Required by the organisation** and cannot be edited.
 
 | Organisation administration → Lifecycles |
 | --- |
 | ![Organisation Lifecycles page listing record types with their states and the Require setting](../../static/img/screenshots/org-admin-lifecycles.png) |
 
-To let one project keep its own choice, open the row's actions menu, select **Exempt a project**, choose the project and, if its nested projects are exempt too, **Include nested projects**. The **Exempt projects** column lists the exempt projects of the row. **Remove an exemption** in the same menu makes the requirement bind the project again.
+To let one project keep its own choice, open the row's actions menu, select **Exempt a project**, choose the project and, if its nested projects are exempt too, **Include nested projects**. The **Exempt projects** column lists the exempt projects of the row. **Remove an exemption** in the same menu makes the requirement bind the project again. Both, and **Remove record type row**, take effect at once and need no **Save**.
 
 An organisation can also require states, forbid skipping steps and require a stage workflow through a [governance profile](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#lifecycle-policy), which can be Enforced, a Default or Opt-in, and a project's page names the profile behind each requirement.
 
@@ -111,7 +112,7 @@ An organisation can also require states, forbid skipping steps and require a sta
 
 Sometimes one record needs to move past steps the project keeps on, without changing the project's settings. Skipping is **off by default**.
 
-1. A project administrator selects **Allow skipping steps** under **Project administration, Lifecycles**.
+1. A project administrator selects **Allow skipping steps** under **Project administration, Lifecycles**, then **Save**.
 2. On the record, open the actions menu and select **Skip steps…**, choose the later step (each option names the steps it passes over) and give a **Reason**.
 
 ```mermaid
@@ -123,7 +124,7 @@ flowchart LR
 - You can skip a step only if you could carry out that move yourself, and you still need the permission and comment of the step you move to. For example, you can move a Decision to **Approved** only if you hold the approval permission.
 - A skip never passes an **approval** step or a step the **organisation requires**. An approval step can be the destination, never a step passed over.
 - The history names the steps skipped and shows the reason. The MCP server does not skip steps; a refused move lists the steps that are allowed.
-- An organisation administrator can select **Do not allow skipping steps** under **Organisation administration, Lifecycles**, which locks every project's switch ("Not allowed by the organisation"). In the row's actions menu, **Exempt a project** lets a project, and optionally its nested projects, skip steps again.
+- An organisation administrator can select **Do not allow skipping steps** under **Organisation administration, Lifecycles**, then **Save**, which locks every project's switch ("Not allowed by the organisation"). In the row's actions menu, **Exempt a project** lets a project, and optionally its nested projects, skip steps again.
 
 ## Who may approve: the creator or another person
 
@@ -139,13 +140,13 @@ A project administrator can change this under **Project administration, Lifecycl
 | Submitter may approve, with a comment | The creator may approve, and each such approval needs a comment. |
 | Separate approver required | The creator cannot approve. Another person who holds the approval permission must approve, and the next step shows a lock with the reason. |
 
-An organisation administrator can select **Required for every project** under **Organisation administration, Lifecycles, Approval**, in the type's row. No project can relax it, and the project's row shows **Required by the organisation**. **Exempt a project** in the row's actions menu lets one project (and optionally its nested projects) choose again. A project's own choice is kept while the requirement applies and returns when it is removed.
+An organisation administrator can select **Required for every project** under **Organisation administration, Lifecycles, Approval**, in the type's row, then **Save**. No project can relax it, and the project's row shows **Required by the organisation**. **Exempt a project** in the row's actions menu lets one project (and optionally its nested projects) choose again. A project's own choice is kept while the requirement applies and returns when it is removed.
 
 - The rule applies to the application, the API and the MCP server alike.
 - Turning on a separate approver does not change approvals that were already given.
 - Approving several requirements together through a stage baseline applies the rule to each requirement. If one was created by the person baselining and a separate approver is required, the baseline is refused.
 
-The **Approval** table of both pages starts with an **All record types** row, whose choice applies to every record type with no row of its own. **Add record type** gives a type its own row, which then replaces the general one for that type; **Remove record type row** in the row's actions menu returns it to the general rule.
+The choices of a page's **Approval** table are stored together with its **Save**. The table of both pages starts with an **All record types** row, whose choice applies to every record type with no row of its own. **Add record type** gives a type its own row, which then replaces the general one for that type; **Remove record type row** in the row's actions menu returns it to the general rule.
 
 ## Workflows: Approved is read-only
 

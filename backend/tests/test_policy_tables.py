@@ -50,3 +50,9 @@ def test_a_table_listing_every_type_is_caught():
 def test_a_filtered_or_explained_table_passes(source):
     """`given` or a stated reason satisfies the check."""
     assert checker.element_violations(source) == []
+
+
+def test_a_screen_adding_types_without_the_shared_behaviour_is_caught():
+    """`AddRecordType` beside no `useAddedTypes` is a violation; with it the screen passes."""
+    assert checker.add_type_violations("<div>\n  <AddRecordType options={o} onAdd={add} />\n</div>") == [2]
+    assert checker.add_type_violations("const types = useAddedTypes(ruled);\n<AddRecordType options={o} onAdd={types.add} />") == []

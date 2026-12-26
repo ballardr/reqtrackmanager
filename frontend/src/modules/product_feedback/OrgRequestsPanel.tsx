@@ -52,7 +52,7 @@ export function OrgRequestsPanel({ orgId }: { orgId: string }) {
 
   async function reload() {
     try {
-      setRequests(await orgRequestApi.list(orgId, { include_archived: filters.includeArchived, scoring_model: filters.requestedModels }));
+      setRequests(await orgRequestApi.list(orgId, { include_archived: filters.listEnded, scoring_model: filters.requestedModels }));
       setLoadError(null);
     } catch (err) {
       // A switched-off inbox answers 403/404; say what that means instead of the server's bare message.
@@ -64,7 +64,7 @@ export function OrgRequestsPanel({ orgId }: { orgId: string }) {
     }
   }
 
-  useLoadOnChange(reload, [orgId, filters.includeArchived, filters.requestedModels.join(",")]);
+  useLoadOnChange(reload, [orgId, filters.listEnded, filters.requestedModels.join(",")]);
 
   async function create(values: RequestFormValues) {
     setCreateError(null);

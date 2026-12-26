@@ -7,6 +7,7 @@
  *
  * Responsibilities:
  * - Read and write the setting (`MemberRoleVisibilityApi`), naming the tier an inherited value came from (`OverridePill`).
+ * - Hold both controls until the group's one Save; returning to the inherited value acts at once.
  * - For a project the organisation enforces, show the choice unavailable with the reason; an organisation can enforce only
  *   "Project managers only".
  *
@@ -24,6 +25,7 @@ import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { ToggleField } from "./FormFields";
 import { LabeledSelect } from "./LabeledSelect";
 import { OverridePill } from "./OverridePill";
+import { SettingsForm } from "./SettingsForm";
 import { Spinner } from "./Spinner";
 
 /** Where the panel reads and writes: an organisation's default, or one project's own value. */
@@ -43,6 +45,8 @@ export function MemberRoleVisibilitySettingsPanel({
   const [organization, setOrganization] = useState<OrgMemberRoleVisibility | null>(null);
   const [project, setProject] = useState<ProjectMemberRoleVisibility | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The unsaved choices; `null` while they are the stored ones. */
+  const [draft, setDraft] = useState<{ visibility: MemberRoleVisibility | null; enforced: boolean } | null>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -55,20 +59,24 @@ export function MemberRoleVisibilitySettingsPanel({
   }, [api, scope]);
   useLoadOnChange(reload, [api, scope.kind, scope.kind === "organization" ? scope.organizationId : scope.projectId]);
 
-  async function saveOrganization(visibility: MemberRoleVisibility, enforced: boolean) {
-    if (scope.kind !== "organization") return;
-    try {
-      setOrganization(await api.setOrganizationSettings(scope.organizationId, visibility, enforced && visibility === "managers"));
-      showToast(text.saved);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
+  /** Stores the unsaved choices of the tier. */
+  async function save() {
+    if (!draft) return;
+    if (scope.kind === "project") setProject(await api.setProjectVisibility(scope.projectId, draft.visibility));
+    else if (draft.visibility) {
+      setOrganization(await api.setOrganizationSettings(
+        scope.organizationId, draft.visibility, draft.enforced && draft.visibility === "managers",
+      ));
     }
+    setDraft(null);
   }
 
-  async function saveProject(visibility: MemberRoleVisibility | null) {
+  /** Returns the project to the inherited value. */
+  async function followInherited() {
     if (scope.kind !== "project") return;
+    setDraft(null);
     try {
-      setProject(await api.setProjectVisibility(scope.projectId, visibility));
+      setProject(await api.setProjectVisibility(scope.projectId, null));
       showToast(text.saved);
     } catch (err) {
       showToast(toErrorMessage(err, strings.common.error), "error");
@@ -87,41 +95,50 @@ export function MemberRoleVisibilitySettingsPanel({
     source === "project" ? text.sourceProject : source === "parent_project" ? text.sourceParent : text.sourceOrganization;
 
   if (scope.kind === "organization" && organization) {
+    const visibility = draft?.visibility ?? organization.visibility;
+    const enforced = visibility === "managers" && (draft?.enforced ?? organization.enforced);
     return (
-      <div className="stack">
+      <SettingsForm
+        dirty={visibility !== organization.visibility || enforced !== organization.enforced} onSave={save}
+        successMessage={text.saved} saveName={text.saveName} readOnly={!canEdit}
+      >
         <LabeledSelect
-          help={strings.help.memberRoleVisibility} label={text.label} value={organization.visibility} placeholder={null}
+          help={strings.help.memberRoleVisibility} label={text.label} value={visibility} placeholder={null}
           options={valueOptions} disabled={!canEdit}
-          onChange={(next) => void saveOrganization(next as MemberRoleVisibility, organization.enforced)}
+          onChange={(next) => setDraft({ visibility: next as MemberRoleVisibility, enforced: draft?.enforced ?? organization.enforced })}
         />
-        {organization.visibility === "managers" && (
+        {visibility === "managers" && (
           <ToggleField
-            label={text.enforceLabel} help={strings.help.memberRoleVisibilityEnforce} checked={organization.enforced}
-            disabled={!canEdit} onChange={(next) => void saveOrganization("managers", next)}
+            label={text.enforceLabel} help={strings.help.memberRoleVisibilityEnforce} checked={enforced}
+            disabled={!canEdit} onChange={(next) => setDraft({ visibility, enforced: next })}
           />
         )}
-      </div>
+      </SettingsForm>
     );
   }
 
   if (!project) return null;
+  const own = draft ? draft.visibility : project.own_visibility;
   return (
-    <div className="stack">
+    <SettingsForm
+      dirty={own !== project.own_visibility} onSave={save} successMessage={text.saved} saveName={text.saveName}
+      readOnly={!canEdit || project.enforced}
+    >
       <div className="row" style={{ alignItems: "flex-end" }}>
         <LabeledSelect
           help={strings.help.memberRoleVisibility} label={text.label} placeholder={null}
-          value={project.enforced ? "managers" : (project.own_visibility ?? "inherit")}
+          value={project.enforced ? "managers" : (own ?? "inherit")}
           options={[{ value: "inherit", label: text.inherit }, ...valueOptions]} disabled={!canEdit || project.enforced}
-          onChange={(next) => void saveProject(next === "inherit" ? null : (next as MemberRoleVisibility))}
+          onChange={(next) => setDraft({ visibility: next === "inherit" ? null : (next as MemberRoleVisibility), enforced: false })}
         />
         {!project.enforced && (
           <OverridePill
             custom={project.own_visibility !== null} defaultLabel={sourceLabel(project.source)}
-            resetLabel={strings.codePrefixes.restoreLabel} disabled={!canEdit} onReset={() => void saveProject(null)}
+            resetLabel={strings.codePrefixes.restoreLabel} disabled={!canEdit} onReset={() => void followInherited()}
           />
         )}
       </div>
       {project.enforced && <p className="text-muted" role="status">{text.enforcedNotice}</p>}
-    </div>
+    </SettingsForm>
   );
 }

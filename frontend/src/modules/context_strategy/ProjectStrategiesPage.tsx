@@ -49,6 +49,7 @@ import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 export function ProjectStrategiesPage() {
   const strings = useStrings();
@@ -72,6 +73,7 @@ export function ProjectStrategiesPage() {
   const [noMeasuresOnly, setNoMeasuresOnly] = useUrlFlag("no_measures");
   const typeChoices = useStrategyTypeChoices({ projectId });
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("strategies", STRATEGY_SORT_KEYS, "code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -82,7 +84,7 @@ export function ProjectStrategiesPage() {
   async function reloadStrategies() {
     if (!projectId) return;
     try {
-      setStrategies(await projectStrategyApi.list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope }));
+      setStrategies(await projectStrategyApi.list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this project's organisation, or you do not have access to it."));
@@ -94,7 +96,7 @@ export function ProjectStrategiesPage() {
     api.get<Project>(`/api/v1/projects/${projectId}`).then(setProject);
   }, [projectId]);
 
-  useLoadOnChange(reloadStrategies, [projectId, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reloadStrategies, [projectId, listEnded, tagFilter.query, projectScope.scope]);
 
   /** The list's filters by the names its export takes; the server applies the same rules the page does. */
   function filterParams(): URLSearchParams {

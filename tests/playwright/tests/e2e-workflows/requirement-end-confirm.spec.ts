@@ -13,7 +13,7 @@ import {
  * requirements staying in force.
  */
 test.describe("requirement end: Abandon dialog", () => {
-  test("cancel leaves it a draft; confirm abandons it", async ({ page }) => {
+  test("closing leaves it a draft; confirm abandons it", async ({ page }) => {
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
     await page.goto("/projects");
     await openProject(page, PROJECT_NAMES.alpha1);
@@ -25,11 +25,11 @@ test.describe("requirement end: Abandon dialog", () => {
     await page.getByRole("button", { name: "Create", exact: true }).click();
     await openRequirementByName(page, name);
 
-    await test.step("cancelling the dialog leaves the requirement in place", async () => {
+    await test.step("closing the dialog leaves the requirement in place", async () => {
       await chooseRecordAction(page, "Requirement", "Abandon");
       const dialog = page.getByRole("dialog", { name: "Abandon this requirement" });
       await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.getByRole("button", { name: "Close" }).click();
       await expect(dialog).not.toBeVisible();
       await expectCurrentStep(page, "Draft");
     });

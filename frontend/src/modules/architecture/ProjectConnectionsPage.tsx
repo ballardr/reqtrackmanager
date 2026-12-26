@@ -52,6 +52,7 @@ import {
   type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 
@@ -69,6 +70,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const listSort = useListSort("connections", CONNECTION_SORT_KEYS, "code");
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -83,11 +85,11 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   useEffect(() => {
     if (!projectId) return;
     let active = true;
-    projectConnectionApi(projectId).list({ include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+    projectConnectionApi(projectId).list({ include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
       .then((list) => { if (active) { setConnections(list); setLoadError(null); } })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId) return;

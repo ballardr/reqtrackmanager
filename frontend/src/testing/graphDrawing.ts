@@ -9,15 +9,31 @@
  */
 import { userEvent } from "storybook/test";
 
-/** Waits until the opening fit has finished moving the view, so a box's measured place is where it stays. */
+/** Resolves after the browser has drawn `count` frames. */
+const frames = async (count: number): Promise<void> => {
+  for (let drawn = 0; drawn < count; drawn += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+};
+
+/**
+ * Waits until the boxes are measured and the view has stopped moving, so a box's measured place is where it stays.
+ *
+ * The wait counts frames, not time. React Flow registers a box's attach points when the browser reports its size, which is
+ * part of drawing a frame, and a line cannot start from the box before that. A page that shares the renderer with others can
+ * go without a frame for seconds while its timers keep running, and its view does not move in that time either.
+ */
 export async function settled(root: HTMLElement): Promise<void> {
-  const transform = () => (root.querySelector(".react-flow__viewport") as HTMLElement | null)?.style.transform ?? "";
+  const place = () => {
+    const viewport = root.querySelector<HTMLElement>(".react-flow__viewport");
+    if (!viewport) return "";
+    const { x, y } = viewport.getBoundingClientRect();
+    return `${viewport.style.transform} ${x} ${y}`;
+  };
   let last = "";
   for (let tries = 0; tries < 40; tries += 1) {
-    const now = transform();
+    const now = place();
     if (now !== "" && now === last) return;
     last = now;
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await frames(8);
   }
 }
 

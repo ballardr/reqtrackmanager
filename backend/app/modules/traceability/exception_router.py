@@ -47,7 +47,7 @@ from app.schemas.file import FileAssetOut
 from app.services import module_attachments as att
 from app.services import withdrawal
 from app.services.comment_reaction_routes import add_reaction_routes
-from app.services.ended_filter import live_flat
+from app.services.ended_filter import live_flat, shows_ended
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import (
@@ -92,7 +92,7 @@ def list_exceptions(
         """This endpoint's rows for one project of the scope."""
         project = project_or_404(db, pid)
         query = select(TraceabilityException).where(TraceabilityException.project_id == pid)
-        if not include_archived:
+        if not shows_ended(EXCEPTION_ARTEFACT_TYPE, include_archived, status_filter):
             query = query.where(live_flat(EXCEPTION_ARTEFACT_TYPE, TraceabilityException.status))
         if status_filter is not None:
             query = query.where(TraceabilityException.status == status_filter)

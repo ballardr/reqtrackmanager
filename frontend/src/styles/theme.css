@@ -4276,6 +4276,12 @@ th.directory-table-floor {
   font-size: 0.95rem;
 }
 
+/* A heading's place for its group's Save takes no room, and causes no wrap, while no form fills it. */
+.save-slot:empty,
+.headed-section__actions:has(> .save-slot:empty:only-child) {
+  display: none;
+}
+
 /* The gap of the body spaces its paragraphs, so an empty-state line sits close under the heading. */
 .headed-section__body p {
   margin: 0;

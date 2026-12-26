@@ -60,7 +60,7 @@ SCALING_PROBES = {
             WriteStep("", 65, _quoting(title=_RENAMED), method="PUT"),
             WriteStep("versions", 36, {"comment": "Write guard"}),
             WriteStep("transition", 98, _quoting(to="under_review")),
-            WriteStep("transition", 111, _quoting(to="approved")),
+            WriteStep("transition", 105, _quoting(to="approved")),
             WriteStep("start-revision", 81, _quoting()),
             WriteStep("", 66, _quoting(title=f"{_RENAMED} again"), method="PUT"),
             WriteStep("discard-revision", 83, _quoting()),

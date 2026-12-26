@@ -372,6 +372,8 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   link_confirmed: "confirmed a carried-over link",
   steps_skipped: "skipped steps",
   self_approved: "approved their own record",
+  stale_reminded: "sent an inactivity reminder for",
+  still_needed: "confirmed as still needed",
   review_deadline_set: "set a review deadline",
   review_recorded: "recorded a review",
   file_attached: "attached a file",

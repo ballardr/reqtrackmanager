@@ -44,6 +44,7 @@ import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 export function ProjectGuidingPrinciplesPage() {
   const strings = useStrings();
@@ -62,6 +63,7 @@ export function ProjectGuidingPrinciplesPage() {
   const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(GUIDING_PRINCIPLE_STATUS_LABEL) as GuidingPrincipleStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(GUIDING_PRINCIPLE_PRIORITY_LABEL) as GuidingPrinciplePriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("guiding_principles", GUIDING_PRINCIPLE_SORT_KEYS, "code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -72,7 +74,7 @@ export function ProjectGuidingPrinciplesPage() {
   async function reloadGuidingPrinciples() {
     if (!projectId) return;
     try {
-      setGuidingPrinciples(await projectGuidingPrincipleApi.list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope }));
+      setGuidingPrinciples(await projectGuidingPrincipleApi.list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this project's organisation, or you do not have access to it."));
@@ -84,7 +86,7 @@ export function ProjectGuidingPrinciplesPage() {
     api.get<Project>(`/api/v1/projects/${projectId}`).then(setProject);
   }, [projectId]);
 
-  useLoadOnChange(reloadGuidingPrinciples, [projectId, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reloadGuidingPrinciples, [projectId, listEnded, tagFilter.query, projectScope.scope]);
 
   /** The list's filters by the names its export takes; the server applies the same rules the page does. */
   function filterParams(): URLSearchParams {

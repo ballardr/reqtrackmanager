@@ -126,7 +126,7 @@ test.describe("organisation-owned record codes", () => {
       const field = page.getByRole("textbox", { name: "Code", exact: true });
       await expect(field).toHaveValue(world.orgCode);
       await field.fill("zulu9");
-      await codeCard(page).getByRole("button", { name: "Save", exact: true }).click();
+      await codeCard(page).getByRole("button", { name: "Save organisation code" }).click();
       const dialog = page.getByRole("dialog", { name: "Change the organisation code?" });
       await expect(dialog.getByText(new RegExp(`${world.orgCode} becomes ZULU9`))).toBeVisible();
       await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -135,7 +135,7 @@ test.describe("organisation-owned record codes", () => {
     });
 
     await test.step("confirming saves it upper-case", async () => {
-      await codeCard(page).getByRole("button", { name: "Save", exact: true }).click();
+      await codeCard(page).getByRole("button", { name: "Save organisation code" }).click();
       await page.getByRole("dialog", { name: "Change the organisation code?" }).getByRole("button", { name: "Change code" }).click();
       await expect(page.getByText("Organisation code saved")).toBeVisible();
       const saved = await page.request.get(`${apiBaseUrl}/api/v1/orgs/${world.orgId}`, { headers: world.headers });

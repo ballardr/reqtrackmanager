@@ -15,7 +15,9 @@ from contextlib import contextmanager
 from sqlalchemy import text
 
 from alembic import command
-from app.database import engine
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from app.database import Base, engine
 from app.modules.registry import get_scaling_probes
 from tests.conftest import auth_headers, build_alembic_config, create_org_admin_in, create_project
 from tests.test_scaling_shapes import _Api, _enable_every_module
@@ -31,6 +33,14 @@ def _downgraded():
         yield
     finally:
         command.upgrade(build_alembic_config(), "head")
+
+
+def _assert_schema_matches_the_models() -> None:
+    """Fails when the upgraded tables differ from the models. A fresh database is built by `create_all()`, so only a
+    database that goes through the migrations shows a table or constraint they create differently."""
+    with engine.connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert not diff, diff
 
 
 def _scalar(sql: str, **params):
@@ -111,6 +121,7 @@ def test_end_states_round_trip_through_the_migrations_on_populated_data(client, 
             t=artefact_type, id=record_id,
         ) in {"retired", "archived"}, artefact_type
     assert uuid.UUID(action)
+    _assert_schema_matches_the_models()
 
 
 def test_flagged_records_and_a_project_that_turned_review_off_move_to_the_standard_end_states(client, admin_token):

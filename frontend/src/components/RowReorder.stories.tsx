@@ -188,6 +188,23 @@ export const MovesWithTheKeyboard: Story = {
   },
 };
 
+/** A key pressed the moment the row is announced as picked up moves it: the announcement waits until the arrows are heard. */
+export const AKeyPressedAtTheAnnouncementIsHeard: Story = {
+  play: async ({ canvasElement }) => {
+    const live = canvasElement.ownerDocument.querySelector<HTMLElement>('[data-reorder-live]')!;
+    const press = new MutationObserver(() => {
+      if (!live.textContent?.startsWith("Picked up")) return;
+      press.disconnect();
+      canvasElement.ownerDocument.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowUp", key: "ArrowUp", bubbles: true }));
+    });
+    press.observe(live, { childList: true, characterData: true, subtree: true });
+    grip(canvasElement, "Ship").focus();
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(live).toHaveTextContent("Ship would go after Plan."));
+    await userEvent.keyboard("{Escape}");
+  },
+};
+
 /** Escape drops the lift and leaves the list as it was. */
 export const EscapeCancelsAKeyboardMove: Story = {
   play: async ({ canvasElement }) => {

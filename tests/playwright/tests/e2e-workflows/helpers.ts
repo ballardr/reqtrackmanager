@@ -497,7 +497,10 @@ const lastTotpStep = new Map<string, number>();
 export async function nextTotpCode(base32Secret: string): Promise<string> {
   for (;;) {
     const current = Math.floor(Date.now() / 30_000);
-    const step = Math.max(current - 1, (lastTotpStep.get(base32Secret) ?? Number.NEGATIVE_INFINITY) + 1);
+    // The server accepts one step either side of its own, so the previous step's code expires when this step ends: it is
+    // used only while enough of this step remains for the form to be sent.
+    const oldest = (current + 1) * 30_000 - Date.now() > 10_000 ? current - 1 : current;
+    const step = Math.max(oldest, (lastTotpStep.get(base32Secret) ?? Number.NEGATIVE_INFINITY) + 1);
     if (step <= current + 1) {
       lastTotpStep.set(base32Secret, step);
       return generateTotpCode(base32Secret, step * 30_000);

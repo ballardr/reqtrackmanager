@@ -22,6 +22,8 @@ import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { TextField } from "./FormFields";
+import { HeadedSection } from "./HeadedSection";
+import { SettingsForm } from "./SettingsForm";
 
 const EMPTY_PEOPLE: ImportedPersonRow[] = [];
 
@@ -40,31 +42,26 @@ export function ImportedPeoplePanel({ orgId }: { orgId: string }) {
   const text = strings.importPeople;
   const run = useMutation();
   const [list, setList] = useState<ImportedPeopleList | null>(null);
-  const [retention, setRetention] = useState("");
-  const [retentionDirty, setRetentionDirty] = useState(false);
+  /** The unsaved retention age; `null` while it is the stored one. */
+  const [retentionDraft, setRetentionDraft] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "anonymise" | "remove"; person: ImportedPersonRow } | null>(null);
 
   async function load() {
     try {
-      const found = await api.get<ImportedPeopleList>(`/api/v1/orgs/${orgId}/imported-people`);
-      setList(found);
-      if (!retentionDirty) setRetention(found.retention_days ? String(found.retention_days) : "");
+      setList(await api.get<ImportedPeopleList>(`/api/v1/orgs/${orgId}/imported-people`));
     } catch {
       setList({ retention_days: null, people: [] });
     }
   }
   useLoadOnChange(load, [orgId]);
 
+  const storedRetention = list?.retention_days ? String(list.retention_days) : "";
+  const retention = retentionDraft ?? storedRetention;
+
   async function saveRetention() {
-    const days = retention.trim() ? Number(retention) : null;
-    const saved = await run(
-      () => api.put(`/api/v1/orgs/${orgId}/advanced-settings`, { imported_person_retention_days: days }),
-      { success: text.retentionSaved, failure: text.retentionFailed },
-    );
-    if (saved) {
-      setRetentionDirty(false);
-      void load();
-    }
+    await api.put(`/api/v1/orgs/${orgId}/advanced-settings`, { imported_person_retention_days: retention.trim() ? Number(retention) : null });
+    await load();
+    setRetentionDraft(null);
   }
 
   async function apply() {
@@ -105,14 +102,16 @@ export function ImportedPeoplePanel({ orgId }: { orgId: string }) {
 
   return (
     <div className="stack" data-testid="imported-people-panel">
-      <div className="row" style={{ alignItems: "flex-end", gap: "var(--space-3)" }}>
-        <TextField
-          label={text.retentionLabel} help={strings.help.importedRetention} value={retention}
-          onChange={(next) => { setRetentionDirty(true); setRetention(next); }}
-          inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
-        />
-        <button className="btn btn-primary" onClick={() => void saveRetention()}>{text.retentionSave}</button>
-      </div>
+      <HeadedSection title={text.retentionHeading}>
+        <SettingsForm
+          dirty={retention.trim() !== storedRetention} onSave={saveRetention} successMessage={text.retentionSaved} saveName={text.retentionSave}
+        >
+          <TextField
+            label={text.retentionLabel} help={strings.help.importedRetention} value={retention} onChange={setRetentionDraft}
+            inputProps={{ type: "number", min: 1, max: 3650, style: { maxWidth: 160 } }}
+          />
+        </SettingsForm>
+      </HeadedSection>
       <DirectoryTable
         ariaLabel={text.tableLabel} columns={columns} rows={table.rows} rowKey={(p) => p.id}
         sort={table.sort} onSort={table.onSort}

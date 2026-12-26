@@ -81,7 +81,7 @@ export const SetsAnInactivityThreshold: Story = {
 };
 
 /** The rule on skipping steps acts at once and ends in a toast. */
-export const ForbidsSkippingAtOnce: Story = {
+export const ForbidsSkippingOnSave: Story = {
   beforeEach: () => {
     mockReads();
     spyOn(api, "put").mockResolvedValue(profileLifecycle({ skip_forbidden: true }));
@@ -89,6 +89,8 @@ export const ForbidsSkippingAtOnce: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Forbid skipping steps" }));
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save rule on skipping steps" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/lifecycle/skip`, { forbidden: true }));
     await expect(await within(document.body).findByText("Rule on skipping steps saved.")).toBeInTheDocument();
     await waitFor(() => expect(canvas.getByRole("checkbox", { name: "Forbid skipping steps" })).toBeChecked());
@@ -103,7 +105,7 @@ export const RequiresAStageWorkflow: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const save = await canvas.findByRole("button", { name: "Save" });
+    const save = await canvas.findByRole("button", { name: "Save required stage workflow" });
     await expect(save).toBeDisabled();
     await userEvent.selectOptions(canvas.getByLabelText("Stage workflow"), "wf-1");
     await userEvent.click(save);

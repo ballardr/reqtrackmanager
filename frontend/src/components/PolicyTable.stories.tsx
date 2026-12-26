@@ -46,6 +46,28 @@ export const Default: Story = {
   },
 };
 
+/** A type added but not yet saved can be dropped from its row menu, and the type follows the general row again. */
+export const AnAddedRowCanBeDiscarded: Story = {
+  args: {
+    rows: [{ artefact_type: "*", label: "All record types", days: 60 }, ...ROWS],
+    given: (row) => row.days !== null,
+    rowMenu: () => null,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add record type" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Add record type" }));
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /Record type/ }), dialog.getByRole("option", { name: "Decision" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await expect(await canvas.findByText("Decision")).toBeInTheDocument();
+    await expect(canvas.getByText("Not saved")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for Decision" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Remove record type row" }));
+    await expect(canvas.queryByText("Decision")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Not saved")).not.toBeInTheDocument();
+  },
+};
+
 /** A header click orders the rows by that column; an empty value sorts last. */
 export const SortsByAColumn: Story = {
   play: async ({ canvasElement }) => {

@@ -106,7 +106,7 @@ test.describe("project codes", () => {
       await page.getByLabel("Assignment").selectOption("manual");
       await page.getByLabel("Characters").selectOption("letters");
       // The page has other sections with their own Save (the organisation code): press this section's.
-      await page.locator(".card", { has: page.getByLabel("Assignment") }).getByRole("button", { name: "Save", exact: true }).click();
+      await page.locator(".card", { has: page.getByLabel("Assignment") }).getByRole("button", { name: "Save project code policy" }).click();
       await expect(page.getByText("Project code policy saved")).toBeVisible();
     });
 
@@ -145,9 +145,10 @@ test.describe("project codes", () => {
 
     await test.step("opting out in Preferences shows the bare code", async () => {
       await page.goto("/preferences");
-      // The preference saves in the background; navigating before it lands would reload the old value.
+      // Save stores the preference by a request; navigating before it lands would reload the old value.
       const saved = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
       await page.getByRole("checkbox", { name: "Show the project code on record codes" }).uncheck();
+      await page.getByRole("button", { name: "Save preferences" }).first().click();
       await saved;
       await expect(page.getByRole("checkbox", { name: "Show the project code on record codes" })).not.toBeChecked();
       await page.goto(`/projects/${project.id}/requirements/${requirement.id}`);

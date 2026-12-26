@@ -143,6 +143,7 @@ export const ModelsShownOverrideAndReset: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Show Weighted value" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save models shown" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       "/api/v1/projects/project-1/scoring-schemes/enhancement_request/enabled-models", { models: ["ice"] },
     ));

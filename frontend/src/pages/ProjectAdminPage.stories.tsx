@@ -230,11 +230,13 @@ export const OverviewTabSaveSettings: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByLabelText("Name")).toHaveValue("Atlas Platform"));
+    await expect(canvas.getByRole("button", { name: "Save settings" })).toBeDisabled();
+    await userEvent.type(canvas.getByLabelText("Name"), " 2");
     await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(
         `/api/v1/projects/${PROJECT_ID}`,
-        expect.objectContaining({ name: "Atlas Platform" })
+        expect.objectContaining({ name: "Atlas Platform 2" })
       )
     );
   },
@@ -285,6 +287,7 @@ export const OverviewTabCodeIsReadOnlyUnderAutomaticAssignment: Story = {
       return el;
     });
     await expect(code).toHaveAttribute("readonly");
+    await userEvent.type(canvas.getByLabelText("Name"), " 2");
     await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     await expect((api.patch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).not.toHaveProperty("code");
@@ -337,6 +340,7 @@ export const OverviewTabCodeReadOnlyWhenLocked: Story = {
     });
     await expect(code).toHaveAttribute("readonly");
     await expect(canvas.getByText(/Locked by your organisation/)).toBeInTheDocument();
+    await userEvent.type(canvas.getByLabelText("Name"), " 2");
     await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
     await expect((api.patch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).not.toHaveProperty("code");
@@ -1495,6 +1499,7 @@ export const SaveErrorShowsInline: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Parent project")).toBeInTheDocument());
+    await userEvent.type(canvas.getByLabelText("Name"), " 2");
     await userEvent.click(canvas.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(canvas.getByText(/only manager is inherited/)).toBeInTheDocument());
   },

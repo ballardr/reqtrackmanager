@@ -4,7 +4,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { Badge } from "./Badge";
 import { FieldHelp } from "./FieldHelp";
-import { HeadingActionsProvider } from "./headingActions";
+import { HeadingActionsProvider, SaveSlotProvider } from "./headingActions";
 
 /**
  * A section that can be collapsed to its title, remembering the choice per `sectionKey` in the user's
@@ -20,7 +20,8 @@ import { HeadingActionsProvider } from "./headingActions";
  * A bar with a `(?)` or `headingActions` keeps both beside the toggle, never inside it (a control inside a button cannot be
  * operated by assistive technology); a pointer press anywhere on the bar still toggles, the keyboard uses the toggle.
  * `headingActions` offers a place in the open bar's heading row for the one Add control of a list in the section
- * (`InHeading`, `DefinitionList addInHeading`); a closed section shows no actions.
+ * (`InHeading`, `DefinitionList addInHeading`) and for the Save of a settings group (`SettingsForm`); a bar with a `(?)`
+ * and a card with no toggle always have the place for Save. A closed section shows no actions.
  *
  * `collapsible={false}` draws a headed card with no toggle, for the only or every section of a page (style guide
  * Principle 1). `help` puts a `(?)` beside the heading, in the open and collapsed forms alike.
@@ -46,7 +47,7 @@ export function CollapsibleSection({
   collapsible?: boolean;
   /** Help text for a `(?)` beside the heading; `title` must then be a string. */
   help?: string;
-  /** True: the open bar has a place for the section's Add control (see `InHeading`). */
+  /** True: the open bar has a place for the section's Add control (see `InHeading`) and for a settings group's Save. */
   headingActions?: boolean;
   children: ReactNode;
 }) {
@@ -80,11 +81,21 @@ export function CollapsibleSection({
     </span>
   ) : heading;
 
+  const actionsPlace = <span ref={setActionsTarget} className="row save-slot" style={{ flex: "none", gap: "var(--space-2)", flexWrap: "nowrap" }} />;
+  const inSlots = (content: ReactNode) => (
+    <SaveSlotProvider target={actionsTarget}>
+      {headingActions ? <HeadingActionsProvider target={actionsTarget}>{content}</HeadingActionsProvider> : content}
+    </SaveSlotProvider>
+  );
+
   if (!collapsible) {
     return (
       <div className={variant === "card" ? "card stack" : "stack"}>
-        {helpButton ? <span className="row" style={{ gap: "var(--space-2)" }}>{header}{helpButton}</span> : header}
-        <div className="stack">{children}</div>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <span className="row" style={{ gap: "var(--space-2)", minWidth: 0 }}>{header}{helpButton}</span>
+          {actionsPlace}
+        </div>
+        <div className="stack">{inSlots(children)}</div>
       </div>
     );
   }
@@ -113,14 +124,12 @@ export function CollapsibleSection({
             </div>
             {helpButton}
           </div>
-          {expanded && headingActions && (
-            <span ref={setActionsTarget} className="row" style={{ flex: "none", gap: "var(--space-2)", flexWrap: "nowrap" }} />
-          )}
+          {expanded && actionsPlace}
           {expanded ? <ChevronUp size={16} style={{ flex: "none" }} /> : <ChevronDown size={16} style={{ flex: "none" }} />}
         </div>
         {expanded && (
           <div id={contentId} className="stack">
-            {headingActions ? <HeadingActionsProvider target={actionsTarget}>{children}</HeadingActionsProvider> : children}
+            {inSlots(children)}
           </div>
         )}
       </div>
@@ -183,7 +192,7 @@ export function CollapsibleSection({
         {header}
         <ChevronUp size={16} />
       </div>
-      <div id={contentId} className="stack">{children}</div>
+      <div id={contentId} className="stack"><SaveSlotProvider target={undefined}>{children}</SaveSlotProvider></div>
     </div>
   );
 }

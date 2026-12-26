@@ -4,11 +4,12 @@
  * The Lifecycles group of Organisation Administration: one table of rules, a row for the ban on skipping steps (every
  * record type) and a row for each record type of an enabled module that has optional states. A row's Rule cell holds its
  * switches (a checkbox per state that makes it required in every project), its Exempt projects cell the projects the
- * rule does not bind, and its menu adds or removes an exemption.
+ * rule does not bind, and its menu adds or removes an exemption. One Save stores the switches of every row.
  *
  * Responsibilities:
- * - Read the organisation's lifecycles and skip rule and save them: one type's required states, the ban on skipping,
- *   and the exemptions of each (`LifecyclesApi`); `api` and `loadProjects` are injectable for stories.
+ * - Read the organisation's lifecycles and skip rule (`LifecyclesApi`) and hold changes to the switches until Save
+ *   (`useRuleDrafts`); `api` and `loadProjects` are injectable for stories.
+ * - Store an exemption, and the removal of a type's row, when it is made: each is one action of the row's menu.
  * - Offer an exemption through a dialog (a project and whether its nested projects are exempt too), never as empty fields
  *   in the layout. The dialog and the cell are one component for the ban and for each type.
  * - Show the "Inactive records" group (`StalePolicySection`) and the Approval section (`OrgApprovalSeparationSection`)
@@ -27,12 +28,14 @@ import { stalePolicyApi, type StalePolicyApi } from "../api/stalePolicy";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { sameKeys, storeNamed, useRuleDrafts } from "../hooks/useRuleDrafts";
 import { CheckboxField } from "./FormFields";
 import { HeadedSection } from "./HeadedSection";
 import { exemptionMenuItems } from "./exemptionMenu";
 import { ExemptionCell, ExemptionDialog } from "./LifecycleExemptions";
 import { OrgApprovalSeparationSection } from "./OrgApprovalSeparationSection";
 import { PolicyTable, type PolicyColumn, type PolicyRow } from "./PolicyTable";
+import { SettingsForm } from "./SettingsForm";
 import { Spinner } from "./Spinner";
 import { StalePolicySection } from "./StalePolicySection";
 
@@ -75,6 +78,9 @@ export function OrgLifecyclesPanel({
   }, [api, organizationId]);
   useLoadOnChange(load, [api, organizationId]);
 
+  const required = useRuleDrafts(new Map((types ?? []).map((type) => [type.artefact_type, type.required])), sameKeys);
+  const forbidden = useRuleDrafts(new Map(skip ? [[ALL_TYPES, skip.forbidden]] : []));
+
   /** Runs a change, shows its outcome and reports whether it succeeded. */
   async function run(action: () => Promise<OrgLifecycle[]>, message: string): Promise<boolean> {
     try {
@@ -109,6 +115,26 @@ export function OrgLifecyclesPanel({
   const removeExemption = ({ type }: RuleRow, projectId: string) => (type
     ? run(() => api.removeExemption(organizationId, type.artefact_type, projectId), text.exemptionRemoved)
     : runSkip(() => api.removeSkipExemption(organizationId, projectId), text.exemptionRemoved));
+  /** Stores every changed rule, the general row first; a refusal names its row and leaves the rest to save again. */
+  async function save() {
+    const labelOf = (key: string) => rows.find((row) => row.artefact_type === key)?.label ?? key;
+    await forbidden.saveAll((key, on) => storeNamed(labelOf(key), async () => setSkip(await api.setSkipForbidden(organizationId, on))));
+    await required.saveAll((key, states) => storeNamed(labelOf(key), async () => setTypes(await api.setRequired(organizationId, key, states))));
+  }
+
+  /** Removes a type's own rule: its required states and every exemption, so the type follows the general row again. */
+  async function removeRule(type: OrgLifecycle) {
+    required.drop(type.artefact_type);
+    try {
+      let latest = await api.setRequired(organizationId, type.artefact_type, []);
+      for (const exemption of type.exemptions) latest = await api.removeExemption(organizationId, type.artefact_type, exemption.project_id);
+      setTypes(latest);
+      showToast(text.ruleRemoved(type.label));
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+      await load();
+    }
+  }
   const exemptionsOf = (row: RuleRow) => (row.type ? row.type.exemptions : skip.exemptions);
   const columns: PolicyColumn<RuleRow>[] = [
     {
@@ -119,20 +145,20 @@ export function OrgLifecyclesPanel({
         if (!type) {
           return (
             <CheckboxField
-              label={text.forbidSkip} helpNotNeeded checked={skip.forbidden}
-              onChange={(on) => void runSkip(() => api.setSkipForbidden(organizationId, on), text.saved)}
+              label={text.forbidSkip} helpNotNeeded checked={forbidden.valueOf(ALL_TYPES) ?? false}
+              onChange={(on) => forbidden.set(ALL_TYPES, on)}
             />
           );
         }
+        const chosen = required.valueOf(type.artefact_type) ?? [];
         return (
           <div className="row" style={{ alignItems: "flex-start", columnGap: "var(--space-4)" }}>
             {type.states.map((state) => (
               <CheckboxField
-                key={state.key} label={text.requireState(state.label)} helpNotNeeded checked={type.required.includes(state.key)}
-                onChange={(on) => {
-                  const next = type.states.map((s) => s.key).filter((k) => (k === state.key ? on : type.required.includes(k)));
-                  void run(() => api.setRequired(organizationId, type.artefact_type, next), text.saved);
-                }}
+                key={state.key} label={text.requireState(state.label)} helpNotNeeded checked={chosen.includes(state.key)}
+                onChange={(on) => required.set(
+                  type.artefact_type, type.states.map((s) => s.key).filter((k) => (k === state.key ? on : chosen.includes(k))),
+                )}
               />
             ))}
           </div>
@@ -148,15 +174,24 @@ export function OrgLifecyclesPanel({
   return (
     <div className="stack">
       <HeadedSection title={text.rulesHeading}>
+        <SettingsForm dirty={required.changed.length > 0 || forbidden.changed.length > 0} onSave={save} successMessage={text.saved} saveName={text.saveRules}>
         <PolicyTable
           ariaLabel={text.tableLabel} rows={rows} columns={columns} emptyText={text.noTypes}
           given={({ type }) => type === null || type.required.length > 0 || type.exemptions.length > 0}
-          rowMenu={(row) => exemptionMenuItems(
-            text, exemptionsOf(row), () => setExempting(row.type ?? "skip"),
-            (projectId) => void removeExemption(row, projectId),
-          )}
+          onDiscard={(row) => required.drop(row.artefact_type)}
+          rowMenu={(row) => {
+            const own = row.type;
+            return [
+              ...exemptionMenuItems(
+                text, exemptionsOf(row), () => setExempting(own ?? "skip"),
+                (projectId) => void removeExemption(row, projectId),
+              ),
+              ...(own ? [{ label: strings.policyTable.remove, danger: true, onSelect: () => void removeRule(own) }] : []),
+            ];
+          }}
           rowMenuLabel={(row) => text.rowActions(row.label)}
         />
+        </SettingsForm>
         {types.length === 0 && <p className="text-muted">{text.noTypes}</p>}
       </HeadedSection>
       <StalePolicySection api={stale} />

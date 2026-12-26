@@ -73,7 +73,7 @@ export const SavesTheRetentionAge: Story = {
     const canvas = within(canvasElement);
     const field = await canvas.findByLabelText(/Offer unused imported people/);
     await userEvent.clear(field);
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save retention" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/orgs/org-1/advanced-settings", { imported_person_retention_days: null }));
   },
 };

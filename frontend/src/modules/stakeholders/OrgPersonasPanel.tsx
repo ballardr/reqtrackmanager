@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { showsEnded } from "../../utils/endedFilter";
 import { orgPersonaApi, orgPersonaTypeApi } from "./api";
 import { PersonaListView } from "./PersonaListView";
 import type { Persona, PersonaTypeDefinition } from "./types";
@@ -24,13 +25,15 @@ export function OrgPersonasPanel({ orgId }: { orgId: string }) {
   const [types, setTypes] = useState<PersonaTypeDefinition[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+  const listEnded = showsEnded(includeArchived, statusFilter);
 
   const [refreshKey, setRefreshKey] = useState(0);
   const reload = () => setRefreshKey((k) => k + 1);
 
   useEffect(() => {
     let active = true;
-    Promise.all([orgPersonaApi.list(orgId, { include_archived: includeArchived }), orgPersonaTypeApi.list(orgId)])
+    Promise.all([orgPersonaApi.list(orgId, { include_archived: listEnded }), orgPersonaTypeApi.list(orgId)])
       .then(([list, typeList]) => {
         if (!active) return;
         setPersonas(list);
@@ -43,7 +46,7 @@ export function OrgPersonasPanel({ orgId }: { orgId: string }) {
     return () => {
       active = false;
     };
-  }, [orgId, includeArchived, refreshKey]);
+  }, [orgId, listEnded, refreshKey]);
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (personas === null) return <Spinner />;
@@ -60,6 +63,8 @@ export function OrgPersonasPanel({ orgId }: { orgId: string }) {
       typeOptions={types.filter((t) => t.is_active).map((t) => ({ value: t.id, label: t.name }))}
       includeArchived={includeArchived}
       onIncludeArchivedChange={setIncludeArchived}
+      statusFilter={statusFilter}
+      onStatusFilterChange={setStatusFilter}
       exportRecords={{ organizationId: orgId, onImported: reload }}
       onOpen={(p) => navigate(`/orgs/${orgId}/modules/stakeholders/personas/${p.id}`)}
       onCreate={async (values) => {

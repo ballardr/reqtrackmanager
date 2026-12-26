@@ -118,8 +118,8 @@ test.describe("module enablement overrides", () => {
 
     await page.goto(`/projects/${existing.id}/admin`);
     await selectProjectAdminGroup(page, "Modules");
-    // The org-disabled sub-component is no longer listed to the project admin: four of five remain, all on.
-    await moduleRow(page, "Context & Strategy").getByRole("button", { name: "4 components · all on" }).click();
+    // The org-disabled sub-component is no longer listed to the project admin: three of four remain, all on.
+    await moduleRow(page, "Context & Strategy").getByRole("button", { name: "3 components · all on" }).click();
     await expect(page.getByRole("switch", { name: "Enable Pain points (Context & Strategy) for this project" })).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Enable Strategies (Context & Strategy) for this project" })).toBeVisible();
   });

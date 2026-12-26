@@ -417,8 +417,8 @@ def test_the_export_respects_the_tag_filter_and_archived_visibility(world):
     assert [r["name"] for r in _rows(_export(world, project, tag="safety"))] == ["Tagged"]
     gone = world.requirement(project, "Archived one")
     assert world.client.delete(f"/api/v1/projects/{project['id']}/requirements/{gone}", headers=auth_headers(world.token)).status_code == 204
-    assert "Archived one" not in {r["name"] for r in _rows(_export(world, project, open_only="true"))}
-    assert "Archived one" in {r["name"] for r in _rows(_export(world, project))}
+    assert "Archived one" not in {r["name"] for r in _rows(_export(world, project))}
+    assert "Archived one" in {r["name"] for r in _rows(_export(world, project, include_archived="true"))}
 
 
 def test_a_widened_scope_exports_related_projects_with_qualified_codes_that_cannot_be_imported_here(world):

@@ -20,7 +20,7 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
-def _policy_table(name: str, owner_column: str, owner_table: str, constraint_prefix: str) -> str:
+def _policy_table(name: str, owner_column: str, owner_table: str, owner: str) -> str:
     return f"""
         CREATE TABLE IF NOT EXISTS {name} (
             id UUID PRIMARY KEY,
@@ -32,9 +32,9 @@ def _policy_table(name: str, owner_column: str, owner_table: str, constraint_pre
             abandon_after_days INTEGER,
             post_comment BOOLEAN NOT NULL DEFAULT false,
             abandon_reason_id UUID REFERENCES end_reason_definitions(id) ON DELETE SET NULL,
-            CONSTRAINT uq_{constraint_prefix}_owner_type UNIQUE ({owner_column}, artefact_type),
-            CONSTRAINT ck_{constraint_prefix}_remind CHECK (remind_after_days IS NULL OR remind_after_days >= 1),
-            CONSTRAINT ck_{constraint_prefix}_abandon CHECK (
+            CONSTRAINT uq_{name}_{owner}_type UNIQUE ({owner_column}, artefact_type),
+            CONSTRAINT ck_{name}_remind CHECK (remind_after_days IS NULL OR remind_after_days >= 1),
+            CONSTRAINT ck_{name}_abandon CHECK (
                 abandon_after_days IS NULL OR (abandon_after_days >= 2 AND
                 (remind_after_days IS NULL OR abandon_after_days > remind_after_days))
             )
@@ -43,9 +43,9 @@ def _policy_table(name: str, owner_column: str, owner_table: str, constraint_pre
 
 
 def upgrade() -> None:
-    op.execute(_policy_table("organization_stale_policies", "organization_id", "organizations", "organization_stale_policies"))
+    op.execute(_policy_table("organization_stale_policies", "organization_id", "organizations", "org"))
     op.execute("CREATE INDEX IF NOT EXISTS ix_organization_stale_policies_organization_id ON organization_stale_policies (organization_id)")
-    op.execute(_policy_table("project_stale_policies", "project_id", "projects", "project_stale_policies"))
+    op.execute(_policy_table("project_stale_policies", "project_id", "projects", "project"))
     op.execute("CREATE INDEX IF NOT EXISTS ix_project_stale_policies_project_id ON project_stale_policies (project_id)")
     op.execute(
         """

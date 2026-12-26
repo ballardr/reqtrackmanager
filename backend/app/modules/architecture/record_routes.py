@@ -432,7 +432,11 @@ def add_org_record_routes(router: APIRouter) -> None:
         """The organisation-owned elements the caller may read: all for an administrator, otherwise those shared with
         a group they belong to."""
         organization_or_404(db, organization_id)
-        rows = records.list_org_elements_for(db, current_user, organization_id, include_archived=include_archived)
+        rows = records.list_org_elements_for(
+            db, current_user, organization_id, include_archived=shows_ended(
+                ELEMENT_ARTEFACT_TYPE, include_archived, status_filter.value if status_filter else None,
+            ),
+        )
         found = filter_elements(
             rows, status_=status_filter.value if status_filter else None, element_type_id=element_type_id,
             parent_id=parent_id, roots_only=roots_only, open_only=open_only, search=search,

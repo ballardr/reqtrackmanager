@@ -32,10 +32,30 @@ export const EveryApprovalTypeIsOffered: Story = {
   },
 };
 
+/** A type added with no rule of its own is marked "Not saved" and can be discarded. */
+export const AnAddedTypeWithNoRuleIsMarkedAndCanBeDiscarded: Story = {
+  args: {
+    api: buildApprovalSeparationApi(buildProjectSeparations([
+      buildProjectSeparation({ artefact_type: "decision", label: "Decision", specific: false }),
+    ])),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add record type" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Add record type" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await expect(await canvas.findByText("Not saved")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Remove record type row" }));
+    await expect(canvas.queryByText("Not saved")).not.toBeInTheDocument();
+  },
+};
+
 export const RequiringASeparateApproverSavesTheChoice: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Change request approval" }), "separate");
+    await expect(args.api!.setProject).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save approval rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "change_request", true));
     await expect(await canvas.findByRole("combobox", { name: "Change request approval" })).toHaveValue("separate");
   },
@@ -45,6 +65,7 @@ export const LettingTheSubmitterApproveNeedsAComment: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Decision approval" }), "creator");
+    await userEvent.click(canvas.getByRole("button", { name: "Save approval rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "decision", false));
   },
 };
@@ -58,6 +79,7 @@ export const GoingBackToTheDefaultStoresNothing: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Change request approval" }), "inherit");
+    await userEvent.click(canvas.getByRole("button", { name: "Save approval rules" }));
     await waitFor(() => expect(args.api!.setProject).toHaveBeenCalledWith("project-1", "change_request", null));
   },
 };

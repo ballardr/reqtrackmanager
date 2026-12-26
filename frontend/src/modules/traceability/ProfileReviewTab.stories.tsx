@@ -41,7 +41,7 @@ export const AddingARecordTypeOpensItsEditor: Story = {
     await addRecordType(canvas, "Risk");
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit review settings: Risk" }));
     await userEvent.click(dialog.getByRole("button", { name: "Close" }));
-    const risk = (await canvas.findByRole("cell", { name: "Risk" })).closest("tr")!;
+    const risk = (await canvas.findByRole("cell", { name: /^Risk/ })).closest("tr")!;
     await expect(within(risk).getAllByText("Not set")).toHaveLength(3);
   },
 };

@@ -131,6 +131,10 @@ NOT_RECORD_TYPE_COLUMNS: dict[str, str] = {
     "governance_review_policies.default_owner_type": "a principal kind (user or group), not a record type",
     "pain_point_scores.target_type": "the scored target's kind (a persona), not a retired record type",
     "decisions.owner_type": "a principal kind (user or group)",
+    "organization_stale_policies.artefact_type": "the table is created after every record type merge, so no row names a retired type",
+    "project_stale_policies.artefact_type": "the table is created after every record type merge, so no row names a retired type",
+    "governance_stale_policies.artefact_type": "the table is created after every record type merge, so no row names a retired type",
+    "record_stale_reminders.artefact_type": "the table is created after every record type merge, so no row names a retired type",
 }
 
 _TYPE_SUFFIX = re.compile(r"(artefact_type|entity_type|item_type|other_type|source_type|target_type|successor_type)$")

@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { addRecordType } from "../testing/addRecordType";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildApprovalSeparationApi } from "../testing/approvalSeparationFixtures";
 import { freshArgs } from "../testing/freshArgs";
 import { buildLifecyclesApi, buildOrgLifecycle, buildOrgSkip, buildProjectLifecycles } from "../testing/lifecycleFixtures";
 import { buildStalePolicyApi } from "../testing/stalePolicyFixtures";
-import { chooseRowMenuItem } from "../testing/rowMenu";
+import { chooseRowMenuItem, openRowMenu } from "../testing/rowMenu";
 import { withRouter } from "../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
@@ -23,6 +23,8 @@ const projects = [
   { id: "p-solo", name: "Solo project", code: "SOLO" },
   { id: "p-team", name: "Team project", code: "TEAM" },
 ];
+
+const SOLO_EXEMPTION = { project_id: "p-solo", project_name: "Solo project", project_code: "SOLO", include_children: false };
 
 const fakes = freshArgs({
   api: () => buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle()]),
@@ -49,6 +51,10 @@ type Story = StoryObj<typeof OrgLifecyclesPanel>;
 export const RulesAreOneTable: Story = {
   play: async ({ canvasElement }) => {
     await addRecordType(within(canvasElement), "Pain Point (Context & Strategy)");
+    // The row menu of a type added and not yet given a rule offers one Remove entry.
+    const menu = await openRowMenu(within(canvasElement), PAIN_POINT_ACTIONS);
+    await expect(menu.getAllByRole("menuitem", { name: "Remove record type row" })).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
     const table = within(await within(canvasElement).findByRole("table", { name: "Lifecycle rules by record type" }));
     const rows = table.getAllByRole("row").slice(1);
     await expect(rows).toHaveLength(2);
@@ -63,8 +69,35 @@ export const RequiringAState: Story = {
     const canvas = within(canvasElement);
     await addRecordType(canvas, "Pain Point (Context & Strategy)");
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Require Triaged" }));
+    await expect(args.api!.setRequired).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "pain_point", ["triaged"]));
     await expect(await canvas.findByRole("checkbox", { name: "Require Triaged" })).toBeChecked();
+  },
+};
+
+/** Emptying a rule by unticking its last state keeps the row, marked Not saved, until the person removes it. */
+export const EmptyingARuleKeepsItsRowInView: Story = {
+  args: {
+    api: (() => {
+      let current = buildOrgLifecycle({ required: ["triaged"] });
+      const base = buildLifecyclesApi(buildProjectLifecycles([]), [current]);
+      return {
+        ...base,
+        organization: fn(async () => [current]),
+        setRequired: fn(async (_org: string, _type: string, required: string[]) => { current = { ...current, required }; return [current]; }),
+      };
+    })(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("checkbox", { name: "Require Triaged" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
+    await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "pain_point", []));
+    await expect(await canvas.findByText("Not saved")).toBeInTheDocument();
+    await expect(canvas.getByRole("checkbox", { name: "Require Triaged" })).not.toBeChecked();
+    await chooseRowMenuItem(canvas, PAIN_POINT_ACTIONS, "Remove record type row");
+    await waitFor(() => expect(canvas.queryByRole("checkbox", { name: "Require Triaged" })).not.toBeInTheDocument());
   },
 };
 
@@ -100,6 +133,34 @@ export const RemovingAnExemption: Story = {
   },
 };
 
+/** Removing a type's rule clears its required states and every exemption, and the type follows the general row again. */
+export const RemovingARuleRemovesItsRow: Story = {
+  args: {
+    api: (() => {
+      let current = buildOrgLifecycle({ required: ["triaged"], exemptions: [SOLO_EXEMPTION] });
+      const base = buildLifecyclesApi(buildProjectLifecycles([]), [current]);
+      return {
+        ...base,
+        organization: fn(async () => [current]),
+        setRequired: fn(async (_org: string, _type: string, required: string[]) => { current = { ...current, required }; return [current]; }),
+        removeExemption: fn(async (_org: string, _type: string, projectId: string) => {
+          current = { ...current, exemptions: current.exemptions.filter((e) => e.project_id !== projectId) };
+          return [current];
+        }),
+      };
+    })(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("checkbox", { name: "Require Triaged" })).toBeChecked();
+    await chooseRowMenuItem(canvas, PAIN_POINT_ACTIONS, "Remove record type row");
+    await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "pain_point", []));
+    await waitFor(() => expect(args.api!.removeExemption).toHaveBeenCalledWith("org-1", "pain_point", "p-solo"));
+    await waitFor(() => expect(canvas.queryByRole("checkbox", { name: "Require Triaged" })).not.toBeInTheDocument());
+    await expect(canvas.getByRole("button", { name: "Add record type" })).toBeInTheDocument();
+  },
+};
+
 export const AProjectAlreadyExemptIsNotOffered: Story = {
   args: {
     api: buildLifecyclesApi(buildProjectLifecycles([]), [buildOrgLifecycle({
@@ -117,12 +178,11 @@ export const AProjectAlreadyExemptIsNotOffered: Story = {
   },
 };
 
-const SOLO_EXEMPTION = { project_id: "p-solo", project_name: "Solo project", project_code: "SOLO", include_children: false };
-
 export const ForbiddingSkippedSteps: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Do not allow skipping steps" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save lifecycle rules" }));
     await waitFor(() => expect(args.api!.setSkipForbidden).toHaveBeenCalledWith("org-1", true));
     await expect(await canvas.findByRole("checkbox", { name: "Do not allow skipping steps" })).toBeChecked();
   },

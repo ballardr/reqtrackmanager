@@ -16,7 +16,9 @@ import { SCORING_BAND_TONE_LABEL, type ScoringBand } from "../api/scoring";
 import type { BadgeTone } from "../api/types";
 import { OverridePill } from "./OverridePill";
 import { Badge } from "./Badge";
+import { HeadedSection } from "./HeadedSection";
 import { InlineSelect } from "./LabeledSelect";
+import { SettingsForm } from "./SettingsForm";
 
 interface DraftBand {
   label: string;
@@ -55,9 +57,8 @@ function validateBandDraft(draft: { label: string; percent: string }[]): string 
  * @param custom Whether `bands` are this level's own override.
  * @param defaultLabel What non-custom bands are inherited from.
  * @param resetLabel Text of the reset action.
- * @param onSave Persists a new band set. The caller owns feedback (toast on
- *   success and failure) and must not let errors escape.
- * @param onReset Clears the override; same feedback contract as `onSave`.
+ * @param onSave Persists a new band set; rejects to report a failure beside Save.
+ * @param onReset Clears the override; the caller reports the outcome and lets no error escape.
  */
 export function ScoringBandsEditor({
   bands, custom, defaultLabel, resetLabel, platformFallback, onSave, onReset,
@@ -97,57 +98,59 @@ export function ScoringBandsEditor({
   }
 
   return (
-    <div className="stack" style={{ gap: "var(--space-3)" }}>
-      <div className="row" style={{ gap: "var(--space-3)", alignItems: "center", flexWrap: "wrap" }}>
-        <span>Rating bands</span>
+    <HeadedSection
+      title="Bands" level={4}
+      titleExtra={
         <OverridePill custom={custom} defaultLabel={defaultLabel} resetLabel={resetLabel} platformFallback={platformFallback}
           onReset={() => void run(onReset)} disabled={busy} />
-      </div>
-      <div className="definition-grid" style={{ gridTemplateColumns: "minmax(8rem, 1fr) 6.5rem 8rem 6rem max-content" /* grid-text-ok: the last column holds only the row's fixed-size buttons */ }}>
-        <span className="definition-grid__head">Label</span>
-        <span className="definition-grid__head">From (% of maximum)</span>
-        <span className="definition-grid__head">Colour</span>
-        <span className="definition-grid__head">Preview</span>
-        <span className="definition-grid__head" aria-hidden="true" />
-        {draft.map((band, i) => (
-          <div key={i} style={{ display: "contents" }}>
-            <div className="definition-grid__cell">
-              <input className="input" aria-label={`Band ${i + 1} label`} value={band.label}
-                onChange={(e) => update(i, { label: e.target.value })} />
+      }
+    >
+      <SettingsForm
+        dirty={dirty && !error && !busy} successMessage="Rating bands saved." saveName="Save bands"
+        onSave={() => onSave(draft.map((b) => ({ label: b.label.trim(), min_score: Number(b.percent) / 100, tone: b.tone })))}
+      >
+        <div className="definition-grid" style={{ gridTemplateColumns: "minmax(8rem, 1fr) 6.5rem 8rem 6rem max-content" /* grid-text-ok: the last column holds only the row's fixed-size buttons */ }}>
+          <span className="definition-grid__head">Label</span>
+          <span className="definition-grid__head">From (% of maximum)</span>
+          <span className="definition-grid__head">Colour</span>
+          <span className="definition-grid__head">Preview</span>
+          <span className="definition-grid__head" aria-hidden="true" />
+          {draft.map((band, i) => (
+            <div key={i} style={{ display: "contents" }}>
+              <div className="definition-grid__cell">
+                <input className="input" aria-label={`Band ${i + 1} label`} value={band.label}
+                  onChange={(e) => update(i, { label: e.target.value })} />
+              </div>
+              <div className="definition-grid__cell">
+                <input className="input" type="number" min={0} max={99.9} step={0.1}
+                  aria-label={`Band ${i + 1} starts at percent`} value={band.percent} disabled={i === 0}
+                  onChange={(e) => update(i, { percent: e.target.value })} />
+              </div>
+              <div className="definition-grid__cell">
+                <InlineSelect<BadgeTone>
+                  ariaLabel={`Band ${i + 1} colour`} value={band.tone} placeholder={null}
+                  onChange={(tone) => update(i, { tone })}
+                  options={TONES.map((tone) => ({ value: tone, label: SCORING_BAND_TONE_LABEL[tone] }))}
+                />
+              </div>
+              <div className="definition-grid__cell"><Badge tone={band.tone}>{band.label || "—"}</Badge></div>
+              <div className="definition-grid__actions">
+                <button type="button" className="btn btn-danger" aria-label={`Remove band ${i + 1}`} title="Remove band"
+                  disabled={draft.length <= 1} onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
+                  <Trash2 />
+                </button>
+              </div>
             </div>
-            <div className="definition-grid__cell">
-              <input className="input" type="number" min={0} max={99.9} step={0.1}
-                aria-label={`Band ${i + 1} starts at percent`} value={band.percent} disabled={i === 0}
-                onChange={(e) => update(i, { percent: e.target.value })} />
-            </div>
-            <div className="definition-grid__cell">
-              <InlineSelect<BadgeTone>
-                ariaLabel={`Band ${i + 1} colour`} value={band.tone} placeholder={null}
-                onChange={(tone) => update(i, { tone })}
-                options={TONES.map((tone) => ({ value: tone, label: SCORING_BAND_TONE_LABEL[tone] }))}
-              />
-            </div>
-            <div className="definition-grid__cell"><Badge tone={band.tone}>{band.label || "—"}</Badge></div>
-            <div className="definition-grid__actions">
-              <button type="button" className="btn btn-danger" aria-label={`Remove band ${i + 1}`} title="Remove band"
-                disabled={draft.length <= 1} onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
-                <Trash2 />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {error && dirty && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
-      <div className="row" style={{ gap: "var(--space-3)" }}>
-        <button type="button" className="btn" disabled={draft.length >= MAX_BANDS}
-          onClick={() => setDraft((d) => [...d, { label: "", percent: d.length ? "" : "0", tone: "muted" }])}>
-          <Plus /> Add band
-        </button>
-        <button type="button" className="btn btn-primary" disabled={!dirty || !!error || busy}
-          onClick={() => void run(() => onSave(draft.map((b) => ({ label: b.label.trim(), min_score: Number(b.percent) / 100, tone: b.tone }))))}>
-          Save bands
-        </button>
-      </div>
-    </div>
+          ))}
+        </div>
+        {error && dirty && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
+        <div className="row" style={{ gap: "var(--space-3)" }}>
+          <button type="button" className="btn" disabled={draft.length >= MAX_BANDS}
+            onClick={() => setDraft((d) => [...d, { label: "", percent: d.length ? "" : "0", tone: "muted" }])}>
+            <Plus /> Add band
+          </button>
+        </div>
+      </SettingsForm>
+    </HeadedSection>
   );
 }

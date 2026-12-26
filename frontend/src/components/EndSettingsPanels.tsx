@@ -11,7 +11,7 @@
  * - `ReinstateWindowPanel`: the window of one tier, as a mode (Inherited, a number of days, Never, No limit) and a day count.
  *
  * Design decisions: gating is server-side (an organisation administrator, or project settings authority), so the panels
- * render their controls and a refusal appears as a toast.
+ * render their controls and a refusal appears as a message.
  *
  * External dependencies: `api/endReasons`, `TypeVocabularyPanels`, `LabeledSelect`, `FormFields`.
  */
@@ -25,6 +25,7 @@ import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { labelOptions } from "../utils/labelOptions";
 import { TextField } from "./FormFields";
 import { LabeledSelect } from "./LabeledSelect";
+import { SettingsForm } from "./SettingsForm";
 import { OrgTypeVocabularyPanel, ProjectTypeVocabularyPanel, type VocabularyTextField } from "./TypeVocabularyPanels";
 
 /** The kind column both tiers carry. */
@@ -84,21 +85,17 @@ export function ReinstateWindowPanel({ organizationId, projectId }: { organizati
     if (found.days) setDays(String(found.days));
   }).catch((err) => showToast(toErrorMessage(err, copy.failed), "error")), [organizationId, projectId]);
 
+  const wholeDays = Math.max(0, Math.floor(Number(days) || 0));
+
   async function save() {
-    try {
-      const saved = mode === "inherit" ? await calls.clear()
-        : await calls.set(mode === "never" ? 0 : mode === "unlimited" ? null : Math.max(0, Math.floor(Number(days) || 0)));
-      setWindow(saved);
-      showToast(copy.saved);
-    } catch (err) {
-      showToast(toErrorMessage(err, copy.failed), "error");
-    }
+    setWindow(mode === "inherit" ? await calls.clear() : await calls.set(mode === "never" ? 0 : mode === "unlimited" ? null : wholeDays));
   }
 
   if (!window) return null;
   const inForce = window.effective_days === null ? copy.unlimited : window.effective_days === 0 ? copy.never : copy.daysValue(window.effective_days);
+  const dirty = mode !== modeOf(window) || (mode === "days" && wholeDays !== window.days);
   return (
-    <div className="stack">
+    <SettingsForm dirty={dirty} onSave={save} successMessage={copy.saved} saveName={copy.save}>
       <LabeledSelect
         label={copy.mode} value={mode} onChange={(next) => setMode(next as Mode)} placeholder={null} autoWidth help={copy.windowHelp}
         options={[
@@ -112,7 +109,6 @@ export function ReinstateWindowPanel({ organizationId, projectId }: { organizati
         <TextField label={copy.days} value={days} onChange={setDays} inputProps={{ type: "number", min: 1, max: 36500 }} helpNotNeeded />
       )}
       <p className="text-muted" style={{ margin: 0 }}>{copy.inForce(inForce, window.effective_source)}</p>
-      <div><button className="btn btn-primary" onClick={() => void save()}>{copy.save}</button></div>
-    </div>
+    </SettingsForm>
   );
 }

@@ -43,7 +43,8 @@ test.describe("Enhancement requests: organisation inbox and submission setting",
     const policy = page.getByLabel("Who can submit a request");
     await expect(policy).toHaveValue("members");
     await policy.selectOption("triagers");
-    await expect(page.getByText("Submission setting saved.")).toBeVisible();
+    await page.getByRole("button", { name: "Save Product feedback settings" }).click();
+    await expect(page.getByText("Product feedback settings saved.")).toBeVisible();
 
     await page.reload();
     await selectProjectAdminGroup(page, "Submission policy", "Product Feedback");

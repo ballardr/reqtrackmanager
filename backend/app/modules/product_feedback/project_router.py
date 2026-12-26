@@ -74,6 +74,7 @@ from app.services import module_attachments as att
 from app.services import scoring
 from app.services.audit import log_event
 from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.ended_filter import shows_ended
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_manage, require_project_subcomponent_enabled
 from app.services.tags import TagFilter
@@ -182,8 +183,8 @@ def list_requests(
     tag_filter: TagFilter = Depends(), current_user: User = Depends(_require_view), db: Session = Depends(get_db),
     project_scope: ProjectScope = Depends(),
 ):
-    """The project's requests; archived ones only with `include_archived`, narrowed by `status`, `open_only`
-    (new, under review or accepted) and a case-insensitive `search` of code, title and description.
+    """The project's requests; ended ones only with `include_archived` or a `status` that names an ended state,
+    narrowed by `status`, `open_only` (new, under review or accepted) and a case-insensitive `search` of code, title and description.
     `scoring_model` (repeat it, or comma-separate; `ice`, `rice`, `rice_demand`) picks the models scored, the first
     being the primary (default: the project's enabled models). `scored=unscored|scored` keeps requests with no
     level (or all levels) on the first model's manual axes; `missing_axis=<axis key>` keeps those lacking one axis, and
@@ -194,7 +195,9 @@ def list_requests(
         """This endpoint's rows for one project of the scope."""
         holder = _holder(db, pid)
         requests = tag_filter.keep(
-            db, pid, REQUEST_ARTEFACT_TYPE, list_project_requests(db, pid, include_archived=include_archived),
+            db, pid, REQUEST_ARTEFACT_TYPE, list_project_requests(
+                db, pid, include_archived=shows_ended(REQUEST_ARTEFACT_TYPE, include_archived, status),
+            ),
         )
         return sh.requests_to_out(
             db, filter_requests(

@@ -58,6 +58,7 @@ import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, type ArchitectureElement, type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 type View = "list" | "tree";
 const VIEW_PARAMS: readonly View[] = ["tree"];
@@ -76,6 +77,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const listSort = useListSort("elements", ELEMENT_SORT_KEYS, "code");
@@ -99,12 +101,12 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     if (!projectId) return;
     let active = true;
     const api = projectElementApi(projectId);
-    api.list({ include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+    api.list({ include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
       .then((list) => { if (active) { setElements(list); setLoadError(null); } })
       .catch((err) => { if (active) setLoadError(toErrorMessage(err, "System Architecture is not enabled for this project, or you do not have access to it.")); });
     api.listShared().then((list) => { if (active) setShared(list); }).catch(() => { if (active) setShared([]); });
     return () => { active = false; };
-  }, [projectId, includeArchived, refreshKey, tagFilter.listFilters, projectScope.scope]);
+  }, [projectId, listEnded, refreshKey, tagFilter.listFilters, projectScope.scope]);
 
   const matches = useMemo(() => {
     const needle = search.trim().toLowerCase();

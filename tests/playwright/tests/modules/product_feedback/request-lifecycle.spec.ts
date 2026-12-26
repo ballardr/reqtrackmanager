@@ -67,10 +67,10 @@ test.describe("Enhancement requests: submit, score and decide", () => {
       await expect(page.getByRole("region", { name: "Details" }).getByText("Out of scope for this product.")).toBeVisible();
     });
 
-    await test.step("a rejected request can be reopened to New", async () => {
+    await test.step("a rejected request can be restarted to New", async () => {
       await page.getByRole("button", { name: "Request actions" }).click();
-      await page.getByRole("menuitem", { name: "Reopen", exact: true }).click();
-      await page.getByRole("dialog").getByRole("button", { name: "Reopen" }).click();
+      await page.getByRole("menuitem", { name: "Restart", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Restart" }).click();
       await expectCurrentStep(page, "New");
     });
   });

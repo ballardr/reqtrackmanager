@@ -196,3 +196,40 @@ export const AnUnreachableServerFailsWithAMessage: Story = {
     );
   },
 };
+
+/** Parts of a screen that mount together ask for the same thing: one round trip answers them, each with its own copy. */
+export const IdenticalReadsThatStartTogetherShareOneRequest: Story = {
+  play: async () => {
+    let calls = 0;
+    const answer = async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ call: calls }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    await withSession("token-share", answer, async () => {
+      const [first, second] = await Promise.all([api.get<{ call: number }>("/shared"), api.get<{ call: number }>("/shared"), api.get("/other")]);
+      await expect(calls).toBe(2);
+      await expect(first).toEqual(second);
+      await expect(first).not.toBe(second);
+    });
+  },
+};
+
+/** A refresh after a write must show what the write did, so it never shares a read that began before the write ended. */
+export const AReadAfterAWriteIsNeverShared: Story = {
+  play: async () => {
+    let reads = 0;
+    const answer = async (init: RequestInit) => {
+      if (init.method === "POST") return new Response(null, { status: 204 });
+      reads += 1;
+      return new Response(JSON.stringify({ read: reads }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    await withSession("token-write", answer, async () => {
+      const before = api.get<{ read: number }>("/record");
+      const write = api.post("/record");
+      const during = api.get<{ read: number }>("/record");
+      await write;
+      const after = await api.get<{ read: number }>("/record");
+      await expect([(await before).read, (await during).read, after.read]).toEqual([1, 2, 3]);
+    });
+  },
+};

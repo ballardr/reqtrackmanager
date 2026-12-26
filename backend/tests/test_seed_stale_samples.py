@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 from app.database import SessionLocal
+from app.seeding.http import web
 from app.services import record_staleness
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 
@@ -42,7 +44,8 @@ def test_the_seeded_draft_is_stale_under_the_policy_the_seed_sets(client, admin_
         assert response.status_code == 200, response.text
         return _Answer()
 
-    monkeypatch.setattr("app.seeding.http.web.post", post)
+    # The target is replaced, never a method of the client: undoing a patched method would leave it bound to the live server.
+    monkeypatch.setattr(web, "target", SimpleNamespace(post=post))
     seed_stale_samples.seed_stale_sample("http://test/api/v1", {}, project["id"], created.json()["id"])
 
     db = SessionLocal()

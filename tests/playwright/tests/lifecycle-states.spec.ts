@@ -74,6 +74,7 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       const investigating = page.getByRole("checkbox", { name: "Use Investigating" });
       await expect(investigating).toBeChecked();
       await investigating.click();
+      await page.getByRole("button", { name: "Save lifecycle rules" }).first().click();
       await expect(page.getByText("The lifecycle settings were saved.")).toBeVisible();
       await expect(investigating).not.toBeChecked();
 
@@ -94,6 +95,8 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       const row = page.getByRole("region", { name: /^Decision( \(.*\))?$/ });
       await row.getByRole("checkbox", { name: "Use Under review" }).click();
       await expect(row.getByRole("checkbox", { name: "Use Under review" })).not.toBeChecked();
+      await page.getByRole("button", { name: "Save lifecycle rules" }).first().click();
+      await expect(page.getByText("The lifecycle settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/modules/decisions/${decision.id}`);
       await promoteTo(page, "Approved");
@@ -112,6 +115,8 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       await listRecordType(page, add, "Open Question (Context & Strategy)");
       await page.getByRole("checkbox", { name: "Require Investigating" }).click();
       await expect(page.getByRole("checkbox", { name: "Require Investigating" })).toBeChecked();
+      await page.getByRole("button", { name: "Save lifecycle rules" }).first().click();
+      await expect(page.getByText("The lifecycle settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Lifecycles");
@@ -136,6 +141,40 @@ test.describe("Lifecycles: project configuration and organisation requirement", 
       await selectProjectAdminGroup(page, "Lifecycles");
       await expect(page.getByText("Exempt from the organisation's requirement")).toBeVisible();
       await expect(page.getByRole("checkbox", { name: "Use Investigating" })).toBeEnabled();
+    });
+
+    await test.step("a type added with no rule is marked Not saved and is not kept after a reload", async () => {
+      await page.goto(`/orgs/${org.id}/admin`);
+      await selectOrgAdminGroup(page, "Lifecycles");
+      const add = page.getByRole("region", { name: "Rules", exact: true }).getByRole("button", { name: "Add record type" });
+      await listRecordType(page, add, "Decision (Decision Management)");
+      const row = page.getByRole("table", { name: "Lifecycle rules by record type" }).getByRole("row", { name: /Decision/ });
+      await expect(row.getByText("Not saved")).toBeVisible();
+      const required = row.getByRole("checkbox", { name: /^Require / }).first();
+      const save = page.getByRole("button", { name: "Save lifecycle rules" }).first();
+      await required.click();
+      await expect(required).toBeChecked();
+      await save.click();
+      await expect(row.getByText("Not saved")).toHaveCount(0);
+      await required.click();
+      await expect(required).not.toBeChecked();
+      await save.click();
+      await expect(row.getByText("Not saved")).toBeVisible();
+      await page.reload();
+      await selectOrgAdminGroup(page, "Lifecycles");
+      await expect(page.getByRole("table", { name: "Lifecycle rules by record type" }).getByRole("row", { name: /Decision/ })).toHaveCount(0);
+    });
+
+    await test.step("removing the type's rule clears its requirement and exemptions and drops its row", async () => {
+      await page.goto(`/orgs/${org.id}/admin`);
+      await selectOrgAdminGroup(page, "Lifecycles");
+      const table = page.getByRole("table", { name: "Lifecycle rules by record type" });
+      await table.getByRole("button", { name: /^Actions for Open Question/ }).click();
+      await page.getByRole("menuitem", { name: "Remove record type row" }).click();
+      await expect(table.getByRole("row", { name: /Open Question/ })).toHaveCount(0);
+      await page.reload();
+      await selectOrgAdminGroup(page, "Lifecycles");
+      await expect(page.getByRole("table", { name: "Lifecycle rules by record type" }).getByRole("row", { name: /Open Question/ })).toHaveCount(0);
     });
   });
 });

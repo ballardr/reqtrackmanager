@@ -87,11 +87,11 @@ test.describe("org admin: Modules section", () => {
     await setOrgModuleAvailability(page, "Context & Strategy", "default_on");
 
     const row = page.locator(".module-settings-row", { has: page.getByText("Context & Strategy", { exact: true }) });
-    const disclosure = row.getByRole("button", { name: "5 components · all on" });
+    const disclosure = row.getByRole("button", { name: "4 components · all on" });
     await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("combobox", { name: "Pain points (Context & Strategy) availability" })).toHaveCount(0);
 
     await setOrgModuleAvailability(page, "Pain points", "off", "Context & Strategy");
-    await expect(row.getByRole("button", { name: "5 components · 1 off" })).toBeVisible();
+    await expect(row.getByRole("button", { name: "4 components · 1 off" })).toBeVisible();
   });
 });

@@ -103,6 +103,7 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
@@ -121,10 +122,6 @@ def _all_may_create(db: Session, user: User, project_id: uuid.UUID) -> bool:
 
 def _org_id(db: Session, project_id: uuid.UUID) -> uuid.UUID:
     return project_or_404(db, project_id).organization_id
-
-
-def _include_archived(filters: RecordFilters) -> bool:
-    return bool(filters.flag("include_archived"))
 
 
 def _tones(labels: Mapping[str, str], tones: Mapping[str, str]) -> dict[str, str]:
@@ -263,11 +260,11 @@ def _filter_strategies(db: Session, records: list[Strategy], filters: RecordFilt
 
 
 def _list_strategies(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Strategy]:
-    return _filter_strategies(db, edits.project_strategies(db, project_id, _include_archived(filters)), filters)
+    return _filter_strategies(db, edits.project_strategies(db, project_id, includes_ended(STRATEGY_ARTEFACT_TYPE, filters)), filters)
 
 
 def _list_org_strategies(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Strategy]:
-    return _filter_strategies(db, edits.organization_strategies(db, organization.id, _include_archived(filters)), filters)
+    return _filter_strategies(db, edits.organization_strategies(db, organization.id, includes_ended(STRATEGY_ARTEFACT_TYPE, filters)), filters)
 
 
 def _prepare_strategies(db: Session, records: list[Strategy]) -> _Prepared:
@@ -455,13 +452,17 @@ def _filter_guiding_principles(db: Session, records: list[GuidingPrinciple], fil
 
 
 def _list_guiding_principles(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[GuidingPrinciple]:
-    return _filter_guiding_principles(db, edits.project_guiding_principles(db, project_id, _include_archived(filters)), filters)
+    return _filter_guiding_principles(
+        db, edits.project_guiding_principles(db, project_id, includes_ended(GUIDING_PRINCIPLE_ARTEFACT_TYPE, filters)), filters,
+    )
 
 
 def _list_org_guiding_principles(
     db: Session, user: User, organization: Organization, filters: RecordFilters
 ) -> list[GuidingPrinciple]:
-    return _filter_guiding_principles(db, edits.organization_guiding_principles(db, organization.id, _include_archived(filters)), filters)
+    return _filter_guiding_principles(
+        db, edits.organization_guiding_principles(db, organization.id, includes_ended(GUIDING_PRINCIPLE_ARTEFACT_TYPE, filters)), filters,
+    )
 
 
 def _guiding_principle_columns(db: Session, project: Project | None) -> list[RecordColumn]:
@@ -645,7 +646,7 @@ def _score_columns(db: Session, project: Project) -> list[RecordColumn]:
 
 
 def _list_pain_points(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[PainPoint]:
-    records = edits.project_pain_points(db, project_id, _include_archived(filters))
+    records = edits.project_pain_points(db, project_id, includes_ended(PAIN_POINT_ARTEFACT_TYPE, filters))
     status, priority = enum_filter(filters, "status", PainPointStatus), enum_filter(filters, "priority", PainPointPriority)
     open_only, hide_intentional, only_intentional = filters.flag("open_only"), filters.flag("hide_intentional"), filters.flag("only_intentional")
     records = [
@@ -797,7 +798,7 @@ _OQ_TEXT = ("question", "context", "evidence")
 
 
 def _list_open_questions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[OpenQuestion]:
-    records = edits.project_open_questions(db, project_id, _include_archived(filters))
+    records = edits.project_open_questions(db, project_id, includes_ended(OPEN_QUESTION_ARTEFACT_TYPE, filters))
     status, priority = enum_filter(filters, "status", OpenQuestionStatus), enum_filter(filters, "priority", OpenQuestionPriority)
     open_only, overdue_only, unowned_only = filters.flag("open_only"), filters.flag("overdue_only"), filters.flag("unowned_only")
     today = effective_today()

@@ -19,6 +19,7 @@ import { t } from "../i18n/strings";
 import { useDialogRefusal } from "./DialogRefusal";
 import { DialogMoveHandle } from "./DialogMoveHandle";
 import { DialogSlotContext } from "./dialogSlots";
+import { NoHeading } from "./headingActions";
 import type { MovableDialog } from "./useMovableDialog";
 
 const strings = t();
@@ -66,7 +67,7 @@ export function DialogFrame({
         </div>
         <div ref={setError} />
       </div>
-      <div ref={guard?.bodyRef} className="dialog-body stack">{refusal}{children}</div>
+      <div ref={guard?.bodyRef} className="dialog-body stack"><NoHeading>{refusal}{children}</NoHeading></div>
     </DialogSlotContext.Provider>
   );
 }

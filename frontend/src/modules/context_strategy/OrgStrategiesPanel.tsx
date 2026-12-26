@@ -35,6 +35,7 @@ import { sortRows } from "../../utils/sortRows";
 import { filterStringWithSort } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { showsEnded } from "../../utils/endedFilter";
 
 export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
   const strings = useStrings();
@@ -49,20 +50,21 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
   const [typeFilter, setTypeFilter] = useState("");
   const typeChoices = useStrategyTypeChoices({ organizationId: orgId });
   const [includeArchived, setIncludeArchived] = useState(false);
+  const listEnded = showsEnded(includeArchived, statusFilter);
 
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
   async function reloadStrategies() {
     try {
-      setStrategies(await orgStrategyApi.list(orgId, { include_archived: includeArchived }));
+      setStrategies(await orgStrategyApi.list(orgId, { include_archived: listEnded }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this organisation, or you do not have access to it."));
     }
   }
 
-  useLoadOnChange(reloadStrategies, [orgId, includeArchived]);
+  useLoadOnChange(reloadStrategies, [orgId, listEnded]);
 
   const listSort = useListSort("org_strategies", STRATEGY_SORT_KEYS, "code", true);
   const sortedRows = sortRows(strategies ?? NONE, listSort.sort, STRATEGY_SORT_VALUES);

@@ -638,8 +638,8 @@ def profile_policy(db: Session, profile: GovernanceProfile) -> list[ProfileTypeP
     organisation.
 
     Returns:
-        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order: the whole-type policy (`None` when the profile sets none), the policies
-        limited to one sub-type by name, and the sub-type names the organisation offers.
+        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order: the whole-type
+        policy (`None` when the profile sets none), the policies limited to one sub-type by name, and the sub-type names the organisation offers.
     """
     rows = list(db.scalars(  # query-order-ok: indexed by type; the result follows `approval_types`
         select(GovernanceApprovalPolicy).where(GovernanceApprovalPolicy.profile_id == profile.id)
@@ -822,9 +822,9 @@ def project_policy(db: Session, project: Project) -> list[ProjectTypePolicy]:
         project: The project.
 
     Returns:
-        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order, with the project's own policy, the ancestor whose row applies, every
-        approver with its sources and whether a restriction leaves nobody able to approve, and one entry per sub-type
-        some applicable policy is limited to.
+        The general entry (`ALL_TYPES`) first, then one entry per type in type-name order, with the project's own
+        policy, the ancestor whose row applies, every approver with its sources and whether a restriction leaves
+        nobody able to approve, and one entry per sub-type some applicable policy is limited to.
     """
     merged = _merge(db, project.id, get_project_chain_ids(db, project.id), None)
     names = project_names(db, [o for o in merged.owners if o != project.id])

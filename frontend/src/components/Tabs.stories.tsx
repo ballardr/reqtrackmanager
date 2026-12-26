@@ -161,6 +161,44 @@ export const SelectedTabIsKeptInView: Story = {
   },
 };
 
+/** A strip in a box that narrows when its content has loaded, as a scroll bar appearing does. */
+function Resizing() {
+  const [width, setWidth] = useState(360);
+  return (
+    <>
+      <button type="button" onClick={() => setWidth((was) => was - 12)}>Load content</button>
+      <Overflowing width={width} />
+    </>
+  );
+}
+
+/** Scrolled to the far end by its arrows, the strip stays there when the box is resized; choosing a tab follows the selection again. */
+export const AResizeLeavesAScrolledStripWhereItIs: Story = {
+  render: () => <Resizing />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const list = canvas.getByRole("tablist");
+    const last = canvas.getByRole("tab", { name: "Matrices" });
+    await canvas.findByRole("button", { name: "Show later tabs" });
+    await waitFor(async () => {
+      const later = canvas.queryByRole("button", { name: "Show later tabs" });
+      if (later) await userEvent.click(later);
+      await expect(canvas.queryByRole("button", { name: "Show later tabs" })).not.toBeInTheDocument();
+    }, { interval: 200 });
+    await waitFor(() => expect(showsWhole(last)).toBe(true));
+    const width = list.clientWidth;
+    await userEvent.click(canvas.getByRole("button", { name: "Load content" }));
+    await waitFor(() => expect(list.clientWidth).toBeLessThan(width));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await expect(list.scrollLeft).toBeGreaterThan(100);
+
+    await userEvent.click(last);
+    await waitFor(() => expect(showsWhole(last)).toBe(true));
+    await userEvent.click(canvas.getByRole("button", { name: "Load content" }));
+    await waitFor(() => expect(showsWhole(last)).toBe(true));
+  },
+};
+
 /** On a card the fade takes the card's own colour. */
 export const ManyTabsOnACard: Story = { render: () => <Overflowing card initial="Review" />, globals: { theme: "dark" } };
 

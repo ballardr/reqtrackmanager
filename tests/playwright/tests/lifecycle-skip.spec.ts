@@ -80,6 +80,7 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     const allow = page.getByRole("checkbox", { name: "Allow skipping steps" });
     await expect(allow).not.toBeChecked();
     await allow.click();
+    await page.getByRole("button", { name: "Save lifecycle rules" }).first().click();
     await expect(page.getByText("The lifecycle settings were saved.")).toBeVisible();
     await expect(allow).toBeChecked();
   });
@@ -108,6 +109,8 @@ test.describe.serial("Lifecycles: skipping steps on one record", () => {
     const ban = page.getByRole("checkbox", { name: "Do not allow skipping steps" });
     await ban.click();
     await expect(ban).toBeChecked();
+    await page.getByRole("button", { name: "Save lifecycle rules" }).first().click();
+    await expect(page.getByText("The lifecycle settings were saved.")).toBeVisible();
 
     await page.goto(`/projects/${project.id}/admin`);
     await selectProjectAdminGroup(page, "Lifecycles");

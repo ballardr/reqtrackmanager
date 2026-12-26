@@ -32,7 +32,7 @@ export const ShowsTheRuleAndAPreview: Story = {
     const table = within(await canvas.findByRole("table", { name: "Handle rule preview" }));
     await expect(await table.findByText("@vanbergj")).toBeInTheDocument();
     await expect(table.getByText("Jane van Berg (Example)")).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save handle settings" })).toBeDisabled();
     // No field here is required: every control has a default.
     await expect(requiredCaptions(canvasElement)).toEqual([]);
   },
@@ -43,7 +43,7 @@ export const ChoosingAPresetPreviewsThenSaves: Story = {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Rule for new handles/ }), "{given}.{family}");
     await waitFor(() => expect(args.api!.previewRule).toHaveBeenLastCalledWith(HANDLE_ORG_ID, "{given}.{family}"));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save handle settings" }));
     await waitFor(() => expect(args.api!.saveSettings).toHaveBeenCalledWith(HANDLE_ORG_ID, true, true, "{given}.{family}"));
   },
 };
@@ -52,7 +52,7 @@ export const TurningHandlesOffSaves: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("switch", { name: "Show handles" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save handle settings" }));
     await waitFor(() => expect(args.api!.saveSettings).toHaveBeenCalledWith(HANDLE_ORG_ID, false, true, "{family}{given:1}"));
   },
 };
@@ -61,7 +61,7 @@ export const LockingMembersOutOfTheirOwnHandleSaves: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("switch", { name: "Members may change their own handle" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save handle settings" }));
     await waitFor(() => expect(args.api!.saveSettings).toHaveBeenCalledWith(HANDLE_ORG_ID, true, false, "{family}{given:1}"));
   },
 };
@@ -75,7 +75,7 @@ export const ACustomRuleTheServerRefusesIsShownAndCannotBeSaved: Story = {
     await userEvent.clear(field);
     await userEvent.type(field, "..");
     await expect(await canvas.findByText("The rule needs at least one name part.")).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Save handle settings" })).toBeDisabled();
   },
 };
 

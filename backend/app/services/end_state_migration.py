@@ -441,7 +441,7 @@ def unmigrate_versioned(
 
 def unmigrate_flat(
     *, artefact_type: str, table: str, by_kind: Mapping[str, str], default: str, abandoned_to: str | None = None,
-    renames: Mapping[str, str] | None = None, column: str = "status",
+    renames: Mapping[str, str] | None = None, column: str = "status", flagged: bool = True,
 ) -> None:
     """The downgrade of `migrate_flat`: as `unmigrate_versioned` over a status column of the record table.
 
@@ -453,13 +453,15 @@ def unmigrate_flat(
         abandoned_to: The old state of an Abandoned row.
         renames: `{new state: old state}`.
         column: The status column.
+        flagged: Whether the table had an archive flag before the upgrade (`flag_column` of `migrate_flat`).
     """
     conn = op.get_bind()
-    restore_flag(table)
-    conn.execute(text(
-        f"UPDATE {table} r SET is_archived = true FROM record_outcomes o "  # noqa: S608
-        "WHERE o.artefact_type = :t AND o.artefact_id = r.id AND o.reason_kind IN ('retired', 'other')"
-    ), {"t": artefact_type})
+    if flagged:
+        restore_flag(table)
+        conn.execute(text(
+            f"UPDATE {table} r SET is_archived = true FROM record_outcomes o "  # noqa: S608
+            "WHERE o.artefact_type = :t AND o.artefact_id = r.id AND o.reason_kind IN ('retired', 'other')"
+        ), {"t": artefact_type})
     conn.execute(text(
         f"UPDATE {table} r SET {column} = o.previous_state FROM record_outcomes o "  # noqa: S608
         f"WHERE r.id = o.artefact_id AND o.artefact_type = :t AND o.reason_kind IN ('retired', 'other') "

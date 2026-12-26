@@ -45,7 +45,6 @@ import { AddMembersModal } from "../components/AddMembersModal";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { LinkTypesPanel } from "../components/LinkTypesPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { HeadedSection } from "../components/HeadedSection";
 import { ListMenuItems } from "../components/ListActions";
 import { Tooltip } from "../components/Tooltip";
 import { StageWorkflowEditor, type StageWorkflowValues } from "../components/StageWorkflowEditor";
@@ -90,6 +89,7 @@ import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
 import { cycleSort, type SortState } from "../components/sortState";
 import { SettingLockNote } from "../components/SettingLockNote";
+import { SettingsForm } from "../components/SettingsForm";
 import { Spinner } from "../components/Spinner";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
@@ -99,6 +99,7 @@ import type { ProjectAdminSectionDef } from "../modules/types";
 import { buildAdminMenuEntries, resolveAdminSection } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
+import { anyChanged } from "../utils/anyChanged";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
 import { downloadBlob } from "../utils/download";
 import { phaseOptions } from "../utils/phaseOptions";
@@ -111,7 +112,7 @@ import { ReportSnippetsPanel } from "../components/ReportSnippetsPanel";
 import { CheckboxField, InlineTextInput, TextAreaField, TextField, ToggleField } from "../components/FormFields";
 import { InlineSelect, LabeledSelect } from "../components/LabeledSelect";
 import { FormActions } from "../components/FormActions";
-import { FormDivider, FormGrid, FormGridFull } from "../components/FormGrid";
+import { FormGrid, FormGridFull } from "../components/FormGrid";
 import { RecordFieldGroup } from "../components/RecordDetailParts";
 import { ProjectNestingFields } from "../components/ProjectNestingFields";
 import { MODES_NEEDING_CONFIRMATION } from "../utils/projectInheritance";
@@ -255,7 +256,6 @@ function ProjectAdminSettings() {
   const [canBeParent, setCanBeParent] = useState(false);
   const [pendingInheritMode, setPendingInheritMode] = useState<ProjectRoleInheritanceMode | null>(null);
   const [orgProjects, setOrgProjects] = useState<ProjectListItem[]>([]);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
   const [memberSources, setMemberSources] = useState<ProjectMemberSource[]>([]);
   const [addSourceId, setAddSourceId] = useState("");
   // Member sources may be any same-organisation project and can mirror more than baseline MEMBER: the same
@@ -535,33 +535,40 @@ function ProjectAdminSettings() {
     reload();
   }
 
+  /** Whether the project's settings on screen differ from the stored ones. */
+  const settingsChanged = project !== null && anyChanged([
+    [settingsName, project.name], [settingsCode, project.code], [settingsSummary, project.summary],
+    [settingsReportName.trim(), project.report_name ?? ""], [allowMemberCr, project.allow_member_change_requests],
+    [requireCrForLinks, project.require_change_request_for_approved_links], [exemptFromOrgLinkLock, project.exempt_from_org_link_lock],
+    [allowAiApprovals, project.allow_ai_approvals], [isTemplate, project.is_template], [visibility, project.visibility],
+    [statusId, project.status_id], [parentProjectId, project.parent_project_id ?? ""], [roleInheritanceMode, project.role_inheritance_mode],
+    [
+      roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
+      project.role_inheritance_mode === "mirror_role" ? project.role_inheritance_filter_role : null,
+    ],
+    [canBeParent, project.can_be_parent],
+  ]);
+
+  /** Stores the project's settings; rejects with the server's message, such as the refusal of a project whose only manager is inherited. */
   async function saveSettings() {
-    setSettingsError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}`, {
-        name: settingsName, summary: settingsSummary, report_name: settingsReportName.trim() || null,
-        ...(codeEditable && settingsCode !== project?.code ? { code: normaliseProjectCode(settingsCode) } : {}),
-        allow_member_change_requests: allowMemberCr,
-        // `requireCrForLinks` always carries the project's stored opt-in, even while the organisation force renders the checkbox
-        // checked and disabled; the stored value stays what it was if the organisation later lifts the force.
-        require_change_request_for_approved_links: requireCrForLinks,
-        exempt_from_org_link_lock: exemptFromOrgLinkLock,
-        allow_ai_approvals: allowAiApprovals,
-        is_template: isTemplate,
-        visibility, status_id: statusId || null,
-        parent_project_id: parentProjectId || null,
-        role_inheritance_mode: roleInheritanceMode,
-        role_inheritance_filter_role: roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
-        can_be_parent: canBeParent,
-      });
-      settingsDirtyRef.current = false;
-      showToast(strings.mutation.success("{project} settings", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      // Surfaces the C-U-08 ("only manager is inherited") and parent_required ("must remain nested under a parent") 400s from
-      // update_project inline, like the form's other save-time validation.
-      setSettingsError(err instanceof Error ? err.message : strings.common.error);
-    }
+    await api.patch(`/api/v1/projects/${projectId}`, {
+      name: settingsName, summary: settingsSummary, report_name: settingsReportName.trim() || null,
+      ...(codeEditable && settingsCode !== project?.code ? { code: normaliseProjectCode(settingsCode) } : {}),
+      allow_member_change_requests: allowMemberCr,
+      // `requireCrForLinks` always carries the project's stored opt-in, even while the organisation force renders the checkbox
+      // checked and disabled; the stored value stays what it was if the organisation later lifts the force.
+      require_change_request_for_approved_links: requireCrForLinks,
+      exempt_from_org_link_lock: exemptFromOrgLinkLock,
+      allow_ai_approvals: allowAiApprovals,
+      is_template: isTemplate,
+      visibility, status_id: statusId || null,
+      parent_project_id: parentProjectId || null,
+      role_inheritance_mode: roleInheritanceMode,
+      role_inheritance_filter_role: roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
+      can_be_parent: canBeParent,
+    });
+    settingsDirtyRef.current = false;
+    await reload();
   }
 
   function requestInheritModeChange(mode: ProjectRoleInheritanceMode) {
@@ -618,9 +625,9 @@ function ProjectAdminSettings() {
   }
 
   async function saveTerminology() {
-    if (!(await run(() => api.put(`/api/v1/projects/${projectId}/terminology`, { terminology }), "save", "terminology"))) return;
+    await api.put(`/api/v1/projects/${projectId}/terminology`, { terminology });
     terminologyDirtyRef.current = false;
-    reload();
+    await reload();
   }
 
   async function toggleArchive() {
@@ -1129,259 +1136,262 @@ function ProjectAdminSettings() {
       <ResourceMenu ariaLabel={strings.admin.sectionsNav} groups={projectAdminGroups} active={activeGroup}>
 
       {activeGroup === "overview" && (
-      <div className="card stack">
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.settings}</h2>
-        <FormGrid minColumn="18rem">
-          <TextField helpNotNeeded
-            label={strings.admin.name}
-            value={settingsName}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsName(next);
-            }}
-          />
-          <TextField help={strings.help.projectCode}
-            label={strings.projects.code}
-            value={settingsCode}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsCode(next.toUpperCase());
-            }}
-            inputProps={{ readOnly: !codeEditable, maxLength: codePolicy?.max_length, "aria-describedby": "project-code-hint" }}
-          />
-          <FormGridFull>
-            <p id="project-code-hint" className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
-            {codeEditable && codePolicy
-              ? strings.projects.codeEditHint(describeCodePolicy(codePolicy))
-              : codePolicy?.assignment === "manual" ? strings.projects.codeLockedHint : strings.projects.codeFixedHint}
-            </p>
-          </FormGridFull>
-          <TextField help={strings.help.projectReportName}
-            label={strings.projects.reportName}
-            value={settingsReportName}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsReportName(next);
-            }}
-            inputProps={{ maxLength: MAX_PROJECT_REPORT_NAME_LENGTH }}
-          />
-          <FormGridFull>
-          <TextAreaField plainText="Shown in project cards and pickers, which are one-line plain-text surfaces" helpNotNeeded
-            label={strings.admin.summary}
-            value={settingsSummary}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setSettingsSummary(next);
-            }}
-            rows={2}
-          />
-          </FormGridFull>
-        </FormGrid>
-        <CheckboxField help={strings.help.projectAllowMemberChangeRequests}
-          label={strings.admin.allowMemberChangeRequests}
-          checked={allowMemberCr}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setAllowMemberCr(next);
-          }}
-        />
-        {/* Checked and disabled (as in `ProjectMembersTable.tsx`) once the organisation's force is active and this project is not
-            exempt; see `exemptFromOrgLinkLock` below for the exemption. */}
-        <CheckboxField help={strings.help.requireChangeRequestForApprovedLinks}
-          label={strings.admin.requireChangeRequestForApprovedLinks}
-          checked={requireCrForLinks || (orgForceLinksLocked && !exemptFromOrgLinkLock)}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setRequireCrForLinks(next);
-          }}
-          disabled={orgForceLinksLocked && !exemptFromOrgLinkLock}
-          title={orgForceLinksLocked && !exemptFromOrgLinkLock ? strings.admin.requireChangeRequestForApprovedLinksForcedByOrg : undefined}
-        />
-        {orgForceLinksLocked && !exemptFromOrgLinkLock && (
-          <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
-            {strings.admin.requireChangeRequestForApprovedLinksForcedByOrg}
-          </p>
-        )}
-        {orgForceLinksLocked && (
-          <>
-            <CheckboxField help={strings.help.exemptFromOrgLinkLock}
-              label={strings.admin.exemptFromOrgLinkLock}
-              checked={exemptFromOrgLinkLock}
+      <div className="stack">
+        <CollapsibleSection sectionKey="projectAdmin.overview.settings" title={strings.admin.settings} collapsible={false}>
+          <SettingsForm
+            dirty={settingsChanged} onSave={saveSettings} saveName={strings.admin.saveSettings}
+            successMessage={strings.mutation.success("{project} settings", strings.mutation.past.save)}
+          >
+            <FormGrid minColumn="18rem">
+              <TextField helpNotNeeded
+                label={strings.admin.name}
+                value={settingsName}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsName(next);
+                }}
+              />
+              <TextField help={strings.help.projectCode}
+                label={strings.projects.code}
+                value={settingsCode}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsCode(next.toUpperCase());
+                }}
+                inputProps={{ readOnly: !codeEditable, maxLength: codePolicy?.max_length, "aria-describedby": "project-code-hint" }}
+              />
+              <FormGridFull>
+                <p id="project-code-hint" className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
+                {codeEditable && codePolicy
+                  ? strings.projects.codeEditHint(describeCodePolicy(codePolicy))
+                  : codePolicy?.assignment === "manual" ? strings.projects.codeLockedHint : strings.projects.codeFixedHint}
+                </p>
+              </FormGridFull>
+              <TextField help={strings.help.projectReportName}
+                label={strings.projects.reportName}
+                value={settingsReportName}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsReportName(next);
+                }}
+                inputProps={{ maxLength: MAX_PROJECT_REPORT_NAME_LENGTH }}
+              />
+              <FormGridFull>
+              <TextAreaField plainText="Shown in project cards and pickers, which are one-line plain-text surfaces" helpNotNeeded
+                label={strings.admin.summary}
+                value={settingsSummary}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setSettingsSummary(next);
+                }}
+                rows={2}
+              />
+              </FormGridFull>
+            </FormGrid>
+            <CheckboxField help={strings.help.projectAllowMemberChangeRequests}
+              label={strings.admin.allowMemberChangeRequests}
+              checked={allowMemberCr}
               onChange={(next) => {
                 settingsDirtyRef.current = true;
-                setExemptFromOrgLinkLock(next);
+                setAllowMemberCr(next);
               }}
             />
-          </>
-        )}
-        {/* AI approval via MCP (docs/decisions.md): the shared ToggleSwitch, as OrgAdminPage's counterpart, not this page's
-            plain-checkbox convention above (component reuse, UX style guide). */}
-        <ToggleField help={strings.help.projectAllowAiApprovals}
-          label={strings.admin.allowAiApprovals}
-          checked={allowAiApprovals}
-          onChange={(next) => {
-            if (next) {
-              setAiApprovalsAckChecked(false);
-              setAiApprovalsAckPending(true);
-            } else {
-              settingsDirtyRef.current = true;
-              setAllowAiApprovals(false);
-            }
-          }}
-        />
-        <CheckboxField help={strings.help.projectUsableAsTemplate}
-          label={strings.admin.isTemplate}
-          checked={isTemplate}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setIsTemplate(next);
-          }}
-        />
-        <FormGrid minColumn="18rem">
-          <LabeledSelect help={strings.help.projectVisibility(orgLabel)}
-            label={strings.admin.visibility}
-            value={visibility}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setVisibility(next as "only_specified" | "org_wide");
-            }}
-            options={[{ value: "only_specified", label: strings.admin.visibilityOnlySpecified }, { value: "org_wide", label: strings.admin.visibilityOrgWide }]}
-            placeholder={null}
-          />
-          <LabeledSelect help={strings.help.projectStatus}
-            label={strings.admin.projectStatus}
-            value={statusId}
-            onChange={(next) => {
-              settingsDirtyRef.current = true;
-              setStatusId(next);
-            }}
-            options={orgProjectStatuses.map((s) => ({ value: s.id, label: s.name }))}
-            placeholder={null}
-          />
-        </FormGrid>
-
-        {/* Hierarchical projects (docs/decisions.md). Always visible: it is the opt-in other projects' managers need before this
-            project appears in their "Parent project" picker. */}
-        <CheckboxField help={strings.help.canBeParent}
-          label={strings.admin.canBeParent}
-          checked={canBeParent}
-          onChange={(next) => {
-            settingsDirtyRef.current = true;
-            setCanBeParent(next);
-          }}
-        />
-        {/* The current parent's name is shown plainly (ProjectListPage's "Child of:" label redacts a parent the viewer cannot see)
-            because a project's manager manages this relationship and holds the highest authority over it. Cycles are rejected by the
-            server check, not by excluding descendants client-side. Hidden when there is nothing eligible and no parent set. */}
-        {showParentField && (
-          <ProjectNestingFields
-            parentProjectId={parentProjectId}
-            parentOptions={parentOptions}
-            onParentChange={(next) => {
-              settingsDirtyRef.current = true;
-              setParentProjectId(next);
-            }}
-            mode={roleInheritanceMode}
-            onModeChange={requestInheritModeChange}
-            filterRole={roleInheritanceFilterRole}
-            onFilterRoleChange={(next) => {
-              settingsDirtyRef.current = true;
-              setRoleInheritanceFilterRole(next);
-            }}
-          />
-        )}
-        {settingsError && <div style={{ color: "var(--color-danger)" }}>{settingsError}</div>}
-        {pendingInheritMode && selectedParent && (
-          <ConfirmDialog
-            title={strings.projects.inheritConfirmTitle}
-            message={
-              pendingInheritMode === "mirror_role"
-                ? strings.projects.inheritConfirmMirrorRole(selectedParent.name, PROJECT_ROLE_LABEL[roleInheritanceFilterRole])
-                : strings.projects.inheritConfirmMirrorAll(selectedParent.name)
-            }
-            confirmLabel={strings.projects.inheritConfirmButton}
-            onCancel={() => setPendingInheritMode(null)}
-            onConfirm={() => {
-              setRoleInheritanceMode(pendingInheritMode);
-              setPendingInheritMode(null);
-            }}
-          />
-        )}
-        {aiApprovalsAckPending && (
-          <ConfirmDialog
-            title={strings.admin.allowAiApprovalsAckTitle}
-            message={
-              <span className="stack" style={{ gap: "var(--space-3)" }}>
-                <span>{strings.admin.allowAiApprovalsAckBody}</span>
-                <CheckboxField helpNotNeeded
-                  label={strings.admin.allowAiApprovalsAckCheckbox}
-                  checked={aiApprovalsAckChecked}
-                  onChange={setAiApprovalsAckChecked}
+            {/* Checked and disabled (as in `ProjectMembersTable.tsx`) once the organisation's force is active and this project is not
+                exempt; see `exemptFromOrgLinkLock` below for the exemption. */}
+            <CheckboxField help={strings.help.requireChangeRequestForApprovedLinks}
+              label={strings.admin.requireChangeRequestForApprovedLinks}
+              checked={requireCrForLinks || (orgForceLinksLocked && !exemptFromOrgLinkLock)}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setRequireCrForLinks(next);
+              }}
+              disabled={orgForceLinksLocked && !exemptFromOrgLinkLock}
+              title={orgForceLinksLocked && !exemptFromOrgLinkLock ? strings.admin.requireChangeRequestForApprovedLinksForcedByOrg : undefined}
+            />
+            {orgForceLinksLocked && !exemptFromOrgLinkLock && (
+              <p className="text-muted" style={{ margin: 0, fontSize: "0.8rem" }}>
+                {strings.admin.requireChangeRequestForApprovedLinksForcedByOrg}
+              </p>
+            )}
+            {orgForceLinksLocked && (
+              <>
+                <CheckboxField help={strings.help.exemptFromOrgLinkLock}
+                  label={strings.admin.exemptFromOrgLinkLock}
+                  checked={exemptFromOrgLinkLock}
+                  onChange={(next) => {
+                    settingsDirtyRef.current = true;
+                    setExemptFromOrgLinkLock(next);
+                  }}
                 />
-              </span>
-            }
-            confirmLabel={strings.admin.allowAiApprovalsAckConfirm}
-            confirmDisabled={!aiApprovalsAckChecked}
-            onConfirm={() => {
-              settingsDirtyRef.current = true;
-              setAllowAiApprovals(true);
-              setAiApprovalsAckPending(false);
-            }}
-            onCancel={() => setAiApprovalsAckPending(false)}
-          />
-        )}
+              </>
+            )}
+            {/* AI approval via MCP (docs/decisions.md): the shared ToggleSwitch, as OrgAdminPage's counterpart, not this page's
+                plain-checkbox convention above (component reuse, UX style guide). */}
+            <ToggleField help={strings.help.projectAllowAiApprovals}
+              label={strings.admin.allowAiApprovals}
+              checked={allowAiApprovals}
+              onChange={(next) => {
+                if (next) {
+                  setAiApprovalsAckChecked(false);
+                  setAiApprovalsAckPending(true);
+                } else {
+                  settingsDirtyRef.current = true;
+                  setAllowAiApprovals(false);
+                }
+              }}
+            />
+            <CheckboxField help={strings.help.projectUsableAsTemplate}
+              label={strings.admin.isTemplate}
+              checked={isTemplate}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setIsTemplate(next);
+              }}
+            />
+            <FormGrid minColumn="18rem">
+              <LabeledSelect help={strings.help.projectVisibility(orgLabel)}
+                label={strings.admin.visibility}
+                value={visibility}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setVisibility(next as "only_specified" | "org_wide");
+                }}
+                options={[{ value: "only_specified", label: strings.admin.visibilityOnlySpecified }, { value: "org_wide", label: strings.admin.visibilityOrgWide }]}
+                placeholder={null}
+              />
+              <LabeledSelect help={strings.help.projectStatus}
+                label={strings.admin.projectStatus}
+                value={statusId}
+                onChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setStatusId(next);
+                }}
+                options={orgProjectStatuses.map((s) => ({ value: s.id, label: s.name }))}
+                placeholder={null}
+              />
+            </FormGrid>
 
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <div className="row">
-            <button className="btn btn-primary" onClick={saveSettings}>
-              {strings.admin.saveSettings}
-            </button>
+            {/* Hierarchical projects (docs/decisions.md). Always visible: it is the opt-in other projects' managers need before this
+                project appears in their "Parent project" picker. */}
+            <CheckboxField help={strings.help.canBeParent}
+              label={strings.admin.canBeParent}
+              checked={canBeParent}
+              onChange={(next) => {
+                settingsDirtyRef.current = true;
+                setCanBeParent(next);
+              }}
+            />
+            {/* The current parent's name is shown plainly (ProjectListPage's "Child of:" label redacts a parent the viewer cannot see)
+                because a project's manager manages this relationship and holds the highest authority over it. Cycles are rejected by the
+                server check, not by excluding descendants client-side. Hidden when there is nothing eligible and no parent set. */}
+            {showParentField && (
+              <ProjectNestingFields
+                parentProjectId={parentProjectId}
+                parentOptions={parentOptions}
+                onParentChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setParentProjectId(next);
+                }}
+                mode={roleInheritanceMode}
+                onModeChange={requestInheritModeChange}
+                filterRole={roleInheritanceFilterRole}
+                onFilterRoleChange={(next) => {
+                  settingsDirtyRef.current = true;
+                  setRoleInheritanceFilterRole(next);
+                }}
+              />
+            )}
+          </SettingsForm>
+          {pendingInheritMode && selectedParent && (
+            <ConfirmDialog
+              title={strings.projects.inheritConfirmTitle}
+              message={
+                pendingInheritMode === "mirror_role"
+                  ? strings.projects.inheritConfirmMirrorRole(selectedParent.name, PROJECT_ROLE_LABEL[roleInheritanceFilterRole])
+                  : strings.projects.inheritConfirmMirrorAll(selectedParent.name)
+              }
+              confirmLabel={strings.projects.inheritConfirmButton}
+              onCancel={() => setPendingInheritMode(null)}
+              onConfirm={() => {
+                setRoleInheritanceMode(pendingInheritMode);
+                setPendingInheritMode(null);
+              }}
+            />
+          )}
+          {aiApprovalsAckPending && (
+            <ConfirmDialog
+              title={strings.admin.allowAiApprovalsAckTitle}
+              message={
+                <span className="stack" style={{ gap: "var(--space-3)" }}>
+                  <span>{strings.admin.allowAiApprovalsAckBody}</span>
+                  <CheckboxField helpNotNeeded
+                    label={strings.admin.allowAiApprovalsAckCheckbox}
+                    checked={aiApprovalsAckChecked}
+                    onChange={setAiApprovalsAckChecked}
+                  />
+                </span>
+              }
+              confirmLabel={strings.admin.allowAiApprovalsAckConfirm}
+              confirmDisabled={!aiApprovalsAckChecked}
+              onConfirm={() => {
+                settingsDirtyRef.current = true;
+                setAllowAiApprovals(true);
+                setAiApprovalsAckPending(false);
+              }}
+              onCancel={() => setAiApprovalsAckPending(false)}
+            />
+          )}
+
+          <div className="row" style={{ justifyContent: "space-between" }}>
             <Tooltip label={strings.admin.exportProjectHint(orgLabel)} wrap>
               <button className="btn" onClick={exportProject} disabled={exporting}>
                 <Download /> {exporting ? "Exporting…" : strings.admin.exportProject}
               </button>
             </Tooltip>
+            <button className="btn btn-danger" onClick={toggleArchive}>
+              {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
+            </button>
           </div>
-          <button className="btn btn-danger" onClick={toggleArchive}>
-            {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
-          </button>
-        </div>
 
-        {/* Saves as soon as it changes, with its own confirmation, so it sits outside the Save settings row above. */}
-        <FormDivider />
-        <HeadedSection title={strings.memberRoleVisibility.heading}>
+        </CollapsibleSection>
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.memberRoles" title={strings.memberRoleVisibility.heading} collapsible={false}>
           {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
-        </HeadedSection>
+        </CollapsibleSection>
 
-        {/* Terminology settings, shown in Overview. */}
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.terminology}</h2>
-        <p className="text-muted" style={{ margin: 0 }}>{strings.admin.terminologyHint}</p>
-        <SettingLockNote lock={terminologyLock} />
-        <FormGrid minColumn="14rem">
-          {TERMINOLOGY_KEYS.map((key) => (
-            <TextField helpNotNeeded
-              key={key}
-              label={strings.admin.terminologyKeyLabel[key]}
-              placeholder={key}
-              value={terminology[key] ?? ""}
-              disabled={lockedTerms.has(key)}
-              onChange={(next) => {
-                terminologyDirtyRef.current = true;
-                setTerminology((t2) => ({ ...t2, [key]: next }));
-              }}
-            />
-          ))}
-        </FormGrid>
-        <button className="btn btn-primary" onClick={saveTerminology} style={{ alignSelf: "flex-start" }}>
-          {strings.admin.saveTerminology}
-        </button>
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.navLabels.heading}</h2>
-        {projectId && <NavLabelsPanel scope={{ kind: "project", projectId }} />}
-        <FormDivider />
-        <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.codePrefixes.heading}</h2>
-        {projectId && <RecordCodePrefixPanel scope={{ kind: "project", projectId }} />}
+        <CollapsibleSection sectionKey="projectAdmin.overview.terminology" title={strings.admin.terminology} collapsible={false}>
+          <SettingsForm
+            dirty={anyChanged(TERMINOLOGY_KEYS.map((key) => [terminology[key] ?? "", project.terminology[key] ?? ""] as const))}
+            onSave={saveTerminology} successMessage={strings.mutation.success("terminology", strings.mutation.past.save)}
+            saveName={strings.admin.saveTerminology}
+          >
+            <p className="text-muted" style={{ margin: 0 }}>{strings.admin.terminologyHint}</p>
+            <SettingLockNote lock={terminologyLock} />
+            <FormGrid minColumn="14rem">
+              {TERMINOLOGY_KEYS.map((key) => (
+                <TextField helpNotNeeded
+                  key={key}
+                  label={strings.admin.terminologyKeyLabel[key]}
+                  placeholder={key}
+                  value={terminology[key] ?? ""}
+                  disabled={lockedTerms.has(key)}
+                  onChange={(next) => {
+                    terminologyDirtyRef.current = true;
+                    setTerminology((t2) => ({ ...t2, [key]: next }));
+                  }}
+                />
+              ))}
+            </FormGrid>
+          </SettingsForm>
+        </CollapsibleSection>
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.navLabels" title={strings.navLabels.heading} collapsible={false}>
+          {projectId && <NavLabelsPanel scope={{ kind: "project", projectId }} />}
+        </CollapsibleSection>
+
+        <CollapsibleSection sectionKey="projectAdmin.overview.codePrefixes" title={strings.codePrefixes.heading} collapsible={false}>
+          {projectId && <RecordCodePrefixPanel scope={{ kind: "project", projectId }} />}
+        </CollapsibleSection>
       </div>
       )}
 
@@ -1433,6 +1443,7 @@ function ProjectAdminSettings() {
               </div>
               <div className="row">
                 {stageWorkflows.length > 1 && (
+                  // acts-at-once: the workflow of one stage, on its row
                   <InlineSelect
                     ariaLabel={strings.stageWorkflows.changeWorkflowAria(s.name)} value={s.workflow_id} placeholder={null}
                     disabled={s.phase_kind !== "open"} maxWidth={200}
@@ -2048,6 +2059,7 @@ function ProjectAdminSettings() {
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
                       : null),
                     control: (
+                      // acts-at-once: a module switch is an action on one module
                       <ToggleSwitch
                         checked={m.effective_enabled}
                         disabled={keptOn !== null}
@@ -2067,6 +2079,7 @@ function ProjectAdminSettings() {
                         sub.required_by?.length ? strings.common.moduleRequiredBy(sub.required_by_label ?? "", sub.required_by) : null,
                       ].filter(Boolean).join(" ") || undefined,
                       control: (
+                        // acts-at-once: a module switch is an action on one part of a module
                         <ToggleSwitch
                           checked={sub.effective_enabled}
                           disabled={!m.effective_enabled || !!sub.kept_on_by?.length}

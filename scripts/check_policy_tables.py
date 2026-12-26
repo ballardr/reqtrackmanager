@@ -7,7 +7,8 @@ only the types that have a rule of their own, which the caller states with `give
 policy table"). A table whose rows are already limited that way says so beside it.
 
 Checks `frontend/src/**/*.tsx` (stories and tests excluded): every `<PolicyTable` element carries `given=`, or the line
-above it holds `policy-table-exempt: <reason>`.
+above it holds `policy-table-exempt: <reason>`; and every screen that draws `<AddRecordType` also uses `useAddedTypes`, so
+a type added with no rule yet is marked "Not saved" and can be discarded like on every other such screen.
 """
 
 import re
@@ -51,6 +52,21 @@ def element_violations(source: str) -> list[int]:
     return found
 
 
+def add_type_violations(source: str) -> list[int]:
+    """
+    Finds a screen that offers "Add record type" without the shared added-types behaviour.
+
+    Args:
+        source: The text of one TSX file.
+
+    Returns:
+        The line number of each `<AddRecordType` in a file that does not use `useAddedTypes`.
+    """
+    if "useAddedTypes(" in source:
+        return []
+    return [index + 1 for index, line in enumerate(source.splitlines()) if re.search(r"<AddRecordType\b", line) and not line.lstrip().startswith(("//", "*", "/*"))]
+
+
 def violations() -> list[str]:
     """Returns `path:line: message` for every policy table that would list every record type."""
     found = []
@@ -59,6 +75,8 @@ def violations() -> list[str]:
             continue
         for number in element_violations(path.read_text(encoding="utf-8")):
             found.append(f"{path.relative_to(SRC).as_posix()}:{number}: pass `given`, or state `policy-table-exempt: <reason>`.")
+        for number in add_type_violations(path.read_text(encoding="utf-8")):
+            found.append(f"{path.relative_to(SRC).as_posix()}:{number}: a screen with `AddRecordType` uses `useAddedTypes` and `UnsavedBadge`.")
     return found
 
 

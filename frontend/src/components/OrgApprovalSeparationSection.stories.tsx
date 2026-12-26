@@ -42,6 +42,8 @@ export const RequiringASeparateApproverInEveryProject: Story = {
     const select = await canvas.findByRole("combobox", { name: "Change request approval" });
     await expect(select).toHaveValue("decides");
     await userEvent.selectOptions(select, "required");
+    await expect(args.api!.setRequired).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save approval rules" }));
     await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", true));
     await expect(await canvas.findByRole("combobox", { name: "Change request approval" })).toHaveValue("required");
   },
@@ -57,6 +59,7 @@ export const AddingAndRemovingATypeRow: Story = {
     await addRecordType(canvas, "Change request");
     await expect(args.api!.setRequired).not.toHaveBeenCalled();
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Change request approval" }), "required");
+    await userEvent.click(canvas.getByRole("button", { name: "Save approval rules" }));
     await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", true));
     await chooseRowMenuItem(canvas, "Actions for Change request", "Remove record type row");
     await waitFor(() => expect(args.api!.setRequired).toHaveBeenCalledWith("org-1", "change_request", null));

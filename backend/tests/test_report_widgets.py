@@ -768,6 +768,7 @@ def test_every_report_declares_the_tables_its_collector_produces(db, client, adm
     world.pain_point(project, "Slow reports")
     row = db.get(Project, uuid.UUID(project["id"]))
     org = db.get(Organization, uuid.UUID(world.org["id"]))
+    viewer_id = uuid.UUID(client.get("/api/v1/auth/me", headers=auth_headers(world.token)).json()["id"])
     problems = []
 
     for module_key, definition in get_all_reports():
@@ -776,8 +777,8 @@ def test_every_report_declares_the_tables_its_collector_produces(db, client, adm
             continue
         widget_info = next(w for w in report_widgets.list_widgets() if w.report_key == report_key)
         ctx = report_widget_run.widget_context(
-            ReportContext(module_key=module_key, organization=org, projects=[row], root_project=row), widget_info,
-            report_widgets.typed_params(widget_info, None),
+            ReportContext(module_key=module_key, organization=org, projects=[row], root_project=row, viewer_id=viewer_id),
+            widget_info, report_widgets.typed_params(widget_info, None),
         )
         produced = {
             sec.key for sec in report_widget_run.collect_widget(db, widget_info, ctx).sections

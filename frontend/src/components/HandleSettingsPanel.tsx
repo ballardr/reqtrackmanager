@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import { handlesApi, type HandlesApi } from "../api/handles";
 import type { HandlePreviewRow, HandleSettings } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
+import { toErrorMessage } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useTableSort } from "../hooks/useTableSort";
 import type { SortValue } from "../utils/sortRows";
@@ -25,6 +25,7 @@ import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { TextField, ToggleField } from "./FormFields";
 import { HandleRegenerateModal } from "./HandleRegenerateModal";
 import { LabeledSelect } from "./LabeledSelect";
+import { SettingsForm } from "./SettingsForm";
 import { Spinner } from "./Spinner";
 
 const CUSTOM = "custom";
@@ -43,7 +44,6 @@ const PREVIEW_SORT_VALUES: Record<string, (row: HandlePreviewRow) => SortValue> 
 export function HandleSettingsPanel({ organizationId, api = handlesApi }: { organizationId: string; api?: HandlesApi }) {
   const strings = useStrings();
   const text = strings.handles;
-  const { showToast } = useToast();
   const [settings, setSettings] = useState<HandleSettings | null>(null);
   const [failed, setFailed] = useState(false);
   const [enabled, setEnabled] = useState(true);
@@ -94,13 +94,7 @@ export function HandleSettingsPanel({ organizationId, api = handlesApi }: { orga
   }, [api, organizationId, rule, settings, text.invalidRule]);
 
   async function save() {
-    try {
-      const saved = await api.saveSettings(organizationId, enabled, selfService, rule.trim());
-      setSettings(saved);
-      showToast(text.saved);
-    } catch (err) {
-      showToast(toErrorMessage(err, text.saveFailed), "error");
-    }
+    setSettings(await api.saveSettings(organizationId, enabled, selfService, rule.trim()));
   }
 
   if (failed && !settings) return <p className="text-muted" role="alert">{text.loadFailed}</p>;
@@ -122,34 +116,33 @@ export function HandleSettingsPanel({ organizationId, api = handlesApi }: { orga
 
   return (
     <div className="stack" data-testid="handle-settings-panel">
-      <ToggleField label={text.enabledLabel} help={strings.help.handlesEnabled} checked={enabled} onChange={setEnabled} />
-      <ToggleField label={text.selfServiceLabel} help={strings.help.handlesSelfService} checked={selfService} onChange={setSelfService} />
-      <LabeledSelect
-        label={text.ruleLabel} help={strings.help.handleRule} placeholder={null} options={ruleOptions}
-        value={custom ? CUSTOM : rule}
-        onChange={(next) => {
-          if (next === CUSTOM) setCustom(true);
-          else { setCustom(false); setRule(next); }
-        }}
-      />
-      {custom && (
-        <TextField
-          label={text.customRuleLabel} helpNotNeeded value={rule} onChange={setRule}
-          hint={ruleError ?? undefined} inputProps={{ spellCheck: false, maxLength: 100 }}
+      <SettingsForm
+        dirty={dirty && ruleError === null && rule.trim() !== ""} onSave={save} successMessage={text.saved} saveName={text.save}
+        actions={<button type="button" className="btn" onClick={() => setRegenerating(true)}>{text.regenerate}</button>}
+      >
+        <ToggleField label={text.enabledLabel} help={strings.help.handlesEnabled} checked={enabled} onChange={setEnabled} />
+        <ToggleField label={text.selfServiceLabel} help={strings.help.handlesSelfService} checked={selfService} onChange={setSelfService} />
+        <LabeledSelect
+          label={text.ruleLabel} help={strings.help.handleRule} placeholder={null} options={ruleOptions}
+          value={custom ? CUSTOM : rule}
+          onChange={(next) => {
+            if (next === CUSTOM) setCustom(true);
+            else { setCustom(false); setRule(next); }
+          }}
         />
-      )}
-      {!custom && ruleError && <p role="alert" style={{ color: "var(--color-danger)" }}>{ruleError}</p>}
-      <h4 style={{ margin: 0 }}>{text.previewHeading}</h4>
-      <DirectoryTable
-        ariaLabel={text.previewTable} columns={columns} rows={table.rows} rowKey={(r) => r.user_id ?? "example"} emptyState=""
-        sort={table.sort} onSort={table.onSort}
-      />
-      <div className="row" style={{ gap: "var(--space-3)" }}>
-        <button type="button" className="btn btn-primary" disabled={!dirty || ruleError !== null || rule.trim() === ""} onClick={() => void save()}>
-          {text.save}
-        </button>
-        <button type="button" className="btn" onClick={() => setRegenerating(true)}>{text.regenerate}</button>
-      </div>
+        {custom && (
+          <TextField
+            label={text.customRuleLabel} helpNotNeeded value={rule} onChange={setRule}
+            hint={ruleError ?? undefined} inputProps={{ spellCheck: false, maxLength: 100 }}
+          />
+        )}
+        {!custom && ruleError && <p role="alert" style={{ color: "var(--color-danger)" }}>{ruleError}</p>}
+        <h4 style={{ margin: 0 }}>{text.previewHeading}</h4>
+        <DirectoryTable
+          ariaLabel={text.previewTable} columns={columns} rows={table.rows} rowKey={(r) => r.user_id ?? "example"} emptyState=""
+          sort={table.sort} onSort={table.onSort}
+        />
+      </SettingsForm>
       {regenerating && (
         <HandleRegenerateModal organizationId={organizationId} api={api} onClose={() => setRegenerating(false)} onDone={() => setReloadKey((n) => n + 1)} />
       )}

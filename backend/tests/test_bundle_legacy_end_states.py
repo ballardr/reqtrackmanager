@@ -64,7 +64,7 @@ def test_a_project_bundle_written_before_end_states_imports_with_the_current_sta
         files={"file": ("bundle.zip", buffer.getvalue(), "application/zip")}, headers=headers,
     )
     assert imported.status_code == 201, imported.text
-    listed = client.get(f"/api/v1/projects/{imported.json()['project']['id']}/requirements", headers=headers).json()
+    listed = client.get(f"/api/v1/projects/{imported.json()['project']['id']}/requirements?include_archived=true", headers=headers).json()
     assert {r["name"]: r["status"] for r in listed} == {
         "In force": "withdrawn", "Never approved": "abandoned", "Under review": "under_review",
     }

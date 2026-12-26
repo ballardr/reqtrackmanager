@@ -48,7 +48,7 @@ test.describe("Enhancement requests: unscored filter and merge", () => {
       await dialog.getByLabel("Note").fill("Same ask, different words");
       await dialog.getByRole("button", { name: "Merge" }).click();
       await expect(page.getByText("Request merged.")).toBeVisible();
-      await expectCurrentStep(page, "Duplicate");
+      await expectCurrentStep(page, "Rejected");
       await expect(page.getByRole("link", { name: new RegExp(`${scored.unique_code} `) })).toBeVisible();
       await page.getByRole("button", { name: "Request actions" }).click();
       await expect(page.getByRole("menuitem", { name: "Undo merge" })).toBeVisible();

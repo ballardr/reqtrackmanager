@@ -20,9 +20,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.stale_policy import ALL_TYPES
 from app.models.enums import OrgRole
 from app.models.project import Project
+from app.models.stale_policy import ALL_TYPES
 from app.models.user import User
 from app.modules.registry import ALL_TYPES_LABEL, get_lifecycles, get_not_abandonable_types, working_states
 from app.routers.withdrawal import _org_record, _project_record

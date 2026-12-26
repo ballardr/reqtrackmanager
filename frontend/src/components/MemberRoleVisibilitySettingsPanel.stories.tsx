@@ -33,6 +33,8 @@ export const SettingAProjectValueAndGoingBack: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: /Members' roles are visible to/ }), "members");
+    await expect(args.api!.setProjectVisibility).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save who can see members' roles" }));
     await waitFor(() => expect(args.api!.setProjectVisibility).toHaveBeenCalledWith("project-1", "members"));
     await userEvent.click(await canvas.findByRole("button", { name: "Use inherited value" }));
     await waitFor(() => expect(args.api!.setProjectVisibility).toHaveBeenLastCalledWith("project-1", null));
@@ -65,8 +67,10 @@ export const AnOrganisationChoosesAndEnforces: Story = {
     const select = await canvas.findByRole("combobox", { name: /Members' roles are visible to/ });
     await expect(within(select).queryByRole("option", { name: /Follow the parent/ })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("switch", { name: /Limit every project to project managers/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save who can see members' roles" }));
     await waitFor(() => expect(args.api!.setOrganizationSettings).toHaveBeenCalledWith("org-1", "managers", true));
     await userEvent.selectOptions(select, "members");
+    await userEvent.click(canvas.getByRole("button", { name: "Save who can see members' roles" }));
     await waitFor(() => expect(args.api!.setOrganizationSettings).toHaveBeenLastCalledWith("org-1", "members", false));
     await expect(canvas.queryByRole("switch", { name: /Limit every project/ })).not.toBeInTheDocument();
   },

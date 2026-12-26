@@ -164,8 +164,9 @@ def test_only_the_filters_of_the_list_apply(world):
         index = section["columns"].index("Name")
         return {row[index] for row in section["rows"]}
 
-    assert names() == {"Live", "Archived one"}
-    assert names(open_only="true") == {"Live"}
+    assert names() == {"Live"}
+    assert names(include_archived="true") == {"Live", "Archived one"}
+    assert names(include_archived="true", open_only="true") == {"Live"}
     body = _report(world, project, open_only="true").json()
     assert "Filtered by: open_only." in body["notes"]
 

@@ -244,7 +244,7 @@ def downgrade() -> None:
     ))
     esm.unmigrate_flat(
         artefact_type="change_request", table="change_requests", by_kind={}, default="approved", abandoned_to="withdrawn",
-        renames={"under_review": "in_review"},
+        renames={"under_review": "in_review"}, flagged=False,
     )
     esm.rename_lifecycle_config("change_request", {"under_review": "in_review"})
     esm.unmigrate_versioned(

@@ -37,6 +37,7 @@ let endedSessionToken: string | null = null;
 export function setAuthToken(token: string | null): void {
   authToken = token;
   endedSessionToken = null;
+  sharedReads.clear();
   if (token) {
     localStorage.setItem("reqtrack_token", token);
   } else {
@@ -247,8 +248,43 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
   return response;
 }
 
+/** How long after a read starts an identical one shares its answer: long enough for the components of one screen to mount. */
+const SHARED_READ_MS = 100;
+
+/** Reads that have just started, by path. A write empties it when it starts and when it ends. */
+const sharedReads = new Map<string, Promise<Response>>();
+
+/**
+ * Sends a request, answering identical reads that start together with one round trip: several parts of a screen ask for
+ * the same project, organisation or module list as they mount.
+ *
+ * A read never shares an answer requested before a write began or ended, before the session changed, or more than
+ * `SHARED_READ_MS` earlier, so a refresh always sees what caused it. Each caller parses its own copy of the body.
+ */
+async function sharedRequest(path: string, options: RequestInit, timeoutMs?: number | null): Promise<Response> {
+  if (!isPlainRead(options)) {
+    sharedReads.clear();
+    try {
+      return await rawRequest(path, options, timeoutMs);
+    } finally {
+      sharedReads.clear();
+    }
+  }
+  if (pendingSkipReason !== null || options.signal || timeoutMs !== undefined) return rawRequest(path, options, timeoutMs);
+  let read = sharedReads.get(path);
+  if (!read) {
+    read = rawRequest(path, options, timeoutMs);
+    const started = read;
+    sharedReads.set(path, started);
+    setTimeout(() => {
+      if (sharedReads.get(path) === started) sharedReads.delete(path);
+    }, SHARED_READ_MS);
+  }
+  return (await read).clone();
+}
+
 async function request<T>(path: string, options: RequestInit = {}, timeoutMs?: number | null): Promise<T> {
-  const response = await rawRequest(path, options, timeoutMs);
+  const response = await sharedRequest(path, options, timeoutMs);
   if (response.status === 204) {
     return undefined as T;
   }
@@ -274,7 +310,7 @@ export interface Page<T> {
 }
 
 async function requestPage<T>(path: string, options: RequestInit = {}, timeoutMs?: number): Promise<Page<T>> {
-  const response = await rawRequest(path, options, timeoutMs);
+  const response = await sharedRequest(path, options, timeoutMs);
   const items = (await response.json()) as T[];
   const totalHeader = response.headers.get("x-total-count");
   const totalUnfilteredHeader = response.headers.get("x-total-unfiltered-count");

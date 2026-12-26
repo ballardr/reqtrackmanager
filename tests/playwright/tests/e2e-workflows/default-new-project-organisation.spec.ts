@@ -44,9 +44,10 @@ test.describe("default organisation for new projects", () => {
 
     await test.step("choosing the second organisation in Preferences makes New project start there", async () => {
       await page.goto("/preferences");
-      // The choice is saved by a request after the change; opening the list before it lands would read the old value.
+      // Save stores the choice by a request; opening the list before it lands would read the old value.
       const saved = page.waitForResponse((r) => r.url().endsWith("/auth/me/preferences") && r.request().method() === "PATCH");
       await preference.selectOption(second.id);
+      await page.getByRole("button", { name: "Save preferences" }).first().click();
       await saved;
       await expect(preference).toHaveValue(second.id);
       const picker = await startingOrganisation();
@@ -60,6 +61,7 @@ test.describe("default organisation for new projects", () => {
     await test.step("None restores the first organisation", async () => {
       const cleared = page.waitForResponse((r) => r.url().endsWith("/auth/me/preferences") && r.request().method() === "PATCH");
       await preference.selectOption("");
+      await page.getByRole("button", { name: "Save preferences" }).first().click();
       await cleared;
       const picker = await startingOrganisation();
       await expect(picker).toHaveValue(first.id);

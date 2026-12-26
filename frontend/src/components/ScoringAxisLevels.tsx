@@ -115,7 +115,6 @@ export function ScoringAxisLevels({
                 axis={axis}
                 onSave={async (thresholds) => {
                   await thresholdCalls.save(axis.key, thresholds);
-                  showToast("Thresholds saved.");
                   onChanged();
                 }}
                 onReset={async () => {

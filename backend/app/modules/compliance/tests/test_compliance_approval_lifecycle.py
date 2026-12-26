@@ -93,3 +93,20 @@ def test_a_reassessment_still_returns_an_approved_requirement_to_assessed_whatev
     )
     assert reassessed.status_code == 200, reassessed.text
     assert reassessed.json()["approval_state"] == "assessed"
+
+
+def test_the_end_state_of_a_requirement_is_read_and_an_approved_one_is_withdrawn_through_its_project(client, admin_token, org_id):
+    """The assessment table names no project of its own, so the shared end-state routes find it through the assignment."""
+    project, assignment, pcr_id, _ = _setup_assessed_pcr(client, admin_token, org_id)
+    path = (project["id"], assignment["id"], pcr_id)
+    record = f"/api/v1/projects/{project['id']}/artefacts/{TYPE}/{pcr_id}"
+    before = client.get(f"{record}/end-state", headers=auth_headers(admin_token))
+    assert before.status_code == 200, before.text
+    assert before.json()["state"] == "assessed" and before.json()["can_withdraw"] is False
+
+    _turn_off_submit(client, admin_token, project["id"])
+    client.post(_pcr_path(*path, "/approve"), json={}, headers=auth_headers(admin_token))
+    assert client.get(f"{record}/end-state", headers=auth_headers(admin_token)).json()["can_withdraw"] is True
+    withdrawn = client.post(f"{record}/withdraw", json={"reason_kind": "retired"}, headers=auth_headers(admin_token))
+    assert withdrawn.status_code == 200, withdrawn.text
+    assert _requirement(client, admin_token, *path)["approval_state"] == "withdrawn"

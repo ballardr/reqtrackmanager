@@ -5,10 +5,11 @@
  * step, whether every project needs a separate approver, and the projects exempt from the requirement.
  *
  * Responsibilities:
- * - Read the organisation's rules and save them: one type's requirement and its exemptions (`ApprovalSeparationApi`);
- *   `api` and `loadProjects` are injectable for stories.
- * - Offer an exemption through the shared dialog and the row's menu, only for a type that is required (an exemption of
- *   a rule that is not in force has nothing to lift).
+ * - Read the organisation's rules (`ApprovalSeparationApi`) and hold changes to the requirements until the group's Save
+ *   (`useRuleDrafts`); `api` and `loadProjects` are injectable for stories.
+ * - Offer an exemption through the shared dialog and the row's menu, only for a type whose saved rule is a requirement
+ *   (an exemption of a rule that is not in force has nothing to lift). An exemption, and the removal of a type's row, is
+ *   stored when it is made.
  *
  * Design decisions: "Project decides" keeps each project's own choice and the default (the creator may approve); the
  * requirement beats a project's stored choice without deleting it, so lifting the requirement restores the choice.
@@ -23,11 +24,13 @@ import { loadOrgProjects, type LoadOrgProjects } from "../api/lifecycles";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { storeNamed, useRuleDrafts } from "../hooks/useRuleDrafts";
 import { HeadedSection } from "./HeadedSection";
 import { InlineSelect } from "./LabeledSelect";
 import { exemptionMenuItems } from "./exemptionMenu";
 import { ExemptionCell, ExemptionDialog } from "./LifecycleExemptions";
 import { PolicyTable, type PolicyColumn, type PolicyRow } from "./PolicyTable";
+import { SettingsForm } from "./SettingsForm";
 import { Spinner } from "./Spinner";
 
 /** A row of the approval table: one record type and its rule. */
@@ -61,6 +64,8 @@ export function OrgApprovalSeparationSection({
   }, [api, organizationId]);
   useLoadOnChange(load, [api, organizationId]);
 
+  const required = useRuleDrafts(new Map((types ?? []).map((type) => [type.artefact_type, type.required])));
+
   /** Runs a change, shows its outcome and reports whether it succeeded. */
   async function run(action: () => Promise<OrgSeparation[]>, message: string): Promise<boolean> {
     try {
@@ -75,6 +80,15 @@ export function OrgApprovalSeparationSection({
 
   if (failed && !types) return <p className="text-muted" role="alert">{text.loadFailed}</p>;
   if (!types) return <Spinner />;
+
+  /** Stores every changed requirement; a refusal names its record type and leaves the rest to save again. */
+  async function save() {
+    await required.saveAll((key, value) => storeNamed(
+      types?.find((type) => type.artefact_type === key)?.label ?? key,
+      async () => setTypes(await api.setRequired(organizationId, key, value)),
+    ));
+  }
+
   const options = [
     { value: "decides", label: text.projectDecides },
     { value: "required", label: text.requiredEverywhere },
@@ -87,8 +101,8 @@ export function OrgApprovalSeparationSection({
       render: ({ type }) => (
         <InlineSelect
           ariaLabel={text.fieldLabel(type.label)} placeholder={null} fixedWidth="14rem"
-          value={type.required ? "required" : "decides"} options={options}
-          onChange={(value) => void run(() => api.setRequired(organizationId, type.artefact_type, value === "required"), text.saved)}
+          value={required.valueOf(type.artefact_type) ? "required" : "decides"} options={options}
+          onChange={(value) => required.set(type.artefact_type, value === "required")}
         />
       ),
     },
@@ -101,9 +115,11 @@ export function OrgApprovalSeparationSection({
 
   return (
     <HeadedSection title={text.heading}>
+      <SettingsForm dirty={required.changed.length > 0} onSave={save} successMessage={text.saved} saveName={text.saveRules}>
       <PolicyTable
         ariaLabel={text.tableLabel} rows={rows} columns={columns} emptyText={text.noTypes}
         given={({ type }) => type.own !== null || type.exemptions.length > 0}
+        onDiscard={(row) => required.drop(row.artefact_type)}
         rowMenu={({ type }) => [
           ...(type.required ? exemptionMenuItems(
             lifecycleText, type.exemptions, () => setExempting(type),
@@ -111,11 +127,15 @@ export function OrgApprovalSeparationSection({
           ) : []),
           ...(type.artefact_type !== ALL_TYPES && type.own !== null ? [{
             label: strings.policyTable.remove, danger: true,
-            onSelect: () => void run(() => api.setRequired(organizationId, type.artefact_type, null), text.saved),
+            onSelect: () => {
+              required.drop(type.artefact_type);
+              void run(() => api.setRequired(organizationId, type.artefact_type, null), text.saved);
+            },
           }] : []),
         ]}
         rowMenuLabel={(row) => lifecycleText.rowActions(row.label)}
       />
+      </SettingsForm>
       {exempting && (
         <ExemptionDialog
           title={text.exemptTitle(exempting.label)} taken={new Set(exempting.exemptions.map((e) => e.project_id))}

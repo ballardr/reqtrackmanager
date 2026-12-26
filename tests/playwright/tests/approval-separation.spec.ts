@@ -80,6 +80,7 @@ test.describe("Approval separation", () => {
       const section = page.getByRole("region", { name: "Approval" });
       await listRecordType(page, section.getByRole("button", { name: "Add record type" }), "Requirement");
       await section.getByRole("combobox", { name: "Requirement approval" }).selectOption({ label: "Separate approver required" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/requirements/${second.id}`);
@@ -100,6 +101,7 @@ test.describe("Approval separation", () => {
       const orgSection = page.getByRole("region", { name: "Approval" });
       await listRecordType(page, orgSection.getByRole("button", { name: "Add record type" }), "Requirement");
       await orgSection.getByRole("combobox", { name: "Requirement approval" }).selectOption({ label: "Required for every project" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       await page.goto(`/projects/${project.id}/admin`);
@@ -127,6 +129,7 @@ test.describe("Approval separation", () => {
       const choice = section.getByRole("combobox", { name: "Requirement approval" });
       await expect(choice).toBeEnabled();
       await choice.selectOption({ label: "Submitter may approve, with a comment" });
+      await page.getByRole("button", { name: "Save approval rules" }).first().click();
       await expect(page.getByText("The approval settings were saved.")).toBeVisible();
 
       const missing = await approve(third.id);

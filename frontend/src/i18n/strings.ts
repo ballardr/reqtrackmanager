@@ -1078,10 +1078,11 @@ const en = {
     serverStateHint: (allowed: boolean) => (allowed ? "Allowed on this server." : "Excluded on this server."),
     orgStateHint: (serverAllowed: boolean, effective: boolean) =>
       `Server default: ${serverAllowed ? "allowed" : "excluded"}. Here: ${effective ? "allowed" : "excluded"}.`,
-    saved: (tag: string, allowed: boolean) => `${tag} ${allowed ? "allowed" : "excluded"}.`,
-    widenTitle: (tag: string) => `Allow ${tag.toLowerCase()} to leave the application?`,
-    widenMessage: (tag: string) =>
-      `People who may export personal data will be able to download ${tag.toLowerCase()} in record lists, and import files can write them. The change is recorded in the audit log.`,
+    saved: "Personal data policy saved.",
+    saveName: "Save personal data policy",
+    widenTitle: (tags: string[]) => (tags.length === 1 ? `Allow ${tags[0].toLowerCase()} to leave the application?` : "Allow personal data to leave the application?"),
+    widenMessage: (tags: string[]) =>
+      `People who may export personal data will be able to download the following in record lists, and import files can write them: ${tags.map((tag) => tag.toLowerCase()).join("; ")}. The change is recorded in the audit log.`,
     widenConfirm: "Allow",
     loadError: "Could not load the personal data policy.",
   },
@@ -1177,6 +1178,7 @@ const en = {
     organizationCodeHint: "Goes in front of the codes of records the organisation itself owns (shared Personas, Stakeholders, Strategies...), for example ACME-PER-001. Letters and digits only, and different from every project code.",
     organizationCodeLabel: "Code",
     organizationCodeSaved: "Organisation code saved",
+    saveOrganizationCode: "Save organisation code",
     organizationCodeConfirmTitle: "Change the organisation code?",
     organizationCodeConfirmBody: (from: string, to: string) => `${from} becomes ${to}. Codes already written down as ${from}-PER-001 and similar will no longer find their record; the records themselves keep their own codes.`,
     organizationCodeConfirm: "Change code",
@@ -1187,6 +1189,7 @@ const en = {
     codeAssignment: "Assignment",
     codePolicyPreview: (rule: string) => `Codes are ${rule}.`,
     codePolicySaved: "Project code policy saved",
+    saveCodePolicy: "Save project code policy",
     lockProjectCodes: "Lock codes after creation",
     enforceCodeEverywhere: "Always show the project code",
     // Resource-menu group labels: Org Admin's sections as route-addressable groups. Static text, not organisation-dependent.
@@ -1355,8 +1358,8 @@ const en = {
     // Labelled "SSO group" to match `oidcRequiredGroup`'s "Required SSO group" rather than the technical "IdP" term.
     idpSyncedGroupName: "SSO group name",
     idpSyncedGroupNamePlaceholder: "e.g. eng-team",
-    // The explicit enable/disable toggle wrapping the sync name and granted-role fields: checked by default only when the
-    // group already has a sync name; unchecking clears both fields via the PATCH the Save button uses.
+    groupSyncHeading: "SSO sync",
+    // Ticked by default only when the group has a sync name; saving it unticked clears the name and the role.
     syncFromSso: "Sync membership and role from an SSO/IdP group",
     // Role granting sits beside the sync name and is saved with it by one button.
     grantedOrgRole: "Grants role on sync",
@@ -1427,6 +1430,7 @@ const en = {
     saveAdvanced: "Save security settings",
     saveEmailSettings: "Save email settings",
     savePatLifetime: "Save token lifetime",
+    patLifetimeHeading: "Token lifetime",
     exportBundle: (org: string) => `Export ${org} bundle`,
     patRemoved: (org: string) => `Token removed from this ${org}.`,
     patRemoveFailed: (org: string) => `Could not remove the token from this ${org}.`,
@@ -3837,6 +3841,7 @@ const en = {
     heading: "Lifecycles",
     loadFailed: "The lifecycle settings could not be loaded.",
     saved: "The lifecycle settings were saved.",
+    saveRules: "Save lifecycle rules",
     noTypes: "No record type of an enabled module has states that can be turned off.",
     /** Project panel. */
     useState: (label: string) => `Use ${label}`,
@@ -3865,6 +3870,7 @@ const en = {
     exemptionAdded: "The project is exempt.",
     removeExemption: (name: string) => `Remove the exemption of ${name}`,
     exemptionRemoved: "The exemption was removed.",
+    ruleRemoved: (label: string) => `The rule of ${label} was removed. It follows the general row.`,
     noOptionalStates: "This type has no state that can be required.",
     /** Skipping steps (project and organisation panels). */
     skipHeading: "Skipping steps",
@@ -3883,11 +3889,16 @@ const en = {
     /** The general row's name, as the API gives it. */
     allTypes: "All record types",
     remove: "Remove record type row",
+    unsaved: "Not saved",
+    unsavedHelp: "This row has no saved rule, so it is not kept. Set a rule and select Save to keep it, or remove the row.",
+    /** A refusal while several rows are saved, naming the row; the rows before it are saved. */
+    saveFailed: (label: string, message: string) => `${label}: ${message}`,
   },
   approvalSeparation: {
     heading: "Approval",
     loadFailed: "The approval settings could not be loaded.",
     saved: "The approval settings were saved.",
+    saveRules: "Save approval rules",
     noTypes: "No record type of an enabled module has an approval step.",
     fieldLabel: (label: string) => `${label} approval`,
     tableLabel: "Separate approver by record type",
@@ -5019,7 +5030,7 @@ const en = {
     fromParent: "Parent {project}",
     fromOrganisation: "Organisation default",
     save: "Save names",
-    noun: "navigation names",
+    saved: "Navigation names saved.",
     loadFailed: "Could not load the navigation names.",
   },
   overviewWidgets: {
@@ -5364,7 +5375,10 @@ const en = {
   },
   phaseSchedule: {
     heading: "{Stage} schedule",
+    reminders: "Reminders",
     leadDays: "Reminder lead time",
+    leadDaysSaved: "Reminder lead time saved.",
+    saveLeadDays: "Save reminder lead time",
     leadDaysOption: (days: number) => (days === 1 ? "1 day" : `${days} days`),
     leadDaysInherit: "Follow the parent {project}",
     inheritedNote: (days: number) => `Following the parent {project}: ${days === 1 ? "1 day" : `${days} days`}.`,
@@ -5372,6 +5386,8 @@ const en = {
     scopeStage: "The {stage} itself",
     owner: "Owner",
     ownerAria: (stage: string) => `Owner of ${stage}`,
+    ownerSaved: "{Stage} owner saved.",
+    saveOwner: (stage: string) => `Save owner of ${stage}`,
     unassign: "Clear",
     phase: "Status",
     expected: "Expected",
@@ -5392,8 +5408,6 @@ const en = {
     noStages: "This {project} has no {stage}s yet.",
     loadFailed: "Could not load the status schedule.",
     nounPlan: "status schedule",
-    nounLeadDays: "reminder lead time",
-    nounOwner: "{stage} owner",
   },
   recordTables: {
     menuLabel: "List actions",
@@ -5553,7 +5567,7 @@ const en = {
     modeNever: "Never",
     modeUnlimited: "No limit",
     days: "Days",
-    save: "Save",
+    save: "Save reinstate window",
     saved: "Reinstate window saved.",
     failed: "Could not save the reinstate window.",
     inForce: (value: string, source: string) => `In force: ${value} (${source}).`,
@@ -5728,6 +5742,7 @@ const en = {
     sourceParent: "Inherited from parent project",
     sourceOrganization: "Inherited from organisation",
     saved: "The setting was saved.",
+    saveName: "Save who can see members' roles",
     loadFailed: "Could not load the setting for members' roles.",
     viewer: {
       heading: "Members",
@@ -5758,9 +5773,8 @@ const en = {
     previewExample: "Example",
     previewTable: "Handle rule preview",
     invalidRule: "This rule cannot be used.",
-    save: "Save",
+    save: "Save handle settings",
     saved: "Handle settings saved.",
-    saveFailed: "The handle settings could not be saved.",
     loadFailed: "The handle settings could not be loaded.",
     regenerate: "Regenerate handles…",
     regenerateTitle: "Regenerate handles",
@@ -5809,7 +5823,8 @@ const en = {
     anonymise: "Anonymise",
     remove: "Remove",
     retentionLabel: "Offer unused imported people for removal after (days)",
-    retentionSave: "Save",
+    retentionHeading: "Retention",
+    retentionSave: "Save retention",
     anonymiseTitle: (name: string) => `Anonymise ${name}?`,
     anonymiseMessage: "The name becomes \"Former person\". The records and history that name this person stay.",
     removeTitle: (name: string) => `Remove ${name}?`,
@@ -5819,7 +5834,6 @@ const en = {
     retentionSaved: "Retention setting saved.",
     anonymiseFailed: "Could not anonymise the imported person.",
     removeFailed: "Could not remove the imported person.",
-    retentionFailed: "Could not save the retention setting.",
     tableLabel: "Imported people",
   },
   graphCanvas: {

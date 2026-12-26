@@ -80,7 +80,7 @@ export const ProfileTabSave: Story = {
         expect.objectContaining({ display_name: "Alexis Morgan" })
       )
     );
-    await expect(canvas.getByText("Preferences saved.")).toBeInTheDocument();
+    await expect(await within(document.body).findByText("Preferences saved.")).toBeInTheDocument();
   },
 };
 

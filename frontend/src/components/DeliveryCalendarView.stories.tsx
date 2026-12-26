@@ -33,6 +33,7 @@ const state = buildComponentPhases({
     buildComponentTrack({ component_id: "c2", stage_id: "s1" }),
   ],
 });
+let finishStoring = () => {};
 const datesEditor = () => ({ open: fn(), apply: fn(async () => undefined), dialog: null });
 
 /** Dates are drawn as bars over the days of a month: a component's whole range holds the bars of its stages. */
@@ -232,6 +233,31 @@ export const DraggingAnEdgeChangesTheEnd: Story = {
       { stageId: "s1", componentId: "c1" }, [{ phase_id: "phase-scoping", expected_from: "2026-11-02", expected_to: "2026-11-19" }],
     ));
     await expect(args.datesEditor.open).not.toHaveBeenCalled();
+  },
+};
+
+/** The bar stays on the dates it was dragged to while they are stored, so nothing moves under the pointer until the calendar reloads. */
+export const ADraggedBarStaysWhileItsDatesAreStored: Story = {
+  args: { datesEditor: { ...datesEditor(), apply: fn(() => new Promise<void>((settle) => { finishStoring = settle; })) } },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Drag to change dates" }));
+    const end = () => bars(canvasElement, "t:c1:s1").slice(-1)[0].getBoundingClientRect().right;
+    const before = end();
+    const handle = bars(canvasElement, "t:c1:s1").slice(-1)[0].querySelector<HTMLElement>(".dc-handle--end")!;
+    const from = centre(handle);
+    pointer("pointerdown", from.x, from.y, handle);
+    await waitFor(() => expect(canvasElement.querySelector('.dc-bar[data-dragging="end"]')).not.toBeNull());
+    const to = centre(canvasElement.querySelector<HTMLElement>('[data-day="2026-11-19"]')!);
+    pointer("pointermove", to.x, to.y, window);
+    await waitFor(() => expect(bars(canvasElement, "t:c1:s1")).toHaveLength(3));
+    const reached = end();
+    pointer("pointerup", to.x, to.y, window);
+    await waitFor(() => expect(args.datesEditor.apply).toHaveBeenCalled());
+    await expect(canvasElement.querySelector(".dc-bar[data-dragging]")).toBeNull();
+    await expect(end()).toBe(reached);
+    // The story's plans do not change, so once storing settles the bar shows the stored dates again.
+    finishStoring();
+    await waitFor(() => expect(end()).toBe(before));
   },
 };
 

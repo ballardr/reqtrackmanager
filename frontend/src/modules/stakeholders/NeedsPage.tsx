@@ -20,6 +20,8 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectEnabledModules } from "../../hooks/useProjectEnabledModules";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
+import { useUrlText } from "../../hooks/useUrlFilter";
+import { showsEnded } from "../../utils/endedFilter";
 import { projectNeedApi } from "./api";
 import { NeedFormModal } from "./NeedFormModal";
 import { NeedListView } from "./NeedListView";
@@ -47,6 +49,8 @@ export function NeedsPage() {
   const [data, setData] = useState<"loading" | "ready">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [statusFilter] = useUrlText("status");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const [creating, setCreating] = useState(false);
@@ -60,7 +64,7 @@ export function NeedsPage() {
       if (!projectId || !loaded || !hasNeeds) return;
       const mine = ++loadSeq.current;
       projectNeedApi
-        .list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope })
+        .list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope })
         .then((list) => {
           if (mine !== loadSeq.current) return;
           setNeeds(list);
@@ -71,7 +75,7 @@ export function NeedsPage() {
           if (mine === loadSeq.current) setLoadError(toErrorMessage(err, NOT_AVAILABLE));
         });
     },
-    [projectId, loaded, hasNeeds, includeArchived, refreshKey, tagFilter.query, projectScope.scope],
+    [projectId, loaded, hasNeeds, listEnded, refreshKey, tagFilter.query, projectScope.scope],
   );
 
   if (!projectId) return null;

@@ -108,6 +108,7 @@ export const ChangeTheWordNameAndFallback: Story = {
       word_name: "Fira Sans Book", generic: "sans-serif", enabled: true,
     }));
     await userEvent.selectOptions(popover.getByRole("combobox", { name: "Generic fallback" }), "monospace");
+    await userEvent.click(popover.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/api/v1/system/report-fonts/x-fira-sans", {
       word_name: "Fira Sans Book", generic: "monospace", enabled: true,
     }));

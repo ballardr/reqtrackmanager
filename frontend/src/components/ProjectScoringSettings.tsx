@@ -60,6 +60,9 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
     };
   }, [projectId, schemeKey, reloadKey]);
 
+  /** Stores a settings group's value; rejects to its form. */
+  const store = async (action: () => Promise<ScoringScheme>) => setScheme(await action());
+
   async function mutate(action: () => Promise<ScoringScheme>, success: string) {
     try {
       setScheme(await action());
@@ -106,7 +109,7 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
             scheme={scheme}
             custom={scheme.enabled_models_source === "project"}
             resetLabel={RESET_LABEL}
-            onSave={(models) => mutate(() => criteria.setEnabledModels(models), "Models shown saved.")}
+            onSave={(models) => store(() => criteria.setEnabledModels(models))}
             onReset={() => mutate(() => criteria.setEnabledModels(null), "Models shown reset.")}
           />
         </ScoringSection>
@@ -134,10 +137,10 @@ export function ProjectScoringSettings({ projectId, schemeKey }: { projectId: st
           scheme={scheme}
           isCustom={(m) => m.bands_source === "project"}
           resetLabel={RESET_LABEL}
-          onSave={(model, bands) => mutate(() => projectScoringApi.setBands(projectId, schemeKey, model, bands), "Rating bands saved.")}
+          onSave={(model, bands) => store(() => projectScoringApi.setBands(projectId, schemeKey, model, bands))}
           onReset={(model) => mutate(() => projectScoringApi.setBands(projectId, schemeKey, model, null), "Rating bands reset.")}
           isCellsCustom={(m) => m.cell_ratings_source === "project"}
-          onSaveCells={(model, cells) => mutate(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, cells), "Cell ratings saved.")}
+          onSaveCells={(model, cells) => store(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, cells))}
           onResetCells={(model) => mutate(() => projectScoringApi.setCellRatings(projectId, schemeKey, model, null), "Cell ratings reset.")}
         />
       </ScoringSection>

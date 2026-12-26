@@ -54,9 +54,7 @@ test.describe("Decision notices", () => {
         data: { title: "Adopt the notice sender", decision_statement: "Use one sender.", decision_type_id: type.id },
       })
     ).json();
-    for (const step of ["propose", "submit-for-review"]) {
-      expect((await request.post(`${base}/${decision.id}/${step}`, { headers: author })).ok()).toBe(true);
-    }
+    expect((await request.post(`${base}/${decision.id}/submit-for-review`, { headers: author })).ok()).toBe(true);
 
     await loginAs(page, approverEmail, PASSWORD);
     await page.goto("/projects");

@@ -119,6 +119,7 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
@@ -304,14 +305,14 @@ def _filter_personas(db: Session, records: list[Persona], filters: RecordFilters
 def _list_personas(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Persona]:
     project = _project(db, project_id)
     records = project_personas(
-        db, project, include_archived=bool(filters.flag("include_archived")),
+        db, project, include_archived=includes_ended(PERSONA_ARTEFACT_TYPE, filters),
         include_org=filters.flag("include_org") is not False, include_hidden=bool(filters.flag("include_hidden")),
     )
     return _filter_personas(db, records, filters)
 
 
 def _list_org_personas(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Persona]:
-    return _filter_personas(db, organization_personas(db, organization.id, include_archived=bool(filters.flag("include_archived"))), filters)
+    return _filter_personas(db, organization_personas(db, organization.id, include_archived=includes_ended(PERSONA_ARTEFACT_TYPE, filters)), filters)
 
 
 def _persona_columns(db: Session, project: Project) -> list[RecordColumn]:
@@ -503,14 +504,14 @@ def _filter_stakeholders(
 def _list_stakeholders(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Stakeholder]:
     project = _project(db, project_id)
     records = project_stakeholders(
-        db, project, include_archived=bool(filters.flag("include_archived")),
+        db, project, include_archived=includes_ended(STAKEHOLDER_ARTEFACT_TYPE, filters),
         include_org=filters.flag("include_org") is not False, include_hidden=bool(filters.flag("include_hidden")),
     )
     return _filter_stakeholders(db, records, filters, project.organization_id, project.id)
 
 
 def _list_org_stakeholders(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Stakeholder]:
-    records = organization_stakeholders(db, organization.id, include_archived=bool(filters.flag("include_archived")))
+    records = organization_stakeholders(db, organization.id, include_archived=includes_ended(STAKEHOLDER_ARTEFACT_TYPE, filters))
     return _filter_stakeholders(db, records, filters, organization.id, None)
 
 
@@ -790,7 +791,7 @@ GROUP_TABLE = RecordTableProvider(
 
 
 def _list_needs(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[StakeholderNeed]:
-    records = list_project_needs(db, project_id, include_archived=bool(filters.flag("include_archived")))
+    records = list_project_needs(db, project_id, include_archived=includes_ended(NEED_ARTEFACT_TYPE, filters))
     status = enum_filter(filters, "status", NeedStatus)
     versions = _version_map(db, StakeholderNeedVersion, "need_id", records)
     return [

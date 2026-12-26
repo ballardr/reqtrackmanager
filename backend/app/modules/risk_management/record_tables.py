@@ -56,6 +56,7 @@ from app.services.record_tables_core import (
     date_parser,
     enum_filter,
     enum_parser,
+    includes_ended,
     label_map,
     list_cell,
     person_parser,
@@ -126,7 +127,7 @@ def _parse_cell_filter(text: str | None) -> tuple[str, uuid.UUID, uuid.UUID] | N
 
 def _list_risks(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Any]:
     """The project's risks the register's filters keep, oldest first (the register page applies the same rules)."""
-    risks = list_project_risks(db, project_id, include_archived=bool(filters.flag("include_archived")))
+    risks = list_project_risks(db, project_id, include_archived=includes_ended(RISK_ARTEFACT_TYPE, filters))
     if not risks:
         return risks
     status = enum_filter(filters, "status", RiskStatus)

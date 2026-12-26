@@ -1745,8 +1745,7 @@ test.describe("Workflow Capture", () => {
 
     // The failure mode is typed freely: its one Save is unavailable until the text changes, and nothing is stored before it.
     const text = page.getByRole("textbox", { name: "Default failure mode" });
-    const group = page.locator("form").filter({ has: text });
-    const save = group.getByRole("button", { name: "Save", exact: true });
+    const save = page.getByRole("button", { name: "Save failure handling", exact: true });
     await expect(save).toBeDisabled();
     await text.fill("Stop and tell the supervisor.");
     await expect(save).toBeEnabled();

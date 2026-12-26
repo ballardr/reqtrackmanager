@@ -50,6 +50,7 @@ from app.modules.product_feedback.service import (
     EXTERNAL_REFERENCES_SUBCOMPONENT_KEY,
     ORGANIZATION_REQUESTS_SUBCOMPONENT_KEY,
     PRODUCT_FEEDBACK_MODULE_KEY,
+    REQUEST_ARTEFACT_TYPE,
     RecordOwner,
     filter_requests,
     list_organization_requests,
@@ -61,6 +62,7 @@ from app.schemas.scoring import ScoringSchemeOut
 from app.services import module_attachments as att
 from app.services import scoring
 from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.ended_filter import shows_ended
 from app.services.rbac import require_org_module_enabled, require_org_subcomponent_enabled
 
 router = APIRouter(
@@ -126,14 +128,16 @@ def list_org_requests(
     scored: ScoredFilter | None = None, missing_axis: str | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """The organisation's inbox; archived requests only with `include_archived`, narrowed by `status`,
+    """The organisation's inbox; ended requests only with `include_archived` or a `status` that names an ended state, narrowed by `status`,
     `open_only` and a case-insensitive `search` of code, title and description.
     `scoring_model` (repeat it, or comma-separate; `ice`, `rice`, `rice_demand`) picks the models scored, the first
     being the primary (default: the project's enabled models). `scored=unscored|scored` keeps requests with no
     level (or all levels) on the first model's manual axes; `missing_axis=<axis key>` keeps those lacking one axis, and
     `missing_axis=any` those not rated on every criterion."""
     holder = _holder(db, organization_id)
-    requests = list_organization_requests(db, organization_id, include_archived=include_archived)
+    requests = list_organization_requests(
+        db, organization_id, include_archived=shows_ended(REQUEST_ARTEFACT_TYPE, include_archived, status),
+    )
     return sh.requests_to_out(
         db, filter_requests(
             db, holder, requests, status=status, open_only=open_only, search=search, scored=scored,

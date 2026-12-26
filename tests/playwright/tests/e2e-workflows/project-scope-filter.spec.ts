@@ -208,9 +208,10 @@ test.describe("list scope filter across nested projects", () => {
 
     await loginAs(page, world.adminEmail, PASSWORD);
     await page.goto("/preferences");
-    // The choice is saved by a background request: wait for it before leaving the page.
+    // Save stores the choice by a request: wait for it before leaving the page.
     const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/auth/me/preferences") && r.request().method() === "PATCH");
     await page.getByRole("combobox", { name: "Default list scope" }).selectOption({ label: "This + parent and child projects" });
+    await page.getByRole("button", { name: "Save preferences" }).first().click();
     expect((await saved).ok()).toBeTruthy();
     await expect(page.getByRole("combobox", { name: "Default list scope" })).toHaveValue("both");
 

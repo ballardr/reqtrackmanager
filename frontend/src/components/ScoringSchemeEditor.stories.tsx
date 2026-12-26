@@ -161,6 +161,7 @@ export const CustomCriteriaAndModelsShown: Story = {
     await expect(canvas.getByRole("button", { name: "Edit Strategic fit" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Hide Impact" })).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Show Weighted value" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save models shown" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/scoring-schemes/enhancement_request/enabled-models`, { models: ["ice"] },
     ));

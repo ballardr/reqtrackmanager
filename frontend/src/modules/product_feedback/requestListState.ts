@@ -36,6 +36,7 @@ import { isDerivedAxis } from "./requestLevels";
 import { REQUEST_OPEN_STATUSES, REQUEST_STATUS_LABEL } from "./types";
 import type { EnhancementRequest, RequestStatus } from "./types";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(REQUEST_STATUS_LABEL) as RequestStatus[];
 const SCORED_FILTERS = ["unscored", "scored"] as const;
@@ -132,7 +133,7 @@ export function useRequestListFilters(
 
   return {
     search, setSearch, status, statusChoice, setStatusChoice, scored, setScored, painPoints, setPainPoints, painPointsAvailable, missingAxis, setMissingAxis,
-    includeArchived, setIncludeArchived, openOnly, listSort, models, requestedModels, primary, columns, columnIds,
+    includeArchived, setIncludeArchived, listEnded: showsEnded(includeArchived, status), openOnly, listSort, models, requestedModels, primary, columns, columnIds,
     isUnscored, matches, filterParams,
   };
 }

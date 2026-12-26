@@ -272,7 +272,7 @@ export function ProjectListPage() {
 
   // The modules step starts from what the chosen organisation, template and parent give, so a change of any of them
   // drops the choices made against the earlier starting point.
-  const creationModules = useCreationModules(newOrgId, templateProjectId, parentProjectId, showNewForm);
+  const { modules: creationModules, pending: modulesPending } = useCreationModules(newOrgId, templateProjectId, parentProjectId, showNewForm);
   useResetOnChange([newOrgId, templateProjectId, parentProjectId], () => setModuleChoices({}));
   const modulesStepAvailable = !!creationModules?.can_choose && creationModules.modules.length > 0;
   const step = modulesStepAvailable ? newStep : "details";
@@ -577,11 +577,13 @@ export function ProjectListPage() {
               </FormGrid>
               )}
               <FormActions
+                // Next and Create are separate elements, so a click aimed at one never lands on the other when the step changes.
+                key={step === "details" && modulesStepAvailable ? "next" : "create"}
                 error={createError}
                 onCancel={closeNewForm}
                 onSave={step === "details" && modulesStepAvailable ? () => setNewStep("modules") : () => createProject()}
                 saveLabel={step === "details" && modulesStepAvailable ? strings.projects.stepNext : strings.common.create}
-                saveDisabled={!newName || !newOrgId || (newOrg?.project_code_policy.assignment === "manual" && !newCode)}
+                saveDisabled={modulesPending || !newName || !newOrgId || (newOrg?.project_code_policy.assignment === "manual" && !newCode)}
                 leading={step === "modules" ? <button type="button" className="btn" onClick={() => setNewStep("details")}>{strings.common.back}</button> : undefined}
               >
                 {step === "details" && modulesStepAvailable && (

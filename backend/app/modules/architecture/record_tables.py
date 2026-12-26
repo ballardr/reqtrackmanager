@@ -110,6 +110,7 @@ from app.services.record_tables_core import (
     count_rows,
     enum_filter,
     enum_parser,
+    includes_ended,
     list_cell,
     list_parser,
     person_parser,
@@ -366,14 +367,14 @@ def _filtered_elements(
 def _list_elements(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[ArchitectureElement]:
     project = project_or_404(db, project_id)
     return _filtered_elements(
-        db, project, records.list_elements(db, project_id, include_archived=bool(filters.flag("include_archived"))), filters,
+        db, project, records.list_elements(db, project_id, include_archived=includes_ended(ELEMENT_ARTEFACT_TYPE, filters)), filters,
     )
 
 
 def _list_org_elements(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[ArchitectureElement]:
     return _filtered_elements(
         db, organization,
-        records.list_org_elements_for(db, user, organization.id, include_archived=bool(filters.flag("include_archived"))),
+        records.list_org_elements_for(db, user, organization.id, include_archived=includes_ended(ELEMENT_ARTEFACT_TYPE, filters)),
         filters,
     )
 
@@ -523,7 +524,7 @@ def _list_connections(db: Session, user: User, project_id: uuid.UUID, filters: R
             return []
     status = enum_filter(filters, "status", RecordStatus)
     return _folder_filtered(db, ElementOwner.of_project(project), "connection", filter_connections(
-        records.list_connections(db, project_id, include_archived=bool(filters.flag("include_archived"))),
+        records.list_connections(db, project_id, include_archived=includes_ended(CONNECTION_ARTEFACT_TYPE, filters)),
         status_=status.value if status else None,
         connection_type_ids=closure_of(db, [type_id]) if type_id is not None else None,
         open_only=bool(filters.flag("open_only")), search=filters.one("search"),
@@ -673,7 +674,7 @@ def _list_diagrams(db: Session, user: User, project_id: uuid.UUID, filters: Reco
     status = enum_filter(filters, "status", RecordStatus)
     project = project_or_404(db, project_id)
     return _folder_filtered(db, ElementOwner.of_project(project), "diagram", filter_diagrams(
-        diagrams.list_diagrams(db, project_id, include_archived=bool(filters.flag("include_archived"))),
+        diagrams.list_diagrams(db, project_id, include_archived=includes_ended(DIAGRAM_ARTEFACT_TYPE, filters)),
         status_=status.value if status else None, open_only=bool(filters.flag("open_only")), search=filters.one("search"),
     ), filters)
 
@@ -772,7 +773,7 @@ def _list_machines(
         raise HTTPException(422, "element_id is not a valid value.") from None
     return machines.filter_state_machines(
         machines.list_state_machines(
-            db, Viewer.of_user(user, project), project_id, include_archived=bool(filters.flag("include_archived")),
+            db, Viewer.of_user(user, project), project_id, include_archived=includes_ended(STATE_MACHINE_ARTEFACT_TYPE, filters),
         ),
         status_=status.value if status else None, open_only=bool(filters.flag("open_only")),
         search=filters.one("search"), element_id=element_id,

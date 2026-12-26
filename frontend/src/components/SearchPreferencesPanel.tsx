@@ -11,17 +11,19 @@
  */
 import { useEffect, useId, useState } from "react";
 
-import { ApiError, api } from "../api/client";
+import { api } from "../api/client";
 import {
   searchApi, SEARCH_BUILT_IN_FIELDS, SEARCH_DEFAULT_FIELDS_PREFERENCE, SEARCH_INCLUDE_ORG_RECORDS_PREFERENCE, type SearchApi,
   type SearchField,
 } from "../api/search";
 import { useAuth } from "../context/AuthContext";
 import { useStrings } from "../context/TerminologyContext";
-import { useToast } from "../context/ToastContext";
+import { toErrorMessage, useToast } from "../context/ToastContext";
+import { CollapsibleSection } from "./CollapsibleSection";
 import { CheckboxField } from "./FormFields";
 import { FieldShell } from "./FieldHelp";
 import { SearchFieldPicker } from "./SearchFieldPicker";
+import { SettingsForm } from "./SettingsForm";
 
 /**
  * @param searchCalls Injectable search calls (stories pass a fake).
@@ -35,9 +37,9 @@ export function SearchPreferencesPanel({ searchCalls = searchApi }: { searchCall
   const saved = Array.isArray(stored) ? (stored as string[]) : SEARCH_BUILT_IN_FIELDS;
   const [fields, setFields] = useState<SearchField[]>([]);
   const [draft, setDraft] = useState<string[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** The unsaved choice on organisation records; `null` while it is the stored one. */
+  const [draftOrgRecords, setDraftOrgRecords] = useState<boolean | null>(null);
   const current = draft ?? saved;
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
 
   useEffect(() => {
     let active = true;
@@ -49,55 +51,60 @@ export function SearchPreferencesPanel({ searchCalls = searchApi }: { searchCall
 
   const includeOrgRecords = user?.ui_preferences[SEARCH_INCLUDE_ORG_RECORDS_PREFERENCE] !== false;
 
-  async function saveIncludeOrgRecords(next: boolean) {
-    setError(null);
-    try {
-      await api.patch("/api/v1/auth/me/preferences", { ui_preferences: { [SEARCH_INCLUDE_ORG_RECORDS_PREFERENCE]: next } });
-      await refreshUser();
-      showToast(strings.preferences.saved);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : strings.common.error);
-    }
+  const fieldsChanged = JSON.stringify(current) !== JSON.stringify(saved);
+  const orgRecordsChanged = draftOrgRecords !== null && draftOrgRecords !== includeOrgRecords;
+
+  /** Stores the given preferences. */
+  async function store(preferences: Record<string, string[] | boolean | null>) {
+    await api.patch("/api/v1/auth/me/preferences", { ui_preferences: preferences });
+    await refreshUser();
   }
 
-  async function save(next: string[] | null) {
-    setError(null);
+  async function save() {
+    await store({
+      ...(fieldsChanged ? { [SEARCH_DEFAULT_FIELDS_PREFERENCE]: current } : {}),
+      ...(orgRecordsChanged ? { [SEARCH_INCLUDE_ORG_RECORDS_PREFERENCE]: draftOrgRecords } : {}),
+    });
+    setDraft(null);
+    setDraftOrgRecords(null);
+  }
+
+  /** Returns the fields to the built-in default. */
+  async function resetFields() {
     try {
-      await api.patch("/api/v1/auth/me/preferences", { ui_preferences: { [SEARCH_DEFAULT_FIELDS_PREFERENCE]: next } });
-      await refreshUser();
+      await store({ [SEARCH_DEFAULT_FIELDS_PREFERENCE]: null });
       setDraft(null);
       showToast(strings.preferences.saved);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : strings.common.error);
+      showToast(toErrorMessage(err, strings.common.error), "error");
     }
   }
 
   return (
-    <div className="card stack">
-      <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.searchGroup}</h2>
-      <FieldShell
-        label={strings.search.fieldsLabel}
-        controlId={controlId}
-        help={strings.help.searchDefaultFields}
-        hint={strings.preferences.searchFieldsHint}
+    <CollapsibleSection sectionKey="preferences.search" title={strings.preferences.searchGroup} collapsible={false}>
+      <SettingsForm
+        dirty={fieldsChanged || orgRecordsChanged} onSave={save} successMessage={strings.preferences.saved} saveName={strings.preferences.save}
+        actions={
+          <button type="button" className="btn" disabled={stored === undefined && draft === null} onClick={() => void resetFields()}>
+            {strings.preferences.searchResetDefault}
+          </button>
+        }
       >
-        <SearchFieldPicker id={controlId} label={strings.search.fieldsLabel} fields={fields} value={current} onChange={setDraft} />
-      </FieldShell>
-      <CheckboxField
-        help={strings.help.searchIncludeOrgRecords}
-        label={strings.preferences.searchIncludeOrgRecords}
-        checked={includeOrgRecords}
-        onChange={saveIncludeOrgRecords}
-      />
-      {error && <div style={{ color: "var(--color-danger)" }} role="alert">{error}</div>}
-      <div className="row">
-        <button type="button" className="btn btn-primary" disabled={!dirty} onClick={() => save(draft)}>
-          {strings.preferences.save}
-        </button>
-        <button type="button" className="btn" disabled={stored === undefined && draft === null} onClick={() => save(null)}>
-          {strings.preferences.searchResetDefault}
-        </button>
-      </div>
-    </div>
+        <FieldShell
+          label={strings.search.fieldsLabel}
+          controlId={controlId}
+          help={strings.help.searchDefaultFields}
+          hint={strings.preferences.searchFieldsHint}
+        >
+          <SearchFieldPicker id={controlId} label={strings.search.fieldsLabel} fields={fields} value={current} onChange={setDraft} />
+        </FieldShell>
+        <CheckboxField
+          help={strings.help.searchIncludeOrgRecords}
+          label={strings.preferences.searchIncludeOrgRecords}
+          checked={draftOrgRecords ?? includeOrgRecords}
+          onChange={setDraftOrgRecords}
+        />
+      </SettingsForm>
+    </CollapsibleSection>
   );
 }

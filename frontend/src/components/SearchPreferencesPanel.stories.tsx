@@ -92,8 +92,8 @@ export const CommentsAreNotOfferedAsADefault: Story = {
   },
 };
 
-/** The organisation-records choice is on by default and saves as soon as it changes. */
-export const OrganisationRecordsChoiceSavesImmediately: Story = {
+/** The organisation-records choice is on by default and is stored with the other choices by Save. */
+export const OrganisationRecordsChoiceIsSavedWithTheRest: Story = {
   decorators: [withAuth(buildUser({ ui_preferences: {} }))],
   beforeEach: () => {
     spyOn(api, "patch").mockResolvedValue({});
@@ -103,8 +103,10 @@ export const OrganisationRecordsChoiceSavesImmediately: Story = {
     const box = canvas.getByRole("checkbox", { name: "Include organisation records when searching a project" });
     await expect(box).toBeChecked();
     await userEvent.click(box);
+    await expect(api.patch).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save preferences" }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/api/v1/auth/me/preferences", { ui_preferences: { search_include_org_records: false } }),
+      expect(api.patch).toHaveBeenCalledWith("/api/v1/auth/me/preferences", { ui_preferences: expect.objectContaining({ search_include_org_records: false }) }),
     );
   },
 };

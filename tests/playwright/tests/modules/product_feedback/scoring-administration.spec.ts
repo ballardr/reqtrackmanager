@@ -69,6 +69,7 @@ test.describe("Enhancement requests: scoring administration", () => {
     await test.step("choosing the models shown saves, and the default model stays on", async () => {
       await expect(page.getByRole("checkbox", { name: /^Show RICE \(/ })).toBeDisabled();
       await page.getByRole("checkbox", { name: "Show Weighted value" }).click();
+      await page.getByRole("button", { name: "Save models shown" }).click();
       await expect(page.getByText("Models shown saved.")).toBeVisible();
       await page.reload();
       await selectOrgAdminGroup(page, "Request scoring", "Product Feedback");
@@ -123,6 +124,7 @@ test.describe("Enhancement requests: scoring administration", () => {
 
     await test.step("the project chooses its own models shown, then goes back to inheriting", async () => {
       await page.getByRole("checkbox", { name: /^Show ICE \(/ }).click();
+      await page.getByRole("button", { name: "Save models shown" }).click();
       await expect(page.getByText("Models shown saved.")).toBeVisible();
       await page.getByRole("button", { name: "Use inherited value" }).first().click();
       await expect(page.getByText("Models shown reset.")).toBeVisible();

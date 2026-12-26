@@ -15,6 +15,7 @@ import zipfile
 
 import pytest
 
+from app.modules.registry import get_lifecycles
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 
 REQUIREMENT = "requirement"
@@ -409,3 +410,14 @@ def test_a_successors_title_is_given_only_to_a_caller_who_may_view_its_type(clie
         monkeypatch.setattr(router, "permission_satisfied", lambda *_args: False)
         hidden = router._outcome_out(db, owner, outcome, may_reinstate=False, user=user)
     assert hidden.successor_id == uuid.UUID(successor) and hidden.successor_label is None
+
+
+def test_every_type_with_end_state_moves_can_name_its_owner():
+    """A type whose table names neither a project nor an organisation declares `StateAccess.project_id`, or every end-state
+    request on its records fails."""
+    unowned = [
+        artefact_type for artefact_type, (_module, definition) in get_lifecycles().items()
+        if definition.access is not None and definition.access.project_id is None
+        and not any(hasattr(definition.record_model, column) for column in ("project_id", "organization_id"))
+    ]
+    assert unowned == []

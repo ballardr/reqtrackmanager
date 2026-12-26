@@ -18,13 +18,13 @@ function strategy(overrides: Partial<Strategy> = {}): Strategy {
   return buildStrategy({ project_id: PROJECT_ID, ...overrides });
 }
 
-function mockPageApis(strategies: Strategy[], modules: ModuleNavEntry[] = []) {
+function mockPageApis(strategies: Strategy[] | ((path: string) => Strategy[]), modules: ModuleNavEntry[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === `/api/v1/projects/${PROJECT_ID}/enabled-modules`) return modules;
     if (path.endsWith("/records/strategy/columns")) return buildRecordColumns({ label: "Strategies" });
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path.endsWith("/strategy-types")) return effectiveStrategyTypes();
-    if (path.startsWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies`)) return strategies;
+    if (path.startsWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies`)) return typeof strategies === "function" ? strategies(path) : strategies;
     throw new Error(`Unmocked GET: ${path}`);
   });
 }
@@ -137,5 +137,21 @@ export const VersionColumnIsOptionalAndOffByDefault: Story = {
     await expect(within(table).getByRole("columnheader", { name: "Version" })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Version" })).not.toBeInTheDocument();
+  },
+};
+
+/** Choosing Withdrawn asks the server for ended records, which the list leaves out by default, without Show ended. */
+export const TheWithdrawnStatusFindsWithdrawnRecords: Story = {
+  beforeEach: () => {
+    const live = strategy();
+    mockPageApis((path) => (path.includes("include_archived=true") ? [live, strategy({ id: "strategy-2", title: "Enter the retail market", status: "withdrawn" })] : [live]));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Lead the regional market");
+    await userEvent.selectOptions(canvas.getByLabelText("Status"), "withdrawn");
+    await expect(await canvas.findByText("Enter the retail market")).toBeInTheDocument();
+    await expect(canvas.queryByText("Lead the regional market")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("checkbox", { name: /Show ended/ })).not.toBeChecked();
   },
 };

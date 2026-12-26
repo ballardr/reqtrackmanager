@@ -745,7 +745,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
         extra = list(db.scalars(select(Strategy).where(
             Strategy.id.in_(unknown), Strategy.scope == StrategyScope.ORGANIZATION,
             Strategy.organization_id == req.organization.id, live(Strategy),
-        ).order_by(Strategy.unique_code, Strategy.id)).all())
+        ).order_by(Strategy.id)).all())
         versions.update(_current_versions(db, StrategyVersion, "strategy_id", [s.id for s in extra]))
         future_state_ids |= _future_state_ids(db, extra, versions)
         pool.update({s.id: s for s in extra if s.id in future_state_ids})

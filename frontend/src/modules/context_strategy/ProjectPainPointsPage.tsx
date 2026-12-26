@@ -76,6 +76,7 @@ import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
+import { showsEnded } from "../../utils/endedFilter";
 
 const SCHEME_KEY = "pain_point";
 const DEFAULT_ROLLUP: PainPointRollup = "weighted_average";
@@ -103,6 +104,7 @@ export function ProjectPainPointsPage() {
   const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(PAIN_POINT_STATUS_LABEL) as PainPointStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(PAIN_POINT_PRIORITY_LABEL) as PainPointPriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const listEnded = showsEnded(includeArchived, statusFilter);
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const [intentional, setIntentional] = useUrlChoice("intentional", INTENTIONAL_FILTERS);
@@ -133,7 +135,7 @@ export function ProjectPainPointsPage() {
   async function reloadPainPoints() {
     if (!projectId) return;
     try {
-      setPainPoints(await projectPainPointApi.list(projectId, { include_archived: includeArchived, ...tagFilter.listFilters, project_scope: projectScope.scope }));
+      setPainPoints(await projectPainPointApi.list(projectId, { include_archived: listEnded, ...tagFilter.listFilters, project_scope: projectScope.scope }));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "The Context & Strategy module is not enabled for this project's organisation, or you do not have access to it."));
@@ -147,7 +149,7 @@ export function ProjectPainPointsPage() {
     void projectPainPointApi.getSubmissionSettings(projectId).then(setSubmission).catch(() => setSubmission(null));
   }, [projectId]);
 
-  useLoadOnChange(reloadPainPoints, [projectId, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reloadPainPoints, [projectId, listEnded, tagFilter.query, projectScope.scope]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -161,10 +163,10 @@ export function ProjectPainPointsPage() {
   useEffect(() => {
     if (!projectId) return;
     projectPainPointApi
-      .listScores(projectId, { model_key: modelParam || undefined, rollup, include_archived: includeArchived })
+      .listScores(projectId, { model_key: modelParam || undefined, rollup, include_archived: listEnded })
       .then(setScoring)
       .catch(() => setScoring(null));
-  }, [projectId, modelParam, rollup, includeArchived, scoresVersion]);
+  }, [projectId, modelParam, rollup, listEnded, scoresVersion]);
   const model = modelParam || scoring?.model_key || null;
 
   const summaryById = new Map<string, PainPointScoringSummary>((scoring?.items ?? []).map((i) => [i.pain_point_id, i]));

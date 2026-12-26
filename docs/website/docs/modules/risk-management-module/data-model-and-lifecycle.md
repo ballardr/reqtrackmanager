@@ -89,7 +89,7 @@ Once a Risk is **Accepted**, its levels, acceptance criteria and treatment strat
 
 ### Abandoning
 
-An abandoned Risk keeps its history but is hidden from the register unless **Show ended** is ticked, and can't change status until it is restarted.
+An abandoned Risk keeps its history but is hidden from the register unless **Show ended** is ticked or **Status** is set to Abandoned, and can't change status until it is restarted.
 
 ## Where this fits
 

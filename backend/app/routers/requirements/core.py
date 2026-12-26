@@ -59,6 +59,7 @@ from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
 from app.services.baseline import check_record_approval
 from app.services.custom_fields import validate_custom_field_values
+from app.services.ended_filter import shows_ended
 from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import order_records
 from app.services.lookups import project_or_404
@@ -316,7 +317,9 @@ def list_requirements(
         None, description="Only requirements whose governing status (their component's track, else the stage's) has this name.",
     ),
     open_only: bool = Query(False, description="Leave out requirements that have ended (Withdrawn or Abandoned)."),
-    include_archived: bool = Query(True, description="Accepted and ignored; use `open_only`."),
+    include_archived: bool = Query(
+        False, description="Include requirements that have ended (Withdrawn or Abandoned). A `status` that names one includes them too.",
+    ),
     record_filter: list[str] = Query([], description="Only requirements matching these named list filters (for example `orphans`)."),
     sort: str | None = Query(
         None, pattern="^(unique_code|code|name|title|status|created_at|created|updated_at|modified|target|placement|type|references)$",
@@ -348,7 +351,7 @@ def list_requirements(
     (the first external reference's system and key); `order` picks `asc` (default) or `desc`.
     A code orders by its prefix and then its number (`REQ-2` before `REQ-10`). Without `sort` the default ordering applies.
 
-    `X-Total-Unfiltered-Count` is the count within only the mandatory project + default archived-visibility
+    `X-Total-Unfiltered-Count` is the count within only the mandatory project + ended-record visibility
     scope, before the component/category/search/status/completed/stage/comments/watched filters narrow it;
     unlike `X-Total-Count` it does not change with a filter or search term, so the frontend can show
     "12 matching · 57 total".
@@ -361,7 +364,8 @@ def list_requirements(
     unfiltered = 0
 
     filters = RequirementFilters(
-        open_only=open_only, is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
+        open_only=open_only or not shows_ended("requirement", include_archived, status_filter),
+        is_completed=is_completed, component_ids=tuple(component_id), category_ids=tuple(category_id),
         tag_names=tuple(tag), tag_match_all=tag_mode == "all", keyword=keyword,
         external_systems=tuple(s.strip() for s in external_system if s.strip()), external_key=external_key, search=search, status=status_filter,
         type_names=tuple(t.strip() for t in type_name if t.strip()),

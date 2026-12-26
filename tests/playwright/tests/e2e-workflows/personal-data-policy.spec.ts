@@ -86,23 +86,23 @@ test("an org admin overrides the server default for a sensitivity tag and goes b
 
   await test.step("flipping the effective value saves an override of the opposite value", async () => {
     await row.getByRole("switch").click();
+    await page.getByRole("button", { name: "Save personal data policy" }).click();
     await confirmWidening(page, !start.effective);
-    // The switch follows the saved value, so wait for it before reading the stored policy back.
     await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", String(!start.effective));
-    const changed = await read();
-    expect(changed.override).toBe(!start.server_allowed);
-    expect(changed.effective).toBe(!start.effective);
+    // The switch shows the held value before it is stored, so the stored policy is what is waited for.
+    await expect.poll(async () => (await read()).override).toBe(!start.server_allowed);
+    expect((await read()).effective).toBe(!start.effective);
   });
 
   await test.step("setting the value back to the server's clears the override", async () => {
     // Going back widens the policy when the server default allows the tag and the override excluded it.
     const widening = start.server_allowed && !(await read()).effective;
     await row.getByRole("switch").click();
+    await page.getByRole("button", { name: "Save personal data policy" }).click();
     await confirmWidening(page, widening);
     await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", String(start.server_allowed));
-    const restored = await read();
-    expect(restored.override).toBeNull();
-    expect(restored.effective).toBe(start.server_allowed);
+    await expect.poll(async () => (await read()).override).toBeNull();
+    expect((await read()).effective).toBe(start.server_allowed);
   });
 });
 
@@ -132,11 +132,15 @@ test("a server admin changes the server default for a sensitivity tag", async ({
   await expect(row.getByText(original ? "Allowed on this server." : "Excluded on this server.")).toBeVisible();
 
   await row.getByRole("switch").click();
+  await page.getByRole("button", { name: "Save personal data policy" }).click();
   await confirmWidening(page, !original);
   await expect(row.getByText(original ? "Excluded on this server." : "Allowed on this server.")).toBeVisible();
-  const after = (await (await request.get(`${apiBaseUrl}/api/v1/system/record-sensitivity-policy`, { headers: serverHeaders })).json()) as {
-    tag: string;
-    allowed: boolean;
-  }[];
-  expect(after.find((item) => item.tag === "free_text_people")!.allowed).toBe(!original);
+  const stored = async () => {
+    const after = (await (await request.get(`${apiBaseUrl}/api/v1/system/record-sensitivity-policy`, { headers: serverHeaders })).json()) as {
+      tag: string;
+      allowed: boolean;
+    }[];
+    return after.find((item) => item.tag === "free_text_people")!.allowed;
+  };
+  await expect.poll(stored).toBe(!original);
 });

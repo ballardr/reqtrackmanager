@@ -249,6 +249,16 @@ def test_the_generated_people_can_sign_in_and_read_what_was_generated(client):
     assert 0 < len(listed.json()) <= 30  # archived requirements are hidden by default
 
 
+def _comments_path(project_id: str, artefact_type: str, record_id: str) -> str:
+    """The comment address of a record beneath `/api/v1`: the shared one where the type registers a comment provider,
+    else the one beneath the type's own detail."""
+    from app.modules.registry import get_record_comment_providers, get_scaling_probes
+
+    shared = artefact_type in get_record_comment_providers()
+    root = f"artefacts/{artefact_type}" if shared else get_scaling_probes()[artefact_type].list_path
+    return f"/projects/{project_id}/{root}/{record_id}/comments"
+
+
 def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client):
     """`record_types` comes from the scaling probes (so a new module is covered with no edit) and every project lists
     sampled ids for each type it holds, so a scenario can address a record of any type without listing first."""
@@ -258,8 +268,9 @@ def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client)
     assert set(manifest["record_types"]) == set(get_scaling_probes())
     assert manifest["record_types"]["risk"] == {
         "list_path": "modules/risk_management/risks", "has_detail": True, "has_comments": True, "importable": True,
-        "linkable": True,
+        "linkable": True, "shared_comments": False,
     }
+    assert manifest["record_types"]["workflow"]["shared_comments"] is True
     assert manifest["record_types"]["stakeholder_group"]["has_detail"] is False
     assert manifest["record_types"]["traceability_exception"]["linkable"] is False  # the link scenarios skip it
     project = manifest["projects"][0]
@@ -311,7 +322,7 @@ def test_the_application_reads_every_generated_type(client):
             continue
         first = listed.json()[0]["id"]
         paths = [f"{base}/{first}"] if probe.has_detail else []
-        paths += [f"{base}/{first}/comments"] if probe.has_comments else []
+        paths += [f"/api/v1{_comments_path(project_id, artefact_type, first)}"] if probe.has_comments else []
         if artefact_type not in get_not_linkable_types():
             paths += [f"/api/v1/projects/{project_id}/artefacts/{artefact_type}/{first}/link-graph?depth=2"]
         paths += [f"/api/v1/projects/{project_id}/artefacts/{artefact_type}/{first}/placements"]
@@ -667,7 +678,7 @@ def test_every_generated_type_populates_the_columns_its_api_create_path_populate
             continue
         ids = probe.create(api, project_id, 0, 2)
         if probe.has_comments:
-            api.post(f"/projects/{project_id}/{probe.list_path}/{ids[0]}/comments", {"body": "A comment."})
+            api.post(_comments_path(project_id, artefact_type, ids[0]), {"body": "A comment."})
         api.post(
             f"/projects/{project_id}/artefacts/{artefact_type}/{ids[0]}/external-references",
             {"system_id": jira["id"], "key": "API-1", "note": "n", "role": "delivery", "url": "https://t.example/1"},

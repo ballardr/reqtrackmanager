@@ -28,6 +28,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
@@ -39,6 +40,7 @@ from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
     ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT,
     ComplianceEvidence,
+    ProjectCompliance,
     ProjectComplianceRequirement,
 )
 from app.modules.registry import (
@@ -96,7 +98,14 @@ def _access() -> StateAccess:
         pcr.approval_decided_by = user.id
         pcr.decision_note = note or ""
 
-    return StateAccess(current=current, move=move)
+    def project_id(db: Session, record_id: uuid.UUID) -> uuid.UUID | None:
+        return db.scalar(
+            select(ProjectCompliance.project_id)
+            .join(ProjectComplianceRequirement, ProjectComplianceRequirement.project_compliance_id == ProjectCompliance.id)
+            .where(ProjectComplianceRequirement.id == record_id)
+        )
+
+    return StateAccess(current=current, move=move, project_id=project_id)
 
 
 EVIDENCE_TRANSITIONS: dict[str, frozenset[str]] = {

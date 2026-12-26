@@ -97,7 +97,7 @@ CORE_SCALING_PROBES: dict[str, ScalingProbe] = {
     "change_request": ScalingProbe(
         list_path="change-requests", create=_create_change_requests,
         writes=WriteCeilings(create=33, tags=39, steps=(
-            WriteStep("submit", 51), WriteStep("decide", 93, {"approve": True, "comment": "Write guard"}),
+            WriteStep("submit", 51), WriteStep("decide", 89, {"approve": True, "comment": "Write guard"}),
         )),
     ),
 }
