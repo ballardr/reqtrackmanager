@@ -87,6 +87,7 @@ from app.modules.traceability.router import (
     configuration_options_out,
     configuration_requirement_in,
     configuration_requirement_out,
+    configuration_types_out,
     group_option_outs,
     link_review_options_out,
     link_review_rule_in,
@@ -96,6 +97,7 @@ from app.modules.traceability.router import (
     profile_outs,
     review_settings_out,
     role_option_outs,
+    rule_demands_out,
 )
 from app.modules.traceability.schemas import (
     AccessPreviewOut,
@@ -612,7 +614,11 @@ def _configuration_response(db: Session, project: Project, user: User) -> Projec
             ConfigurationSourcedRowOut(requirement=configuration_requirement_out(i.requirement), source=i.source)
             for i in policy.effective
         ],
-        results=results, modules=modules, checks=checks, settings=settings,
+        results=results,
+        rule_demands=rule_demands_out(
+            configuration_policy.project_rule_demands(db, project), [item.requirement for item in policy.effective],
+        ),
+        modules=modules, checks=checks, settings=settings, types=configuration_types_out(db, project.organization_id, project),
     )
 
 
@@ -635,7 +641,7 @@ def set_project_configuration_requirements(
         db, project=project, rows=None if not payload.rows else [configuration_requirement_in(r) for r in payload.rows],
         actor_id=current_user.id,
     )
-    configuration_enforcement.sync_project(db, project, actor=current_user)
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _configuration_response(db, project, current_user)
 

@@ -181,11 +181,6 @@ def test_a_setting_row_is_validated_and_kept_in_its_canonical_form(client, admin
         json={"rows": [_setting(CONTENT, "steps_required", "check")]}, headers=auth_headers(token),
     )
     assert own.status_code == 422, own.text
-    lock = client.put(
-        f"/api/v1/projects/{project['id']}/modules/traceability/configuration-requirements",
-        json={"rows": [_row("module", COMPLIANCE) | {"enforcement": "lock"}]}, headers=auth_headers(token),
-    )
-    assert lock.status_code == 422, lock.text
 
 
 # --- combining sources ---------------------------------------------------------------------------------------------------

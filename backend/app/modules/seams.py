@@ -792,12 +792,14 @@ class BaselineCheckContext:
             its state path; no baseline is written and `actor_id` is `None`).
         actor_id: The person who triggered it (a project manager standing in for the product when `automated`).
         automated: The product is approving a stage because its review deadline passed.
+        target_state: For a `move`, the state the record is moving to; `None` otherwise.
     """
 
     project_id: uuid.UUID
     kind: Literal["stage", "manual", "approval", "move"]
     actor_id: uuid.UUID | None
     automated: bool = False
+    target_state: str | None = None
 
 
 @dataclass(frozen=True)
@@ -836,6 +838,9 @@ class BaselineCheckProvider:
         sub_component: As `PolicyResolver.sub_component`.
         at_moves: Whether the check can also run when one record moves forward on its state path (`context.kind == "move"`,
             no actor, one record). A check that needs a baseline's whole record set leaves it `False`.
+        runs_at_moves: `(db, project_id) -> bool` for a check whose own settings ask it to run at a move, whatever the
+            project's baseline policy runs there (`at_moves` is then `True`). It is asked only when the module's
+            `GovernanceSeam.BASELINE` resolver answers `may_apply` for `move`, so that answer covers those settings too.
     """
 
     key: str
@@ -844,6 +849,7 @@ class BaselineCheckProvider:
     check: Callable[[Session, BaselineCheckContext, dict[str, Sequence[uuid.UUID]]], Sequence[BaselineCheckFailure]]
     sub_component: str | None = None
     at_moves: bool = False
+    runs_at_moves: Callable[[Session, uuid.UUID], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -1179,23 +1185,27 @@ class ProjectConfigurationSetting:
     check_only_reason: str | None = None
 
 
+ConfigurationKind = Literal["module", "check", "setting", "type"]
+
+
 @dataclass(frozen=True)
 class ConfigurationRequirement:
-    """One thing a project is required to have: a module (or a part of one) on, a configuration check passing or a
-    setting holding a value.
+    """One thing a project is required to have: a module (or a part of one) on, a configuration check passing, a
+    setting holding a value or a sub-type of a record type offered.
 
     Attributes:
-        kind: `module`, `check` or `setting`.
-        key: The module's registry key, or the namespaced check or setting key.
+        kind: `module`, `check`, `setting` or `type`.
+        key: The module's registry key, the namespaced check or setting key, or for a `type` the record type.
         level: One of `CONFIGURATION_LEVELS`.
-        sub_component: For a `module` requirement, the part that must be on; `None` for the module as a whole.
+        sub_component: For a `module` requirement, the part that must be on, `None` for the module as a whole; for a
+            `type`, the name of the sub-type (compared without case).
         sources: The names of what asks for it (profiles, `project`), in display order; the strictest level of them
             applies.
         value: For a `setting`, the value required (a string, a sorted list or a mapping), `None` otherwise.
         enforcement: What is done beyond reporting a mismatch (`ENFORCEMENTS`); the strongest of the sources applies.
     """
 
-    kind: Literal["module", "check", "setting"]
+    kind: ConfigurationKind
     key: str
     level: ConfigurationLevel
     sub_component: str | None = None

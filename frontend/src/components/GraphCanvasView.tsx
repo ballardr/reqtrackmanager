@@ -31,7 +31,6 @@ import {
   EdgeLabelRenderer,
   getStraightPath,
   Handle,
-  MarkerType,
   NodeResizer,
   Position,
   ReactFlow,
@@ -308,6 +307,8 @@ function GraphLineEdge({ id, sourceX, sourceY, targetX, targetY, markerStart, ma
 /** What a routed line is given besides React Flow's own props. */
 interface RoutedEdgeData extends Record<string, unknown> {
   label?: string;
+  /** Where the consumer puts the label, in place of the middle of the line. */
+  labelAt?: LinePoint;
   points: LinePoint[];
   shape: LineShape;
   /** True when a selected line shows handles and the vertices can be changed. */
@@ -350,7 +351,7 @@ function GraphRoutedEdge({ sourceX, sourceY, targetX, targetY, markerStart, mark
   const end = data?.to ?? { x: targetX + shift.x, y: targetY + shift.y };
   const shape = data?.shape ?? "straight";
   const directions = data?.directions;
-  const middle = lineMiddle(start, points, end, shape, directions);
+  const middle = data?.labelAt ?? lineMiddle(start, points, end, shape, directions);
   const handles = Boolean(selected && data?.editable);
 
   /** Starts moving vertex `index`, or (`insertAt`) adding one at the segment's middle once the pointer has travelled. */
@@ -597,14 +598,15 @@ function PinLayer({
 
 /**
  * The marker for one end of a leader: the closed arrow or dot (defined once in `LeaderMarkerDefs`) or none. Ids are
- * passed as strings; React Flow's own arrow has its own colour and would not follow the selected line's colour.
+ * passed as strings, here and for a connection: React Flow's own arrow has its own colour, which would not follow the
+ * line's (theme, selection), and is painted `none` for a line without one.
  */
 function leaderMarker(end: GraphLineEnd, ids: LeaderMarkerIds): Edge["markerEnd"] {
   if (end === "arrow") return ids.arrow;
   return end === "dot" ? ids.dot : undefined;
 }
 
-/** The ids of the markers lines end in: a leader's arrow and dot, and a connection's hollow circle and arrow. */
+/** The ids of the markers lines end in: the arrow and dot, and a connection's hollow circle and arrow. */
 interface LeaderMarkerIds {
   arrow: string;
   dot: string;
@@ -612,13 +614,13 @@ interface LeaderMarkerIds {
   open: string;
 }
 
-/** The arrow and dot markers leaders may end in: a closed arrow and a small filled circle, both in the colour of the line they end. */
+/** The markers lines may end in: a closed arrow and a small filled circle, both in the colour of the line they end. */
 function LeaderMarkerDefs({ ids }: { ids: LeaderMarkerIds }) {
   const id = ids.dot;
   return (
     <svg className="graph-marker-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
-        <marker id={ids.arrow} viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="12.5" markerHeight="12.5" markerUnits="strokeWidth" orient="auto-start-reverse">
+        <marker id={ids.arrow} viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="24" markerHeight="24" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
           <polyline
             points="-5,-4 0,0 -5,4 -5,-4" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1"
             fill="var(--color-text-muted)" stroke="var(--color-text-muted)" style={{ fill: "context-stroke", stroke: "context-stroke" }}
@@ -979,7 +981,6 @@ export function GraphCanvasView({
       const anchor = anchors.get(e.id);
       if (!from || !to || !anchor) return [];
       const direction = e.direction ?? "forward";
-      const marker = { type: MarkerType.ArrowClosed, color: e.color };
       const loop = anchor.loopSlot !== undefined;
       // A loop's shape is fixed; React Flow only needs a handle that exists on the box (every box has "top").
       const via = e.points ?? [];
@@ -997,7 +998,7 @@ export function GraphCanvasView({
           ? {
             type: "routed",
             data: {
-              label: e.label, points: via, shape: e.lineShape ?? "straight", editable, shift: exact ? NO_SHIFT : anchor.shift,
+              label: e.label, labelAt: e.labelAt, points: via, shape: e.lineShape ?? "straight", editable, shift: exact ? NO_SHIFT : anchor.shift,
               from: endAt(e.sourceAt, from), to: endAt(e.targetAt, to),
               directions: edgeDirections(from, to, anchor, via, e.lineShape ?? "straight"),
               onChange: (next: LinePoint[]) => onEdgePointsChange.current?.(e.id, next),
@@ -1016,8 +1017,8 @@ export function GraphCanvasView({
         selected: selection?.kind === "edge" && selection.id === e.id,
         reconnectable: !readOnly && onEdgeAnchorChange !== undefined && !loop,
         ariaLabel: text.edgeAria(labels.get(e.source) ?? e.source, labels.get(e.target) ?? e.target, e.label),
-        markerEnd: e.endDecoration === "open-arrow" ? markerIds.open : direction === "none" ? undefined : marker,
-        markerStart: e.startDecoration === "circle" ? markerIds.circle : direction === "both" ? marker : undefined,
+        markerEnd: e.endDecoration === "open-arrow" ? markerIds.open : direction === "none" ? undefined : markerIds.arrow,
+        markerStart: e.startDecoration === "circle" ? markerIds.circle : direction === "both" ? markerIds.arrow : undefined,
         style: { stroke: e.color, strokeDasharray: e.dashPattern ?? (e.dashed ? "6 4" : undefined) },
       }];
     });

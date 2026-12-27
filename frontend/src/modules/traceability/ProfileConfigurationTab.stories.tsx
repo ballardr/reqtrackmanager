@@ -7,7 +7,7 @@ import { requiredCaptions } from "../../testing/requiredMarkers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import {
-  buildProfileConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROFILE_ID, profileConfigurationUrl,
+  buildProfileConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROFILE_ID, profileConfigurationUrl, RULE_DEMANDS,
 } from "./policyFixtures";
 import { ProfileConfigurationTab } from "./ProfileConfigurationTab";
 
@@ -175,6 +175,24 @@ export const TheSummaryStatesWhatTheRequirementDoes: Story = {
   },
 };
 
+/** What a Blocking rule needs is listed with its rules and offers no change; what the rules recommend opens as a new requirement. */
+export const ShowsWhatTheTraceabilityRulesAskFor: Story = {
+  beforeEach: () => mockGets({ [profileConfigurationUrl]: buildProfileConfiguration(CONFIGURATION_ROWS, RULE_DEMANDS) }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const held = within(await canvas.findByRole("list", { name: "Required by traceability rules" }));
+    await expect(held.getByText("Type name · Requirement: Safety Requirement")).toBeInTheDocument();
+    await expect(held.getByText("Required by the rules “Safety Requirement has an Action”, “Requirement is shown in a Workflow”")).toBeInTheDocument();
+    await expect(held.queryByRole("button")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Add to required setup: Action: Inspection" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Require a type name" }));
+    await expect(dialog.getByLabelText(/Type name/, { selector: "input" })).toHaveValue("Inspection");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await expect(canvas.queryByRole("list", { name: "Recommended by traceability rules" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Actions for Action: Inspection" })).toBeInTheDocument();
+  },
+};
+
 export const ALoadFailureCanBeRetried: Story = {
   beforeEach: () => { spyOn(api, "get").mockRejectedValue(new Error("Server error.")); },
   play: async ({ canvasElement }) => {
@@ -187,11 +205,13 @@ export const LongText: Story = {
     let calls = 0;
     mockGets({
       [profileConfigurationUrl]: () => {
-        const data = buildProfileConfiguration();
+        const data = buildProfileConfiguration(CONFIGURATION_ROWS, RULE_DEMANDS.map((d) => ({ ...d })));
         if (calls++ % 2 === 1) {
           data.modules[0].name = STRESS_TEXT.name;
           data.checks[0].name = STRESS_TEXT.word;
           data.settings[0].name = STRESS_TEXT.name;
+          data.rule_demands[1] = { ...data.rule_demands[1], name: STRESS_TEXT.name, rules: [STRESS_TEXT.word, STRESS_TEXT.name] };
+          data.rule_demands[2] = { ...data.rule_demands[2], name: STRESS_TEXT.word, rules: [STRESS_TEXT.name] };
         }
         return data;
       },

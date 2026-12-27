@@ -6,7 +6,7 @@ import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import {
-  buildProjectConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_RESULTS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROJECT_ID, projectConfigurationUrl,
+  buildProjectConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_RESULTS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROJECT_ID, projectConfigurationUrl, RULE_DEMANDS,
 } from "./policyFixtures";
 import { ProjectConfigurationPanel } from "./ProjectConfigurationPanel";
 
@@ -126,12 +126,13 @@ export const LongText: Story = {
     mockGets({
       ...reads(),
       [projectConfigurationUrl]: () => {
-        const data = buildProjectConfiguration(true);
+        const data = buildProjectConfiguration(true, CONFIGURATION_ROWS, RULE_DEMANDS.map((d) => ({ ...d })));
         if (calls++ % 2 === 1) {
           data.modules[0].name = STRESS_TEXT.name;
           data.results[0].name = STRESS_TEXT.name;
           data.results[1].failures[0].message = STRESS_TEXT.name;
           data.effective[0].source = STRESS_TEXT.name;
+          data.rule_demands[2] = { ...data.rule_demands[2], name: STRESS_TEXT.name, rules: [STRESS_TEXT.name] };
           data.results.push({ ...CONFIGURATION_SETTING_RESULTS[0], name: STRESS_TEXT.name, required: STRESS_TEXT.name, current: STRESS_TEXT.name });
         }
         return data;

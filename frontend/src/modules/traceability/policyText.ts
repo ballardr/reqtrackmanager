@@ -14,7 +14,7 @@
  * the backend schema (`ReviewSettingsIn`: interval 1 to 3650 days, lead 0 to 365 days).
  */
 import type {
-  BaselineSettings, ConfigurationApply, ConfigurationCheck, ConfigurationModule, ConfigurationRequirement, ConfigurationSetting, LinkReviewRule, ReviewSettings, ReviewSettingsValues,
+  BaselineSettings, ConfigurationApply, ConfigurationCheck, ConfigurationModule, ConfigurationRequirement, ConfigurationSetting, ConfigurationType, LinkReviewRule, ReviewSettings, ReviewSettingsValues,
 } from "./types";
 
 /** The longest review interval the API accepts, in days. */
@@ -167,10 +167,12 @@ export function sameLinkReview(left: LinkReviewRule[], right: LinkReviewRule[]):
 
 /**
  * @param row One configuration requirement.
- * @returns A key that is the same for two rows of the same kind, key and part, which a policy holds at most once.
+ * @returns A key that is the same for two rows of the same kind, key and part, which a policy holds at most once. Two type
+ * names that differ only in capital letters are one name.
  */
 export function configurationKey(row: Pick<ConfigurationRequirement, "kind" | "key" | "sub_component">): string {
-  return `${row.kind}/${row.key}/${row.sub_component ?? ""}`;
+  const part = row.sub_component ?? "";
+  return `${row.kind}/${row.key}/${row.kind === "type" ? part.trim().toLowerCase() : part}`;
 }
 
 /**
@@ -180,7 +182,7 @@ export function configurationKey(row: Pick<ConfigurationRequirement, "kind" | "k
  */
 export function sameConfiguration(left: ConfigurationRequirement[], right: ConfigurationRequirement[]): boolean {
   const text = (rows: ConfigurationRequirement[]) =>
-    rows.map((r) => `${configurationKey(r)}/${r.level}/${r.enforcement}/${JSON.stringify(r.value ?? null)}`).sort().join("|");
+    rows.map((r) => `${configurationKey(r)}/${r.sub_component ?? ""}/${r.level}/${r.enforcement}/${JSON.stringify(r.value ?? null)}`).sort().join("|");
   return text(left) === text(right);
 }
 
@@ -189,11 +191,15 @@ export function sameConfiguration(left: ConfigurationRequirement[], right: Confi
  * @param modules The modules a row may name.
  * @param checks The checks a row may name.
  * @param settings The settings a row may name.
- * @returns What the requirement asks, as a person reads it ("Workflow Capture: Workflows", "Every workflow has a diagram").
+ * @param types The record types a row may name.
+ * @returns What the requirement asks, as a person reads it ("Workflow Capture: Workflows", "Every workflow has a diagram",
+ * "Requirement: Safety Requirement").
  */
 export function requirementName(
   row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[], settings: ConfigurationSetting[] = [],
+  types: ConfigurationType[] = [],
 ): string {
+  if (row.kind === "type") return `${types.find((t) => t.key === row.key)?.name ?? "A record type that is not available"}: ${row.sub_component ?? ""}`;
   if (row.kind === "check") return checks.find((c) => c.key === row.key)?.name ?? "A check that is no longer available";
   if (row.kind === "setting") return settings.find((s) => s.key === row.key)?.name ?? "A setting that is no longer available";
   const module = modules.find((m) => m.key === row.key);
@@ -231,22 +237,26 @@ const LEVEL_SENTENCE: Record<ConfigurationRequirement["level"], string> = {
  * @param modules The modules a row may name.
  * @param checks The checks a row may name.
  * @param settings The settings a row may name.
+ * @param types The record types a row may name.
  * @param ownedByProfile Whether the requirement is a profile's rather than one project's own.
  * @returns What the requirement does, in sentences: what must hold, what is done about it and how serious a gap is.
  */
 export function requirementSummary(
   row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[], settings: ConfigurationSetting[],
-  ownedByProfile: boolean,
+  types: ConfigurationType[], ownedByProfile: boolean,
 ): string {
   const subject = ownedByProfile ? "Every project this profile reaches" : "This project";
-  const name = requirementName(row, modules, checks, settings);
+  const name = requirementName(row, modules, checks, settings, types);
   const setting = settings.find((s) => s.key === row.key);
   const sentences: string[] = [];
   if (row.kind === "module") sentences.push(`${subject} must have ${name} switched on.`);
+  else if (row.kind === "type") sentences.push(`${subject} must offer the type ${name}.`);
   else if (row.kind === "check") sentences.push(`${subject} must pass the check "${name}".`);
   else sentences.push(`${subject} must hold ${name} at: ${requirementValueText(row, settings)}.`);
   if (row.kind === "module" && row.enforcement === "apply") sentences.push("It is switched on once.");
   if (row.kind === "module" && row.enforcement === "lock") sentences.push("It is switched on and cannot be switched off.");
+  if (row.kind === "type" && row.enforcement === "apply") sentences.push("It is added once where it is missing.");
+  if (row.kind === "type" && row.enforcement === "lock") sentences.push("It is added where it is missing and cannot be renamed, hidden or deleted.");
   if (row.kind === "setting" && row.enforcement === "apply") sentences.push("The value is written once.");
   if (row.kind === "setting" && row.enforcement === "lock") sentences.push("The value is written and locked.");
   if (row.kind === "setting" && setting?.check_only_reason) sentences.push(`It is reported only: ${setting.check_only_reason}`);

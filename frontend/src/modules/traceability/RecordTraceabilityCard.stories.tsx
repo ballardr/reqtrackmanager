@@ -38,6 +38,21 @@ export const ShowsExceptedApartFromMet: Story = {
   },
 };
 
+/** A rule that refuses a change of status says which change it holds back. */
+export const SaysWhichStatusChangeIsRefused: Story = {
+  beforeEach: () => {
+    const found = buildRecordStatus();
+    spyOn(api, "get").mockImplementation(async (path: string) => (
+      path.endsWith(`/projects/${RULE_PROJECT_ID}`)
+        ? { id: RULE_PROJECT_ID, parent_project_id: null, can_be_parent: false }
+        : { ...found, rules: found.rules.map((rule) => ({ ...rule, level: "required", state: "unmet", excepted_by: null, refuses_moves: true, refuse_move_states: ["Approved"] })) }
+    ));
+  },
+  play: async ({ canvasElement }) => {
+    await expect((await within(canvasElement).findAllByText(/A change to Approved is refused until it is met\./)).length).toBeGreaterThan(0);
+  },
+};
+
 const withBlockers = (hidden: number) => {
   const found = buildRecordStatus();
   return {

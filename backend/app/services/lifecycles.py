@@ -567,7 +567,7 @@ def _check_forward_move(
         # Imported here: `services.baseline` imports `services.requirements`, which imports this module.
         from app.services.baseline import check_record_move
 
-        check_record_move(db, project, artefact_type, record_id)
+        check_record_move(db, project, artefact_type, record_id, target)
 
 
 def _mark_links(db: Session, record_id: uuid.UUID | None, artefact_type: str, definition: LifecycleDefinition, current: str, target: str) -> None:

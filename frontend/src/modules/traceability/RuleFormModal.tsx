@@ -15,7 +15,7 @@
  * acts on are shown only for that level and keep their values otherwise; the preview answers for the values as they stand, so
  * the figures change with the form and an earlier answer is dropped once a value changes.
  *
- * Dependencies: `RuleTreeEditor`, `ruleTree`, `RuleCountsSummary`.
+ * Dependencies: `RuleTreeEditor`, `ruleTree`, `ruleText`, `RuleCountsSummary`.
  */
 import { useState } from "react";
 
@@ -32,6 +32,7 @@ import { FieldCaption } from "../../components/FieldHelp";
 import { toErrorMessage } from "../../context/ToastContext";
 import { RULE_HELP } from "./help";
 import { collapseRoot, describeNode, newGroup, offeredTypes, openRoot, treeProblem } from "./ruleTree";
+import { ruleRecords, ruleSentence } from "./ruleText";
 import { RuleCountsSummary } from "./RuleCountsSummary";
 import { RuleTreeEditor } from "./RuleTreeEditor";
 import {
@@ -50,15 +51,9 @@ import {
 const LEVELS: readonly RuleLevel[] = ["informational", "warning", "required"];
 
 const LEVEL_EFFECT: Record<RuleLevel, string> = {
-  informational: "Records that do not meet it are reported.",
-  warning: "Records that do not meet it are highlighted.",
-  required: "A baseline or approval can be refused, where the baseline policy checks traceability.",
-};
-
-const LEVEL_SENTENCE: Record<RuleLevel, string> = {
-  informational: "One that does not is reported.",
-  warning: "One that does not is highlighted.",
-  required: "One that does not can be refused a baseline or an approval.",
+  informational: "Records that do not meet it are reported. The modules and types it names are recommended.",
+  warning: "Records that do not meet it are highlighted. The modules and types it names are recommended.",
+  required: "A baseline or approval can be refused, where the baseline policy checks traceability. The modules and types it needs are kept available.",
 };
 
 /**
@@ -91,26 +86,33 @@ export function RuleFormModal({
   const [requires, setRequires] = useState<RuleNode>(() => (start ? openRoot(start.requires) : newGroup("all")));
   const [enforceAt, setEnforceAt] = useState<EnforcementPoint[]>(start?.enforce_at ?? []);
   const [refuseLink, setRefuseLink] = useState(start?.refuse_link ?? true);
+  const [refuseMove, setRefuseMove] = useState(start?.refuse_move ?? false);
+  const [moveStates, setMoveStates] = useState<string[]>(start?.refuse_move_states ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<{ key: string; counts: RuleCounts | null; failure: string | null; reading: boolean } | null>(null);
 
   const source = options.types.find((t) => t.artefact_type === sourceType);
+  const statuses = source?.move_states ?? [];
+  const refusesMoves = refuseMove && statuses.length > 0;
+  const chosenStatuses = statuses.filter((s) => moveStates.includes(s.value));
   const scope = collapseRoot(appliesWhen);
   const wanted = collapseRoot(requires);
   const problem = (scope ? treeProblem(scope) : null) ?? (wanted ? treeProblem(wanted) : "Add at least one link requirement.");
-  const records = source ? `${source.label}${sourceSubtype ? ` (${sourceSubtype})` : ""}` : "";
+  const records = source ? ruleRecords({ source_type: sourceType, source_subtype: sourceSubtype || null }, options) : "";
   const requirement = wanted && !treeProblem(wanted) ? describeNode(wanted, options, sourceType) : "";
   const name = nameTyped || !records || !requirement ? typedName : `${records}: ${requirement}`.slice(0, 200);
-  const where = scope && !treeProblem(scope) ? ` where ${describeNode(scope, options, sourceType)}` : "";
-  const summary = records && requirement && !problem ? `Every ${records}${where} must have ${requirement}. ${LEVEL_SENTENCE[level]}` : null;
   const ready = name.trim() !== "" && sourceType !== "" && !problem && !busy;
 
   const values = (): RuleValues | null => (wanted ? {
     name: name.trim(), description: description.trim(), level, enabled, source_type: sourceType,
     source_subtype: sourceSubtype || null, applies_when: scope, requires: wanted,
     enforce_at: enforceAt.length > 0 ? enforceAt : null, refuse_link: refuseLink,
+    refuse_move: refusesMoves, refuse_move_states: refusesMoves && chosenStatuses.length > 0 ? chosenStatuses.map((s) => s.value) : null,
   } : null);
+
+  const stated = values();
+  const summary = records && requirement && !problem && stated ? ruleSentence({ refuse_move: false, refuse_move_states: null, ...stated }, options) : null;
 
   const shownPreview = preview && preview.key === JSON.stringify(values()) ? preview : null;
 
@@ -151,7 +153,7 @@ export function RuleFormModal({
             <LabeledSelect
               required label="Record type" help={RULE_HELP.sourceType} value={sourceType}
               options={offeredTypes(options, [start?.source_type]).filter((t) => t.can_be_source).map((t) => ({ value: t.artefact_type, label: t.label }))}
-              onChange={(value) => { setSourceType(value); setSourceSubtype(""); }}
+              onChange={(value) => { setSourceType(value); setSourceSubtype(""); setMoveStates([]); }}
             />
             {source && source.subtypes.length > 0 && (
               <LabeledSelect
@@ -197,6 +199,27 @@ export function RuleFormModal({
                 heading="When a link is made" label="Refuse a link that exceeds a maximum" help={RULE_HELP.refuseLink}
                 checked={refuseLink} onChange={setRefuseLink}
               />
+              {statuses.length > 0 && (
+                <CheckboxField
+                  heading="When a status changes" label="Refuse a forward change of status" help={RULE_HELP.refuseMove}
+                  checked={refuseMove} onChange={setRefuseMove}
+                />
+              )}
+              {refusesMoves && (
+                <div className="stack" style={{ gap: "var(--space-1)" }}>
+                  <FieldCaption label="Statuses checked" help={RULE_HELP.moveStates} />
+                  <MultiSelectDropdown
+                    triggerLabel="Statuses checked" emptyLabel="Every forward change"
+                    options={statuses.map(({ value, label }) => {
+                      const checked = moveStates.includes(value);
+                      return {
+                        value, label, checked, optionLabel: label,
+                        onToggle: () => setMoveStates(checked ? moveStates.filter((s) => s !== value) : [...moveStates, value]),
+                      };
+                    })}
+                  />
+                </div>
+              )}
             </FormGrid>
           )}
         </HeadedSection>

@@ -36,6 +36,7 @@ import { useMutation } from "../../hooks/useMutation";
 import { useProjectDefinition } from "../../hooks/useProjectDefinition";
 import { RuleCountsDialog } from "./RuleCountsDialog";
 import { RuleFormModal } from "./RuleFormModal";
+import { RuleSummaryDialog } from "./RuleSummaryDialog";
 import { RulesTable } from "./RulesTable";
 import { TemplateChooserModal } from "./TemplateChooserModal";
 import { ruleTemplates } from "./templates";
@@ -48,7 +49,8 @@ type Dialog =
   | { kind: "edit"; rule: Rule }
   | { kind: "delete"; rule: Rule }
   | { kind: "hide"; rule: Rule }
-  | { kind: "results"; rule: Rule };
+  | { kind: "results"; rule: Rule }
+  | { kind: "summary"; rule: Rule };
 
 /** @param projectId The project whose rules are shown. */
 export function ProjectRulesPanel({ projectId }: { projectId: string }) {
@@ -138,6 +140,7 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
           </>
         )}
         project ariaLabel="Traceability rules" rules={data.rules} options={options ?? readerOptions} rowMenu={rowMenu}
+        onOpen={(rule) => setDialog({ kind: options && (rule as EffectiveRule).can_edit ? "edit" : "summary", rule })}
         emptyText="No traceability rule applies to this project. With no rule, no record is required to link to anything."
       />
       {options && ((dialog?.kind === "create" && definition.allowed) || dialog?.kind === "edit") && (
@@ -166,6 +169,9 @@ export function ProjectRulesPanel({ projectId }: { projectId: string }) {
           message="Records of this project are no longer judged by the rule. Other projects are unaffected, and it can be shown again."
           confirmLabel="Hide" onConfirm={() => void remove(dialog.rule, true)} onCancel={() => setDialog(null)}
         />
+      )}
+      {dialog?.kind === "summary" && (options ?? readerOptions) && (
+        <RuleSummaryDialog rule={dialog.rule as EffectiveRule} options={(options ?? readerOptions)!} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "results" && (
         <RuleCountsDialog projectId={projectId} ruleId={dialog.rule.id} ruleName={dialog.rule.name} sourceType={dialog.rule.source_type} onClose={() => setDialog(null)} />

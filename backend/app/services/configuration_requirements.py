@@ -2,8 +2,8 @@
 Module: services.configuration_requirements
 
 Evaluates what a project is required to have configured: modules (or parts of them) switched on, the project
-configuration checks modules register (`ModuleDefinition.configuration_checks`) and the values of the project settings
-modules register (`ModuleDefinition.configuration_settings`), as the policy of
+configuration checks modules register (`ModuleDefinition.configuration_checks`), the values of the project settings
+modules register (`ModuleDefinition.configuration_settings`) and the sub-types offered (`record_subtypes`), as the policy of
 `GovernanceSeam.CONFIGURATION_REQUIREMENTS` states.
 
 Responsibilities:
@@ -44,7 +44,7 @@ from app.modules.seams import (
     HealthMeasure,
 )
 from app.services import configuration_setting_values as setting_values
-from app.services import governance_seams
+from app.services import governance_seams, record_subtypes
 
 RequirementState = Literal["met", "not_met", "module_off", "unavailable"]
 
@@ -139,6 +139,32 @@ def _setting_result(db: Session, project_id: uuid.UUID, requirement: Configurati
     return RequirementResult(requirement, setting.name, "not_met", (ConfigurationFailure(message),))
 
 
+def type_home(artefact_type: str) -> tuple[str, str | None] | None:
+    """The module that owns a record type and the part of it that serves the type; `None` for a core type, which every
+    project has."""
+    definition = registry.artefact_type_module(artefact_type)
+    if definition is None:
+        return None
+    serving = registry.subcomponent_serving(definition, artefact_type)
+    return definition.key, None if serving is None else serving.key
+
+
+def _type_result(db: Session, project_id: uuid.UUID, requirement: ConfigurationRequirement) -> RequirementResult:
+    """Judges a requirement that the project offers a sub-type."""
+    project = db.get(Project, project_id)
+    wanted = requirement.sub_component or ""
+    if project is None or not record_subtypes.has_list(requirement.key):
+        return RequirementResult(requirement, wanted, "unavailable")
+    name = f"{registry.get_artefact_type_label(requirement.key)}: {wanted}"
+    home = type_home(requirement.key)
+    if home is not None and not module_on(db, project_id, *home):
+        definition = registry.get_module(home[0])
+        return RequirementResult(requirement, name, "module_off", (_off_failure(definition.name if definition else home[0]),))
+    if any(record_subtypes.same_name(wanted, each) for each in record_subtypes.offered(db, project, requirement.key)):
+        return RequirementResult(requirement, name, "met")
+    return RequirementResult(requirement, name, "not_met", (ConfigurationFailure(f"The project does not offer the type {name}."),))
+
+
 def evaluate(db: Session, project_id: uuid.UUID) -> list[RequirementResult]:
     """Judges every requirement that applies to the project.
 
@@ -153,7 +179,7 @@ def evaluate(db: Session, project_id: uuid.UUID) -> list[RequirementResult]:
     policy = governance_seams.resolve_project_policy(db, project_id, GovernanceSeam.CONFIGURATION_REQUIREMENTS)
     if not isinstance(policy, ConfigurationRequirementPolicy):
         return []
-    judges = {"module": _module_result, "check": _check_result, "setting": _setting_result}
+    judges = {"module": _module_result, "check": _check_result, "setting": _setting_result, "type": _type_result}
     return [judges[requirement.kind](db, project_id, requirement) for requirement in policy.requirements]
 
 

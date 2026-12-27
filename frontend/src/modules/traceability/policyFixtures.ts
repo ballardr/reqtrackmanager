@@ -11,8 +11,8 @@ import { api } from "../../api/client";
 import type { OrgUser, Principal } from "../../api/types";
 import type {
   BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, ConfigurationCheck, ConfigurationModule,
-  ConfigurationRequirement, ConfigurationResult, ConfigurationSetting, LinkReviewRule, ProfileBaseline, ProfileConfiguration, ProfileLinkReview, ProfileReview,
-  ProjectBaseline, ProjectConfiguration, ProjectLinkReview, ProjectReview,
+  ConfigurationRequirement, ConfigurationResult, ConfigurationSetting, ConfigurationType, LinkReviewRule, ProfileBaseline, ProfileConfiguration, ProfileLinkReview, ProfileReview,
+  ProjectBaseline, ProjectConfiguration, ProjectLinkReview, ProjectReview, RuleDemand,
 } from "./types";
 
 export const ORG_ID = "org-1";
@@ -70,6 +70,25 @@ export const CONFIGURATION_SETTINGS: ConfigurationSetting[] = [
     choices: [{ value: "allowed", label: "Allowed" }, { value: "not_allowed", label: "Not allowed" }],
   },
 ];
+export const CONFIGURATION_TYPES: ConfigurationType[] = [
+  { key: "requirement", name: "Requirement", names: ["Stakeholder Requirement", "Product Requirement"] },
+  { key: "requirement_action", name: "Action", names: ["Verification"] },
+];
+export const RULE_DEMANDS: RuleDemand[] = [
+  {
+    requirement: { kind: "module", key: "workflow_capture", sub_component: null, level: "required", enforcement: "lock" }, name: "Workflow Capture",
+    level: "required", rules: ["Requirement is shown in a Workflow"], available: true, covered: false,
+  },
+  {
+    requirement: { kind: "type", key: "requirement", sub_component: "Safety Requirement", level: "required", enforcement: "lock" },
+    name: "Requirement: Safety Requirement", level: "required", rules: ["Safety Requirement has an Action", "Requirement is shown in a Workflow"],
+    available: true, covered: false,
+  },
+  {
+    requirement: { kind: "type", key: "requirement_action", sub_component: "Inspection", level: "warning", enforcement: "check" },
+    name: "Action: Inspection", level: "recommended", rules: ["Product Requirement has an Inspection"], available: true, covered: false,
+  },
+];
 export const CONFIGURATION_ROWS: ConfigurationRequirement[] = [
   { kind: "module", key: "compliance", sub_component: null, level: "required", enforcement: "check" },
   { kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning", enforcement: "check" },
@@ -102,17 +121,18 @@ export const CONFIGURATION_SETTING_RESULTS: ConfigurationResult[] = [
   },
 ];
 
-export function buildProfileConfiguration(rows: ConfigurationRequirement[] = CONFIGURATION_ROWS): ProfileConfiguration {
+export function buildProfileConfiguration(rows: ConfigurationRequirement[] = CONFIGURATION_ROWS, demands: RuleDemand[] = []): ProfileConfiguration {
   return {
-    rows, modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
+    rows, rule_demands: demands, types: CONFIGURATION_TYPES.map((t) => ({ ...t })), modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
     settings: CONFIGURATION_SETTINGS.map((setting) => ({ ...setting })),
   };
 }
 
 export function buildProjectConfiguration(
-  canManage = true, own: ConfigurationRequirement[] | null = CONFIGURATION_ROWS,
+  canManage = true, own: ConfigurationRequirement[] | null = CONFIGURATION_ROWS, demands: RuleDemand[] = [],
 ): ProjectConfiguration {
   return {
+    rule_demands: demands, types: CONFIGURATION_TYPES.map((t) => ({ ...t })),
     can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
     effective: (own ?? CONFIGURATION_ROWS).map((requirement, index) => ({
       requirement: { ...requirement }, source: own ? "project" : index === 0 ? "Assurance profile" : "parent_project",

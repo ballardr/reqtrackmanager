@@ -124,7 +124,10 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
         >
           {definition.allowed ? (
             <SettingsForm dirty={!sameConfiguration(draft, data.own ?? [])} onSave={save} successMessage="Configuration requirements saved.">
-              <ConfigurationSettingsFields rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} nested />
+              <ConfigurationSettingsFields
+                rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} types={data.types}
+                demands={data.rule_demands} nested
+              />
             </SettingsForm>
           ) : (
             <p style={{ margin: 0 }}>This project's own configuration requirements are kept and are not in effect.</p>
@@ -134,7 +137,7 @@ export function ProjectConfigurationPanel({ projectId }: { projectId: string }) 
       {confirmApply && (
         <ConfirmDialog
           title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}
-          message="Every requirement in force that turns a module on or sets a value is applied to this project again, replacing a value the project has changed since it was applied."
+          message="Every requirement in force that turns a module on, adds a type name or sets a value is applied to this project again, replacing a value the project has changed since it was applied."
         />
       )}
     </div>
@@ -212,7 +215,7 @@ function RequirementsInForce({ data }: { data: ProjectConfiguration }) {
   const keys = ["requirement_name", "requirement_level", "requirement_action", "requirement_value", "requirement_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
   const [search, setSearch] = useUrlText("requirement_search");
-  const name = (row: ConfigurationSourcedRow) => requirementName(row.requirement, data.modules, data.checks, data.settings);
+  const name = (row: ConfigurationSourcedRow) => requirementName(row.requirement, data.modules, data.checks, data.settings, data.types);
   const action = (row: ConfigurationSourcedRow) => row.requirement.kind === "check" ? "" : enforcementLabel(row.requirement.kind, row.requirement.enforcement);
   const value = (row: ConfigurationSourcedRow) => requirementValueText(row.requirement, data.settings);
   const values: Record<string, (row: ConfigurationSourcedRow) => SortValue> = {

@@ -1831,6 +1831,28 @@ export const ALeaderArrowheadTakesTheColourOfItsLine: Story = {
   },
 };
 
+/** The head of a connection is painted in the colour of its line whether or not the line has a colour of its own, and a label sits where the consumer puts it. */
+export const AConnectionArrowheadTakesTheColourOfItsLine: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={DRAW_NODES} ariaLabel="Connection heads" showViewToggle={false} readOnly
+      edges={[
+        { id: "plain", source: DRAW_NODES[0].id, target: DRAW_NODES[1].id, label: "Placed", points: [{ x: 200, y: 200 }], labelAt: { x: 200, y: 200 } },
+        { id: "coloured", source: DRAW_NODES[1].id, target: DRAW_NODES[0].id, color: "#b00020" },
+      ]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const label = await within(canvasElement).findByText("Placed");
+    await expect((label.closest("[style*=translate]") as HTMLElement).style.transform).toContain("200px, 200px");
+    for (const id of ["plain", "coloured"]) {
+      const ref = canvasElement.querySelector(`[data-id="${id}"] .react-flow__edge-path`)?.getAttribute("marker-end") ?? "";
+      const head = canvasElement.ownerDocument.getElementById(/#([^'")]+)/.exec(ref)?.[1] ?? "")?.firstElementChild as SVGElement;
+      await expect(getComputedStyle(head).fill).toBe("context-stroke");
+    }
+  },
+};
+
 /** A selected leader is drawn in the accent, and so is each leader of the selected node. */
 export const ASelectedLeaderAndTheLeadersOfASelectedNoteAreHighlighted: Story = {
   render: () => (
@@ -2307,6 +2329,8 @@ export const ChildrenStayInTheirParentUnlessTheyMayLeave: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByLabelText("Confined, node");
+    // The container's edge is measured once, so the view must have stopped moving first.
+    await settled(canvasElement);
     const nodeOf = (name: string) => canvas.getByLabelText(`${name}, node`).closest(".react-flow__node") as HTMLElement;
     await expect(nodeOf("Fixed")).toHaveClass("nopan");
     await expect(nodeOf("Confined")).toHaveClass("nopan");

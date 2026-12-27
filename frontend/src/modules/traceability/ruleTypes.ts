@@ -210,6 +210,10 @@ export interface Rule {
   enforce_at: EnforcementPoint[] | null;
   /** A link that would take a requirement past its maximum is refused when it is made (a Blocking rule only). */
   refuse_link: boolean;
+  /** A forward change of status is refused while the record does not meet the rule (a Blocking rule only). */
+  refuse_move: boolean;
+  /** The statuses whose entry is checked; `null` for every forward change. */
+  refuse_move_states: string[] | null;
   problems: string[];
   created_at: string;
   updated_at: string;
@@ -224,6 +228,8 @@ export interface EffectiveRule extends Rule {
   can_hide: boolean;
   enforced_at: EnforcementPoint[];
   not_enforced_reason: NotEnforcedReason | null;
+  /** Whether a forward change of status is refused in this project for a record that does not meet the rule. */
+  refuses_moves: boolean;
   /** `false` for the project's own rule kept without effect while it may not define rules. */
   in_effect?: boolean;
 }
@@ -245,6 +251,9 @@ export interface RuleValues {
   enforce_at?: EnforcementPoint[] | null;
   /** Defaults to `true` for a new rule. */
   refuse_link?: boolean;
+  /** Defaults to `false` for a new rule. */
+  refuse_move?: boolean;
+  refuse_move_states?: string[] | null;
 }
 
 /** One value a condition may name: the stored value and its label. */
@@ -272,6 +281,8 @@ export interface TypeOption {
   can_be_source: boolean;
   /** The module serving the type is in effect for the owner. */
   available: boolean;
+  /** The statuses a record of the type moves forward into; none for a type with no forward change of status. */
+  move_states?: RuleChoice[];
 }
 
 export interface LinkTypeOption {
@@ -354,6 +365,10 @@ export interface RuleStatus {
   not_enforced_reason: NotEnforcedReason | null;
   /** Whether a link that would break the rule is refused when it is made. */
   refuses_links?: boolean;
+  /** Whether a forward change of status is refused while the record does not meet the rule. */
+  refuses_moves?: boolean;
+  /** The labels of the statuses whose entry is checked; `null` for every forward change. */
+  refuse_move_states?: string[] | null;
   leaves: LeafStatus[];
   excepted_by: CoveringException | null;
 }

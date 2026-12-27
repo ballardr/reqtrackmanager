@@ -52,6 +52,7 @@ from app.modules.seams import BlockingRecord
 from app.modules.traceability import rule_tree
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
+from app.modules.traceability.rule_fields import STATUS
 from app.modules.traceability.rule_tree import LinkLeaf, Node
 from app.services import link_review, record_summaries, relationships
 
@@ -433,7 +434,7 @@ def _problems(
 def evaluate_rule(
     db: Session, project_id: uuid.UUID, *, source_type: str, source_subtype: str | None, applies_when: Node | None, requires: Node,
     cross_project: CrossProjectView | None = None, record_ids: Collection[uuid.UUID] | None = None,
-    assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
+    assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None, assume_status: str | None = None,
 ) -> RuleEvaluation:
     """Evaluates a rule for the records of a project.
 
@@ -448,6 +449,8 @@ def evaluate_rule(
         record_ids: Evaluate only these records (and read only these); `None` for every record of the type.
         assume_approved: Records, by type, that count as approved wherever a target asks about approval (the set an
             approval or a baseline is approving); `None` for none.
+        assume_status: The state every evaluated record counts as holding wherever `applies_when` asks for its status (the
+            state a move is taking it to); `None` for the state it holds.
 
     Returns:
         The evaluation: every in-scope record with a result per leaf, or `problems` when the rule names something that is not
@@ -470,6 +473,9 @@ def evaluate_rule(
     for condition in rule_tree.conditions(applies_when):
         if condition.field not in held:
             held[condition.field] = fields[condition.field].values(db, project_id, source_type, ids) if ids else {}
+    if assume_status is not None and STATUS in held:
+        held[STATUS] = {i: [assume_status] for i in ids}
+
     def in_scope_of(record_id: uuid.UUID) -> bool:
         return rule_tree.holds(applies_when, lambda key: held.get(key, {}).get(record_id, ()))
 

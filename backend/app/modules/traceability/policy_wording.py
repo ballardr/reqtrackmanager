@@ -29,6 +29,7 @@ MODE_LABEL: dict[str, str] = {"enforced": "Enforced", "default": "Default", "opt
 _ENFORCEMENT_LABEL = {
     "module": {"check": "reported only", "apply": "turned on once", "lock": "turned on and locked"},
     "setting": {"check": "reported only", "apply": "set once", "lock": "set and locked"},
+    "type": {"check": "reported only", "apply": "added once", "lock": "added and kept"},
 }
 _APPROVAL_CHECK_LABEL = {
     "off": "no approval", "manual": "manual approvals", "automatic": "automatic approvals", "both": "manual and automatic approvals",
@@ -136,8 +137,11 @@ def describe_link_review(row: Mapping[str, Any]) -> str:
 
 
 def describe_configuration(row: Mapping[str, Any]) -> str:
-    """A module, part, check or setting a project must have, with its level and how it is enforced."""
+    """A module, part, check, setting or sub-type a project must have, with its level and how it is enforced."""
     level = RULE_LEVEL_LABEL.get(str(row.get("level")), words(row.get("level")))
+    if row.get("requirement") == "type":
+        how = _ENFORCEMENT_LABEL["type"].get(str(row.get("enforcement")), words(row.get("enforcement")))
+        return _sentence(f"Type {type_label(row.get('key'), row.get('sub_component'))}: {level.lower()}; {how}")
     what = f"{words(row.get('requirement'))} {row.get('key')}"
     if row.get("sub_component"):
         what += f" ({words(row['sub_component'])})"
@@ -195,6 +199,9 @@ def describe_rule(row: Mapping[str, Any]) -> str:
         parts.append("enforced at " + _list([words(p) for p in row["enforce_at"]]))
     if row.get("refuse_link") is False:
         parts.append("a link that breaks it is not refused")
+    if row.get("refuse_move"):
+        states = [words(s) for s in row.get("refuse_move_states") or []]
+        parts.append(f"a status change to {_list(states)} is refused" if states else "a forward status change is refused")
     when = f"; applies when {requirement_words(row['applies_when'])}" if row.get("applies_when") else ""
     return _sentence(
         f"{row.get('name')} ({type_label(row.get('source_type'), row.get('source_subtype'))}): {_list(parts)}; "

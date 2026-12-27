@@ -66,13 +66,16 @@ _CONFIGURATION_ROWS = [
     _body(
         "rows", "array",
         "Rows `{kind, key, sub_component, level, enforcement, value}`. `kind` is `module` (`key` is the module key and "
-        "`sub_component` an optional part of it), `check` (`key` is the namespaced check key the policy read lists, such as "
-        "`compliance:standard_assigned`) or `setting` (`key` is a namespaced setting key from the `settings` the read lists, "
-        "such as `workflow_capture:content_rule`; a profile's rows only). `sub_component` is null for a check and a setting. "
+        "`sub_component` an optional part of it), `type` (`key` is a record type from the `types` the read lists and "
+        "`sub_component` the name its list of types must offer, an existing one or a new one), `check` (`key` is the "
+        "namespaced check key the policy read lists, such as `compliance:standard_assigned`) or `setting` (`key` is a "
+        "namespaced setting key from the `settings` the read lists, such as `workflow_capture:content_rule`; a profile's rows "
+        "only). `sub_component` is null for a check and a setting. "
         "`level` is `informational` (shown as Note), `warning` (Warning) or `required` (Blocking); `required` refuses a stage or manual baseline "
         "while the requirement is not met. `enforcement` is `check` (report only, the default), `apply` (write the value once; the "
         "project may change it later and the check then reports the drift) or `lock` (write it and refuse the project's own "
-        "change; on a module row it keeps the module on). A check takes `check` only and so does a setting the read marks "
+        "change; on a module row it keeps the module on, on a type row it adds or restores the name and refuses its rename, hiding "
+        "and deletion). A check takes `check` only and so does a setting the read marks "
         "check only. `value` is for a setting: text for a choice, a list of text for a set, an object of text for a mapping, "
         "as the setting's `value_type` says.",
         nullable=True,
@@ -447,10 +450,11 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="get_project_configuration_requirements",
             description=(
-                "The modules and configuration checks the project must have in place: its own rows, the ancestor project it "
+                "The modules, type names and configuration checks the project must have in place: its own rows, the ancestor project it "
                 "follows, every requirement in effect with its source and, for a person who manages the project's governance, how "
-                "each stands now (met, not met, module not enabled or check not available) with what is missing, and the modules "
-                "and checks a row may name."
+                "each stands now (met, not met, module not enabled or check not available) with what is missing, what the "
+                "traceability rules ask for (`rule_demands`: `required` is in effect and locked by a Blocking rule, `recommended` "
+                "is not) and the modules, types and checks a row may name."
             ),
             method="GET", path_template=f"{_PROJECT}/configuration-requirements", params=[_PROJECT_ID],
         ),
@@ -458,7 +462,8 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             name="set_project_configuration_requirements",
             description=(
                 "Replaces the project's own configuration requirements; `rows` null follows the nearest ancestor project. "
-                "A project's own rows report a module that is off; only an Enforced governance profile keeps a module on."
+                "The rows also reach the projects nested in it that have none of their own. A row set to `apply` or `lock` changes "
+                "those projects at once. A setting row is refused: a project sets its own settings directly."
             ),
             method="PUT", replaces=True, path_template=f"{_PROJECT}/configuration-requirements",
             params=[_PROJECT_ID, *_CONFIGURATION_ROWS],
@@ -667,8 +672,8 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="get_profile_configuration_requirements",
             description=(
-                "The modules and configuration checks a profile requires of its projects, each with a level, and the modules "
-                "and checks a row may name."
+                "The modules, type names, configuration checks and setting values a profile requires of its projects, each with a "
+                "level, what its traceability rules ask for (`rule_demands`) and what a row may name."
             ),
             method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration", params=[_ORG_ID, _PROFILE_ID],
         ),
@@ -757,6 +762,18 @@ _RULE_BODY = [
         "Whether a Blocking rule also refuses a link that would take a requirement past its maximum when the link is made "
         "(default true; the refusal is a 409 that names the rule). An approved exception for the record lifts it.",
     ),
+    _body(
+        "refuse_move", "boolean",
+        "Whether a Blocking rule also refuses a record's forward change of status while the record does not meet it (default "
+        "false; the refusal is a 409 that names the rule). It needs no baseline policy. The record is judged as if it already "
+        "held the new status, so an `applies_when` status condition is checked before the change. A backward change, a "
+        "withdrawal and an archive are never refused, and an approved exception lifts it.",
+    ),
+    _body(
+        "refuse_move_states", "array",
+        "With `refuse_move`, the status keys whose entry is checked (for example `[\"completed\"]`), from the type's "
+        "`move_states` in the rule options; leave it out for every forward change.",
+    ),
 ]
 _MATRIX_DEFINITION = _body(
     "definition", "object",
@@ -808,7 +825,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
                 "`rule_not_active`: the rule is disabled or not in effect; `cross_project_off`: it needs the cross-project part, which "
                 "is off). "
                 "With `refuse_link` (default true) a Required "
-                "rule also refuses a link that would exceed a requirement's maximum when the link is made."
+                "rule also refuses a link that would exceed a requirement's maximum when the link is made. "
+                "With `refuse_move` (default false) it also refuses a forward change of status, without a baseline policy."
             ),
             method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
         ),

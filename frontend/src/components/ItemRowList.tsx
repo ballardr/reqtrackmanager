@@ -19,6 +19,8 @@ export interface ItemRow {
   detail?: ReactNode;
   /** The row's controls, drawn right-aligned. */
   actions?: ReactNode;
+  /** The row states something that cannot be changed here, so its name is muted. */
+  unavailable?: boolean;
 }
 
 /**
@@ -32,7 +34,7 @@ export function ItemRowList({ items, label, emptyName }: { items: ItemRow[]; lab
       {items.map((item) => (
         <li key={item.id} className="item-list-row">
           <span className="item-list-row__name">
-            {item.name !== "" ? item.name : <span className="text-muted">{emptyName}</span>}
+            {item.name !== "" ? (item.unavailable ? <span className="text-muted">{item.name}</span> : item.name) : <span className="text-muted">{emptyName}</span>}
             {item.detail && (
               typeof item.detail === "string" ? (
                 <span className="text-muted item-list-row__detail"> {item.detail}</span>

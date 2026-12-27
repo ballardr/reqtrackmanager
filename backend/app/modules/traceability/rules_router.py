@@ -93,7 +93,7 @@ from app.modules.traceability.rule_schemas import (
     RuleUpdate,
     TypeStatusOut,
 )
-from app.services import project_definitions, record_summaries
+from app.services import configuration_enforcement, project_definitions, record_summaries
 from app.services.lookups import project_or_404
 from app.services.permissions import encode_permission
 from app.services.project_scope import ProjectScope
@@ -132,7 +132,7 @@ def _changes(payload: RuleUpdate) -> dict[str, Any]:
         value = getattr(payload, key)
         if key == "applies_when":
             changes[key] = None if value is None else value.document()
-        elif key in ("source_subtype", "enforce_at"):
+        elif key in ("source_subtype", "enforce_at", "refuse_move_states"):
             changes[key] = value
         elif value is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"The rule's {key.replace('_', ' ')} cannot be removed.")
@@ -148,7 +148,7 @@ def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str]) -> dict[str
         "level": RuleLevel(rule.level), "enabled": rule.enabled, "sort_order": rule.sort_order,
         "applies_when": rule.applies_when, "requires": rule.requires, "problems": problems,
         "enforce_at": None if rule.enforce_at is None else [EnforcementPoint(p) for p in rule.enforce_at],
-        "refuse_link": rule.refuse_link,
+        "refuse_link": rule.refuse_link, "refuse_move": rule.refuse_move, "refuse_move_states": rule.refuse_move_states,
         "created_at": rule.created_at, "updated_at": rule.updated_at,
     }
 
@@ -178,7 +178,7 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
             **_rule_out(e.rule, problems.get(e.rule.id, [])), source=e.source, source_name=e.source_name,
             enforced=e.enforced, hidden=e.hidden, can_edit=can_manage and e.source == "project",
             can_hide=can_manage and e.source == "profile" and not e.enforced,
-            enforced_at=list(enforcement.points), not_enforced_reason=enforcement.reason,
+            enforced_at=list(enforcement.points), not_enforced_reason=enforcement.reason, refuses_moves=enforcement.moves,
         ))
     if not project_definitions.may_define(db, project.id, RULE_DEFINITION_KIND):
         kept = rules.own_rules(db, project.id)
@@ -204,6 +204,17 @@ def _choices(offered: Sequence[str | RuleConditionChoice]) -> list[RuleChoiceOut
     ]
 
 
+def _move_choices(artefact_type: str) -> list[RuleChoiceOut]:
+    """The statuses a record of a type moves forward into, with their labels."""
+    labels = {c.value: c.label for c in rule_fields.lifecycle_states(artefact_type)}
+    return [RuleChoiceOut(value=s, label=labels.get(s, s)) for s in rules.forward_states(artefact_type)]
+
+
+def move_labels(artefact_type: str, states: Sequence[str] | None) -> list[str] | None:
+    """The labels of the statuses a rule checks on entry, or `None` for every forward change of status."""
+    return None if states is None else [c.label for c in _move_choices(artefact_type) if c.value in states]
+
+
 def options_for(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
     """What the editor may offer a rule of this owner."""
     registered = registry.get_linkable_artefact_types()
@@ -219,7 +230,7 @@ def options_for(db: Session, organization_id: UUID, project: Project | None) -> 
         RuleTypeOptionOut(
             artefact_type=t, label=registry.get_artefact_type_label(t),
             subtypes=rule_fields.subtype_options(db, organization_id, t, project_id),
-            can_be_source=record_summaries.has_summaries(t), available=available[t],
+            can_be_source=record_summaries.has_summaries(t), available=available[t], move_states=_move_choices(t),
         )
         for t in sorted(registered, key=lambda t: registry.get_artefact_type_label(t).casefold())
     ]
@@ -306,9 +317,11 @@ def create_profile_rule(
         db, profile=profile, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
-        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link,
+        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link, refuse_move=payload.refuse_move,
+        refuse_move_states=payload.refuse_move_states,
     )
     announce(db, profile, current_user, "has a new traceability rule")
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
     db.commit()
     return _plain_outs(db, [rule], organization_id, None)[0]
 
@@ -333,6 +346,7 @@ def update_profile_rule(
     require_may_write(db, profile, RULE_DEFINITION_KIND)
     rules.update_rule(db, rule=rule, actor_id=current_user.id, changes=_changes(payload))
     announce(db, profile, current_user, "has a changed traceability rule")
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
     db.commit()
     return _plain_outs(db, [rule], organization_id, None)[0]
 
@@ -346,6 +360,7 @@ def delete_profile_rule(
     rule = _profile_rule_or_404(db, profile, rule_id)
     rules.delete_rule(db, rule=rule, actor_id=current_user.id)
     announce(db, profile, current_user, "no longer has a traceability rule")
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
     db.commit()
 
 
@@ -403,6 +418,7 @@ def restore_project_rules(
     """Shows hidden profile rules in the project again (every hidden rule when none is named)."""
     project = project_or_404(db, project_id)
     rules.restore_rules(db, project=project, rule_ids=None if payload.rule_ids is None else set(payload.rule_ids), actor_id=current_user.id)
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _project_rules_out(db, project, current_user)
 
@@ -433,7 +449,8 @@ def preview_project_rule(
             db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
             source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=True,
             applies_when=None if payload.applies_when is None else payload.applies_when.document(),
-            requires=payload.requires.document(), enforce_at=payload.enforce_at, refuse_link=payload.refuse_link, audited=False,
+            requires=payload.requires.document(), enforce_at=payload.enforce_at, refuse_link=payload.refuse_link,
+            refuse_move=payload.refuse_move, refuse_move_states=payload.refuse_move_states, audited=False,
         )
         entry = rules.EffectiveRule(rule=rule, source="project", source_name=None, enforced=False, hidden=False)
         return _rule_counts(db, project, entry, current_user)
@@ -453,8 +470,10 @@ def create_project_rule(
         db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
-        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link,
+        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link, refuse_move=payload.refuse_move,
+        refuse_move_states=payload.refuse_move_states,
     )
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _one(db, project, current_user, rule.id)
 
@@ -483,6 +502,7 @@ def update_project_rule(
     project_definitions.require_may_define(db, project, RULE_DEFINITION_KIND)
     rule = _own_rule_or_404(db, project, rule_id)
     rules.update_rule(db, rule=rule, actor_id=current_user.id, changes=_changes(payload))
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _one(db, project, current_user, rule_id)
 
@@ -494,6 +514,7 @@ def delete_project_rule(
     """Deletes a rule the project owns."""
     project = project_or_404(db, project_id)
     rules.delete_rule(db, rule=_own_rule_or_404(db, project, rule_id), actor_id=current_user.id)
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
 
 
@@ -504,6 +525,7 @@ def hide_project_rule(
     """Hides a rule a Default or Opt-in profile gives the project (a rule of an Enforced profile cannot be hidden)."""
     project = project_or_404(db, project_id)
     rules.hide_rule(db, project=project, rule_id=rule_id, actor_id=current_user.id)
+    configuration_enforcement.sync_project_tree(db, project, actor=current_user)
     db.commit()
     return _one(db, project, current_user, rule_id)
 
@@ -688,7 +710,8 @@ def get_record_traceability_status(
             rule_id=rule.entry.rule.id, name=rule.entry.rule.name, level=rule.level, source=rule.entry.source,
             source_name=rule.entry.source_name, state=rule.state, enforced_at=list(enforcement.points),
             not_enforced_reason=enforcement.reason,
-            refuses_links=rule.level == RuleLevel.REQUIRED and rule.entry.rule.refuse_link,
+            refuses_links=rule.level == RuleLevel.REQUIRED and rule.entry.rule.refuse_link, refuses_moves=enforcement.moves,
+            refuse_move_states=move_labels(artefact_type, rule.entry.rule.refuse_move_states) if enforcement.moves else None,
             excepted_by=None if rule.exception is None or not names_exceptions else RuleExceptionOut(
                 id=rule.exception.exception_id, unique_code=rule.exception.unique_code, title=rule.exception.title,
                 expires_on=rule.exception.expires_on, rule_changed=rule.exception.rule_changed,

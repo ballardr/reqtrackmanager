@@ -165,6 +165,8 @@ def _full_profile(org: Org) -> dict:
         {"rows": [{
             "kind": "setting", "key": "core:terminology", "sub_component": None, "level": "required",
             "enforcement": "lock", "value": {"stage": "Horizon"},
+        }, {
+            "kind": "type", "key": "requirement", "sub_component": "Business Requirement", "level": "warning", "enforcement": "lock",
         }]},
     )
     _put(
@@ -183,6 +185,7 @@ def _full_profile(org: Org) -> dict:
         {
             "name": "Linked", "description": "Every requirement links.", "source_type": "requirement", "source_subtype": "Business Requirement",
             "level": "required", "enabled": False, "enforce_at": ["manual_approval"], "refuse_link": False,
+            "refuse_move": True, "refuse_move_states": ["approved"],
             "requires": {
             "op": "link", "direction": "outgoing", "min": 1, "link_types": {"mode": "untyped"},
             "targets": [{"artefact_type": "requirement"}],
@@ -261,7 +264,7 @@ def _own_policy(org: Org, project_id: str) -> None:
     send("post", "/rules", {
         "name": "Own linked", "description": "Every requirement links.", "source_type": "requirement",
         "source_subtype": "Business Requirement", "level": "required", "enabled": False, "enforce_at": ["manual_approval"],
-        "refuse_link": False,
+        "refuse_link": False, "refuse_move": True, "refuse_move_states": ["approved"],
         "requires": {
             "op": "link", "direction": "outgoing", "min": 1, "link_types": {"mode": "untyped"},
             "targets": [{"artefact_type": "requirement"}],

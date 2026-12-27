@@ -32,10 +32,16 @@
   fill: var(--color-text);
 }
 
-.graph-canvas .react-flow__node:focus-visible,
-.graph-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+.graph-canvas .react-flow__node:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+/* An outline on a line is the rectangle around its whole path, which reads as another line; the line itself is emphasised. */
+.graph-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+  outline: none;
+  stroke: var(--color-primary);
+  stroke-width: 3;
 }
 
 .graph-node {

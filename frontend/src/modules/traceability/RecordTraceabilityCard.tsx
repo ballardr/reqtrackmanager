@@ -96,6 +96,9 @@ function Rule({ rule, projectId }: { rule: RuleStatus; projectId: string }) {
             ? `Enforced at: ${rule.enforced_at.map((point) => ENFORCEMENT_POINT_LABEL[point].toLowerCase()).join(", ")}.`
             : rule.not_enforced_reason ? `Not enforced at approvals or baselines: ${NOT_ENFORCED_LABEL[rule.not_enforced_reason].toLowerCase()}.` : ""}
           {rule.refuses_links ? " A link that would break it is refused when it is made." : ""}
+          {rule.refuses_moves && rule.state === "unmet"
+            ? ` ${rule.refuse_move_states ? `A change to ${rule.refuse_move_states.join(" or ")}` : "Every forward change of status"} is refused until it is met.`
+            : ""}
         </p>
       )}
     </section>

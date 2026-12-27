@@ -24,8 +24,10 @@ from app.models.action_type import ActionTypeDefinition
 from app.models.project import Project
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
+from app.modules import registry
 from app.schemas.action_type import ActionTypeCreate, ActionTypeOut, ActionTypeUpdate
 from app.schemas.project import MoveDirection
+from app.services import record_subtypes
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
 from app.services.ordering import move_ordered
@@ -90,6 +92,17 @@ def move_action_type(
     return result
 
 
+def _require_name_free(db: Session, project: Project, name: str) -> None:
+    """Refuses to rename or delete an action type a module's settings name.
+
+    Raises:
+        HTTPException: 409 with the module's reason.
+    """
+    message = registry.run_subtype_removal_hooks(db, record_subtypes.ACTION_ARTEFACT_TYPE, project.organization_id, project.id, name)
+    if message is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, message)
+
+
 @router.patch("/{action_type_id}", response_model=ActionTypeOut)
 def rename_action_type(
     project_id: UUID, action_type_id: UUID, payload: ActionTypeUpdate,
@@ -111,6 +124,8 @@ def rename_action_type(
     )
     if existing is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "An action type with this name already exists.")
+    if action_type.name != payload.name:
+        _require_name_free(db, project, action_type.name)
     action_type.name = payload.name
     log_event(db, entity_type="action_type_definition", entity_id=action_type.id, action="renamed",
               actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id)
@@ -131,6 +146,9 @@ def delete_action_type(
     in use by any `RequirementAction` (409 naming the count if omitted; otherwise bulk-reassigns then
     deletes). See `services.definitions.delete_definition_with_reassignment`.
     """
+    action_type = db.get(ActionTypeDefinition, action_type_id)
+    if action_type is not None and action_type.project_id == project.id:
+        _require_name_free(db, project, action_type.name)
     delete_definition_with_reassignment(
         db, definition_model=ActionTypeDefinition, scope_column=ActionTypeDefinition.project_id, scope_id=project.id,
         item_id=action_type_id, reassign_to_id=reassign_to_id,

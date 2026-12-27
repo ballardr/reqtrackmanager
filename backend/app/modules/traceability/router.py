@@ -80,6 +80,7 @@ from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.profile_access import announce, authority, profile_manager, require_may_write
 from app.modules.traceability.profiles import TargetSpec
 from app.modules.traceability.reports_definitions import REPORT_ROUTERS
+from app.modules.traceability.rule_needs import RuleDemand
 from app.modules.traceability.schemas import (
     AccessPreviewIn,
     AccessPreviewOut,
@@ -106,6 +107,7 @@ from app.modules.traceability.schemas import (
     ConfigurationRequirementIO,
     ConfigurationRequirementsSet,
     ConfigurationSettingOut,
+    ConfigurationTypeOut,
     ExemptionSet,
     GrantAuthorityGroupOut,
     GrantAuthorityOut,
@@ -145,6 +147,7 @@ from app.modules.traceability.schemas import (
     RequiredGroupOut,
     ReviewSettingsIn,
     ReviewSettingsOut,
+    RuleDemandOut,
     StageWorkflowOptionOut,
     StageWorkflowRequirementSet,
 )
@@ -1013,12 +1016,34 @@ def configuration_options_out(
     )
 
 
+def configuration_types_out(db: Session, organization_id: UUID, project: Project | None = None) -> list[ConfigurationTypeOut]:
+    """The record types whose sub-types a configuration requirement may name, as the API shape."""
+    return [
+        ConfigurationTypeOut(key=o.key, name=o.name, names=list(o.names))
+        for o in configuration_policy.type_options(db, organization_id, project)
+    ]
+
+
+def rule_demands_out(demands: Sequence[RuleDemand], rows: Sequence[ConfigurationRequirement]) -> list[RuleDemandOut]:
+    """What traceability rules ask for as the API shape, marking what one of `rows` already names."""
+    named = {configuration_policy.requirement_key(row) for row in rows}
+    return [
+        RuleDemandOut(
+            requirement=configuration_requirement_out(d.requirement), name=d.name, level=d.level, rules=d.rules, available=d.available,
+            covered=configuration_policy.requirement_key(d.requirement) in named,
+        )
+        for d in demands
+    ]
+
+
 def _configuration_out(db: Session, profile: GovernanceProfile) -> ProfileConfigurationOut:
     """The profile's configuration requirements as the API shape."""
     modules, checks, settings = configuration_options_out(db, profile.organization_id)
+    rows = configuration_policy.profile_rows(db, profile)
     return ProfileConfigurationOut(
-        rows=[configuration_requirement_out(r) for r in configuration_policy.profile_rows(db, profile)],
-        modules=modules, checks=checks, settings=settings,
+        rows=[configuration_requirement_out(r) for r in rows],
+        rule_demands=rule_demands_out(configuration_policy.profile_rule_demands(db, profile), rows),
+        modules=modules, checks=checks, settings=settings, types=configuration_types_out(db, profile.organization_id),
     )
 
 

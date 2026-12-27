@@ -183,24 +183,26 @@ def active_checks(
 
     Returns:
         `(namespaced key, provider)` for each check the project's baseline policy enables for `kind` whose provider is in
-        effect (and, for `move`, supports a single record: `BaselineCheckProvider.at_moves`), in registry order; empty when
-        no policy applies, so no check runs by default.
+        effect (and, for `move`, supports a single record: `BaselineCheckProvider.at_moves`), in registry order, with, for
+        `move`, each check that asks to run by its own settings (`runs_at_moves`); empty when none applies, so no check runs
+        by default.
     """
     if kind == "move" and not governance_seams.policy_may_apply(db, project.id, GovernanceSeam.BASELINE, "move"):
         return []
     policy = governance_seams.resolve_project_policy(db, project.id, GovernanceSeam.BASELINE)
-    if not isinstance(policy, BaselinePolicy):
-        return []
-    wanted = set(policy.checks_for(kind, automated=automated))
+    wanted = set(policy.checks_for(kind, automated=automated)) if isinstance(policy, BaselinePolicy) else set()
+    if kind != "move":
+        return [(key, p) for key, p in governance_seams.baseline_checks_for_project(db, project.id) if key in wanted] if wanted else []
     return [
-        (key, provider) for key, provider in governance_seams.baseline_checks_for_project(db, project.id)
-        if key in wanted and (kind != "move" or provider.at_moves)
+        (key, p) for key, p in governance_seams.baseline_checks_for_project(db, project.id)
+        if p.at_moves and (key in wanted or (p.runs_at_moves is not None and p.runs_at_moves(db, project.id)))
     ]
 
 
 def check_baseline(
     db: Session, project: Project, kind: BaselineKindName, actor_id: UUID | None, records: Mapping[str, Sequence[UUID]],
     *, checks: Sequence[tuple[str, BaselineCheckProvider]] | None = None, automated: bool = False,
+    target_state: str | None = None,
 ) -> list[BaselineFailure]:
     """Runs the enabled checks over the records a baseline would hold.
 
@@ -212,13 +214,16 @@ def check_baseline(
         records: The ids the baseline would hold (or the record being approved), by registered artefact type.
         checks: The checks to run; `active_checks` when omitted.
         automated: A stage baseline taken by the review deadline.
+        target_state: For a `move`, the state the records are moving to.
 
     Returns:
         Every failure of every check, ordered by check key, type and code; empty when all pass or none is enabled. A check
         whose types the baseline holds none of is not run.
     """
     chosen = active_checks(db, project, kind, automated=automated) if checks is None else checks
-    context = BaselineCheckContext(project_id=project.id, kind=kind, actor_id=actor_id, automated=automated)
+    context = BaselineCheckContext(
+        project_id=project.id, kind=kind, actor_id=actor_id, automated=automated, target_state=target_state,
+    )
     failures: list[BaselineFailure] = []
     # Checks only read, and none changes module settings, so the lookups they repeat per type and rule are kept.
     with memoize_module_state():
@@ -260,7 +265,7 @@ def check_record_approval(db: Session, project: Project, actor: User, artefact_t
         raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="approval"), db, project))
 
 
-def check_record_move(db: Session, project: Project, artefact_type: str, record_id: UUID) -> None:
+def check_record_move(db: Session, project: Project, artefact_type: str, record_id: UUID, target_state: str) -> None:
     """Runs the checks the project's baseline policy enables for a record's move forward over the one record.
 
     `services.lifecycles.check_move` calls it for every type, so a new type needs no call of its own. No person is read:
@@ -271,6 +276,7 @@ def check_record_move(db: Session, project: Project, artefact_type: str, record_
         project: The record's project.
         artefact_type: The record's registered type.
         record_id: The record.
+        target_state: The state it is moving to.
 
     Raises:
         HTTPException: 409 with `{message, failures[]}` (`refusal_detail`) when a check fails.
@@ -280,7 +286,7 @@ def check_record_move(db: Session, project: Project, artefact_type: str, record_
         if not checks:
             return
         db.flush()
-        failures = check_baseline(db, project, "move", None, {artefact_type: [record_id]}, checks=checks)
+        failures = check_baseline(db, project, "move", None, {artefact_type: [record_id]}, checks=checks, target_state=target_state)
     if failures:
         raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="move"), db, project))
 
@@ -510,7 +516,9 @@ def _check_approved_moves(db: Session, project: Project, requirement_ids: Sequen
     ))
     if not pending:
         return
-    failures = check_baseline(db, project, "move", None, {REQUIREMENT_ITEM_TYPE: pending}, checks=checks)
+    failures = check_baseline(
+        db, project, "move", None, {REQUIREMENT_ITEM_TYPE: pending}, checks=checks, target_state=RequirementStatus.APPROVED.value,
+    )
     if failures:
         raise BaselineRefused(failures)
 

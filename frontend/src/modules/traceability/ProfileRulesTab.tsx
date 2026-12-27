@@ -91,6 +91,7 @@ export function ProfileRulesTab({ orgId, profileId }: { orgId: string; profileId
           </>
         )}
         ariaLabel="Profile rules" rules={rules} options={options} emptyText="This profile holds no traceability rule."
+        onOpen={(rule) => setDialog({ kind: "edit", rule })}
         rowMenu={(rule) => [
           { label: "Edit rule", onSelect: () => setDialog({ kind: "edit", rule }) },
           { label: "Delete rule", danger: true, onSelect: () => setDialog({ kind: "delete", rule }) },

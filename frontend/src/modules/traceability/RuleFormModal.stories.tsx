@@ -28,7 +28,7 @@ export const StartsFromATemplate: Story = {
     await expect(requiredCaptions(document.body)).toEqual(expect.arrayContaining(["Name", "Record type", "2. What each one must have"]));
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
     await userEvent.click(dialog.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith({ ...args.draft, refuse_link: true }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith({ ...args.draft, refuse_link: true, refuse_move: false, refuse_move_states: null }));
   },
 };
 
@@ -107,6 +107,34 @@ export const ShowsTheStoredRefusal: Story = {
   play: async () => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" })).not.toBeChecked();
+  },
+};
+
+/** A Blocking rule may refuse a forward change of status: every one until statuses are chosen, and the summary says which. */
+export const ChoosesWhichStatusChangesAreRefused: Story = {
+  args: { draft: { ...buildRule(), level: "required" } },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.queryByRole("button", { name: "Statuses checked" })).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Refuse a forward change of status" }));
+    await expect(dialog.getByRole("button", { name: "Statuses checked" })).toHaveTextContent("Every forward change");
+    await expect(dialog.getByRole("status")).toHaveTextContent("It is refused every forward change of status.");
+    await userEvent.click(dialog.getByRole("button", { name: "Statuses checked" }));
+    await userEvent.click(await within(document.body).findByRole("checkbox", { name: "Approved" }));
+    await userEvent.keyboard("{Escape}");
+    await expect(dialog.getByRole("status")).toHaveTextContent("It is refused a change to Approved.");
+    await userEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.objectContaining({ refuse_move: true, refuse_move_states: ["approved"] })));
+  },
+};
+
+/** A record type with no forward change of status offers no such choice. */
+export const NoStatusChangeToRefuse: Story = {
+  args: { draft: { ...buildRule(), level: "required", source_type: "requirement_action", source_subtype: null } },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" })).toBeInTheDocument();
+    await expect(dialog.queryByRole("checkbox", { name: "Refuse a forward change of status" })).not.toBeInTheDocument();
   },
 };
 

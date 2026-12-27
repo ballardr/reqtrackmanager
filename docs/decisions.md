@@ -28408,3 +28408,68 @@ Review findings 13 to 17.
 - **Defect found by the browser run and fixed (Agent).** `configuration-requirements.spec.ts` once asked for a baseline before its second Save was stored: the message of the first Save was still on screen and satisfied the wait. The spec waits for the second Save's own answer.
 - **Security review (identify, verify, remediate; Agent).** Phase 21o touches who may define policy. Identified: a person with one of the two rights could change the other half through the general rule, by the page, the setup file or a removal. Verified by tests: the route and the setup file refuse a changed general rule without both rights, and a removed row is judged by the kind's own right. The preview before saving lists every project affected by the general rule. The project code added to the exemption response is shown only to people who already read the project's name there.
 - **Time, users and groups:** no field of either kind. **Nested projects:** the general rule is the organisation's; exemptions reach nested projects as before.
+
+## Platform review, December 2026 (second review): Phases 21s to 21u, rules as a diagram, what a rule needs, and refused status moves (2026-12-27)
+
+Review findings 18 to 20.
+
+### Phase 21s: traceability rules read as a diagram (finding 18)
+
+- **User.** One read-only diagram, beside the list on a profile's and a project's rules, and beside the Hierarchy tree for the rules in force in a project (the tree stays). It follows the drawing it is compared with: a solid line for Blocking, a dashed one for Warning or Note, the sub-type in brackets under the name, a condition on its arrow, **OR** and **AND** junctions. An arrow opens its rule.
+- **Agent.**
+  - It is drawn in the browser from the rules (`rulesGraph.ts`), so nothing is stored and it cannot differ from the list. A rule that is off, hidden or not in effect is left out and counted beside the key.
+  - An arrow points from the record that needs the link to the record it needs, whichever of the two holds the link.
+  - The layout runs on up to four orders of the same boxes and uses the first with the fewest crossings; a line runs level through its text.
+  - A reader who may not edit a rule gets a read-only summary of it. On the Hierarchy tab the names come from the matrix options, so a reader without rule management is offered the diagram only while matrices are on; otherwise the tree alone is shown.
+
+**The drawn policy, entered as a profile and judged on real records** (`test_traceability_product_policy.py`; the engine needed no change):
+
+| Drawn requirement | Level | Result |
+|---|---|---|
+| Decision (Product) requires a Stakeholder | Blocking | Unmet without the link, met with it |
+| Strategy (Product) recommends a Decision (Product) | Note | As above |
+| Requirement (Product) requires a Requirement (Business), Strategy (Product), Decision (Product) or Pain Point | Blocking | As above; a Business requirement is not judged |
+| Pain Point recommends an Engagement or Enhancement Request | Warning | As above |
+| Pain Point requires a Persona | Blocking | As above |
+| Enhancement Request requires a Stakeholder | Blocking | As above |
+| Architecture diagram requires a Requirement (Product) or Decision (Architecture) | Blocking | As above |
+| State machine diagram requires an Architecture diagram | Blocking | As above |
+| Decision (Architecture) requires a Requirement (Product) | Blocking | As above |
+| A completed Open Question is superseded by a Decision (Product) | Blocking | Not judged until completed, then unmet until the decision is linked |
+
+- **Defects found and fixed.**
+  - **No diagram of the product drew an arrowhead on a line without a colour of its own.** The shared canvas passed React Flow an explicit empty colour, which it paints as `none`; the direction of links, connections and rules was not readable. Every line now ends in the canvas's own marker, which takes the colour of the line. Guarded by a `GraphCanvas` story that reads the painted head.
+  - The focus ring of a line was the rectangle around its whole path and read as another line. The line itself is emphasised instead.
+  - Enter on a focused line opened the rule and the same key press activated the dialog's Close button.
+  - The canvas story `ChildrenStayInTheirParentUnlessTheyMayLeave` failed once in a cold run and not in 24 further copies under load. It measured its container without waiting for the view to stop moving, as its neighbours do; it waits now. The cause is inferred from the code, not observed.
+
+### Phase 21t: a rule and the required setup are linked (finding 19)
+
+- **User.** What a Blocking rule needs is enforced: its modules are kept on and its sub-types exist, and the configuration screen shows them unavailable for change with the reason. What a lower rule names is recommended, with **Add to required setup**. A new requirement, **Require a type name**, can be checked, applied (created or restored once) or locked. A project has the same, for the projects nested in it.
+- **Agent.**
+  - **Required means the rule cannot be met without it.** A type that is one of several alternatives is recommended, because the rule can be met through another. A link that must end at an organisation-owned record or in another project needs nothing of this project.
+  - Needs are worked out from the rules and never stored, so they end with the rule. A rule that is off, hidden or switched off with its part needs nothing.
+  - A missing sub-type is made available by enabling a disabled entry, then by restoring a hidden organisation entry, and only then by adding one of the project's own. A project that follows its parent's list gets its own copy first, so the parent's list is never changed; parents are served before the projects nested in them, which then follow.
+  - A sub-type a policy keeps cannot be renamed, removed, hidden or disabled; the message names the policy.
+  - A module the organisation does not have is listed as unavailable and never required.
+  - **A setting requirement stays limited to profiles.** A person who may manage a project's governance but not its settings could otherwise change a setting through it.
+  - **Effect on upgrade:** an existing Blocking rule keeps on the modules it needs and adds the sub-types it names, in every project it reaches.
+
+### Phase 21u: a rule may refuse a change of status (finding 20)
+
+- **User.** It is an option of each rule, and needs no baseline policy. It covers every forward change or chosen states. A backward change, a withdrawal, an archive and an abandonment are never refused; Save and activate and skipped steps are checked.
+- **Agent.**
+  - The rule is judged as if the record already held the state it is entering, so "when completed" is asked before the question is completed. An approved exception lifts the refusal.
+  - The option is stored as `refuse_move` and `refuse_move_states` (migration `0254`; null is every forward change), off for every existing rule, and travels in policy files, setup files, bundles and the MCP tools.
+  - The check asks for itself to run (`BaselineCheckProvider.runs_at_moves`), so a project with no such rule runs no further statement for a move; a test holds the count.
+- **Nested projects:** rules, needs and requirements follow the existing nearest-ancestor rule. **Time:** no field of any kind. **Users and groups:** no field that names a person.
+
+### Security review of Phases 21s to 21u (identify, verify, remediate; Agent)
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| A person who may write rules but not project settings causes a module to be on | A rule can only keep on a module the organisation is entitled to and has enabled; the organisation's and server's switches win | Accepted: this is what the user asked for, and the rule that causes it is named beside the switch |
+| The same person causes a sub-type to be created | The sub-type is written at once only for an actor who may manage the project's settings; otherwise the scheduled reconcile applies the policy | Accepted; each application is an audit event naming the sources |
+| A project requirement changes a setting without the settings right | A project row of kind setting is refused | Kept limited to profiles |
+| A refused move discloses records | The refusal names the rule and the caller's own record, never the far records | No change needed |
+| Another organisation's or project's rule refuses a move | Tests cover a rule on another project and another type | No change needed |

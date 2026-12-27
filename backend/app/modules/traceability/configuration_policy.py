@@ -2,8 +2,9 @@
 Module: modules.traceability.configuration_policy
 
 The configuration requirements of governance: the modules (or parts of modules) a project must have on, the project
-configuration checks it must pass and the values of project settings it must hold, set by a governance profile (settings)
-or by a profile or a project (modules and checks). Registered as the
+configuration checks it must pass, the sub-types of a record type it must offer and the values of project settings it must
+hold, set by a governance profile (settings) or by a profile or a project (everything else), and the modules and sub-types
+the traceability rules in effect name. Registered as the
 `GovernanceSeam.CONFIGURATION_REQUIREMENTS` resolver, a profile contributor, a project bundle entry and the module's
 demand on other modules (`ModuleDefinition.module_demands`).
 
@@ -17,7 +18,9 @@ Responsibilities:
 - Combine the sources of one requirement so none relaxes another: the strictest level and enforcement, and for a
   setting the value its type's rule gives (`services.configuration_setting_values`).
 - Say which modules the sources ask to be on (`project_demands`, `organization_demands`): kept on for an Enforced profile,
-  reported for every other source.
+  a `lock` row and a Blocking rule, reported for every other source.
+- List what the rules of a profile or a project ask for (`profile_rule_demands`, `project_rule_demands`), and say why a
+  sub-type a policy locks cannot be renamed, removed or disabled (`type_lock_message`).
 - Count, export and import a profile's rows (`count_rows`, `export_rows`, `import_rows`) and a project's own rows.
 
 Design decisions:
@@ -31,10 +34,17 @@ Design decisions:
   level of each requirement applies. A project's own rows replace its nearest ancestor's as a whole (the effective-set
   rule Action Types use); which profiles apply is `profile_resolution`'s decision.
 - A row names a module or check by its registry key, so a module needs no edit here for a check of its own.
+- What a Blocking rule cannot be met without (`rule_needs`) applies as a `lock` row would, named by the rule, so a rule
+  never waits on a module that is off or a sub-type nobody added. It is worked out from the rules each time and never
+  stored, so it ends with the rule. What a rule only recommends is listed for a person to add and changes nothing.
+- A project may lock a module or a sub-type for itself and the projects nested in it: the rule or row that locks it can be
+  changed by the same people, so nothing is taken out of the project's hands.
+- The stored rows follow the Baseline policies part and the rules' needs the Traceability rules part.
 - Import writes a project's rows without per-row audit events: the import itself is the recorded act.
 
 Dependencies: `profile_resolution`, `services.project_definitions`, `services.project_hierarchy`,
-`services.configuration_setting_values`, `services.configuration_enforcement`, `modules.registry`, `models`.
+`services.configuration_setting_values`, `services.configuration_enforcement`, `services.record_subtypes`, `rules`,
+`rule_needs`, `hold`, `modules.registry`, `models`.
 """
 
 from __future__ import annotations
@@ -43,7 +53,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, func, or_, select
@@ -51,21 +61,36 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
+from app.modules.registry import lookup_memo
 from app.modules.seams import (
     CONFIGURATION_LEVELS,
     ENFORCEMENTS,
+    ConfigurationKind,
     ConfigurationRequirement,
     ConfigurationRequirementPolicy,
     ModuleDemand,
     ModuleDemandProvider,
+    ModuleHold,
     ProjectConfigurationSetting,
     SettingValueType,
     configuration_level,
     enforcement_of,
 )
-from app.modules.traceability._shared import CONFIGURATION_DEFINITION_KIND, removal_actor_id
-from app.modules.traceability.enums import ProfileOutcome
-from app.modules.traceability.models import GovernanceConfigurationRequirement, GovernanceProfile
+from app.modules.traceability import hold as module_hold
+from app.modules.traceability import rules
+from app.modules.traceability._shared import (
+    BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
+    TRACEABILITY_MODULE_KEY,
+    TRACEABILITY_RULES,
+    removal_actor_id,
+)
+from app.modules.traceability.enums import ProfileMode, ProfileOutcome, RuleLevel
+from app.modules.traceability.models import (
+    GovernanceConfigurationRequirement,
+    GovernanceProfile,
+    GovernanceTraceabilityRule,
+)
 from app.modules.traceability.profile_resolution import (
     ancestors_by_project,
     applicable_profiles,
@@ -75,13 +100,14 @@ from app.modules.traceability.profile_resolution import (
     project_names,
     rows_for_all_profiles,
 )
+from app.modules.traceability.rule_needs import RuleDemand, demands_of
 from app.services import configuration_setting_values as setting_values
-from app.services import project_definitions
+from app.services import definition_suppression, project_definitions, record_subtypes
 from app.services.audit import change_detail, log_event
 from app.services.configuration_enforcement import setting_context
-from app.services.configuration_requirements import level_rank
+from app.services.configuration_requirements import level_rank, type_home
 from app.services.configuration_settings_core import CORE_MODULE_KEY
-from app.services.project_hierarchy import get_project_chain_ids
+from app.services.project_hierarchy import get_descendant_project_ids, get_project_chain_ids
 
 PROFILE_AUDIT_ENTITY_TYPE = "governance_profile"
 PROJECT_AUDIT_ENTITY_TYPE = "governance_configuration_requirement"
@@ -95,6 +121,9 @@ PARENT_PROJECT_SOURCE = "Parent project configuration requirements"
 #: What the sources of a demand that only reports are called; an Enforced profile's holds are named by `hold.PROVIDER`.
 SOURCE_LABEL = "governance policy"
 HOLD_SOURCE_LABEL = "Enforced governance profile"
+RULE_HOLD_LABEL = "Blocking traceability rule"
+#: What binding sources are called when they are of several sorts, or a project's own.
+MIXED_HOLD_LABEL = "governance requirement"
 
 
 @dataclass(frozen=True)
@@ -103,13 +132,15 @@ class SourcedRequirement:
 
     Attributes:
         requirement: The row.
-        source: The name of a profile, `"project"` or `"parent_project"`.
+        source: The name of a profile, `"project"` or `"parent_project"`; for a rule's need, the rule's name.
         enforced: Whether the row belongs to an Enforced profile (a module row then keeps the module on).
+        from_rule: Whether a Blocking traceability rule needs it, rather than a stored row.
     """
 
     requirement: ConfigurationRequirement
     source: str
     enforced: bool = False
+    from_rule: bool = False
 
 
 @dataclass(frozen=True)
@@ -134,13 +165,18 @@ def _requirement(row: GovernanceConfigurationRequirement) -> ConfigurationRequir
     )
 
 
-def _kind_of(kind: str) -> Literal["module", "check", "setting"]:
-    """A stored kind as one of the three; an unknown one reads as a module."""
-    return "check" if kind == "check" else "setting" if kind == "setting" else "module"
+_KINDS: dict[str, ConfigurationKind] = {"module": "module", "check": "check", "setting": "setting", "type": "type"}
 
 
-def _order_key(row: ConfigurationRequirement) -> tuple[str, str, str]:
-    return (row.kind, row.key, row.sub_component or "")
+def _kind_of(kind: str) -> ConfigurationKind:
+    """A stored kind as one of the four; an unknown one reads as a module."""
+    return _KINDS.get(kind, "module")
+
+
+def requirement_key(row: ConfigurationRequirement) -> tuple[str, str, str]:
+    """What identifies a row: its kind, key and part; a sub-type's name is compared without case."""
+    part = row.sub_component or ""
+    return (row.kind, row.key, part.casefold() if row.kind == "type" else part)
 
 
 def _values(rows: Sequence[ConfigurationRequirement] | None) -> list[dict[str, Any]] | None:
@@ -152,7 +188,7 @@ def _values(rows: Sequence[ConfigurationRequirement] | None) -> list[dict[str, A
             "kind": r.kind, "key": r.key, "sub_component": r.sub_component, "level": r.level, "enforcement": r.enforcement,
             **({"value": r.value} if r.kind == "setting" else {}),
         }
-        for r in sorted(rows, key=_order_key)
+        for r in sorted(rows, key=requirement_key)
     ]
 
 
@@ -176,7 +212,8 @@ def _validated(
     Raises:
         HTTPException: 404 for a module, part, check or setting the organisation does not have; 422 for an unknown level or
             enforcement, a part on a check or setting row, a setting row on a project, a value the setting does not accept,
-            `apply` or `lock` on a check or a check-only setting, a repeated row or too many rows.
+            `apply` or `lock` on a check or a check-only setting, a sub-type of a record type without a list of them, a
+            repeated row or too many rows.
     """
     if len(rows) > MAX_ROWS:
         raise _unprocessable(f"A policy has at most {MAX_ROWS} rows.")
@@ -197,8 +234,6 @@ def _validated(
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "That part of the module does not exist.")
             if row.sub_component is not None and not _offered(db, organization_id, row.key, row.sub_component):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "That part of the module is not available to this organisation.")
-            if row.enforcement == "lock" and not owned_by_profile:
-                raise _unprocessable("A project cannot lock a module on for itself.")
         elif row.kind == "check":
             entry = checks.get(row.key)
             if entry is None or not _offered(db, organization_id, entry[0], entry[1].sub_component):
@@ -207,14 +242,37 @@ def _validated(
                 raise _unprocessable("A check names no part of a module.")
             if row.enforcement != "check":
                 raise _unprocessable("A check is only reported; it is not applied or locked.")
+        elif row.kind == "type":
+            row = _validated_type(db, row, organization_id=organization_id)
         else:
             row = _validated_setting(db, row, organization_id=organization_id, owned_by_profile=owned_by_profile, available=available)
-        key = _order_key(row)
+        key = requirement_key(row)
         if key in seen:
-            raise _unprocessable("A module, part, check or setting appears once.")
+            raise _unprocessable("A module, part, check, setting or type appears once.")
         seen.add(key)
         valid.append(row)
     return valid
+
+
+def _type_available(db: Session, organization_id: uuid.UUID, artefact_type: str) -> bool:
+    """Whether the record type has a list of sub-types and the organisation has the module it belongs to."""
+    home = type_home(artefact_type)
+    return record_subtypes.has_list(artefact_type) and (home is None or _offered(db, organization_id, *home))
+
+
+def _validated_type(db: Session, row: ConfigurationRequirement, *, organization_id: uuid.UUID) -> ConfigurationRequirement:
+    """A sub-type row with its name trimmed. The name need not exist yet: `apply` and `lock` add it.
+
+    Raises:
+        HTTPException: 404 for a record type without a list of sub-types or of a module the organisation does not have;
+            422 for a missing or over-long name.
+    """
+    if not _type_available(db, organization_id, row.key):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That record type has no types this organisation can require.")
+    name = " ".join((row.sub_component or "").split())
+    if not name or len(name) > record_subtypes.NAME_MAX_LENGTH:
+        raise _unprocessable(f"A type name is 1 to {record_subtypes.NAME_MAX_LENGTH} characters.")
+    return ConfigurationRequirement(row.kind, row.key, row.level, name, row.sources, None, row.enforcement)
 
 
 def _validated_setting(
@@ -252,7 +310,7 @@ def _replace(
     column = GovernanceConfigurationRequirement.profile_id if profile_id is not None else GovernanceConfigurationRequirement.project_id
     db.execute(delete(GovernanceConfigurationRequirement).where(column == (profile_id if profile_id is not None else project_id)))
     db.flush()
-    for row in sorted(rows or (), key=_order_key):
+    for row in sorted(rows or (), key=requirement_key):
         db.add(GovernanceConfigurationRequirement(
             profile_id=profile_id, project_id=project_id, kind=row.kind, key=row.key, sub_component=row.sub_component,
             level=row.level, value=row.value if row.kind == "setting" else None, enforcement=row.enforcement,
@@ -400,7 +458,8 @@ def combined_requirements(
     names = {"project": PROJECT_SOURCE, "parent_project": PARENT_PROJECT_SOURCE}
     grouped: dict[tuple[str, str, str], list[tuple[ConfigurationRequirement, str]]] = defaultdict(list)
     for item in sourced:
-        grouped[_order_key(item.requirement)].append((item.requirement, names.get(item.source, item.source)))
+        name = f"{RULE_HOLD_LABEL}: {item.source}" if item.from_rule else names.get(item.source, item.source)
+        grouped[requirement_key(item.requirement)].append((item.requirement, name))
     combined: list[ConfigurationRequirement] = []
     for key in sorted(grouped):
         rows = [row for row, _ in grouped[key]]
@@ -423,10 +482,15 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> ConfigurationR
         project_id: The project.
 
     Returns:
-        The requirements of the profiles that apply and of the project's own policy (else the nearest ancestor's), one per
-        kind, key and part; `None` when there are none.
+        The requirements of the profiles that apply and of the project's own policy (else the nearest ancestor's), while
+        the Baseline policies part is on, and what the Blocking rules in effect need, one per kind, key and part; `None`
+        when there are none.
     """
-    sourced, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id))
+    sourced: list[SourcedRequirement] = []
+    if registry.is_module_subcomponent_enabled(db, project_id, TRACEABILITY_MODULE_KEY, BASELINE_POLICIES):
+        sourced, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id))
+    if registry.is_module_subcomponent_enabled(db, project_id, TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES):
+        sourced = [*sourced, *_from_rules(_project_rule_demands(db, project_id))]
     if not sourced:
         return None
     return ConfigurationRequirementPolicy(requirements=combined_requirements(db, project_id, sourced))
@@ -499,10 +563,38 @@ class SettingOption:
     check_only_reason: str | None
 
 
+@dataclass(frozen=True)
+class TypeOption:
+    """A record type whose sub-types a row may name.
+
+    Attributes:
+        key: The record type.
+        name: Its display name.
+        names: The sub-types the organisation or the project has now; a row may name another.
+    """
+
+    key: str
+    name: str
+    names: tuple[str, ...]
+
+
+def type_options(db: Session, organization_id: uuid.UUID, project: Project | None = None) -> list[TypeOption]:
+    """The record types whose sub-types a row may name, ordered by name, each with the sub-types there are now: the
+    project's, or the organisation's when no project is given (none for a type whose list only projects hold)."""
+    found = [
+        TypeOption(
+            key, registry.get_artefact_type_label(key),
+            tuple(record_subtypes.offered(db, project, key) if project is not None else registry.get_subtypes(db, organization_id, key)),
+        )
+        for key in record_subtypes.artefact_types() if _type_available(db, organization_id, key)
+    ]
+    return sorted(found, key=lambda o: o.name.casefold())
+
+
 def options(db: Session, organization_id: uuid.UUID) -> tuple[list[ModuleOption], list[CheckOption], list[SettingOption]]:
-    """What a row may name: the modules the organisation has (ordered by name, each with its parts), the checks of those
-    modules and the settings of those modules and of the core (each ordered by name). A module the organisation has no
-    entitlement for or has off is not offered."""
+    """What a row may name, except sub-types (`type_options`): the modules the organisation has (ordered by name, each with
+    its parts), the checks of those modules and the settings of those modules and of the core (each ordered by name). A
+    module the organisation has no entitlement for or has off is not offered."""
     modules: list[ModuleOption] = []
     offered: set[str] = set()
     for key, definition in registry.get_module_registry().items():
@@ -541,32 +633,164 @@ def options(db: Session, organization_id: uuid.UUID) -> tuple[list[ModuleOption]
     return modules, checks, settings
 
 
+# --- what the traceability rules need --------------------------------------------------------------
+
+
+def _from_rules(demands: Sequence[RuleDemand]) -> list[SourcedRequirement]:
+    """The demands a project must meet as requirements, one per rule: those a Blocking rule requires and the organisation
+    has the module for."""
+    return [
+        SourcedRequirement(demand.requirement, rule, from_rule=True)
+        for demand in demands if demand.level == "required" and demand.available for rule in demand.rules
+    ]
+
+
+def _rule_label(entry: rules.EffectiveRule) -> str:
+    """A rule's name with where it comes from, as a project's sources are named."""
+    return f"{entry.rule.name} ({entry.source_name})" if entry.source_name else entry.rule.name
+
+
+@lookup_memo
+def _organization_has_blocking_rules(db: Session, organization_id: uuid.UUID) -> bool:
+    """Whether any profile or project of the organisation has an enabled Blocking rule, so a project of an organisation
+    without one pays a single read."""
+    model = GovernanceTraceabilityRule
+    return db.scalar(
+        select(model.id).outerjoin(GovernanceProfile, GovernanceProfile.id == model.profile_id)
+        .outerjoin(Project, Project.id == model.project_id)
+        .where(
+            or_(GovernanceProfile.organization_id == organization_id, Project.organization_id == organization_id),
+            model.level == RuleLevel.REQUIRED.value, model.enabled.is_(True),
+        ).limit(1)
+    ) is not None
+
+
+@lookup_memo
+def _project_rule_demands(db: Session, project_id: uuid.UUID) -> tuple[RuleDemand, ...]:
+    """What the Blocking rules in effect in the project need, whether or not the rules part is on there."""
+    project = db.get(Project, project_id)
+    if project is None or not _organization_has_blocking_rules(db, project.organization_id):
+        return ()
+    active = [
+        (e.rule, _rule_label(e)) for e in rules.effective_rules(db, project)
+        if e.active and e.rule.level == RuleLevel.REQUIRED.value
+    ]
+    return tuple(demands_of(db, project.organization_id, active, _offered))
+
+
+def project_rule_demands(db: Session, project: Project) -> list[RuleDemand]:
+    """What every rule in effect in the project asks for, required and recommended, for the screens; empty while the
+    Traceability rules part is off."""
+    if not registry.is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES):
+        return []
+    active = [(e.rule, _rule_label(e)) for e in rules.effective_rules(db, project) if e.active]
+    return demands_of(db, project.organization_id, active, _offered)
+
+
+def profile_rule_demands(db: Session, profile: GovernanceProfile) -> list[RuleDemand]:
+    """What the profile's own enabled rules ask of the projects it applies to, required and recommended."""
+    if not _offered(db, profile.organization_id, TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES):
+        return []
+    enabled = [(rule, rule.name) for rule in rules.profile_rules(db, profile.id) if rule.enabled]
+    return demands_of(db, profile.organization_id, enabled, _offered)
+
+
+def _rules_part_on(
+    db: Session, project_id: uuid.UUID, hold: ModuleHold | None, sourced: Sequence[SourcedRequirement],
+) -> bool:
+    """Whether the Traceability rules part is on in the project, given this module's own hold and the stored rows that
+    keep it on. It never asks for a demand, since the answer decides one."""
+    parts = set(hold.sub_components) if hold is not None else set()
+    held = hold is not None
+    for item in sourced:
+        row = item.requirement
+        if row.kind == "module" and row.key == TRACEABILITY_MODULE_KEY and (item.enforced or row.enforcement == "lock"):
+            held = True
+            parts.update({row.sub_component} if row.sub_component else ())
+    return registry.is_on_with_hold(
+        db, project_id, TRACEABILITY_MODULE_KEY, TRACEABILITY_RULES, ModuleHold((), frozenset(parts)) if held else None,
+    )
+
+
+def type_lock_message(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """`ModuleDefinition.validate_subtype_disabling`, and part of `validate_subtype_removal`: why a sub-type a project
+    must offer cannot be renamed, removed or disabled.
+
+    Args:
+        db: Active session (read only).
+        artefact_type: The record type the sub-type belongs to.
+        organization_id: The organisation.
+        project_id: The project whose own list changes: it and the projects nested in it are asked. `None` for the
+            organisation's list: every project is.
+        name: The sub-type.
+
+    Returns:
+        The reason, naming a project and what locks the sub-type there, or `None` when nothing does.
+    """
+    def locks(items: Sequence[SourcedRequirement]) -> bool:
+        return any(
+            i.requirement.kind == "type" and i.requirement.enforcement == "lock" and i.requirement.key == artefact_type
+            and record_subtypes.same_name(i.requirement.sub_component or "", name)
+            for i in items
+        )
+
+    asked = None if project_id is None else {project_id, *get_descendant_project_ids(db, project_id)}
+    candidates = [
+        found for found, items in _organization_sourced(db, organization_id).items()
+        if (asked is None or found in asked) and locks(items)
+    ]
+    # The organisation-wide read does not ask what a project may define, so each candidate is confirmed on its own.
+    for found in sorted(candidates, key=lambda c: (c != project_id, str(c))):
+        policy = resolve_project_policy(db, found)
+        for row in policy.requirements if policy is not None else ():
+            if (
+                row.kind == "type" and row.enforcement == "lock" and row.key == artefact_type
+                and record_subtypes.same_name(row.sub_component or "", name)
+            ):
+                where = "This project" if found == project_id else f"The project {db.scalar(select(Project.name).where(Project.id == found))}"
+                return (
+                    f"{where} must offer the type {name}, so it cannot be renamed, removed or disabled. "
+                    f"Required by {', '.join(row.sources)}."
+                )
+    return None
+
+
 # --- demands on other modules ---------------------------------------------------------------------
 
 
 def _demands_from(sourced: Sequence[SourcedRequirement], source_names: Mapping[str, str]) -> dict[str, ModuleDemand]:
     """The modules a project's sources ask for: a module row asks for the module (and part), a check or setting row asks for
-    the module that provides it. Only an Enforced profile's module row, or a module row set to `lock`, is binding; a module
-    with a binding source names only the binding sources, since they decide."""
+    the module that provides it and a sub-type row for the module of its record type. Only an Enforced profile's module
+    row, a module or sub-type row set to `lock` and a Blocking rule are binding; a module with a binding source names only
+    the binding sources, since they decide."""
     checks = registry.get_configuration_checks()
     settings = registry.get_configuration_settings()
-    asked: dict[str, list[tuple[str, frozenset[str], bool]]] = defaultdict(list)
+    asked: dict[str, list[tuple[str, frozenset[str], bool, str]]] = defaultdict(list)
     for item in sourced:
         row = item.requirement
-        name = source_names.get(item.source, item.source)
+        name = item.source if item.from_rule else source_names.get(item.source, item.source)
+        label = RULE_HOLD_LABEL if item.from_rule else MIXED_HOLD_LABEL if item.source in source_names else HOLD_SOURCE_LABEL
         if row.kind == "module":
-            asked[row.key].append((name, frozenset({row.sub_component} if row.sub_component else ()), item.enforced or row.enforcement == "lock"))
+            parts = frozenset({row.sub_component} if row.sub_component else ())
+            asked[row.key].append((name, parts, item.enforced or row.enforcement == "lock", label))
+        elif row.kind == "type":
+            home = type_home(row.key)
+            if home is not None:
+                asked[home[0]].append((name, frozenset({home[1]} if home[1] else ()), row.enforcement == "lock", label))
         else:
             entry = checks.get(row.key) if row.kind == "check" else settings.get(row.key)
             if entry is not None and entry[0] != CORE_MODULE_KEY:
-                asked[entry[0]].append((name, frozenset({entry[1].sub_component} if entry[1].sub_component else ()), False))
+                asked[entry[0]].append((name, frozenset({entry[1].sub_component} if entry[1].sub_component else ()), False, label))
     found: dict[str, ModuleDemand] = {}
     for module_key, items in asked.items():
-        binding = any(enforced for _, _, enforced in items)
-        chosen = [(name, parts) for name, parts, enforced in items if enforced or not binding]
+        binding = any(enforced for _, _, enforced, _ in items)
+        chosen = [(name, parts) for name, parts, enforced, _ in items if enforced or not binding]
+        labels = {label for _, _, enforced, label in items if enforced}
         found[module_key] = ModuleDemand(
             tuple(dict.fromkeys(name for name, _ in chosen)), frozenset().union(*(parts for _, parts in chosen)), binding,
-            HOLD_SOURCE_LABEL if binding else SOURCE_LABEL,
+            SOURCE_LABEL if not binding else labels.pop() if len(labels) == 1 else MIXED_HOLD_LABEL,
         )
     return found
 
@@ -595,9 +819,14 @@ def project_demands(db: Session, project_id: uuid.UUID) -> dict[str, ModuleDeman
     from app.services.rbac import _project_organization_id
 
     organization_id = _project_organization_id(db, project_id)
-    if organization_id is None or not _organization_has_requirements(db, organization_id):
+    if organization_id is None:
         return {}
-    sourced, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id))
+    sourced: list[SourcedRequirement] = []
+    if _organization_has_requirements(db, organization_id):
+        sourced, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id))
+    needed = _from_rules(_project_rule_demands(db, project_id))
+    if needed and _rules_part_on(db, project_id, module_hold.project_hold(db, project_id), sourced):
+        sourced = [*sourced, *needed]
     return _demands_from(sourced, _SOURCE_NAMES)
 
 
@@ -605,20 +834,44 @@ def organization_demands(db: Session, organization_id: uuid.UUID) -> dict[uuid.U
     """`ModuleDemandProvider.for_organization`: every project's demands, from one read of the profiles, the rows and the
     project tree. A project's own rows are the nearest of its chain that has any; whether the organisation lets the project
     define them is not asked, so a refused project's rows are named here and are not applied by the policy."""
-    if not _organization_has_requirements(db, organization_id):
+    return {
+        project_id: demands
+        for project_id, sourced in _organization_sourced(db, organization_id).items()
+        if (demands := _demands_from(sourced, _SOURCE_NAMES))
+    }
+
+
+def _organization_sourced(db: Session, organization_id: uuid.UUID) -> dict[uuid.UUID, list[SourcedRequirement]]:
+    """Every project's stored rows and what its Blocking rules need, with their sources, in a fixed number of reads.
+    Whether the organisation lets a project define rows or rules of its own is not asked. A project with none is absent."""
+    with_rules = _organization_has_blocking_rules(db, organization_id)
+    if not with_rules and not _organization_has_requirements(db, organization_id):
         return {}
+    with registry.memoize_module_state():
+        return _sourced_by_project(db, organization_id, with_rules=with_rules)
+
+
+def _sourced_by_project(
+    db: Session, organization_id: uuid.UUID, *, with_rules: bool,
+) -> dict[uuid.UUID, list[SourcedRequirement]]:
+    """The reading behind `_organization_sourced`, with every project's module state read at once when rules are asked."""
     rows = rows_for_all_profiles(db, organization_id)
     projects, ancestors = ancestors_by_project(db, organization_id)
     blocked = blocked_owners_by_project(db, organization_id)
     owner_names = project_names(db, {p.project_id for p in rows.profiles if p.project_id is not None})
     by_owner = _rows_of_owners(db, [p.id for p in rows.profiles], list(projects))
-    result: dict[uuid.UUID, dict[str, ModuleDemand]] = {}
+    if with_rules:
+        registry.prefetch_project_module_state(db, list(projects))
+    needs = _OrganizationRuleNeeds(db, organization_id, [p.id for p in rows.profiles], list(projects)) if with_rules else None
+    result: dict[uuid.UUID, list[SourcedRequirement]] = {}
     for project_id in projects:
+        applied: list[tuple[GovernanceProfile, str]] = []
         sourced: list[SourcedRequirement] = []
         for profile in rows.profiles:
             outcome = outcome_for(rows, profile, project_id, ancestors[project_id], blocked.get(project_id, ()))
             if outcome.applies:
                 name = display_name(profile, owner_names)
+                applied.append((profile, name))
                 sourced.extend(
                     SourcedRequirement(row, name, outcome is ProfileOutcome.ENFORCED) for row in by_owner.get(profile.id, ())
                 )
@@ -631,10 +884,58 @@ def organization_demands(db: Session, organization_id: uuid.UUID) -> dict[uuid.U
                 sourced.extend(SourcedRequirement(row, label) for row in by_owner[owner])
                 break
             owner = projects[owner].parent_project_id
-        demands = _demands_from(sourced, _SOURCE_NAMES)
-        if demands:
-            result[project_id] = demands
+        if needs is not None:
+            needed = needs.of(project_id, applied, projects)
+            if needed and _rules_part_on(db, project_id, needs.holds.get(project_id), sourced):
+                sourced.extend(needed)
+        if sourced:
+            result[project_id] = sourced
     return result
+
+
+class _OrganizationRuleNeeds:
+    """The Blocking rules of an organisation's profiles and projects, read once, to work out each project's needs from."""
+
+    def __init__(
+        self, db: Session, organization_id: uuid.UUID, profile_ids: Sequence[uuid.UUID], project_ids: Sequence[uuid.UUID],
+    ) -> None:
+        self._db = db
+        self._organization_id = organization_id
+        self.holds = module_hold.organization_holds(db, organization_id)
+        self._by_owner: dict[uuid.UUID, list[GovernanceTraceabilityRule]] = defaultdict(list)
+        model = GovernanceTraceabilityRule
+        for rule in db.scalars(
+            select(model).where(or_(model.profile_id.in_(profile_ids), model.project_id.in_(project_ids)))
+            .order_by(model.sort_order, func.lower(model.name), model.id)
+        ):
+            owner = rule.profile_id if rule.profile_id is not None else rule.project_id
+            if owner is not None:
+                self._by_owner[owner].append(rule)
+        self._hidden = definition_suppression.get_suppressed_ids_by_project(db, project_ids, rules.RULE_KIND)
+
+    def of(
+        self, project_id: uuid.UUID, applied: Sequence[tuple[GovernanceProfile, str]], projects: Mapping[uuid.UUID, Project],
+    ) -> list[SourcedRequirement]:
+        """What the project's Blocking rules need: those of the profiles that apply (`(profile, shown name)`), except one
+        the project has hidden, and its own or its nearest ancestor's."""
+        found: list[tuple[GovernanceTraceabilityRule, str]] = []
+        hidden = self._hidden.get(project_id, frozenset())
+        for profile, name in applied:
+            optional = profile.mode != ProfileMode.ENFORCED.value
+            found.extend(
+                (rule, f"{rule.name} ({name})") for rule in self._by_owner.get(profile.id, ()) if not (optional and rule.id in hidden)
+            )
+        owner: uuid.UUID | None = project_id
+        walked: set[uuid.UUID] = set()
+        while owner is not None and owner in projects and owner not in walked:
+            walked.add(owner)
+            if owner in self._by_owner:
+                suffix = "" if owner == project_id else f" ({projects[owner].name})"
+                found.extend((rule, f"{rule.name}{suffix}") for rule in self._by_owner[owner])
+                break
+            owner = projects[owner].parent_project_id
+        blocking = [(rule, label) for rule, label in found if rule.enabled and rule.level == RuleLevel.REQUIRED.value]
+        return _from_rules(demands_of(self._db, self._organization_id, blocking, _offered)) if blocking else []
 
 
 DEMANDS = ModuleDemandProvider(source_label=SOURCE_LABEL, for_project=project_demands, for_organization=organization_demands)
@@ -663,7 +964,7 @@ def _export(rows: Sequence[ConfigurationRequirement]) -> list[dict[str, Any]]:
             "kind": KIND_CONFIGURATION, "requirement": row.kind, "key": row.key, "sub_component": row.sub_component,
             "level": row.level, "enforcement": row.enforcement, **({"value": row.value} if row.kind == "setting" else {}),
         }
-        for row in sorted(rows, key=_order_key)
+        for row in sorted(rows, key=requirement_key)
     ]
 
 
@@ -708,6 +1009,8 @@ def _import_rows(
             part = None
             mode = "check"
             available = check is not None and _offered(db, organization_id, check[0], check[1].sub_component)
+        elif kind == "type":
+            available = part is not None and len(part) <= record_subtypes.NAME_MAX_LENGTH and _type_available(db, organization_id, key)
         else:
             part = None
             available = key in registry.get_configuration_settings()
@@ -724,10 +1027,10 @@ def _import_rows(
             except HTTPException as error:
                 warn(f"A configuration requirement for {key} was not imported: {error.detail}")
                 continue
-        if _order_key(row) in seen:
+        if requirement_key(row) in seen:
             warn("A repeated configuration requirement was not imported.")
             continue
-        seen.add(_order_key(row))
+        seen.add(requirement_key(row))
         rows.append(row)
     return rows
 
@@ -742,8 +1045,8 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
     if len(entries) != len(rows):
         warn("A configuration requirement entry of an unknown kind was not imported.")
     incoming = _import_rows(db, entries, profile.organization_id, warn, owned_by_profile=True)
-    given = {_order_key(r) for r in incoming}
-    kept = [r for r in profile_rows(db, profile) if _order_key(r) not in given]
+    given = {requirement_key(r) for r in incoming}
+    kept = [r for r in profile_rows(db, profile) if requirement_key(r) not in given]
     _replace(db, profile_id=profile_id, project_id=None, rows=[*kept, *incoming])
 
 
@@ -762,8 +1065,10 @@ def import_project_rows(db: Session, project: Project, rows: Sequence[dict[str, 
 
 
 def row_key(row: Mapping[str, Any]) -> str:
-    """`ProfileContributor.row_key`: a row is identified by its kind, key and part."""
-    return f"{row.get('requirement') or 'module'}|{row.get('key')}|{row.get('sub_component') or '*'}"
+    """`ProfileContributor.row_key`: a row is identified by its kind, key and part (a sub-type's name without case)."""
+    part = str(row.get("sub_component") or "*")
+    kind = row.get("requirement") or "module"
+    return f"{kind}|{row.get('key')}|{part.casefold() if kind == 'type' else part}"
 
 
 def export_project(db: Session, project: Project) -> list[dict[str, Any]]:

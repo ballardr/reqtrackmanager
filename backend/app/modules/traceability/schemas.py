@@ -1475,20 +1475,20 @@ class ConfigurationRequirementIO(BaseModel):
     """One configuration requirement of a policy.
 
     Attributes:
-        kind: `module` (a module, or a part of one, is on), `check` (a registered configuration check passes) or `setting`
-            (a registered project setting holds a value; a profile's rows only).
-        key: The module's registry key, or the namespaced check or setting key.
-        sub_component: For a `module` requirement, the part that must be on; `None` for the whole module, a check and a
-            setting.
+        kind: `module` (a module, or a part of one, is on), `check` (a registered configuration check passes), `setting`
+            (a registered project setting holds a value; a profile's rows only) or `type` (a record type offers a sub-type).
+        key: The module's registry key, the namespaced check or setting key, or for a `type` the record type.
+        sub_component: For a `module` requirement, the part that must be on, `None` for the whole module; for a `type`, the
+            name of the sub-type; `None` for a check and a setting.
         level: `informational`, `warning` or `required` (`required` refuses stage and manual baselines).
-        enforcement: `check` reports a mismatch, `apply` writes the value once, `lock` keeps it and refuses the project's own
-            change; a check takes `check` only.
+        enforcement: `check` reports a mismatch, `apply` writes the value once (switches the module on, adds the
+            sub-type), `lock` keeps it and refuses the project's own change; a check takes `check` only.
         value: For a `setting`, the value required: text, a list of text or a mapping of text, as the setting's type says.
     """
 
-    kind: Literal["module", "check", "setting"]
+    kind: Literal["module", "check", "setting", "type"]
     key: str = Field(max_length=128)
-    sub_component: str | None = Field(default=None, max_length=64)
+    sub_component: str | None = Field(default=None, max_length=128)
     level: Literal["informational", "warning", "required"] = "required"
     enforcement: Literal["check", "apply", "lock"] = "check"
     value: str | list[str] | dict[str, str] | None = None
@@ -1606,7 +1606,7 @@ class ConfigurationResultOut(BaseModel):
         failures: What is missing.
     """
 
-    kind: Literal["module", "check", "setting"]
+    kind: Literal["module", "check", "setting", "type"]
     key: str
     sub_component: str | None = None
     level: str
@@ -1619,13 +1619,50 @@ class ConfigurationResultOut(BaseModel):
     failures: list[ConfigurationFindingOut]
 
 
+class ConfigurationTypeOut(BaseModel):
+    """A record type whose sub-types a requirement may name.
+
+    Attributes:
+        key: The record type.
+        name: Its display name.
+        names: The sub-types there are now; a requirement may name another, which is then added where it applies.
+    """
+
+    key: str
+    name: str
+    names: list[str]
+
+
+class RuleDemandOut(BaseModel):
+    """A module, part or sub-type the traceability rules ask a project to have.
+
+    Attributes:
+        requirement: The row that would ask for the same.
+        name: What it is, as a person reads it.
+        level: `required` (a Blocking rule cannot be met without it, so it is in effect and locked) or `recommended`.
+        rules: The rules that name it.
+        available: Whether the organisation has the module it needs; one it does not have is not in effect.
+        covered: Whether a configuration requirement in effect already names it.
+    """
+
+    requirement: ConfigurationRequirementIO
+    name: str
+    level: Literal["required", "recommended"]
+    rules: list[str]
+    available: bool
+    covered: bool
+
+
 class ProfileConfigurationOut(BaseModel):
-    """A profile's configuration requirements with the modules, checks and settings a row may name."""
+    """A profile's configuration requirements with the modules, checks, settings and record types a row may name, and what
+    its traceability rules ask for."""
 
     rows: list[ConfigurationRequirementIO]
+    rule_demands: list[RuleDemandOut]
     modules: list[ConfigurationModuleOut]
     checks: list[ConfigurationCheckOut]
     settings: list[ConfigurationSettingOut]
+    types: list[ConfigurationTypeOut]
 
 
 class ProjectConfigurationOut(BaseModel):
@@ -1638,6 +1675,7 @@ class ProjectConfigurationOut(BaseModel):
         effective: Every row in effect, with its source.
         results: How each requirement stands now; empty for a caller who may not manage the project's governance, since a
             failure names records.
+        rule_demands: What the traceability rules in effect ask for.
     """
 
     can_manage: bool
@@ -1645,9 +1683,11 @@ class ProjectConfigurationOut(BaseModel):
     inherited_from: str | None
     effective: list[ConfigurationSourcedRowOut]
     results: list[ConfigurationResultOut]
+    rule_demands: list[RuleDemandOut]
     modules: list[ConfigurationModuleOut]
     checks: list[ConfigurationCheckOut]
     settings: list[ConfigurationSettingOut]
+    types: list[ConfigurationTypeOut]
 
 
 class ConfigurationApplyResultOut(BaseModel):

@@ -39,6 +39,10 @@ Design decisions:
   points the baseline or approval stands for (`status.points_of`). The records a baseline or approval holds count as
   approved when a rule asks about the approval of the record at the other end of a link, so a baseline that approves a set
   does not refuse the set for the links its members have to each other.
+- At a move the check judges the rules that refuse a change of status (`refuse_move`), and only those whose chosen states
+  hold the state being entered. The record counts as already in that state, so a rule that applies when a question is
+  completed is judged before the question is completed. The check asks for itself to run at moves (`rules_check_moves`), so
+  such a rule needs no baseline policy.
 - A check only reads and never commits.
 
 Dependencies: `baseline_policy` (the fields to require), `modules.registry` (record tables), `services.approval_policy`
@@ -62,11 +66,11 @@ from app.models.user import User
 from app.modules import registry
 from app.modules.registry import RecordFilters
 from app.modules.seams import BaselineCheckContext, BaselineCheckFailure, BlockingRecord
-from app.modules.traceability import baseline_policy
+from app.modules.traceability import baseline_policy, rules
 from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_KEY
 from app.modules.traceability.enums import RuleLevel, TraceabilityState
 from app.modules.traceability.rule_evaluation import LeafResult
-from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses
+from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses, refuses_move
 from app.services import approval_policy, approval_separation, link_review, record_summaries
 from app.services.rbac import get_effective_project_roles
 from app.services.requirement_types import requirement_subtypes
@@ -257,17 +261,25 @@ def check_traceability_rules(
         One failure per record and Blocking rule it does not meet with links a person authored or confirmed and no approved
         exception covers; empty when every record meets, or is excepted from, every rule that applies to it. A rule enforced
         only at other points (`enforce_at`) is not judged. The records the baseline or approval holds count as approved
-        where a rule asks about the approval of the record at the other end of a link.
+        where a rule asks about the approval of the record at the other end of a link. At a move only the rules that refuse
+        entry to `context.target_state` are judged.
     """
     project = db.get(Project, context.project_id)
     if project is None:
         return []
+    moving = context.kind == "move"
+    target = context.target_state if moving else None
+
+    def refuses_this_move(entry: rules.EffectiveRule) -> bool:
+        return refuses_move(entry, target)
+
     points = points_of(context.kind, automated=context.automated)
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
+        approving = not moving or target in (registry.approved_states(artefact_type) or ())
         found = record_statuses(
-            db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), at=points,
-            assume_approved=record_ids,
+            db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), at=None if moving else points,
+            only=refuses_this_move if moving else None, assume_approved=record_ids if approving else None, assume_status=target,
         )
         failing = [
             (record_id, rule)
@@ -286,6 +298,13 @@ def check_traceability_rules(
                 code=code or "", blockers=_blockers(rule),
             ))
     return failures
+
+
+def rules_check_moves(db: Session, project_id: uuid.UUID) -> bool:
+    """`BaselineCheckProvider.runs_at_moves` for the traceability rules: whether a rule in effect for the project refuses a
+    change of status."""
+    project = db.get(Project, project_id)
+    return project is not None and any(refuses_move(entry) for entry in rules.effective_rules(db, project))
 
 
 def check_links_reviewed(

@@ -83,6 +83,8 @@ class RuleCreate(BaseModel):
     requires: RuleNodeModel
     enforce_at: list[EnforcementPoint] | None = None
     refuse_link: bool = True
+    refuse_move: bool = False
+    refuse_move_states: list[str] | None = None
 
 
 class RuleUpdate(BaseModel):
@@ -99,6 +101,8 @@ class RuleUpdate(BaseModel):
     requires: RuleNodeModel | None = None
     enforce_at: list[EnforcementPoint] | None = None
     refuse_link: bool | None = None
+    refuse_move: bool | None = None
+    refuse_move_states: list[str] | None = None
 
 
 class RuleOut(BaseModel):
@@ -118,6 +122,8 @@ class RuleOut(BaseModel):
     requires: dict[str, Any]
     enforce_at: list[EnforcementPoint] | None
     refuse_link: bool
+    refuse_move: bool
+    refuse_move_states: list[str] | None
     problems: list[str]
     created_at: datetime
     updated_at: datetime
@@ -136,6 +142,7 @@ class EffectiveRuleOut(RuleOut):
         in_effect: False for a rule of the project's own that takes no effect because the organisation does not allow the
             project to define its own; it can only be deleted.
         enforced_at: For a Blocking rule, the baselines and approvals that refuse a record that does not meet it.
+        refuses_moves: Whether a forward change of status is refused in this project for a record that does not meet the rule.
         not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
     """
 
@@ -147,6 +154,7 @@ class EffectiveRuleOut(RuleOut):
     can_hide: bool
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
+    refuses_moves: bool = False
     in_effect: bool = True
 
 
@@ -195,6 +203,8 @@ class RuleTypeOptionOut(BaseModel):
     Attributes:
         available: The module (and sub-component) serving the type is in effect for the owner. An editor offers an
             unavailable type only where a stored definition already names it.
+        move_states: The statuses a record of the type moves forward into, which a rule may check (`refuse_move_states`);
+            empty for a type with no forward change of status.
     """
 
     artefact_type: str
@@ -202,6 +212,7 @@ class RuleTypeOptionOut(BaseModel):
     subtypes: list[str]
     can_be_source: bool
     available: bool
+    move_states: list[RuleChoiceOut] = Field(default_factory=list)
 
 
 class RuleLinkTypeOptionOut(BaseModel):
@@ -338,6 +349,8 @@ class RuleStatusOut(BaseModel):
         enforced_at: For a Blocking rule, where a record that does not meet it is refused.
         not_enforced_reason: For a Blocking rule that refuses nothing, why; null otherwise.
         refuses_links: Whether a link that would break the rule is refused when it is made (a Blocking rule with the option on).
+        refuses_moves: Whether a forward change of status is refused while the record does not meet the rule.
+        refuse_move_states: The labels of the statuses whose entry is checked; null for every forward change.
     """
 
     rule_id: UUID
@@ -349,6 +362,8 @@ class RuleStatusOut(BaseModel):
     enforced_at: list[EnforcementPoint]
     not_enforced_reason: NotEnforcedReason | None
     refuses_links: bool = False
+    refuses_moves: bool = False
+    refuse_move_states: list[str] | None = None
     leaves: list[LeafStatusOut]
     excepted_by: RuleExceptionOut | None = None
 

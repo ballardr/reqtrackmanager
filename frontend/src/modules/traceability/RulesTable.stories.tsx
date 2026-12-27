@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { buildRule, buildRuleOptions } from "./ruleFixtures";
@@ -9,7 +9,7 @@ const meta: Meta<typeof RulesTable> = {
   title: "Modules/Traceability/RulesTable",
   component: RulesTable,
   args: {
-    project: true, ariaLabel: "Traceability rules", options: buildRuleOptions(), rowMenu: () => [], emptyText: "No rule.",
+    project: true, ariaLabel: "Traceability rules", options: buildRuleOptions(), rowMenu: () => [], onOpen: fn(), emptyText: "No rule.",
     rules: [
       buildRule(),
       buildRule({ id: "rule-2", name: "Broken rule", problems: ["The record type is no longer available."], enforced_at: [], not_enforced_reason: "rule_not_active" }),
@@ -32,6 +32,25 @@ export const NarrowsTheRules: Story = {
     await expect(table().getAllByRole("row")).toHaveLength(2);
     await expect(table().getByText("Broken rule")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Choose columns" })).toBeInTheDocument();
+  },
+};
+
+/** The same rules as a diagram, under the same search; choosing an arrow opens its rule. */
+export const ShowsTheRulesAsADiagram: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Diagram" }));
+    await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Choose columns" })).not.toBeInTheDocument();
+    const drawing = within(await canvas.findByRole("group", { name: "Traceability rules diagram" }, { timeout: 15000 }));
+    await waitFor(() => expect(drawing.getAllByLabelText(/^Connection from Requirement/)).toHaveLength(2));
+    await userEvent.type(canvas.getByPlaceholderText(/^Search by/), "broken");
+    await waitFor(() => expect(drawing.getAllByLabelText(/^Connection from Requirement/)).toHaveLength(1));
+    drawing.getByLabelText(/^Connection from Requirement/).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "rule-2" })));
+    await userEvent.click(canvas.getByRole("button", { name: "List" }));
+    await expect(canvas.getByRole("table", { name: "Traceability rules" })).toBeInTheDocument();
   },
 };
 

@@ -22,7 +22,8 @@ export const RULE_PROJECT_ID = "p-1";
 export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOptions {
   return {
     types: [
-      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true, available: true },
+      { artefact_type: "requirement", label: "Requirement", subtypes: ["Stakeholder Requirement", "Project Requirement"], can_be_source: true, available: true,
+        move_states: [{ value: "under_review", label: "Under review" }, { value: "approved", label: "Approved" }] },
       { artefact_type: "requirement_action", label: "Action", subtypes: [], can_be_source: true, available: true },
     ],
     fields: [
@@ -81,9 +82,9 @@ export function buildRule(overrides: Partial<EffectiveRule> = {}): EffectiveRule
     source_type_label: "Requirement", source_subtype: "Project Requirement", level: "required", enabled: true, sort_order: 0,
     applies_when: null,
     requires: { op: "link", link_types: { mode: "any" }, direction: "outgoing", targets: [{ artefact_type: "requirement", subtype: "Stakeholder Requirement" }], min: 1 },
-    enforce_at: null, refuse_link: true,
+    enforce_at: null, refuse_link: true, refuse_move: false, refuse_move_states: null,
     problems: [], created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", source: "project", source_name: null,
-    enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null,
+    enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null, refuses_moves: false,
     ...overrides,
   };
 }

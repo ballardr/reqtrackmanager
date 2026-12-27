@@ -43,7 +43,9 @@ def seed_governance_profiles(
     review reminder 14 days ahead with a 90-day review interval and refuses a stage baseline that holds a requirement
     with no description or one the person taking the baseline may not approve; the Opt-in profile forbids skipping steps
     and makes new stages start in a safety-critical workflow. Its Blocking rule expects every requirement to have a
-    verifying action, refused at approval and at a stage baseline only in a project that chooses the profile. The Enforced
+    verifying action, refused at approval and at a stage baseline only in a project that chooses the profile; a second
+    Blocking rule refuses to complete an Open Question with no Architecture decision linked, and its required setup adds a
+    Safety Requirement type to such a project. The Enforced
     profile expects every Project Requirement to link to a Stakeholder Requirement (a warning) and the Default profile every
     Stakeholder Requirement to link to a Business Requirement (informational).
     The Enforced profile requires the organisation group Safety Assurance (with `checks_runner_id` as its member) as a
@@ -233,6 +235,30 @@ def seed_governance_profiles(
                 "targets": [{"artefact_type": "requirement_action"}],
             },
         },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    # A question of the safety case is completed only once a Decision of the Architecture type is linked to it.
+    web.post(
+        f"{base}/{safety.json()['id']}/rules",
+        json={
+            "name": "Completed questions have an architecture decision",
+            "description": "An Open Question is completed by a decision, so the change to Completed is refused until one is linked.",
+            "source_type": "open_question", "level": "required",
+            "refuse_move": True, "refuse_move_states": ["completed"],
+            "applies_when": {"op": "condition", "field": "status", "operator": "equals", "value": "completed"},
+            "requires": {
+                "op": "link", "min": 1, "link_types": {"mode": "any"},
+                "targets": [{"artefact_type": "decision", "subtype": "Architecture"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    web.put(
+        f"{base}/{safety.json()['id']}/configuration",
+        json={"rows": [{
+            "kind": "type", "key": "requirement", "sub_component": "Safety Requirement", "level": "warning",
+            "enforcement": "apply",
+        }]},
         headers=headers, timeout=30,
     ).raise_for_status()
     web.put(

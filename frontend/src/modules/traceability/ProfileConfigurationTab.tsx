@@ -1,7 +1,7 @@
 /**
  * Module: modules/traceability/ProfileConfigurationTab
  *
- * The Configuration tab of a governance profile: the modules, configuration checks and project settings the profile requires
+ * The Configuration tab of a governance profile: the modules, type names, configuration checks and project settings the profile requires
  * of the projects it applies to, each with a level and, for a module or a setting, what is done beyond reporting.
  *
  * Responsibilities: read the profile's rows and edit them as one settings group with one Save (`SettingsForm`); offer Apply
@@ -74,8 +74,9 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
       <HeadedSection title="Configuration requirements">
         <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
           <ConfigurationSettingsFields
-            rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
-            addRequest={addRequest === "module" || addRequest === "setting" || addRequest === "check" ? addRequest : undefined}
+            rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} types={data.types}
+            demands={data.rule_demands} ownedByProfile
+            addRequest={addRequest === "module" || addRequest === "type" || addRequest === "setting" || addRequest === "check" ? addRequest : undefined}
             extraActions={[...exportItems, ...(!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : [])]}
           />
         </SettingsForm>
@@ -83,7 +84,7 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
       {confirmApply && (
         <ConfirmDialog
           title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}
-          message="Every requirement of this profile that turns a module on or sets a value is applied again to the projects it reaches, replacing a value a project has changed since it was applied."
+          message="Every requirement of this profile that turns a module on, adds a type name or sets a value is applied again to the projects it reaches, replacing a value a project has changed since it was applied."
         />
       )}
     </>

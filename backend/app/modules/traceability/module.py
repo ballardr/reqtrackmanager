@@ -195,14 +195,16 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
 
 
 def _subtype_in_use(db: Session, artefact_type: str, organization_id: UUID, project_id: UUID | None, name: str) -> str | None:
-    """Why a kind of record cannot be renamed or removed: an approval policy or a required field is limited to it.
+    """Why a kind of record cannot be renamed or removed: an approval policy or a required field is limited to it, or a
+    project must offer it.
 
     Returns:
-        The reasons of both policies joined, or `None` when neither names the kind.
+        The reasons joined, or `None` when nothing names the kind.
     """
     reasons = (
         approval_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
         baseline_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
+        configuration_policy.type_lock_message(db, artefact_type, organization_id, project_id, name),
     )
     return " ".join(r for r in reasons if r) or None
 
@@ -295,7 +297,6 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         PolicyResolver(
             seam=GovernanceSeam.CONFIGURATION_REQUIREMENTS, resolve_project=configuration_policy.resolve_project_policy,
-            sub_component=BASELINE_POLICIES,
         ),
         PolicyResolver(
             seam=GovernanceSeam.STAGE_WORKFLOW, resolve_project=stage_workflow_policy.resolve_project_policy,
@@ -325,13 +326,15 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         BaselineCheckProvider(
             key=status.RULES_CHECK_KEY, name="Traceability rules", artefact_types=(),
-            check=baseline_checks.check_traceability_rules, sub_component=TRACEABILITY_RULES,
+            check=baseline_checks.check_traceability_rules, sub_component=TRACEABILITY_RULES, at_moves=True,
+            runs_at_moves=baseline_checks.rules_check_moves,
         ),
     ),
     managed_group_providers=(required_groups.PROVIDER,),
     validate_org_group_deletion=approval_policy.org_group_block_message,
     validate_project_group_deletion=approval_policy.project_group_block_message,
     validate_subtype_removal=_subtype_in_use,
+    validate_subtype_disabling=configuration_policy.type_lock_message,
     hold_provider=hold.PROVIDER,
     module_demands=(configuration_policy.DEMANDS,),
     profile_contributors=(

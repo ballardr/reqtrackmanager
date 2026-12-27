@@ -2,7 +2,8 @@
 Module: services.configuration_enforcement
 
 Puts a project's configuration requirements into effect: writes the value of a setting a governance profile applies or
-locks, switches on a module a profile applies, and refuses the project's own change that would break a lock.
+locks, switches on a module a policy applies, makes the project offer a sub-type a policy names, and refuses the project's
+own change that would break a lock.
 
 Responsibilities:
 - `reconcile_project` / `reconcile_organization`: make each project meet its `apply` and `lock` requirements, writing
@@ -50,14 +51,19 @@ from app.modules.seams import (
     ProjectConfigurationSetting,
 )
 from app.services import configuration_setting_values as values
-from app.services import governance_seams
+from app.services import governance_seams, record_subtypes
 from app.services.audit import log_event
-from app.services.configuration_requirements import module_on
+from app.services.configuration_requirements import module_on, type_home
+from app.services.project_hierarchy import get_descendant_project_ids
 from app.services.rbac import can_manage_project_settings
 
 Outcome = Literal["applied", "unchanged", "skipped", "failed"]
 #: A marker key for a module requirement, which has no setting key of its own.
 _MODULE_MARKER = "module:{key}:{part}"
+#: A marker key for a sub-type requirement.
+_TYPE_MARKER = "type:{key}:{name}"
+#: The order requirements are put into effect: a module first, since a sub-type or a setting may be of that module.
+_KIND_ORDER = {"module": 0, "type": 1}
 
 
 @dataclass(frozen=True)
@@ -150,12 +156,15 @@ def _applied_already(db: Session, project_id: uuid.UUID, key: str, value: Any) -
     return marker is not None and marker.value == value
 
 
-def _record(db: Session, project: Project, actor: User | None, requirement: ConfigurationRequirement) -> None:
-    """Writes the audit event of an application: the requirement's key, enforcement and sources, never its value."""
+def _record(
+    db: Session, project: Project, actor: User | None, requirement: ConfigurationRequirement, **detail: str,
+) -> None:
+    """Writes the audit event of an application: the requirement's key, enforcement and sources and any `detail` given,
+    never a setting's value."""
     log_event(
         db, entity_type="project", entity_id=project.id, action="configuration_applied",
         actor_id=None if actor is None else actor.id, organization_id=project.organization_id, project_id=project.id,
-        detail={"key": requirement.key, "enforcement": requirement.enforcement, "sources": list(requirement.sources)},
+        detail={"key": requirement.key, "enforcement": requirement.enforcement, "sources": list(requirement.sources), **detail},
     )
 
 
@@ -222,6 +231,33 @@ def _enforce_module(
     return EnforcementResult(project.id, requirement.key, "applied" if changed else "unchanged")
 
 
+def _enforce_type(
+    db: Session, project: Project, actor: User | None, requirement: ConfigurationRequirement, *, reapply: bool,
+) -> EnforcementResult:
+    """Makes the project offer the sub-type a requirement names: once for `apply`, whenever it does not for `lock`."""
+    name = requirement.sub_component or ""
+    home = type_home(requirement.key)
+    if not record_subtypes.has_list(requirement.key):
+        return EnforcementResult(project.id, requirement.key, "skipped", "No module provides this record type's types.")
+    if home is not None and not module_on(db, project.id, *home):
+        label = registry.get_artefact_type_label(requirement.key)
+        return EnforcementResult(project.id, requirement.key, "skipped", f"{label} is not enabled in this project.")
+    marker_key = _TYPE_MARKER.format(key=requirement.key, name=name.casefold())
+    if requirement.enforcement == "apply" and not reapply and _applied_already(db, project.id, marker_key, True):
+        return EnforcementResult(project.id, requirement.key, "unchanged")
+    try:
+        with db.begin_nested():
+            outcome = record_subtypes.ensure(db, project, requirement.key, name)
+    except ValueError as error:
+        return EnforcementResult(project.id, requirement.key, "failed", str(error))
+    if requirement.enforcement == "apply":
+        _remember(db, project.id, marker_key, True)
+    if outcome == "unchanged":
+        return EnforcementResult(project.id, requirement.key, "unchanged")
+    _record(db, project, actor, requirement, type=name, change=outcome)
+    return EnforcementResult(project.id, requirement.key, "applied")
+
+
 def reconcile_project(
     db: Session, project: Project, *, actor: User | None, reapply: Collection[str] | Literal["all"] | None = None,
 ) -> list[EnforcementResult]:
@@ -236,7 +272,7 @@ def reconcile_project(
             every source, `None` to honour the markers.
 
     Returns:
-        One result per requirement acted on, modules first, then settings by key; empty when nothing is to be enforced.
+        One result per requirement acted on, modules first, then sub-types, then settings by key; empty when nothing is to be enforced.
     """
     pending = [r for r in requirements_of(db, project.id) if r.enforcement in ("apply", "lock")]
     if not pending:
@@ -247,10 +283,12 @@ def reconcile_project(
             for r in pending
         ]
     results: list[EnforcementResult] = []
-    for requirement in sorted(pending, key=lambda r: (r.kind != "module", r.key, r.sub_component or "")):
+    for requirement in sorted(pending, key=lambda r: (_KIND_ORDER.get(r.kind, 2), r.key, r.sub_component or "")):
         again = reapply == "all" or (reapply is not None and bool(set(requirement.sources) & set(reapply)))
         if requirement.kind == "module":
             results.append(_enforce_module(db, project, actor, requirement, reapply=again))
+        elif requirement.kind == "type":
+            results.append(_enforce_type(db, project, actor, requirement, reapply=again))
         elif requirement.kind == "setting":
             results.append(_enforce_setting(db, project, actor, requirement, reapply=again))
     return results
@@ -259,9 +297,12 @@ def reconcile_project(
 def reconcile_organization(
     db: Session, organization_id: uuid.UUID, *, actor: User | None, reapply: Collection[str] | Literal["all"] | None = None,
 ) -> list[EnforcementResult]:
-    """`reconcile_project` for every project of the organisation, archived ones included, in id order."""
+    """`reconcile_project` for every project of the organisation, archived ones included, a parent before the
+    projects nested in it, so a nested project that follows its parent's list of sub-types is served by the parent's."""
     db.flush()
-    projects = db.scalars(select(Project).where(Project.organization_id == organization_id).order_by(Project.id)).all()
+    projects = _parents_first(db.scalars(
+        select(Project).where(Project.organization_id == organization_id).order_by(Project.id)
+    ).all())
     results: list[EnforcementResult] = []
     for project in projects:
         results.extend(reconcile_project(db, project, actor=actor, reapply=reapply))
@@ -271,6 +312,30 @@ def reconcile_organization(
 def sync_project(db: Session, project: Project, *, actor: User | None) -> None:
     """Reconciles one project after a change to it, in the caller's transaction."""
     reconcile_project(db, project, actor=actor)
+
+
+def _parents_first(projects: Sequence[Project]) -> list[Project]:
+    """`projects` ordered by how deep each is nested, in the order given within a depth (cycle-safe)."""
+    parents = {p.id: p.parent_project_id for p in projects}
+
+    def depth(project: Project) -> int:
+        seen = {project.id}
+        parent = project.parent_project_id
+        while parent is not None and parent in parents and parent not in seen:
+            seen.add(parent)
+            parent = parents[parent]
+        return len(seen)
+
+    return sorted(projects, key=depth)
+
+
+def sync_project_tree(db: Session, project: Project, *, actor: User | None) -> None:
+    """`sync_project` for the project and then every project nested in it, for a change its nested projects follow."""
+    db.flush()
+    nested = get_descendant_project_ids(db, project.id)
+    below = db.scalars(select(Project).where(Project.id.in_(nested)).order_by(Project.id)).all() if nested else []
+    for each in [project, *_parents_first(below)]:
+        sync_project(db, each, actor=actor)
 
 
 def sync_organization(db: Session, organization_id: uuid.UUID, *, actor: User | None) -> None:

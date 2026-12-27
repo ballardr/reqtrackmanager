@@ -3860,6 +3860,8 @@ class ModuleDefinition:
             whose settings name a sub-type can refuse while it does. `project_id` is `None` for a change to the
             organisation's list and the project for a change to its own. Returns a block message (the endpoint answers
             409) or `None` (`run_subtype_removal_hooks`).
+        validate_subtype_disabling: Optional hook of the same shape run before a sub-type is disabled, for a module whose
+            policy requires a project to offer it (`run_subtype_disabling_hooks`).
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -4131,6 +4133,7 @@ class ModuleDefinition:
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_subtype_removal: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
+    validate_subtype_disabling: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -4810,6 +4813,44 @@ def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> 
         sources, with_required_sub_components(definition, own.sub_components | demand.sub_components),
         own.source_label if own.source_label == demand.source_label else None,
     )
+
+
+def is_on_with_hold(
+    db: Session, project_id: uuid.UUID, module_key: str, subcomponent_key: str, hold: ModuleHold | None,
+) -> bool:
+    """`is_module_subcomponent_enabled` for a caller that already knows what keeps the module on. It never asks for the
+    holds or demands on a module, so a provider of them may call it.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+        module_key: The module's registry key.
+        subcomponent_key: The sub-component's declared key.
+        hold: What keeps the module on in the project, or `None`.
+
+    Returns:
+        Whether the sub-component, everything it requires and the module are on.
+    """
+    from app.services.rbac import _project_organization_id
+
+    organization_id = _project_organization_id(db, project_id)
+    definition = get_module(module_key)
+    if organization_id is None or definition is None or not is_module_enabled(db, organization_id, module_key):
+        return False
+    override = _project_module_rows(db, project_id).get(module_key)
+    own = override.enabled if override is not None else resolve_default_project_enabled(db, organization_id, module_key)
+    if not own and hold is None:
+        return False
+    held = frozenset() if hold is None else with_required_sub_components(definition, hold.sub_components)
+    rows = _project_subcomponent_rows(db, project_id)
+    for key in with_required_sub_components(definition, {subcomponent_key}) or {subcomponent_key}:
+        state = resolve_org_subcomponent_state(db, organization_id, module_key, key)
+        if state is None or not state[0]:
+            return False
+        row = rows.get((module_key, key))
+        if not (row.enabled if row is not None else state[1]) and key not in held:
+            return False
+    return True
 
 
 def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
@@ -5570,6 +5611,20 @@ def run_subtype_removal_hooks(
         if definition.validate_subtype_removal is None:
             continue
         message = definition.validate_subtype_removal(db, artefact_type, organization_id, project_id, name)
+        if message is not None:
+            return message
+    return None
+
+
+def run_subtype_disabling_hooks(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """`run_subtype_removal_hooks` for disabling a sub-type: calls every registered module's `validate_subtype_disabling`
+    hook and returns the first block message, or `None` if every module allows it."""
+    for definition in get_module_registry().values():
+        if definition.validate_subtype_disabling is None:
+            continue
+        message = definition.validate_subtype_disabling(db, artefact_type, organization_id, project_id, name)
         if message is not None:
             return message
     return None

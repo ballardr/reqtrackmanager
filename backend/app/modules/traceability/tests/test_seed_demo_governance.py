@@ -106,3 +106,15 @@ def test_a_group_may_also_approve_requirements_of_one_type(seeded):
     requirement = next(t for t in approval["types"] if t["artefact_type"] == "requirement")
     assert [s["subtype"] for s in requirement["subtypes"]] == ["Business Requirement"]
     assert requirement["subtypes"][0]["effective"][0]["group"]["name"] == "Safety Assurance"
+
+
+def test_the_safety_case_refuses_to_complete_a_question_and_adds_a_requirement_type(seeded):
+    base = f"/api/v1/orgs/{seeded['org']['id']}/modules/traceability/profiles"
+    safety = next(p for p in _get(seeded, base) if p["name"] == "Safety case")
+    rules = _get(seeded, f"{base}/{safety['id']}/rules")
+    refusing = [(r["source_type"], r["refuse_move_states"]) for r in rules if r["refuse_move"]]
+    assert refusing == [("open_question", ["completed"])]
+    rows = _get(seeded, f"{base}/{safety['id']}/configuration")["rows"]
+    assert [(r["kind"], r["key"], r["sub_component"], r["enforcement"]) for r in rows] == [
+        ("type", "requirement", "Safety Requirement", "apply"),
+    ]

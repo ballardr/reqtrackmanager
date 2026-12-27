@@ -1131,11 +1131,12 @@ export const CONFIGURATION_LEVELS: readonly ConfigurationLevel[] = ["information
 export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = RULE_LEVEL_LABEL;
 
 /** What a configuration requirement is about. */
-export type RequirementKind = "module" | "check" | "setting";
+export type RequirementKind = "module" | "type" | "check" | "setting";
 
 /** The title of the dialog that adds each kind, also the rows of the Add requirement menu, in menu order. */
 export const ADD_REQUIREMENT_TITLE: Record<RequirementKind, string> = {
   module: "Require a module",
+  type: "Require a type name",
   setting: "Require a setting value",
   check: "Require a check to pass",
 };
@@ -1153,6 +1154,13 @@ export const MODULE_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> 
   lock: "Turn on and lock",
 };
 
+/** What each enforcement is called for a type name: a name is added to its record type's list. */
+export const TYPE_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Add once",
+  lock: "Add and lock",
+};
+
 /** What each enforcement is called for a setting: a value is set. */
 export const SETTING_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
   check: "Report only",
@@ -1165,19 +1173,23 @@ export const SETTING_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string>
  * @param enforcement What is done beyond reporting a mismatch.
  * @returns The enforcement's name for that kind of requirement.
  */
-export function enforcementLabel(kind: "module" | "check" | "setting", enforcement: ConfigurationEnforcement): string {
-  return (kind === "setting" ? SETTING_ENFORCEMENT_LABEL : MODULE_ENFORCEMENT_LABEL)[enforcement];
+export function enforcementLabel(kind: RequirementKind, enforcement: ConfigurationEnforcement): string {
+  if (kind === "setting") return SETTING_ENFORCEMENT_LABEL[enforcement];
+  return (kind === "type" ? TYPE_ENFORCEMENT_LABEL : MODULE_ENFORCEMENT_LABEL)[enforcement];
 }
 
 /** The value a setting requirement asks for: text for a choice, a list for a set, a mapping of text for a mapping. */
 export type ConfigurationValue = string | string[] | Record<string, string>;
 
-/** One configuration requirement: a module (or a part of one) is on, a registered configuration check passes, or a registered setting holds a value. */
+/**
+ * One configuration requirement: a module (or a part of one) is on, a record type offers a type name, a registered
+ * configuration check passes, or a registered setting holds a value.
+ */
 export interface ConfigurationRequirement {
-  kind: "module" | "check" | "setting";
-  /** The module's key, or the namespaced check or setting key. */
+  kind: RequirementKind;
+  /** The module's key, the record type, or the namespaced check or setting key. */
   key: string;
-  /** For a module row, the part that must be on; `null` for the whole module, a check and a setting. */
+  /** For a module row, the part that must be on (`null` for the whole module); for a type row, the name; else `null`. */
   sub_component: string | null;
   level: ConfigurationLevel;
   /** `check` reports a mismatch, `apply` writes the value once, `lock` keeps it and refuses the project's own change. */
@@ -1231,8 +1243,32 @@ export interface ConfigurationSetting {
   check_only_reason: string | null;
 }
 
+/** A record type whose list of types a requirement may name an entry of. */
+export interface ConfigurationType {
+  key: string;
+  name: string;
+  /** The names there are now; a requirement may give another. */
+  names: string[];
+}
+
+/** A module, a part of one or a type name the traceability rules ask for. */
+export interface RuleDemand {
+  requirement: ConfigurationRequirement;
+  name: string;
+  /** `required`: a Blocking rule cannot be met without it, so it is in effect and locked. */
+  level: "required" | "recommended";
+  /** The names of the rules that ask for it. */
+  rules: string[];
+  /** Whether the organisation has the module it needs. */
+  available: boolean;
+  /** Whether a stored requirement already names it. */
+  covered: boolean;
+}
+
 export interface ProfileConfiguration {
   rows: ConfigurationRequirement[];
+  rule_demands: RuleDemand[];
+  types: ConfigurationType[];
   modules: ConfigurationModule[];
   checks: ConfigurationCheck[];
   settings: ConfigurationSetting[];
@@ -1273,7 +1309,7 @@ export interface ConfigurationFinding {
 }
 
 export interface ConfigurationResult {
-  kind: "module" | "check" | "setting";
+  kind: RequirementKind;
   key: string;
   sub_component: string | null;
   level: ConfigurationLevel;
@@ -1293,6 +1329,9 @@ export interface ProjectConfiguration {
   own: ConfigurationRequirement[] | null;
   inherited_from: string | null;
   effective: ConfigurationSourcedRow[];
+  /** What the traceability rules in effect ask for. */
+  rule_demands: RuleDemand[];
+  types: ConfigurationType[];
   /** How each requirement stands now; empty for a reader who may not manage the project's governance. */
   results: ConfigurationResult[];
   modules: ConfigurationModule[];

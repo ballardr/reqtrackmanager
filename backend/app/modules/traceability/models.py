@@ -453,7 +453,7 @@ class GovernanceLinkReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Bas
 
 class GovernanceConfigurationRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """One thing a profile or a project requires of a project's configuration: a module (or a part of one) switched on, a
-    registered configuration check passing, or a registered project setting holding a value.
+    registered configuration check passing, a registered project setting holding a value, or a sub-type offered.
 
     One row per `(owner, kind, key, part)`. A policy only tightens: the rows of every applicable profile and of the
     project's own policy are all kept (`modules.traceability.configuration_requirements`).
@@ -461,16 +461,17 @@ class GovernanceConfigurationRequirement(UUIDPKMixin, TimestampMixin, RequestCac
     Attributes:
         profile_id: The owning profile, or `None` for a project's own policy.
         project_id: The owning project, or `None` for a profile's policy.
-        kind: `module`, `check` or `setting`.
-        key: The module's registry key, or the namespaced configuration check or setting key (`<module key>:<key>`).
-        sub_component: For a `module` row, the part of the module that must be on; `None` for the module as a whole and
-            for a `check` row.
+        kind: `module`, `check`, `setting` or `type`.
+        key: The module's registry key, the namespaced configuration check or setting key (`<module key>:<key>`), or for a
+            `type` row the record type.
+        sub_component: For a `module` row, the part of the module that must be on, `None` for the module as a whole; for a
+            `type` row, the name of the sub-type; `None` for the other kinds.
         level: `informational`, `warning` or `required` (the words of a traceability rule's level). `required` refuses
             stage and manual baselines.
         value: For a `setting` row, the required value (a string, a list or a mapping), `None` for the other kinds.
         enforcement: `check` (report a mismatch), `apply` (write the value once) or `lock` (keep it and refuse the
-            project's own change). A `setting` row only; a `module` row set to `lock` keeps the module on, as an Enforced
-            profile's does.
+            project's own change). A `module` row set to `lock` keeps the module on, as an Enforced profile's does; a
+            `type` row set to `lock` keeps the sub-type in the project's list.
     """
 
     __tablename__ = "governance_configuration_requirements"
@@ -494,7 +495,7 @@ class GovernanceConfigurationRequirement(UUIDPKMixin, TimestampMixin, RequestCac
     )
     kind: Mapped[str] = mapped_column(String(16))
     key: Mapped[str] = mapped_column(String(128))
-    sub_component: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sub_component: Mapped[str | None] = mapped_column(String(128), nullable=True)
     level: Mapped[str] = mapped_column(String(16), default="required", server_default="required")
     value: Mapped[Any] = mapped_column(JSONB, nullable=True)
     enforcement: Mapped[str] = mapped_column(String(8), default="check", server_default="check")
@@ -632,6 +633,9 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
             point the project's baseline policy enables.
         refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Blocking rule
             only, `link_guard`). A rule created through the API takes `True` unless it says otherwise.
+        refuse_move: Whether a record's move forward on its state path is refused while the record does not meet the rule (a
+            Blocking rule only), whatever the baseline policy runs.
+        refuse_move_states: The states whose entry `refuse_move` checks, or `None` for every forward move.
     """
 
     __tablename__ = "governance_traceability_rules"
@@ -662,6 +666,8 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
     enforce_at: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     refuse_link: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    refuse_move: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    refuse_move_states: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, RequestCached, Base):

@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21m are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21u are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-65 / 72 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21r built; 21s to 21u recorded, not started). Next after the review closes: Phase 22.
+68 / 72 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21u built). Next after the review closes: Phase 22.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -76,9 +76,9 @@
 | 21p | Review finding 15: the organisation Governance Profiles card has a heading, like every other settings card | R15 | [x] |
 | 21q | Review finding 16: the Exempt projects list of Project policies, and every other long list on a governance page, has search and filters | R16 | [x] |
 | 21r | Review finding 17: a governance profile tab with an empty table draws its buttons in one row with the heading, and an empty table offers no column chooser | R17 | [x] |
-| 21s | Review finding 18: a governance profile's rules can be read as a diagram of record types, to check a policy drawn on paper against what is configured | R18 | [ ] |
-| 21t | Review finding 19: a profile's traceability rules and its required setup are linked: a rule names the modules and sub-types it needs, and the profile can require them | R19 | [ ] |
-| 21u | Review finding 20: a Blocking traceability rule can refuse a status move (an Open Question cannot be completed until a Decision resolves it) | R20 | [ ] |
+| 21s | Review finding 18: a governance profile's rules can be read as a diagram of record types, to check a policy drawn on paper against what is configured | R18 | [x] |
+| 21t | Review finding 19: a profile's traceability rules and its required setup are linked: a rule names the modules and sub-types it needs, and the profile can require them | R19 | [x] |
+| 21u | Review finding 20: a Blocking traceability rule can refuse a status move (an Open Question cannot be completed until a Decision resolves it) | R20 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -814,6 +814,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21s. Review finding 18: a profile's rules read as a diagram (R18)
 
+- **Done 2026-12-27:** see `docs/decisions.md` ("Phases 21s to 21u"), with the result of each rule of the drawn policy. The questions below were answered by the user the same day.
 - **Origin (user, 2026-12-26):** the user drew a traceability policy as boxes (record types, some narrowed by sub-type), "Requires" and "Recommends" arrows, "ONE OF" alternatives and one condition on a status (a completed Open Question), and asked whether the product could implement it as it stands. That question is answered by the capability check below. The diagram view is not what was asked for; the user then said they like it, because a diagram is how they think about a policy, and asked for the phase to stay (**Decided by: User**, on the direction).
 - **Capability check (read from the code, not yet run):** the rule engine expresses every element, so no engine change is needed:
   - A box with a sub-type (Decision type Product, Requirement type Business, Strategy type Product, Decision type Architecture): `applies_when` condition `subtype` on the source, and `RuleTargetModel.subtype` on a target. Requirement, Decision and Strategy register sub-type resolvers, and an organisation profile offers the organisation's names (`rule_fields.subtype_options`). The architecture module's diagram, state machine diagram and the other record types (Persona, Stakeholder, Engagement, Pain Point, Enhancement Request, Open Question) are linkable record types a rule can name.
@@ -830,6 +831,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21t. Review finding 19: rules and required setup are linked (R19)
 
+- **Done 2026-12-27:** see `docs/decisions.md` ("Phases 21s to 21u"). A Blocking rule requires and enforces, a lower one recommends, for profiles and projects alike.
 - **Finding (user, 2026-12-26, on the drawn policy of 21s):** a policy that names record types and sub-types depends on the project's configuration, so a profile's traceability rules and its forced project configuration (Required setup) must be linked.
 - **What the code does today (read, not run):**
   - Required setup (`configuration_policy.py`) can require a module or one of its parts on, a configuration check to pass and a setting to hold a value. Its module demands (`ModuleDefinition.module_demands`) come only from those rows.
@@ -845,6 +847,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21u. Review finding 20: a Blocking rule can refuse a status move (R20)
 
+- **Done 2026-12-27:** see `docs/decisions.md` ("Phases 21s to 21u"). An option of each rule, for any forward change or chosen states.
 - **Finding (user, 2026-12-26):** asked whether an Open Question can be made unable to complete until a Decision exists.
 - **What the code does today (read, not run):** no. A Blocking rule refuses at four enforcement points only (`EnforcementPoint`: stage baseline, manual baseline, manual approval, automated approval) and a link that exceeds a maximum (`link_guard`). Open Question has no approval step, so its move to Completed is refused by nothing a rule can express; a rule "applies when status is Completed" only reports the record afterwards. The baseline policy does have a move kind (`BaselinePolicy.applies_to_moves`, `BaselineCheckProvider.at_moves`) that runs a check when a record moves forward on its state path, and Required fields and Links to review use it, but the Traceability rules check (`baseline_checks.check_traceability_rules`) does not.
 - **Proposed change (Decided by: Agent, to confirm with the user):**
@@ -858,6 +861,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 
 - **Why:** documentation describes the behaviour after [R], so it is written once.
+- **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools gained fields after the Phase 20 check (`refuse_move`, `refuse_move_states`, a requirement of kind `type`, `rule_demands`) and are exercised again with a fresh AI session.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 
 ### Phase 23. Security review

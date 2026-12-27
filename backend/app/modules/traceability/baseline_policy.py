@@ -59,13 +59,14 @@ from app.modules.seams import BaselinePolicy
 from app.modules.traceability import link_review_policy, rule_fields
 from app.modules.traceability._shared import BASELINE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_CHECK
-from app.modules.traceability.enums import ApprovalCheckMode
+from app.modules.traceability.enums import ApprovalCheckMode, RuleLevel
 from app.modules.traceability.models import (
     GovernanceBaselineCheck,
     GovernanceBaselinePolicy,
     GovernanceBaselineRequiredField,
     GovernanceLinkReviewPolicy,
     GovernanceProfile,
+    GovernanceTraceabilityRule,
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import governance_seams, lifecycles, project_definitions
@@ -625,7 +626,8 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
         scope: `move` asks about a record moving forward; any other scope is always answered `True`.
 
     Returns:
-        `False` when no policy of the organisation applies to moves, so the engine skips resolving it; `True` otherwise.
+        `False` when no policy of the organisation applies to moves and none of its traceability rules refuses one, so the
+        engine skips resolving either; `True` otherwise.
     """
     if scope != "move":
         return True
@@ -650,7 +652,19 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
             or_(GovernanceProfile.organization_id == organization_id, owner_baseline.organization_id == organization_id),
         )
     )
-    return bool(db.scalar(select(or_(link_review_rows.exists(), baseline_rows.exists()))))
+    owner_rule = aliased(Project)
+    rule_rows = (
+        select(GovernanceTraceabilityRule.id)
+        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceTraceabilityRule.profile_id)
+        .outerjoin(owner_rule, owner_rule.id == GovernanceTraceabilityRule.project_id)
+        .where(
+            GovernanceTraceabilityRule.refuse_move.is_(True),
+            GovernanceTraceabilityRule.enabled.is_(True),
+            GovernanceTraceabilityRule.level == RuleLevel.REQUIRED.value,
+            or_(GovernanceProfile.organization_id == organization_id, owner_rule.organization_id == organization_id),
+        )
+    )
+    return bool(db.scalar(select(or_(link_review_rows.exists(), baseline_rows.exists(), rule_rows.exists()))))
 
 
 def resolve_project_policy(db: Session, project_id: uuid.UUID) -> BaselinePolicy | None:

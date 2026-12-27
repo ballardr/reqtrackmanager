@@ -133,6 +133,19 @@ def _statuses(db: Session, project_id: uuid.UUID, artefact_type: str, ids: Seque
     return {record_id: [summary.status] for record_id, summary in found.items() if summary.status}
 
 
+def lifecycle_states(artefact_type: str) -> list[RuleConditionChoice]:
+    """Every state of a type's lifecycle as key and formal label: the path in order, then the states off it; empty for a type
+    with no registered lifecycle."""
+    found = registry.get_lifecycles().get(artefact_type)
+    if found is None:
+        return []
+    definition = found[1]
+    keys = [*definition.path, *definition.labels]
+    for source, targets in definition.transitions.items():
+        keys.extend([source, *sorted(targets)])
+    return [RuleConditionChoice(state, definition.labels.get(state, state)) for state in dict.fromkeys(keys)]
+
+
 def status_options(db: Session, project_id: uuid.UUID | None, artefact_type: str) -> Sequence[RuleConditionChoice]:
     """The states a record of `artefact_type` can be in, as the keys a rule stores with their formal labels.
 
@@ -144,14 +157,7 @@ def status_options(db: Session, project_id: uuid.UUID | None, artefact_type: str
     Returns:
         One choice per state in path order, then the states off the path; empty for a type with no registered lifecycle.
     """
-    found = registry.get_lifecycles().get(artefact_type)
-    if found is None:
-        return []
-    definition = found[1]
-    keys = [*definition.path, *definition.labels]
-    for source, targets in definition.transitions.items():
-        keys.extend([source, *sorted(targets)])
-    return [RuleConditionChoice(state, definition.labels.get(state, state)) for state in dict.fromkeys(keys)]
+    return lifecycle_states(artefact_type)
 
 
 FIELDS: tuple[RuleConditionField, ...] = (

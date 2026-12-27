@@ -12,7 +12,8 @@ Responsibilities:
 Design decisions:
 - Traceability computes and never blocks. A Blocking rule refuses a baseline or an approval only through the baseline
   policy that enables the module's check (`baseline_checks`), and anywhere it does not, it says so with the reason rather
-  than reading as enforced.
+  than reading as enforced. A rule that refuses a change of status (`refuse_move`) does so on its own setting, with no
+  baseline policy.
 - A rule a record does not meet and an approved exception covers is `excepted`, never `met`, so a waiver reads apart from
   real coverage (`exception_cover`).
 - A record is `incomplete` when any applying rule is unmet, else `inherited` when any is met only through carried-over
@@ -65,11 +66,13 @@ class Enforcement:
 
     Attributes:
         points: The baselines and approvals that run the traceability check and can hold the rule's record type.
-        reason: Why it refuses nothing, `None` when `points` is not empty.
+        moves: A forward change of status is refused too.
+        reason: Why it refuses nothing, `None` when `points` is not empty or `moves` is true.
     """
 
     points: tuple[EnforcementPoint, ...] = ()
     reason: NotEnforcedReason | None = None
+    moves: bool = False
 
 
 @dataclass(frozen=True)
@@ -134,9 +137,22 @@ def rule_runs_at(rule: GovernanceTraceabilityRule, points: Collection[Enforcemen
     return rule.enforce_at is None or any(point.value in rule.enforce_at for point in points)
 
 
+def refuses_move(entry: rules.EffectiveRule, target_state: str | None = None) -> bool:
+    """Whether a rule in effect refuses a forward change of status: active, Blocking and with the option on.
+
+    Args:
+        entry: The rule in effect.
+        target_state: The state being entered; `None` asks about any forward move.
+    """
+    rule = entry.rule
+    if not (entry.active and rule.refuse_move and rule.level == RuleLevel.REQUIRED.value):
+        return False
+    return target_state is None or rule.refuse_move_states is None or target_state in rule.refuse_move_states
+
+
 def points_of(kind: core_baseline.BaselineKindName, *, automated: bool = False) -> frozenset[EnforcementPoint]:
     """The enforcement points a baseline or approval of `kind` stands for. A stage baseline taken by the review deadline is
-    both a stage baseline and an automated approval; a move along a state path has no point of its own."""
+    both a stage baseline and an automated approval; a move along a state path is no point (`refuses_move` decides it)."""
     if kind == "approval":
         return frozenset({EnforcementPoint.MANUAL_APPROVAL})
     if kind == "manual":
@@ -163,7 +179,7 @@ def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
     viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
     at: Collection[EnforcementPoint] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
-    only: Callable[[rules.EffectiveRule], bool] | None = None,
+    only: Callable[[rules.EffectiveRule], bool] | None = None, assume_status: str | None = None,
 ) -> TypeStatus:
     """The traceability status of a project's records of one type.
 
@@ -180,6 +196,8 @@ def record_statuses(
         assume_approved: Records, by type, that count as approved wherever a rule asks about the approval of the record at
             the other end of a link: the set an approval or a baseline is approving.
         only: Evaluate only the rules this accepts; `None` for every rule.
+        assume_status: The state the records count as holding where a rule asks for their status (the state a move takes
+            them to); `None` for the state they hold.
 
     Returns:
         A status per record, and the names of the type's rules that could not be evaluated.
@@ -205,7 +223,7 @@ def record_statuses(
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
         view = cross_project.view_for(db, project, viewer_id) if applying else None
         for rule_id, entry in applying.items():
-            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved)
+            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved, assume_status=assume_status)
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue
@@ -242,10 +260,16 @@ class EnforcementContext:
             return Enforcement(reason=NotEnforcedReason.RULE_NOT_ACTIVE)
         if not self.cross_project_on and rules.needs_cross_project(entry.rule):
             return Enforcement(reason=NotEnforcedReason.CROSS_PROJECT_OFF)
+        moves = refuses_move(entry)
+        points, reason = self._baseline_points(entry)
+        return Enforcement(points, None if moves else reason, moves)
+
+    def _baseline_points(self, entry: rules.EffectiveRule) -> tuple[tuple[EnforcementPoint, ...], NotEnforcedReason | None]:
+        """The baselines and approvals that judge an active Blocking rule, or why none does."""
         if not self.baseline_policies_on:
-            return Enforcement(reason=NotEnforcedReason.BASELINE_POLICIES_OFF)
+            return (), NotEnforcedReason.BASELINE_POLICIES_OFF
         if not self.running:
-            return Enforcement(reason=NotEnforcedReason.CHECK_NOT_ENABLED)
+            return (), NotEnforcedReason.CHECK_NOT_ENABLED
         source = entry.rule.source_type
         points = tuple(
             point for point in EnforcementPoint
@@ -253,9 +277,9 @@ class EnforcementContext:
             and source in (self.approval_types if point == EnforcementPoint.MANUAL_APPROVAL else self.baseline_types)
         )
         if not points:
-            return Enforcement(reason=NotEnforcedReason.TYPE_NOT_COVERED)
+            return (), NotEnforcedReason.TYPE_NOT_COVERED
         chosen = tuple(point for point in points if rule_runs_at(entry.rule, (point,)))
-        return Enforcement(chosen) if chosen else Enforcement(reason=NotEnforcedReason.RULE_POINTS_NOT_RUNNING)
+        return (chosen, None) if chosen else ((), NotEnforcedReason.RULE_POINTS_NOT_RUNNING)
 
 
 def enforcement_for(db: Session, project: Project) -> EnforcementContext:

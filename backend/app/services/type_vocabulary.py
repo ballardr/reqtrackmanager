@@ -14,7 +14,8 @@ Design decisions:
   project stops using one or it is disabled.
 - A vocabulary that classifies the records of a registered type (`subtype_of`) refuses to rename, delete or hide a type
   another module's settings name (an approval policy limited to one type), through
-  `registry.run_subtype_removal_hooks`, so the name never dangles. Disabling keeps the name and is allowed.
+  `registry.run_subtype_removal_hooks`, so the name never dangles. Disabling keeps the name and is
+  allowed unless a policy requires the project to offer the type (`registry.run_subtype_disabling_hooks`).
 - `EffectiveType.id` is an organisation type id or a project type row id; `get_or_create_project_type` resolves either,
   creating a passthrough row on first selection.
 - A project can hide an organisation type (`hide_org_type`, a `definition_suppression` tombstone) and restore it. Hidden
@@ -32,7 +33,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.services import definition_suppression
+from app.models.project import Project
+from app.services import definition_suppression, record_subtypes
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
@@ -115,6 +117,32 @@ class TypeVocabulary:
         self._org_type_in_use = org_type_in_use
         self._project_type_in_use = project_type_in_use
         definition_suppression.register_definition_kind(kind)
+        if subtype_of is not None:
+            record_subtypes.register(subtype_of, self)
+
+    def offered(self, db: Session, project: Project) -> list[str]:
+        """`record_subtypes.SubtypeList.offered`: the enabled entries of the project's effective list."""
+        return [e.name for e in self.resolve_effective(db, project.id, project.organization_id) if e.is_enabled]
+
+    def ensure(self, db: Session, project: Project, name: str) -> record_subtypes.EnsureOutcome:
+        """`record_subtypes.SubtypeList.ensure`: enables the entry called `name`, else restores the hidden organisation
+        entry, else adds an entry of the project's own."""
+        self.materialize_inherited(db, project.id)
+        for entry in self.resolve_effective(db, project.id, project.organization_id):
+            if record_subtypes.same_name(entry.name, name):
+                row = self.get_or_create_project_type(db, project.id, project.organization_id, entry.id)
+                self.set_override(db, row, is_enabled=True)
+                return "enabled"
+        hidden = {
+            t.id for t in self.list_hidden(db, project.id, project.organization_id)
+            if t.is_active and record_subtypes.same_name(t.name, name)
+        }
+        if hidden and self.restore_hidden(db, project.id, project.organization_id, hidden) and any(
+            record_subtypes.same_name(each, name) for each in self.offered(db, project)
+        ):
+            return "restored"
+        self.create_project_local(db, project.id, name.strip())
+        return "created"
 
     def check_extras(
         self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, extras: dict[str, Any],
@@ -146,6 +174,29 @@ class TypeVocabulary:
         from app.modules import registry
 
         message = registry.run_subtype_removal_hooks(db, self.subtype_of, organization_id, project_id, name)
+        if message is not None:
+            raise SubtypeInUse(message)
+
+    def require_name_not_required(
+        self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+    ) -> None:
+        """Refuses to disable the entry called `name` while a policy requires the project, or a project the
+        organisation's list serves, to offer it.
+
+        Args:
+            db: Active session (read only).
+            organization_id: The organisation.
+            project_id: The project whose own list changes, `None` for the organisation's list.
+            name: The effective name that is disabled.
+
+        Raises:
+            SubtypeInUse: When a module's hook gives a reason.
+        """
+        if self.subtype_of is None:
+            return
+        from app.modules import registry
+
+        message = registry.run_subtype_disabling_hooks(db, self.subtype_of, organization_id, project_id, name)
         if message is not None:
             raise SubtypeInUse(message)
 
@@ -221,8 +272,6 @@ class TypeVocabulary:
         none of its own) its nearest ancestor with some, else itself (the organisation's list). Cycle-safe and capped."""
         if not self.inherit_from_ancestors or self.has_own_configuration(db, project_id):
             return project_id
-        from app.models.project import Project
-
         visited = {project_id}
         current = db.scalar(select(Project.parent_project_id).where(Project.id == project_id))
         for _ in range(_ANCESTOR_CAP):
@@ -484,8 +533,6 @@ class TypeVocabulary:
         ) is not None:
             raise ValueError(f"A project-local {self.label} named {name!r} already exists for this project.")
         if display_order is None:
-            from app.models.project import Project
-
             organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
             listed = self.resolve_effective(db, project_id, organization_id) if organization_id is not None else []
             display_order = max((e.display_order for e in listed), default=-1) + 1
@@ -523,8 +570,6 @@ class TypeVocabulary:
             ValueError: If an artefact still references the row.
         """
         if self.subtype_of is not None:
-            from app.models.project import Project
-
             organization_id = db.scalar(select(Project.organization_id).where(Project.id == row.project_id))
             if organization_id is not None:
                 self.require_name_free(db, organization_id, row.project_id, self.row_name(db, row))

@@ -208,6 +208,8 @@ def register_org_vocabulary(
             if payload.name != row.name:
                 _as_conflict(vocabulary.require_name_free, db, organization_id, None, row.name)
             row.name = payload.name
+        if payload.is_active is False and row.is_active:
+            _as_conflict(vocabulary.require_name_not_required, db, organization_id, None, row.name)
         if payload.is_active is not None:
             row.is_active = payload.is_active
         extras = _extras_of(vocabulary, payload)
@@ -316,6 +318,10 @@ def register_project_vocabulary(
         before = _audit_values(vocabulary, row)
         if payload.name is not None and payload.name != vocabulary.row_name(db, row):
             _as_conflict(vocabulary.require_name_free, db, project.organization_id, project_id, vocabulary.row_name(db, row))
+        if payload.is_enabled is False and row.is_enabled:
+            _as_conflict(
+                vocabulary.require_name_not_required, db, project.organization_id, project_id, vocabulary.row_name(db, row),
+            )
         extras = _extras_of(vocabulary, payload)
         try:
             vocabulary.check_extras(db, project.organization_id, project_id, extras)
