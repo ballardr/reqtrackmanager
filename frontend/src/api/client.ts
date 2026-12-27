@@ -5,6 +5,7 @@
  */
 
 import { localToday } from "../utils/localDate";
+import { clearPrimedReads, registerCombinedRead, takePrimedRead, type CombinedRead } from "./primedReads";
 import { publishRefusal, refusalOf, type Refusal } from "./refusal";
 import { clearSessionCaches } from "./sessionCaches";
 
@@ -37,7 +38,7 @@ let endedSessionToken: string | null = null;
 export function setAuthToken(token: string | null): void {
   authToken = token;
   endedSessionToken = null;
-  sharedReads.clear();
+  dropKeptReads();
   if (token) {
     localStorage.setItem("reqtrack_token", token);
   } else {
@@ -254,26 +255,34 @@ const SHARED_READ_MS = 100;
 /** Reads that have just started, by path. A write empties it when it starts and when it ends. */
 const sharedReads = new Map<string, Promise<Response>>();
 
+/** Forgets every answer kept for a later read: the shared reads and the parts of combined reads. */
+function dropKeptReads(): void {
+  sharedReads.clear();
+  clearPrimedReads();
+}
+
 /**
  * Sends a request, answering identical reads that start together with one round trip: several parts of a screen ask for
  * the same project, organisation or module list as they mount.
  *
  * A read never shares an answer requested before a write began or ended, before the session changed, or more than
  * `SHARED_READ_MS` earlier, so a refresh always sees what caused it. Each caller parses its own copy of the body.
+ * A read that a page's combined read carries (`startCombinedRead`) is answered from it, under the same rule for writes.
  */
 async function sharedRequest(path: string, options: RequestInit, timeoutMs?: number | null): Promise<Response> {
   if (!isPlainRead(options)) {
-    sharedReads.clear();
+    dropKeptReads();
     try {
       return await rawRequest(path, options, timeoutMs);
     } finally {
-      sharedReads.clear();
+      dropKeptReads();
     }
   }
   if (pendingSkipReason !== null || options.signal || timeoutMs !== undefined) return rawRequest(path, options, timeoutMs);
   let read = sharedReads.get(path);
   if (!read) {
-    read = rawRequest(path, options, timeoutMs);
+    const kept = takePrimedRead(path);
+    read = kept ? kept.then((answer) => answer ?? rawRequest(path, options, timeoutMs)) : rawRequest(path, options, timeoutMs);
     const started = read;
     sharedReads.set(path, started);
     setTimeout(() => {
@@ -361,6 +370,17 @@ export const api = {
   /** Downloads a file (no ceiling: a large file may take minutes); a failed response throws the same `ApiError` (message and structured `detail`) as any other call. */
   getForBlob: async (path: string): Promise<Blob> => (await rawRequest(path, {}, null)).blob(),
 };
+
+/**
+ * Starts a combined read: one request that answers the reads a page is about to make, which its components still make by
+ * their own addresses. Call it before they do (a layout effect runs before the effects that load data).
+ *
+ * @param path The combined read's address.
+ * @param expected The addresses it is expected to answer (`api/pageReads.ts`).
+ */
+export function startCombinedRead(path: string, expected: readonly string[]): void {
+  registerCombinedRead(Promise.resolve().then(() => api.get<CombinedRead>(path)), expected);
+}
 
 /**
  * The file name the server chose in a `Content-Disposition` header (the RFC 5987 `filename*` form when present, else the

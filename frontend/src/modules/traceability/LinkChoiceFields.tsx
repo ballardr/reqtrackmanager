@@ -50,6 +50,11 @@ export function TargetsField({
   const inherited: Partial<TypeTarget> = {
     ...(owner && owner !== "any" ? { owner_scope: owner } : {}), ...(approval && approval !== "any" ? { approval } : {}),
   };
+  // A further sub-type of a chosen record type takes the registered conditions its record type already has.
+  const registered = (target: TypeTarget): Partial<TypeTarget> => {
+    const conditions = value.find((t) => t.artefact_type === target.artefact_type)?.conditions;
+    return conditions && conditions.length > 0 ? { conditions } : {};
+  };
   const choices = offeredTypes(options, value.map((target) => target.artefact_type)).flatMap((type) => [
     { target: { artefact_type: type.artefact_type } as TypeTarget, label: type.label, indent: false },
     ...type.subtypes.map((subtype) => ({
@@ -65,7 +70,7 @@ export function TargetsField({
           const key = targetKey(target);
           return {
             value: key, label, indent, checked: chosen.has(key), optionLabel: label,
-            onToggle: () => onChange(chosen.has(key) ? value.filter((t) => targetKey(t) !== key) : [...value, { ...target, ...inherited }]),
+            onToggle: () => onChange(chosen.has(key) ? value.filter((t) => targetKey(t) !== key) : [...value, { ...target, ...inherited, ...registered(target) }]),
           };
         })}
       />

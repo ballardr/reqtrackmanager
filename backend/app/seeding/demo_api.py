@@ -80,7 +80,9 @@ def create_requirement(
 ) -> dict:
     """Creates a requirement; without `type_name` the project's requirement types are given out in turn (Business,
     Stakeholder, Project), so the demo shows the type column, filter and sort."""
-    if project_id not in _REQUIREMENT_TYPES:
+    known = {t["name"] for t in _REQUIREMENT_TYPES.get(project_id, [])}
+    # A governance profile can add a type to the project after the list was read, so an unknown name reads it again.
+    if project_id not in _REQUIREMENT_TYPES or (type_name is not None and type_name not in known):
         listed = web.get(f"{BASE}/projects/{project_id}/requirement-types", headers=headers, timeout=30)
         listed.raise_for_status()
         _REQUIREMENT_TYPES[project_id] = [t for t in listed.json() if t["is_enabled"]]

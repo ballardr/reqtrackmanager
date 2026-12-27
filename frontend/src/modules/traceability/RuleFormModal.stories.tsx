@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { requiredCaptions } from "../../testing/requiredMarkers";
-import { buildEvaluation, buildRule, buildRuleOptions } from "./ruleFixtures";
+import { buildEngagementRuleOptions, buildEvaluation, buildRule, buildRuleOptions } from "./ruleFixtures";
 import { RuleFormModal } from "./RuleFormModal";
 
 const meta: Meta<typeof RuleFormModal> = {
@@ -176,5 +176,37 @@ export const StatesTheRuleAndShowsOnlyWhatApplies: Story = {
     await expect(dialog.getByRole("status")).toHaveTextContent("can be refused a baseline or an approval");
     await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), " typed");
     await expect((dialog.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toMatch(/ typed$/);
+  },
+};
+
+/** The conditions on a linked engagement are stated in the rule's sentence and saved with the rule. */
+export const StatesTheConditionsOnALinkedRecord: Story = {
+  args: {
+    options: buildEngagementRuleOptions({ project_id: null }),
+    initial: buildRule({
+      requires: {
+        op: "link", link_types: { mode: "any" }, direction: "outgoing", min: 1, targets: [{
+          artefact_type: "engagement", conditions: [
+            { key: "engagement_covers_persona", references: [{ type: "persona", id: "pe-1", label: "Clinician", exists: true }] },
+          ],
+        }],
+      },
+    }),
+  },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Requires 1: Engagement: has taken place" }));
+    await expect(dialog.getByRole("status")).toHaveTextContent("with Engagement that covers persona Clinician and has taken place");
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.objectContaining({
+      requires: expect.objectContaining({
+        targets: [{
+          artefact_type: "engagement", conditions: [
+            { key: "engagement_covers_persona", references: [{ type: "persona", id: "pe-1", label: "Clinician", exists: true }] },
+            { key: "engagement_has_taken_place" },
+          ],
+        }],
+      }),
+    })));
   },
 };

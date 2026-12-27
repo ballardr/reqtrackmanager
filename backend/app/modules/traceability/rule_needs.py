@@ -86,6 +86,12 @@ def _of_target(artefact_type: str, subtype: str | None) -> frozenset[Named]:
     return frozenset({(artefact_type, None), (artefact_type, subtype)} if subtype else {(artefact_type, None)})
 
 
+def _of_conditions(target: rule_tree.Target) -> frozenset[Named]:
+    """The record types a target's conditions name records of; people and groups are no record type."""
+    registered = registry.get_linkable_artefact_types()
+    return frozenset((r.type, None) for c in target.conditions for r in c.references if r.type in registered)
+
+
 def _of_condition(node: Condition, source_type: str) -> RuleNeeds:
     """A condition on the sub-type names the source type's sub-types; one that equals a single value requires it."""
     if node.field != SUBTYPE:
@@ -97,7 +103,7 @@ def _of_condition(node: Condition, source_type: str) -> RuleNeeds:
 
 def _of_leaf(leaf: LinkLeaf) -> RuleNeeds:
     """A link requires what every type it accepts needs, unless it needs no link or may only end outside the project."""
-    ends = [_of_target(t.artefact_type, t.subtype) for t in leaf.targets]
+    ends = [_of_target(t.artefact_type, t.subtype) | _of_conditions(t) for t in leaf.targets]
     named = frozenset().union(*ends)
     elsewhere = bool(leaf.projects) and rule_tree.THIS_PROJECT not in leaf.projects
     if leaf.minimum < 1 or elsewhere or not ends or any(t.owner_scope == "organisation" for t in leaf.targets):

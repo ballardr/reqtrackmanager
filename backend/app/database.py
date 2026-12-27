@@ -9,10 +9,12 @@ request lookup cache (`lookup_cache`).
 External dependencies: SQLAlchemy, PostgreSQL (via psycopg2).
 """
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app import lookup_cache, profiling
 from app.config import get_settings
@@ -45,12 +47,35 @@ class Base(DeclarativeBase):
 lookup_cache.install(engine, Base)
 
 
+_shared_session: ContextVar[Session | None] = ContextVar("shared_session", default=None)
+
+
+@contextmanager
+def share_session(db: Session) -> Iterator[None]:
+    """Makes `get_db` hand out `db` for the length of the block, for a request that answers several reads one after
+    another (`services.combined_reads`): they use one connection and load a record once.
+
+    Args:
+        db: The session to share. Its owner closes it.
+    """
+    token = _shared_session.set(db)
+    try:
+        yield
+    finally:
+        _shared_session.reset(token)
+
+
 def get_db() -> Generator:
-    """FastAPI dependency that yields a database session and closes it after use.
+    """FastAPI dependency that yields a database session and closes it after use, or the session of the surrounding
+    `share_session` block, which its owner closes.
 
     Yields:
         A SQLAlchemy Session bound to the configured engine.
     """
+    shared = _shared_session.get()
+    if shared is not None:
+        yield shared
+        return
     db = SessionLocal()
     try:
         yield db

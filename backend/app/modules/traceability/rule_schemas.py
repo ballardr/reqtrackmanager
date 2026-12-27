@@ -34,15 +34,31 @@ class RuleLinkTypesModel(BaseModel):
     ids: list[UUID] | None = None
 
 
+class RuleReferenceModel(BaseModel):
+    """A record, person or group a condition names, by type and id."""
+
+    type: str
+    id: UUID
+
+
+class RuleTargetConditionModel(BaseModel):
+    """A registered condition on the record at the other end of a link: its key (see the options' `target_conditions`) and,
+    for one that names records or people, the names, any one of which is enough."""
+
+    key: str
+    references: list[RuleReferenceModel] | None = None
+
+
 class RuleTargetModel(BaseModel):
     """A record type, optionally narrowed to a sub-type, at the other end of a link. `owner_scope` limits it to records the
-    organisation or a project owns and `approval` to records that have, or have not, passed their approval; both are
-    omitted for no limit."""
+    organisation or a project owns, `approval` to records that have, or have not, passed their approval, and `conditions`
+    to records that meet every condition listed; each is omitted for no limit."""
 
     artefact_type: str
     subtype: str | None = None
     owner_scope: OwnerScope | None = None
     approval: ApprovalCondition | None = None
+    conditions: list[RuleTargetConditionModel] | None = None
 
 
 class RuleNodeModel(BaseModel):
@@ -107,7 +123,8 @@ class RuleUpdate(BaseModel):
 
 class RuleOut(BaseModel):
     """A rule. The trees are the canonical documents (`RuleNodeModel` shape); `problems` says why a rule that no longer matches
-    what exists is not evaluated."""
+    what exists is not evaluated. In `requires`, each record, person or group a target condition names carries its current name
+    (`label`) and whether it still exists (`exists`) beside its type and id."""
 
     id: UUID
     name: str
@@ -223,11 +240,45 @@ class RuleLinkTypeOptionOut(BaseModel):
     reverse_name: str
 
 
+class RuleReferenceChoiceOut(BaseModel):
+    """One record a target condition may name."""
+
+    type: str
+    id: UUID
+    label: str
+
+
+class RuleTargetConditionOptionOut(BaseModel):
+    """A condition a rule may put on the record at the other end of a link.
+
+    Attributes:
+        label: Its name in the editor.
+        help: What counts as meeting it.
+        phrase: What a record that meets it does, before the names ("covers persona").
+        artefact_types: The record types at the other end it applies to.
+        reference_types: The types it names; empty for a condition that names nothing.
+        choices: The records it may name; `None` when it names people and groups, or nothing.
+    """
+
+    key: str
+    label: str
+    help: str
+    phrase: str
+    artefact_types: list[str]
+    reference_types: list[str]
+    choices: list[RuleReferenceChoiceOut] | None = None
+
+
 class RuleOptionsOut(BaseModel):
-    """What the rule editor may offer: record types, condition fields, link types, levels and limits."""
+    """What the rule editor may offer: record types, condition fields, conditions on a linked record, link types, levels and
+    limits, with the owner the rule belongs to (`project_id` is null for an organisation profile's rule)."""
+
+    organization_id: UUID
+    project_id: UUID | None
 
     types: list[RuleTypeOptionOut]
     fields: list[RuleFieldOptionOut]
+    target_conditions: list[RuleTargetConditionOptionOut]
     link_types: list[RuleLinkTypeOptionOut]
     levels: list[RuleLevel]
     max_depth: int

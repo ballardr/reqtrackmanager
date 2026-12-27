@@ -16,6 +16,7 @@ import { Layout } from "./components/Layout";
 import { Spinner } from "./components/Spinner";
 import { useAuth } from "./context/AuthContext";
 import { useFederatedModules } from "./hooks/useFederatedModules";
+import { useShellReads } from "./hooks/usePageReads";
 import { useProjectEnabledModules } from "./hooks/useProjectEnabledModules";
 import { useUnhandledRequestFailures } from "./hooks/useUnhandledRequestFailures";
 import { rememberReturnTo } from "./utils/returnTo";
@@ -95,6 +96,7 @@ function ProtectedRoutes() {
   const location = useLocation();
   const projectMatch = location.pathname.match(/^\/projects\/([^/]+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
+  useShellReads(!loading && user && !user.must_change_password ? user.id : null, projectId);
   // `!loading` (the hook's `ready` argument) defers the fetch until `AuthProvider` has set a bearer token. The
   // hook is called unconditionally, before the `loading`/`!user` early returns below, as the Rules of Hooks
   // require.

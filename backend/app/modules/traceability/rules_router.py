@@ -51,6 +51,7 @@ from app.modules.traceability import (
     exception_cover,
     rule_evaluation,
     rule_fields,
+    rule_references,
     rule_tree,
     rules,
     status_list,
@@ -87,8 +88,10 @@ from app.modules.traceability.rule_schemas import (
     RuleOptionsOut,
     RuleOut,
     RuleProjectCountsOut,
+    RuleReferenceChoiceOut,
     RuleRestoreSet,
     RuleStatusOut,
+    RuleTargetConditionOptionOut,
     RuleTypeOptionOut,
     RuleUpdate,
     TypeStatusOut,
@@ -141,12 +144,17 @@ def _changes(payload: RuleUpdate) -> dict[str, Any]:
     return changes
 
 
-def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str]) -> dict[str, Any]:
+def _reference_names(db: Session, rows: Sequence[GovernanceTraceabilityRule]) -> rule_references.Names:
+    """The current names of everything the rules' target conditions name, read once for all of them."""
+    return rule_references.names_of(db, rule_references.stored_references(r.requires for r in rows))
+
+
+def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str], names: rule_references.Names) -> dict[str, Any]:
     return {
         "id": rule.id, "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_type_label": registry.get_artefact_type_label(rule.source_type), "source_subtype": rule.source_subtype,
         "level": RuleLevel(rule.level), "enabled": rule.enabled, "sort_order": rule.sort_order,
-        "applies_when": rule.applies_when, "requires": rule.requires, "problems": problems,
+        "applies_when": rule.applies_when, "requires": rule_references.with_labels(rule.requires, names), "problems": problems,
         "enforce_at": None if rule.enforce_at is None else [EnforcementPoint(p) for p in rule.enforce_at],
         "refuse_link": rule.refuse_link, "refuse_move": rule.refuse_move, "refuse_move_states": rule.refuse_move_states,
         "created_at": rule.created_at, "updated_at": rule.updated_at,
@@ -155,7 +163,8 @@ def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str]) -> dict[str
 
 def _plain_outs(db: Session, rows: list[GovernanceTraceabilityRule], organization_id: UUID, project: Project | None) -> list[RuleOut]:
     problems = rules.problems_for_rules(db, rows, organization_id, project)
-    return [RuleOut(**_rule_out(r, problems.get(r.id, []))) for r in rows]
+    names = _reference_names(db, rows)
+    return [RuleOut(**_rule_out(r, problems.get(r.id, []), names)) for r in rows]
 
 
 def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRulesOut:
@@ -171,11 +180,12 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
         for e in entries:
             if rules.needs_cross_project(e.rule):
                 problems.setdefault(e.rule.id, []).append(rule_evaluation.CROSS_PROJECT_OFF_PROBLEM)
+    names = _reference_names(db, [e.rule for e in entries])
     outs = []
     for e in entries:
         enforcement = context.for_rule(e) or traceability_status.Enforcement()
         outs.append(EffectiveRuleOut(
-            **_rule_out(e.rule, problems.get(e.rule.id, [])), source=e.source, source_name=e.source_name,
+            **_rule_out(e.rule, problems.get(e.rule.id, []), names), source=e.source, source_name=e.source_name,
             enforced=e.enforced, hidden=e.hidden, can_edit=can_manage and e.source == "project",
             can_hide=can_manage and e.source == "profile" and not e.enforced,
             enforced_at=list(enforcement.points), not_enforced_reason=enforcement.reason, refuses_moves=enforcement.moves,
@@ -183,9 +193,10 @@ def _project_rules_out(db: Session, project: Project, user: User) -> ProjectRule
     if not project_definitions.may_define(db, project.id, RULE_DEFINITION_KIND):
         kept = rules.own_rules(db, project.id)
         kept_problems = rules.problems_for_rules(db, kept, project.organization_id, project)
+        kept_names = _reference_names(db, kept)
         outs.extend(
             EffectiveRuleOut(
-                **_rule_out(r, kept_problems.get(r.id, [])), source="project", source_name=None, enforced=False,
+                **_rule_out(r, kept_problems.get(r.id, []), kept_names), source="project", source_name=None, enforced=False,
                 hidden=False, can_edit=False, can_hide=False, enforced_at=[], not_enforced_reason=None, in_effect=False,
             )
             for r in kept
@@ -213,6 +224,22 @@ def _move_choices(artefact_type: str) -> list[RuleChoiceOut]:
 def move_labels(artefact_type: str, states: Sequence[str] | None) -> list[str] | None:
     """The labels of the statuses a rule checks on entry, or `None` for every forward change of status."""
     return None if states is None else [c.label for c in _move_choices(artefact_type) if c.value in states]
+
+
+def _target_condition_options(db: Session, organization_id: UUID, project_id: UUID | None) -> list[RuleTargetConditionOptionOut]:
+    """The registered conditions on a linked record, each with the records this owner's rule may name."""
+    options = []
+    for key, condition in registry.get_rule_target_conditions().items():
+        source = condition.references
+        options.append(RuleTargetConditionOptionOut(
+            key=key, label=condition.label, help=condition.help, phrase=condition.phrase,
+            artefact_types=list(condition.artefact_types), reference_types=list(rule_references.reference_types(condition)),
+            choices=None if source is None else [
+                RuleReferenceChoiceOut(type=source.artefact_type, id=r.id, label=r.name)
+                for r in source.offered(db, organization_id, project_id) if not r.ended
+            ],
+        ))
+    return options
 
 
 def options_for(db: Session, organization_id: UUID, project: Project | None) -> RuleOptionsOut:
@@ -260,7 +287,8 @@ def options_for(db: Session, organization_id: UUID, project: Project | None) -> 
         if link_type_ids else []
     )
     return RuleOptionsOut(
-        types=types, fields=fields,
+        organization_id=organization_id, project_id=project_id, types=types, fields=fields,
+        target_conditions=_target_condition_options(db, organization_id, project_id),
         link_types=[RuleLinkTypeOptionOut(id=t.id, forward_name=t.forward_name, reverse_name=t.reverse_name) for t in link_types],
         levels=list(RuleLevel),
         max_depth=rule_tree.MAX_DEPTH, max_nodes=rule_tree.MAX_NODES,

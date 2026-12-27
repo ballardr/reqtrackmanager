@@ -26,6 +26,7 @@ import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
 import { LinkProjectsField, LinkTypesField, TargetConditionFields, TargetsField } from "./LinkChoiceFields";
+import { RegisteredConditionFields } from "./RegisteredConditionFields";
 import { conditionChoices, countParts, newCondition, newGroup, newLink } from "./ruleTree";
 import {
   LINK_DIRECTION_LABEL,
@@ -157,6 +158,9 @@ function LinkFields({
       <TextField
         label="Label" ariaLabel={`${name}: label`} help={RULE_HELP.leafLabel} value={node.label ?? ""} inputProps={{ maxLength: 120 }}
         onChange={(label) => onChange({ ...node, label: label || undefined })}
+      />
+      <RegisteredConditionFields
+        name={name} options={options} value={node.targets ?? []} onChange={(targets) => onChange({ ...node, targets })}
       />
     </FormGrid>
   );

@@ -95,3 +95,16 @@ export const ReadOnlyHasNoControls: Story = {
 
 export const LightTheme: Story = { ...RemovesAnEntry, globals: { theme: "light" } };
 export const DarkTheme: Story = { ...RemovesAnEntry, globals: { theme: "dark" } };
+
+/** A form that shows names before it saves is given each entry resolved. */
+export const ReportsResolvedEntries: Story = {
+  args: { onResolvedChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add to Facilitators" }));
+    const popover = within(within(document.body).getByRole("dialog", { name: "Add to Facilitators" }));
+    await userEvent.type(popover.getByRole("combobox", { name: "Facilitator" }), "platform");
+    clickThatCloses(await popover.findByText("Platform team"));
+    await expect(args.onResolvedChange).toHaveBeenCalledWith([alex, { ...team, member_count: null }]);
+  },
+};

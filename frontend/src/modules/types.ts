@@ -319,6 +319,12 @@ export interface TierAModuleDefinition {
   recordListColumns?: RecordListColumnDef[];
   /** Cards this module adds to every record detail page, whatever the record type. Omitted for a module with none. */
   recordDetailCards?: RecordDetailCardDef[];
+  /** The addresses this module's navigation entries read on every page, answered by the application shell's combined read
+   * (`api/pageReads.ts`). The server names the same routes in `ModuleDefinition.shell_reads`. */
+  shellReads?: string[];
+  /** The addresses this module's cards read on a record's detail page, answered by the page's combined read. The server
+   * names the same routes in `ModuleDefinition.record_page_reads`. */
+  recordPageReads?: (record: { projectId: string; artefactType: string; artefactId: string }) => string[];
   /** This module's accent colour for `.entity-accent-card` / `.entity-accent-row` styling (`styles/theme.css`): the
    * left-border stripe of a list row showing this module's entity kind among others (see
    * `modules/entityAccentColor.ts`). One literal hex pair per module, never a CSS variable in `theme.css`: a core file

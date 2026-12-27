@@ -10,6 +10,7 @@
  */
 import type { OrgUser, Principal, PrincipalRef, PrincipalType } from "../api/types";
 import { usePrincipalDirectory } from "../hooks/usePrincipalDirectory";
+import { resolvePrincipal } from "../utils/principals";
 import { AddPopoverButton } from "./AddPopoverButton";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { PrincipalSearch } from "./PrincipalPicker";
@@ -24,11 +25,12 @@ const ALL_KINDS: readonly PrincipalType[] = ["user", "org_group", "project_group
  * @param values The current entries, resolved (the record's own `PrincipalOut`s).
  * @param emptyText Shown while the list is empty.
  * @param onChange Called with the whole new list.
+ * @param onResolvedChange Called with the whole new list, each entry resolved, by a form that shows the names before it saves.
  * @param readOnly Show the chips without the (+) or the "x".
  * @param help The field's `(?)` help; omit it for a list whose heading explains itself.
  */
 export function PrincipalListField({
-  label, ariaLabel, values, orgUsers, organizationId, projectId, kinds = ALL_KINDS, emptyText = "Nobody yet.", readOnly = false, help, onChange,
+  label, ariaLabel, values, orgUsers, organizationId, projectId, kinds = ALL_KINDS, emptyText = "Nobody yet.", readOnly = false, help, onChange, onResolvedChange,
 }: {
   label: string;
   ariaLabel: string;
@@ -40,7 +42,8 @@ export function PrincipalListField({
   emptyText?: string;
   readOnly?: boolean;
   help?: string;
-  onChange: (principals: PrincipalRef[]) => void;
+  onChange?: (principals: PrincipalRef[]) => void;
+  onResolvedChange?: (principals: Principal[]) => void;
 }) {
   const { orgGroups, projectGroups } = usePrincipalDirectory(organizationId, projectId, kinds);
   const refs: PrincipalRef[] = values.map((v) => ({ type: v.type, id: v.id }));
@@ -54,7 +57,9 @@ export function PrincipalListField({
           orgGroups={orgGroups} projectGroups={projectGroups} placeholder="Add…" ariaLabel={ariaLabel}
           onPick={(ref) => {
             close();
-            if (!refs.some((r) => key(r) === key(ref))) onChange([...refs, ref]);
+            if (refs.some((r) => key(r) === key(ref))) return;
+            onChange?.([...refs, ref]);
+            onResolvedChange?.([...values, resolvePrincipal(ref, orgUsers, orgGroups, projectGroups)]);
           }}
         />
       )}
@@ -65,7 +70,10 @@ export function PrincipalListField({
   ) : (
     <RemovableItemList
       items={values.map((v) => ({ id: key(v), content: <PrincipalBadge principal={v} />, removeLabel: `Remove ${v.label}` }))}
-      onRemove={readOnly ? undefined : (id) => onChange(refs.filter((r) => key(r) !== id))}
+      onRemove={readOnly ? undefined : (id) => {
+        onChange?.(refs.filter((r) => key(r) !== id));
+        onResolvedChange?.(values.filter((v) => key(v) !== id));
+      }}
       noun={label.toLowerCase()}
       modalTitle={label}
     />

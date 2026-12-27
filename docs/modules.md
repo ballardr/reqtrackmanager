@@ -1598,6 +1598,8 @@ flowchart LR
 | `record_subtypes` | `resolver(db, project_id, ids) -> {id: sub-type key}`, in bulk | `registry.resolve_record_subtypes`; core registers the requirement action's type and the requirement's type (`services/requirement_types.py`) in `services/record_subtypes_core.py` |
 | `validate_subtype_removal` | `hook(db, artefact_type, organization_id, project_id, name) -> message or None`: a message when an approval policy still names the type, which a type vocabulary's rename, delete and hide then refuse with 409 | `registry.run_subtype_removal_hooks`, called by `TypeVocabulary(subtype_of=...)` and by a module's own type routes |
 | `rule_condition_fields` | `RuleConditionField(key, label, value_kind, values(db, project_id, type, ids) -> {id: [values]}, options, options_per_type, artefact_types, sub_component)`: a record property a traceability rule's "applies when" condition may test (§4l17); `values` reads in bulk; `options(db, project_id or None, type)` returns the closed set the editor offers, each choice a string or a `RuleConditionChoice(value, label)` (the rule stores the value, the editor shows the label), and `options_per_type` has it read once per record type (the status states, from the type's lifecycle), served as `options_by_type` | `registry.get_rule_condition_fields` (a key claimed twice keeps the first); the module registers sub-type, requirement type rank, component, category, tag and status (`modules/traceability/rule_fields.py`), and another module adds its own with no edit to the rule code |
+| `shell_reads`, `record_page_reads` | `PageRead(path, query, live, artefact_types)`: a GET route the module's part of the navigation, or of every record page, always requests (§4l48). It is answered inside the page's combined read, under its own permission check | `registry.get_shell_reads`, `get_record_page_reads` (`services/combined_reads.py`) |
+| `rule_target_conditions` | `RuleTargetCondition(key, label, help, phrase, unmet, artefact_types, matches, references, names_principals)`: a condition a traceability rule may put on the record at the other end of a link (§4l17), such as an Engagement that covers a persona. `matches` reads in bulk and returns the ids that meet it. What a condition names is stored by id: records through `references` (`RuleReferenceSource(artefact_type, offered, named)`, which lists what an owner may name and resolves names), or users and groups with `names_principals`. The engine names no record type | `registry.get_rule_target_conditions`; a key repeated within a module is an error |
 | `administrative_permissions` | `ModuleAdministrativePermission(key, label, org_roles, project_roles)` | `get_all_permissions` (vocabulary) and `get_effective_permissions` (holders) |
 
 - **A registration applies to a project only while its module is on and, when it names a `sub_component`, that one is in effect** (`governance_seams.registration_active`), so switching a part off removes its contribution. `ModuleDefinition` rejects a registration that names a sub-component the module does not declare, and a duplicate check or atom key.
@@ -1806,6 +1808,7 @@ flowchart TD
 ```
 
   - **What applies to a project** (`effective_rules`): the rules of the profiles that apply (Enforced, Default not opted out, Opt-in chosen), then the project's own rules or, when it has none, the nearest ancestor's (the nested fallback). Rules accumulate and each is evaluated alone. A project hides a rule of a Default or Opt-in profile (`ProjectDefinitionSuppression`, kind `traceability_rule`) and restores it; a rule of an Enforced profile cannot be hidden. A profile's rule names only organisation-wide link types.
+  - **Conditions on the linked record** (`rule_target_conditions`, `rule_references.py`): a target may carry up to 5 registered conditions, each naming up to 25 records or principals; a record counts when it meets every condition, and any one name of a condition is enough. One level deep: a condition cannot carry another. They are stored by id and shown with the current name (`label`, `exists`), so a rename has no effect on the rule; files and bundles carry names, resolved again on import. A profile's rule names only organisation-owned records and groups. A deleted name is a rule problem and matches nothing; an organisation or project group a rule names cannot be deleted. A matrix column takes none. Each condition is read once per rule for all linked records (`test_traceability_target_conditions.py`).
   - **Evaluation** counts distinct records at the other end of each leaf's links, reading the links once per leaf and the far records once per type and project, so the statement count follows the rule and not the records (`test_traceability_rules.py` pins it). An archived or invisible record is not counted. Links into a parent or child project are counted through a `CrossProjectView` (see **Cross-project traceability** below). The API returns counts only and needs `view` on the source type.
   - **Hierarchy** (`GET /rules/hierarchy`): derived from the active rules, never stored. An edge runs from the record that links (the child, the link's source) to the record linked to (the parent), so an incoming leaf reverses it; a node carries the rank of a requirement type of that name, and an edge is flagged when the child outranks its parent.
   - **API.** Project, `/api/v1/projects/{id}/modules/traceability/rules` (`GET` any member; `POST`, `PATCH`/`DELETE /{id}`, `POST /{id}/hide`, `POST /restore`, `GET /options`: `manage_project_traceability`; `GET /{id}/evaluation`, `GET /hierarchy`); organisation, `.../orgs/{id}/modules/traceability/profiles/{profile}/rules` (and `/rules/options`): `manage_org_traceability`. No server-administrator bypass. The options mark each record type `available` (`registry.artefact_type_enabled_for_project` / `_for_org`); the built-in rule and matrix templates are built from the options in the browser (`frontend/src/modules/traceability/templates.ts`), so they have no API.
@@ -5092,6 +5095,29 @@ flowchart LR
 - **Sources** use one vocabulary: a profile's name, `project`, `ancestor`, `organisation`, `default`. A profile contributor kind maps to its row through `PROFILE_KIND_ROW`; a registry test fails a contributor with no row.
 - **People who can change a setting** are found by `find_holders(db, candidates, holds)`: active users in display-name order, ten names then a count, over at most 300 candidates (`complete=false` means "at least"). Only display names leave the server.
 - **The profile view** is available to any member of a project the profile reaches, shows what it does for that project and nothing about its targets or exemptions elsewhere; a profile that does not reach the project is 404.
+
+### 4l48. Combined page reads
+
+A page asks the server for its shell, its project and its shared record panels in three combined reads, and its components
+still request each part by its own address.
+
+```mermaid
+flowchart LR
+    P["Page opens"] --> S["GET me/page-shell"]
+    P --> J["GET projects/{id}/page-shell"]
+    P --> R["GET projects/{id}/artefacts/{type}/{record}/page-panels"]
+    S --> K["api/primedReads: parts by address"]
+    J --> K
+    R --> K
+    C["Component: api.get(its own address)"] --> K
+    K -->|"held"| A["Answered without a request"]
+    K -->|"missing"| O["Ordinary request"]
+```
+
+- **Server:** `services/combined_reads.py` holds the parts, a fixed list. Each part runs through its own route with the caller's credential, so its permission check, gate and response are those of the separate request. A part that does not answer 200 is left out. The parts share one database session and the per-request lookups.
+- **Client:** `api/primedReads.ts` answers a component's request from the part. Any write and any change of session drops every part; a part marked `live` (notifications, record status) answers only the requests that waited for it.
+- **A module's part:** declare `ModuleDefinition.shell_reads` or `record_page_reads` (`PageRead(path, query, live, artefact_types)`) and the same address in `TierAModuleDefinition.shellReads` or `recordPageReads`. Do this for a read every page or every record page makes, never for one that only the module's own page needs.
+- **Guards:** `tests/playwright/tests/page-requests.spec.ts` holds the number of requests of each record page and fails when a combined part is requested again on its own; `backend/tests/test_combined_reads.py` compares each part with its own route and its statements.
 
 ---
 

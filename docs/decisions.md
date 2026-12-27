@@ -28473,3 +28473,97 @@ Review findings 18 to 20.
 | A project requirement changes a setting without the settings right | A project row of kind setting is refused | Kept limited to profiles |
 | A refused move discloses records | The refusal names the rule and the caller's own record, never the far records | No change needed |
 | Another organisation's or project's rule refuses a move | Tests cover a rule on another project and another type | No change needed |
+
+## Platform review, December 2026 (second review): Phase 21v, conditions on the engagement a rule asks for (2026-12-27)
+
+Review finding 21: a rule can require that a record (an Architecture decision) has a linked engagement that covered a given persona or group, was run by a given group and has taken place, before the record reaches a state.
+
+- **User.**
+  - A persona or group is chosen by name and **stored by its id**, so a rename has no effect on the rule. Tags are not used.
+  - A group is included when it is the engagement's audience or **any member of it took part**; the groups beneath it count.
+  - The date condition is **"has taken place"**: the engagement's date is today or earlier. No state history is read.
+  - A review group meeting is expressed as a condition, **facilitated by** a user or group. A formal sign-off stays with the approval policy.
+- **Agent.**
+  - **One generic extension point.** A module registers a `RuleTargetCondition` (`ModuleDefinition.rule_target_conditions`); the traceability engine names no record type, and the editor draws its fields from the options. Stakeholders registers the four engagement conditions.
+  - One level deep: a condition cannot carry another. Every condition of a target must hold for the same record; within a condition any one name is enough.
+  - "Covers persona" is the definition the engagement page already uses for personas covered (recorded, represented by a participant, or by an anonymous participant while Research extras are on), so the page and the rule cannot disagree.
+  - A facilitator is matched as recorded: a member who facilitated alone is not the group.
+  - Because ids are stored, a profile's rule names only organisation-owned personas and groups. A project's rule may also name its own.
+  - A deleted persona or stakeholder group is a problem on the rule and matches nothing, so the rule fails closed. An organisation or project group that a rule names cannot be deleted.
+  - Files and bundles carry names, resolved again on import. A name that is not found is a warning; a condition left with no name stops the rule being imported, since importing it without the condition would weaken it.
+  - A named persona or stakeholder group counts as a record type the rule needs.
+  - Stored in the existing rule document: no table, column or migration, so no nested-project decision beyond the rules' own nearest-ancestor fallback.
+- **Time:** the engagement date is a person's calendar date, compared with `effective_today()`; tested at 09:00 UTC+10 and 23:00 UTC-8. **Users and groups:** a facilitator may be a user, an organisation group or a project group.
+- **Generalised:** `PrincipalListField` can report its entries resolved (`onResolvedChange`), for a form that shows names before it saves.
+- **Two engagement specs exceeded 30 s beside a running backend suite.** No request failed; a record page makes 50 to 90 requests, which queue when several browsers load pages together. The middle request took about 140 ms with two browsers and about 300 ms with four. Each spec held several journeys (about 22 s alone), so they are split, with every assertion and the limit unchanged. The number of requests per page is recorded as an open finding (Phase 21w of the review plan).
+- **Incident during the work:** an image build filled the Docker disk and stopped the local database in the middle of a test run. Unused build cache was cleared and the database recovered by itself; the suites were run again from the start.
+
+### Security review of Phase 21v (identify, verify, remediate; Agent)
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| A rule names a persona or group of another organisation or project and so discloses its name | Refused when the rule is saved, for a sibling project, another organisation and an unknown id, on projects and profiles | No change needed |
+| A refusal or status text discloses an engagement's content | It names the condition and what the rule names, never the engagement's participants | No change needed |
+| A person who may manage rules but not Stakeholders reads persona and stakeholder group names through the options | The options need the right to manage the owner's rules, and carry names only, never stakeholders | Accepted: a rule cannot be written without them |
+| An import weakens a policy by dropping a condition | The rule is not imported when a condition is left empty, and each name not found is reported | Built this way |
+| Deleting a group makes a rule pass | Deletion is refused; a deleted persona or stakeholder group matches nothing | Fails closed |
+
+## Platform review, December 2026 (second review): Phase 21w, fewer requests per record page (2026-12-27)
+
+A record page made 50 to 62 API requests to load. It now makes 12 to 25, because the reads every page shares are answered by three combined reads (`docs/modules.md` §4l48).
+
+- **User.** Two kinds of combined read: the application shell with its project, and the panels every record page shares. The existing endpoints stay, and each part keeps its own permission check.
+- **Agent.**
+  - The shell and the project are separate addresses, so changing project does not read the system parts again.
+  - The list of parts is fixed by the server; this is not a batch endpoint a client can name routes in.
+  - Each part runs through its own route in process, on one session. A part that does not answer 200 is left out, and the client then makes that request itself.
+  - Components keep requesting by their own addresses; the client answers from the combined read. A write or a change of session drops everything held. A `live` part answers only the requests that waited for it.
+  - A module adds its reads through `ModuleDefinition.shell_reads` and `record_page_reads`.
+  - A page's own reads (its record, comments, files, versions) and the organisation's users and groups stay separate requests.
+
+| Page (demonstration data) | Requests before | Requests after |
+|---|---|---|
+| Decision | 51 | 14 |
+| Engagement | 62 | 25 |
+| Open Question | 50 | 12 |
+| Pain Point | 53 | 15 |
+| Enhancement Request | 61 | 23 |
+| Requirement | 60 | 19 |
+| Risk | 54 | 16 |
+| Stakeholder | 56 | 20 |
+| Strategy | 50 | 12 |
+
+Server time on the local stack, one request at a time (median of seven for the combined read, one run of each part): shell 221 ms against 388 ms for its 13 parts, project 178 ms against 509 ms for 8, record panels 401 ms against 1,786 ms for 15. The slowest single part took 139, 109 and 201 ms, so a combined read answers later than its slowest part alone would on an idle server.
+
+- **Guards:** `page-requests.spec.ts` holds a ceiling for six record pages and fails when a combined part is requested again; `test_combined_reads.py` compares each part with its own route.
+- **Defect found by a story during the work:** looking for a held answer first delayed every read by a turn, so a read started just before a sign-in was sent with the new session. A read with no held answer is sent at once.
+
+### Security review of Phase 21w (identify, verify, remediate; Agent)
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| A combined read returns data the person may not read | Each part runs its own route and dependencies with the caller's credential; a refused part is absent (tested) | Built this way |
+| A client uses it to reach other routes | Parts are fixed on the server; path values fill named placeholders only | No change needed |
+| An answer outlives a sign-out or a change of person | A change of session drops every part, including those on their way | Tested in stories |
+| One failing part breaks the page or discloses an error | The part is left out, its failure logged on the server and the session rolled back | Built this way |
+| One request costs the server many | At most 11 shell parts plus one for each of 10 organisations; signed-in people only | Accepted |
+
+## Platform review, December 2026 (second review): Phase 21x, the drawn traceability policy in the demonstration data (2026-12-27)
+
+The policy the user drew is the governance profile **Product traceability**: eleven rules and five required sub-types, kept once in `backend/app/seeding/data/product-traceability-policy.json` and imported by `modules/traceability/seed_policy.py` through the policy file preview and apply routes.
+
+- **User.**
+  - The profile is **Default** and reaches Falcon-3 and its nested projects only.
+  - Completing an Open Question needs a Decision linked by **Resolves**; a question no longer needed is withdrawn, which the rule does not cover.
+  - The two overlapping rules of the opt-in Safety case profile ("Completed questions have an architecture decision", "Architecture decisions follow a safety review") are kept beside the new ones.
+  - The demonstration records meet about 95% of the policy's checks (requested 2026-12-28). Falcon-3 and Avionics meet 44 of 46 (95.7%); `test_seed_scripts_run.py` fails below 95% and names the two records that may fail.
+- **Agent.**
+  - The file names no project; the caller says which it reaches, so another data set can import the same file.
+  - An import that reports any warning stops the seed, so half a policy is never in force. A second import finds nothing to change.
+  - A link requirement counts one direction. Each rule uses the direction of the seeded link type (a Persona *experiences* a Pain Point), and a link made from the judged record where only *Related to* joins the two types. Accepting both directions was tried: it doubled the diagram's "or" shapes and the refusal text. **Limitation:** a link made the other way round does not meet such a rule, as the rule descriptions say.
+  - The Architecture decision's engagement covers the persona Field Inspector or includes the stakeholder group Regulators, and has taken place.
+  - Two records fail on purpose: a Product Requirement with no source, and an Architecture decision under review that waits for a planned engagement, so its approval is refused.
+  - The rules of the other profiles keep their failing records, because the exception and enforcement demonstrations use them.
+  - `seed_e2e_dataset.py` is unchanged: no specification needs the policy.
+- **An existing demonstration organisation is not changed:** the seed script leaves one it finds alone. Seed a new database, or import the file under Organisation administration, to see the profile there.
+- **Security:** no route, permission or stored value was added; the import runs with an organisation administrator's rights.

@@ -45,6 +45,9 @@ NO_SCREEN: dict[str, str] = {
     "GET /scim/v2/Users/{user_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "PATCH /scim/v2/Groups/{group_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "PATCH /scim/v2/Users/{user_id}": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
+    "GET /api/v1/projects/{project_id}/artefacts/{artefact_type}/{record_id}/page-panels": (
+        "Requested by the page loader for every record page; the page's components are answered from it by their own addresses."
+    ),
     "POST /api/v1/auth/media-token": "Called by the API client itself to sign file addresses; no screen calls it.",
     "POST /scim/v2/Groups": "Inbound provisioning by an identity provider over SCIM; no person calls it.",
     "POST /scim/v2/Users": "Inbound provisioning by an identity provider over SCIM; no person calls it.",

@@ -90,13 +90,18 @@ Responsibilities:
 - render UI state from backend APIs
 - manage client-side routing and local state
 - provide responsive behavior for desktop and mobile use
+- show long text written in Markdown (every long free-text column is Markdown or plain text with a reason), with equations drawn where a field holds them and Mermaid diagrams drawn in the browser on demand as images (no script can run from stored text); the server validates the same limits on every write through the declaration of each field ([modules.md](modules.md) §4l14)
 
 Code loading: the first page load carries the shell, the sign-in page and the module registrations. Every other page,
 module panel and large library is fetched when first shown (`utils/lazyComponent`); one that cannot be fetched is
 replaced by a message with a Reload button, because the usual cause is a release that renamed the files an open tab
 refers to. The build fails on a JavaScript chunk over 500 kB (`frontend/vite-plugins/bundleBudget.ts`), except three
 libraries published as single files, each with its own cap.
-- show long text written in Markdown (every long free-text column is Markdown or plain text with a reason), with equations drawn where a field holds them and Mermaid diagrams drawn in the browser on demand as images (no script can run from stored text); the server validates the same limits on every write through the declaration of each field ([modules.md](modules.md) §4l14)
+
+Data loading: a page reads its shell, its project and a record's shared panels in three combined reads instead of one
+request per component (`GET /me/page-shell`, `/projects/{id}/page-shell`, `/projects/{id}/artefacts/{type}/{id}/page-panels`).
+The server runs a fixed list of its own GET routes, each with its own permission check, on one database session; the
+client answers the components from the result and drops it on any write ([modules.md](modules.md) §4l48).
 
 ### Application Layer
 The backend service is implemented in Python and exposes a RESTful API. It is responsible for:

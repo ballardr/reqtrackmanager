@@ -88,12 +88,10 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(page.getByText("No engagements logged for this project yet.")).toBeVisible();
   });
 
-  test("names participants when logging, and explains a project with no Stakeholders", async ({ page }) => {
-    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EngLogPeople");
-    const base = projectBase(project.id);
+  test("explains a project with no Stakeholders when logging and on the engagement", async ({ page }) => {
+    const { suffix, project } = await setUpOrg(page, "EngLogEmpty");
     const emptyTitle = `Solo call ${suffix}`;
 
-    // --- No Stakeholders yet: the form and the detail page say so instead of offering an empty control.
     await page.goto(`/projects/${project.id}/modules/stakeholders/engagements`);
     await page.getByRole("button", { name: "Log engagement" }).click();
     const first = page.getByRole("dialog", { name: "Log engagement" });
@@ -105,8 +103,11 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(page.getByText(/No Stakeholders exist in this project yet\./)).toBeVisible();
     await expect(page.getByRole("button", { name: "Add to Participants" })).toBeDisabled();
     await expect(page.getByRole("link", { name: "Add a Stakeholder" })).toBeVisible();
+  });
 
-    // --- With Stakeholders, the chosen ones are recorded with the engagement.
+  test("names participants when logging, and shows their codes on request", async ({ page }) => {
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "EngLogPeople");
+    const base = projectBase(project.id);
     const patName = `Pat Regulator ${suffix}`;
     const samName = `Sam Client ${suffix}`;
     await post(page, `${base}/stakeholders`, adminHeaders, { name: patName });
@@ -136,8 +137,12 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(patRow.getByText(/STK-\d+/)).toBeVisible();
     await chooseRecordAction(page, "Engagement", "Hide codes");
     await expect(patRow.getByText(/STK-\d+/)).toHaveCount(0);
+  });
 
-    // --- Typed text becomes an anonymous participant only while the research extras are on.
+  test("typed text becomes an anonymous participant only while the research extras are on", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EngLogAnon");
+    // The (+) of Participants is offered only once the project has a Stakeholder.
+    await post(page, `${projectBase(project.id)}/stakeholders`, adminHeaders, { name: `Pat Regulator ${suffix}` });
     await page.goto(`/projects/${project.id}/modules/stakeholders/engagements`);
     await page.getByRole("button", { name: "Log engagement" }).click();
     const offStatus = page.getByRole("dialog", { name: "Log engagement" });
@@ -345,7 +350,7 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(page.getByRole("link", { name: needName }).first()).toBeVisible();
   });
 
-  test("shows the research extras only when the sub-component is on, and a finding link opens its engagement", async ({ page }) => {
+  test("shows the research extras only when the sub-component is on", async ({ page }) => {
     const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EngResearch");
     const base = projectBase(project.id);
     const personaName = `Field Technician ${suffix}`;
@@ -415,8 +420,21 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(page.getByRole("dialog", { name: /^Edit / }).getByLabel("Persona represented by Participant 1").locator("option:checked")).toHaveText(personaName);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: /^Edit / })).toHaveCount(0);
+  });
 
-    // --- A finding.
+  test("a finding is linked like any other record, and a finding link opens its engagement", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "EngFinding");
+    const base = projectBase(project.id);
+    const enabled = await page.request.put(
+      `${API_BASE_URL}/api/v1/orgs/${org.id}/modules/stakeholders/subcomponents/research_extras`,
+      { headers: adminHeaders, data: { enabled: true } },
+    );
+    expect(enabled.ok(), await enabled.text()).toBeTruthy();
+    const engagement = await post<{ id: string }>(page, `${base}/engagements`, adminHeaders, {
+      title: `Focus group ${suffix}`, channel: "focus_group", engagement_date: today(),
+    });
+    await page.goto(`/projects/${project.id}/modules/stakeholders/engagements/${engagement.id}`);
+
     await page.getByRole("button", { name: "Add finding" }).click();
     const findingDialog = page.getByRole("dialog", { name: "New finding" });
     await findingDialog.getByLabel("Finding title").fill("Technicians skip the checklist offline");
@@ -444,7 +462,7 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(findingsGroup).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("link", { name: /FND-001 Technicians skip the checklist offline/ }).first()).toBeVisible();
 
-    // --- The list counts the anonymous participant, and a finding link redirects to its engagement.
+    // --- The list shows the engagement, and a finding link redirects to it.
     const findings = await (await page.request.get(`${base}/findings`, { headers: adminHeaders })).json();
     await page.goto(`/projects/${project.id}/modules/stakeholders/engagements`);
     await expect(page.locator("tr", { hasText: `Focus group ${suffix}` }).getByText("Focus group", { exact: true })).toBeVisible();
@@ -453,6 +471,7 @@ test.describe("Stakeholders & Personas: Engagements", () => {
     await expect(page.getByRole("heading", { name: `Focus group ${suffix}` })).toBeVisible();
     await expect(page.getByLabel("Finding Technicians skip the checklist offline")).toBeInViewport();
   });
+
   test("the page stays compact: adds open on demand and the facilitator is assigned from a (+)", async ({ page }) => {
     const { suffix, project, adminHeaders } = await setUpOrg(page, "EngCompact");
     const engagement = await post<{ id: string }>(page, `${projectBase(project.id)}/engagements`, adminHeaders, {

@@ -92,3 +92,4 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `tests/playwright/tests/modules/link-trace.spec.ts` | context_strategy, decisions, stakeholders |
 | `tests/playwright/tests/modules/links-panel-every-detail-page.spec.ts` | context_strategy, decisions, stakeholders |
 | `tests/playwright/tests/modules/record-activity-tab.spec.ts` | context_strategy, stakeholders |
+| `tests/playwright/tests/page-requests.spec.ts` | context_strategy, decisions, stakeholders |

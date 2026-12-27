@@ -3,7 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { buildPolicyOptions, buildPolicyRules } from "./drawnPolicyFixture";
-import { buildRule, buildRuleOptions } from "./ruleFixtures";
+import { buildEngagementRuleOptions, buildRule, buildRuleOptions } from "./ruleFixtures";
 import { RulesDiagram } from "./RulesDiagram";
 
 const meta: Meta<typeof RulesDiagram> = {
@@ -67,6 +67,27 @@ export const DrawsCombinedRequirements: Story = {
     await expect(canvas.getByText("At least 2")).toBeInTheDocument();
     await expect(canvas.getByText("Approved")).toBeInTheDocument();
     await expect(canvas.getByText("Status is Draft")).toBeInTheDocument();
+  },
+};
+
+/** A condition of one linked record type is written on the line to that type, whether or not others are asked for beside it. */
+export const DrawsConditionsOnLinkedRecords: Story = {
+  args: {
+    options: buildEngagementRuleOptions(),
+    rules: [buildRule({
+      requires: {
+        op: "link", link_types: { mode: "any" }, direction: "outgoing", min: 1, targets: [
+          { artefact_type: "requirement_action" },
+          { artefact_type: "engagement", conditions: [
+            { key: "engagement_covers_persona", references: [{ type: "persona", id: "pe-1", label: "Clinician" }] }, { key: "engagement_has_taken_place" },
+          ] },
+        ],
+      },
+    })],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await canvasOf(canvasElement);
+    await expect(await canvas.findByText(/That covers persona\s+Clinician and has taken\s+place/)).toBeInTheDocument();
   },
 };
 

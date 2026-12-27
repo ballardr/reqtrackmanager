@@ -41,11 +41,40 @@ export function buildRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOpti
       { key: "requirement_type_rank", label: "Requirement type rank", value_kind: "number", operators: ["equals", "less_than"], artefact_types: ["requirement"], options: null, options_by_type: {} },
     ],
     link_types: [{ id: "lt-1", forward_name: "Derives from", reverse_name: "Is source of" }],
+    organization_id: "org-1", project_id: RULE_PROJECT_ID, target_conditions: [],
     levels: ["informational", "warning", "required"],
     max_depth: 4,
     max_nodes: 25,
     ...overrides,
   };
+}
+
+/** Rule options that also offer Engagements and the conditions their module registers. */
+export function buildEngagementRuleOptions(overrides: Partial<RuleOptions> = {}): RuleOptions {
+  const engagement = { artefact_types: ["engagement"] };
+  return buildRuleOptions({
+    types: [
+      ...buildRuleOptions().types,
+      { artefact_type: "engagement", label: "Engagement", subtypes: [], can_be_source: true, available: true },
+    ],
+    target_conditions: [
+      {
+        ...engagement, key: "engagement_covers_persona", label: "Covers persona", phrase: "covers persona", reference_types: ["persona"],
+        help: "Counts only an engagement that covers one of the personas chosen.",
+        choices: [{ type: "persona", id: "pe-1", label: "Clinician" }, { type: "persona", id: "pe-2", label: "Nurse" }],
+      },
+      {
+        ...engagement, key: "engagement_facilitated_by", label: "Facilitated by", phrase: "is facilitated by", choices: null,
+        help: "Counts only an engagement facilitated by one of the people or groups chosen.",
+        reference_types: ["user", "org_group", "project_group"],
+      },
+      {
+        ...engagement, key: "engagement_has_taken_place", label: "Has taken place", phrase: "has taken place", reference_types: [], choices: null,
+        help: "Counts only an engagement dated today or earlier.",
+      },
+    ],
+    ...overrides,
+  });
 }
 
 export function buildMatrixOptions(): MatrixOptions {

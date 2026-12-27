@@ -47,6 +47,7 @@ from app.routers import (
     auth_oidc,
     change_requests,
     code_prefixes,
+    combined_reads,
     custom_fields,
     custom_reports,
     external_references,
@@ -477,6 +478,7 @@ app.include_router(report_placements.project_router)
 app.include_router(custom_reports.org_router)
 app.include_router(custom_reports.project_router)
 app.include_router(custom_reports.runs_router)
+app.include_router(combined_reads.router)
 app.include_router(search.router)
 app.include_router(record_tables.router)
 app.include_router(record_comments.router)

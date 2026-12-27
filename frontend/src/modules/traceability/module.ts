@@ -92,6 +92,10 @@ export const moduleDefinition: TierAModuleDefinition = {
         (await import("./statusColumn")).loadStatusCells(projectId, artefactType, recordIds),
     },
   ],
+  recordPageReads: ({ projectId, artefactType, artefactId }) => [
+    `/api/v1/projects/${projectId}/modules/traceability/status/${artefactType}/${artefactId}`,
+    `/api/v1/projects/${projectId}/modules/traceability/exceptions?include_archived=true&record_id=${artefactId}`,
+  ],
   recordDetailCards: [
     { key: "traceability", rank: "supporting", render: (record) => createElement(RecordTraceabilityCard, record) },
     { key: "exceptions", rank: "supporting", render: (record) => createElement(RecordExceptionsCard, record) },

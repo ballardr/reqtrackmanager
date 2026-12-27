@@ -96,6 +96,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     { key: "summary", render: ({ orgId }) => createElement(OrgComplianceSummaryWidget, { orgId }) },
     { key: "attention", render: ({ orgId }) => createElement(OrgComplianceAttentionWidget, { orgId }) },
   ],
+  shellReads: ["/api/v1/compliance/nav-visibility"],
   globalNavItems: [
     {
       key: "compliance-standards",

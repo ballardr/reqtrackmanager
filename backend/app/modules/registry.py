@@ -47,6 +47,7 @@ from app.modules.seams import (
     ModuleDemandProvider,
     ModuleHold,
     ModuleHoldProvider,
+    PageRead,
     PolicyResolver,
     ProfileContributor,
     ProjectConfigurationCheck,
@@ -58,6 +59,7 @@ from app.modules.seams import (
     ReviewAdapter,
     ReviewDateSchedule,
     RuleConditionField,
+    RuleTargetCondition,
     SetupFileDefinition,
 )
 from app.services import reading_terms
@@ -4073,6 +4075,12 @@ class ModuleDefinition:
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
+        rule_target_conditions: `RuleTargetCondition`s: conditions a traceability rule may put on the record at the other end
+            of a link, for the module's own record types (`get_rule_target_conditions`).
+        shell_reads: `PageRead`s of the module's routes the application shell asks for on every page (a navigation entry that
+            is shown only to some people), answered in the shell's combined read (`services.combined_reads`).
+        record_page_reads: `PageRead`s of the module's routes a record detail page asks for (a card the module adds to it),
+            answered in the record page's combined read.
         record_list_filters: `RecordListFilter`s: named filters every record list offers over any record type
             (`get_record_list_filters`, applied by `services.record_extensions`).
         record_column_contributors: `RecordColumnContributor`s: read-only columns added to every record type's list,
@@ -4217,6 +4225,9 @@ class ModuleDefinition:
     profile_tables_not_in_file: Mapping[str, str] = field(default_factory=dict, compare=False)
     health_providers: tuple[HealthProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
+    rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
+    shell_reads: tuple[PageRead, ...] = field(default=())
+    record_page_reads: tuple[PageRead, ...] = field(default=())
     record_list_filters: tuple[RecordListFilter, ...] = field(default=())
     record_column_contributors: tuple[RecordColumnContributor, ...] = field(default=())
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
@@ -4277,6 +4288,9 @@ class ModuleDefinition:
         field_keys = [f.key for f in self.rule_condition_fields]
         if len(set(field_keys)) != len(field_keys):
             raise ValueError(f"Module {self.key!r}: duplicate rule condition field key.")
+        condition_keys = [c.key for c in self.rule_target_conditions]
+        if len(set(condition_keys)) != len(condition_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate rule target condition key.")
         contributor_keys = [c.key for c in self.profile_contributors]
         if len(set(contributor_keys)) != len(contributor_keys):
             raise ValueError(f"Module {self.key!r}: duplicate profile contributor key.")
@@ -7120,6 +7134,29 @@ def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:
                 continue
             merged[condition_field.key] = (key, condition_field)
     return merged
+
+
+def get_rule_target_conditions() -> dict[str, RuleTargetCondition]:
+    """`{key: condition}` for every `RuleTargetCondition` a module registers, in registry order; a key claimed twice keeps the
+    first registration."""
+    merged: dict[str, RuleTargetCondition] = {}
+    for module_key, definition in get_module_registry().items():
+        for condition in definition.rule_target_conditions:
+            if condition.key in merged:
+                logger.warning("Module %r rule target condition %r is already claimed; skipped", module_key, condition.key)
+                continue
+            merged[condition.key] = condition
+    return merged
+
+
+def get_shell_reads() -> list[PageRead]:
+    """Every module's `shell_reads`, in registry order."""
+    return [read for definition in get_module_registry().values() for read in definition.shell_reads]
+
+
+def get_record_page_reads() -> list[PageRead]:
+    """Every module's `record_page_reads`, in registry order."""
+    return [read for definition in get_module_registry().values() for read in definition.record_page_reads]
 
 
 def get_record_list_filters() -> dict[str, tuple[str, RecordListFilter]]:

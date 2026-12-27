@@ -14,6 +14,7 @@ Registered contributions:
   research_finding (valid `ArtefactLink` endpoints with FGAC atoms). Groups use the Stakeholder gate.
 - `scoring_schemes` (`scoring.py`), `scoring_target_providers["persona"]` (read by Context & Strategy's
   Pain point scoring) and `demand_party_providers` (read by Product Feedback), so no other module imports this one.
+- `rule_target_conditions` (`rule_conditions.py`): what a traceability rule may ask of a linked Engagement.
 - `on_org_created` seeds default Persona and Stakeholder types for each new organisation.
 - Org and project bundle hooks, composed here with Personas first because Stakeholders link to them.
 - Sub-components `persona`, `stakeholder`, `stakeholder_need` and `research_extras` (off by default);
@@ -90,6 +91,7 @@ from app.modules.stakeholders.relationships import LINK_TYPE_SEEDS
 from app.modules.stakeholders.report_fields import REPORT_FIELDS
 from app.modules.stakeholders.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.stakeholders.reports import REPORT_DEFINITIONS, REPORT_ROUTERS
+from app.modules.stakeholders.rule_conditions import CONDITIONS as RULE_TARGET_CONDITIONS
 from app.modules.stakeholders.scaling_probes import SCALING_PROBES
 from app.modules.stakeholders.scoring import STAKEHOLDER_SCORING_SCHEME
 from app.modules.stakeholders.search import SEARCH_PROVIDERS
@@ -981,6 +983,7 @@ MODULE_DEFINITION = ModuleDefinition(
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
+    rule_target_conditions=RULE_TARGET_CONDITIONS,
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.stakeholders.seed_demo:seed_records", 50),
         SeedHook("demo", "links", "app.modules.stakeholders.seed_demo:seed_links", 50),

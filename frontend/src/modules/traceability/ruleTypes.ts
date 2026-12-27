@@ -9,7 +9,7 @@
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
 import type { RefusalBlocker } from "../../api/refusal";
-import type { BadgeTone } from "../../api/types";
+import type { BadgeTone, PrincipalType } from "../../api/types";
 
 export type RuleLevel = "informational" | "warning" | "required";
 
@@ -164,12 +164,47 @@ export const APPROVAL_CONDITION_LABEL: Record<ApprovalCondition, string> = {
   not_approved: "Not approved",
 };
 
-/** A record type, optionally narrowed to a sub-type, to who owns it and to whether it has passed its approval. */
+/** A record, person or group a target condition names; `label` and `exists` are filled in for display and ignored by the server. */
+export interface ConditionReference {
+  type: string;
+  id: string;
+  label?: string;
+  exists?: boolean;
+}
+
+/** The kinds of reference that are a person or a group rather than a record. */
+export const PRINCIPAL_REFERENCE_TYPES: readonly string[] = ["user", "org_group", "project_group"] satisfies PrincipalType[];
+
+/** A registered condition on the record at the other end of a link; any one of its references is enough. */
+export interface TargetCondition {
+  key: string;
+  references?: ConditionReference[] | null;
+}
+
+/** A condition a rule may put on a linked record of the listed types, as its module registers it. */
+export interface TargetConditionOption {
+  key: string;
+  label: string;
+  help: string;
+  /** Completes "a record that ...". */
+  phrase: string;
+  artefact_types: string[];
+  /** What it may name; empty for a condition that names nothing. */
+  reference_types: string[];
+  /** The records it may name; `null` for a condition that names nothing or names people and groups. */
+  choices: ConditionReference[] | null;
+}
+
+/**
+ * A record type, optionally narrowed to a sub-type, to who owns it, to whether it has passed its approval and to the
+ * conditions its module registers, every one of which must hold.
+ */
 export interface TypeTarget {
   artefact_type: string;
   subtype?: string | null;
   owner_scope?: OwnerScope | null;
   approval?: ApprovalCondition | null;
+  conditions?: TargetCondition[] | null;
 }
 
 export interface LinkTypesChoice {
@@ -296,9 +331,17 @@ export interface EditorOptions {
   types: TypeOption[];
   fields: FieldOption[];
   link_types: LinkTypeOption[];
+  /** The conditions a rule may put on a linked record; a matrix has none. */
+  target_conditions?: TargetConditionOption[];
+  organization_id?: string;
+  project_id?: string | null;
 }
 
 export interface RuleOptions extends EditorOptions {
+  organization_id: string;
+  /** The project whose rule it is; `null` for a rule of an organisation's profile. */
+  project_id: string | null;
+  target_conditions: TargetConditionOption[];
   levels: RuleLevel[];
   max_depth: number;
   max_nodes: number;

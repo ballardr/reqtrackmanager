@@ -129,6 +129,7 @@ from app.modules.registry import (
     SeedHook,
     with_mcp_parts,
 )
+from app.modules.seams import PageRead
 from app.services.report_framework import report_mcp_tools
 
 _BOTH = (ELEMENT_ARTEFACT_TYPE, CONNECTION_ARTEFACT_TYPE)
@@ -193,6 +194,12 @@ def _artefact_ids_in_organization(db: Session, organization_id):
 
 MODULE_DEFINITION = ModuleDefinition(
     key=ARCHITECTURE_MODULE_KEY,
+    record_page_reads=(
+        PageRead(
+            "/api/v1/projects/{project_id}/modules/architecture/requirements/{requirement_id}/allocation",
+            artefact_types=("requirement",),
+        ),
+    ),
     no_screen=NO_SCREEN,
     interface_gaps=INTERFACE_GAPS,
     name="System Architecture",

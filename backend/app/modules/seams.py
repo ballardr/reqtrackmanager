@@ -9,8 +9,8 @@ can own, and the kinds of policy a project defines for itself with what limits t
 Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
-  `rule_condition_fields`, `record_list_filters`, `record_column_contributors`, `managed_group_providers`,
-  `definition_kinds`);
+  `rule_condition_fields`, `rule_target_conditions`, `record_list_filters`, `record_column_contributors`,
+  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -1269,6 +1269,106 @@ class RuleConditionField:
     options_per_type: bool = False
     artefact_types: tuple[str, ...] = ()
     sub_component: str | None = None
+
+
+@dataclass(frozen=True)
+class RuleReference:
+    """One record a rule's target condition may name.
+
+    Attributes:
+        id: The record.
+        name: Its current name, as a person reads it.
+        organization_id: The owning organisation of a record the organisation owns, else `None`.
+        project_id: The owning project of a record a project owns, else `None`.
+        ended: It has left force, so an editor does not offer it; a rule that already names it keeps it.
+    """
+
+    id: uuid.UUID
+    name: str
+    organization_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    ended: bool = False
+
+
+@dataclass(frozen=True)
+class RuleReferenceSource:
+    """The records of one type a rule's target condition may name.
+
+    Attributes:
+        artefact_type: The record type, stored in the rule beside each id.
+        offered: `(db, organization_id, project_id) -> references` in display order: the organisation's records, with the
+            project's own when `project_id` is given.
+        named: `(db, ids) -> {id: reference}` whoever owns them; an id that no longer exists is absent.
+    """
+
+    artefact_type: str
+    offered: Callable[[Session, uuid.UUID, uuid.UUID | None], Sequence[RuleReference]]
+    named: Callable[[Session, Collection[uuid.UUID]], Mapping[uuid.UUID, RuleReference]]
+
+
+@dataclass(frozen=True)
+class RuleTargetCondition:
+    """A condition a traceability rule may put on the record at the other end of a link, beyond its owner and approval (an
+    engagement that covers a persona).
+
+    The rule stores the key and, where the condition names records or people, their type and id, so a rename changes no rule.
+
+    Attributes:
+        key: The stable key stored in rules; unique across every module.
+        label: Formal display name for the rule editor.
+        help: One or two sentences for the editor: what counts as meeting the condition.
+        phrase: What a record that meets it does, completing "a record that ..." before the names ("covers persona").
+        unmet: Why a record that does not meet it is not counted, before the names ("does not cover persona").
+        artefact_types: The record types at the other end it applies to.
+        matches: `(db, project_id, artefact_type, record_ids, references) -> the ids that meet it`, in a number of
+            statements that does not grow with the records. `references` are `(type, id)` pairs of which any one is enough,
+            empty for a condition that names nothing.
+        references: The records it names, or `None`.
+        names_principals: It names users, organisation groups and project groups instead (never together with `references`).
+    """
+
+    key: str
+    label: str
+    help: str
+    phrase: str
+    unmet: str
+    artefact_types: tuple[str, ...]
+    matches: Callable[
+        [Session, uuid.UUID, str, Collection[uuid.UUID], Collection[tuple[str, uuid.UUID]]], Collection[uuid.UUID]
+    ]
+    references: RuleReferenceSource | None = None
+    names_principals: bool = False
+
+
+_PAGE_READ_PLACEHOLDERS = frozenset({
+    "project_id", "organization_id", "artefact_type", "record_type", "record_id", "artefact_id", "requirement_id",
+})
+
+
+@dataclass(frozen=True)
+class PageRead:
+    """An existing GET route answered as one part of a combined read (`services.combined_reads`), because the page that
+    makes the combined read always asks for it.
+
+    The route runs as it does on its own, its own access checks included; a part that is refused is left out.
+
+    Attributes:
+        path: The route's path exactly as it is registered (`/api/v1/projects/{project_id}/nav-labels`).
+        query: Its query string, without the question mark; it may use the same placeholders as `path`.
+        live: The answer changes without anything the person does on the page (a notification arrives), so a client uses it
+            once and never answers a later refresh from it.
+        artefact_types: The record types whose page asks for it; empty for every type. Used by a record page read only.
+    """
+
+    path: str
+    query: str = ""
+    live: bool = False
+    artefact_types: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        unknown = set(re.findall(r"{(\w+)}", self.path + self.query)) - _PAGE_READ_PLACEHOLDERS
+        if unknown:
+            raise ValueError(f"Page read {self.path!r} names unknown placeholders: {', '.join(sorted(unknown))}.")
 
 
 RecordSubtypeResolver = Callable[[Session, uuid.UUID, Sequence[uuid.UUID]], dict[uuid.UUID, str]]

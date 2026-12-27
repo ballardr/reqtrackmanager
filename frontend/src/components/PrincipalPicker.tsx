@@ -27,6 +27,7 @@ import type { OrgGroup, OrgUser, Principal, PrincipalRef, PrincipalType, Project
 import { usePrincipalDirectory } from "../hooks/usePrincipalDirectory";
 import { t } from "../i18n/strings";
 import { AddPopoverButton } from "./AddPopoverButton";
+import { resolvePrincipal } from "../utils/principals";
 import { ClearButton } from "./ClearButton";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { UserAutocomplete } from "./UserAutocomplete";
@@ -83,7 +84,7 @@ export function PrincipalPicker({
   compact?: boolean;
 }) {
   const { orgGroups, projectGroups } = usePrincipalDirectory(organizationId, projectId, kinds);
-  const shown = value ? (display ?? resolve(value, orgUsers, orgGroups, projectGroups)) : null;
+  const shown = value ? (display ?? resolvePrincipal(value, orgUsers, orgGroups, projectGroups)) : null;
   const search = (afterSelect: () => void) => (
     <PrincipalSearch
       orgUsers={orgUsers} organizationId={organizationId} projectId={projectId} kinds={kinds}
@@ -148,19 +149,4 @@ export function PrincipalSearch({
       onSelectProjectGroup={(id) => onPick({ type: "project_group", id })}
     />
   );
-}
-
-/** Best-effort display for a value when the record did not carry one. */
-function resolve(
-  value: PrincipalRef,
-  users: OrgUser[],
-  orgGroups: { id: string; name: string }[],
-  projectGroups: { id: string; name: string }[],
-): Principal {
-  if (value.type === "user") {
-    const user = users.find((u) => u.user_id === value.id);
-    return { ...value, label: user ? `${user.display_name} (${user.email})` : "Unknown user", member_count: null, exists: !!user };
-  }
-  const group = (value.type === "org_group" ? orgGroups : projectGroups).find((g) => g.id === value.id);
-  return { ...value, label: group?.name ?? "Group", member_count: null, exists: true };
 }

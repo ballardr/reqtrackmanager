@@ -831,6 +831,10 @@ _REVIEWED_LINK_READERS = {
     ),
     "modules/stakeholders/groups.py": "deleting a group removes every link, cross-level included",
     "modules/stakeholders/reports.py": "same-project links only (source_project_id is null)",
+    "modules/stakeholders/rule_conditions.py": (
+        "same-project covers/represents/participant links only (source_project_id is null); answers which engagements meet a "
+        "rule's condition and names no far record"
+    ),
     "modules/stakeholders/service.py": "erasing a stakeholder removes every link, cross-level included",
     "modules/stakeholders/_research_shared.py": "deleting a finding removes every link, cross-level included",
     "modules/risk_management/treatment.py": (

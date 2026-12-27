@@ -128,6 +128,7 @@ from app.modules.registry import (
     SeedHook,
     with_mcp_parts,
 )
+from app.modules.seams import PageRead
 from app.services.report_framework import report_mcp_tools
 
 if TYPE_CHECKING:
@@ -439,6 +440,7 @@ _NOTIFICATION_TARGETS: dict[str, tuple[str, ...]] = {
 
 MODULE_DEFINITION = ModuleDefinition(
     key=COMPLIANCE_MODULE_KEY,
+    shell_reads=(PageRead("/api/v1/compliance/nav-visibility"),),
     no_screen=NO_SCREEN,
     interface_gaps=INTERFACE_GAPS,
     activity_metadata_types=dict.fromkeys((

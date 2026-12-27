@@ -52,7 +52,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules import registry
-from app.modules.traceability import rule_evaluation, rule_tree
+from app.modules.traceability import rule_evaluation, rule_references, rule_tree
 from app.modules.traceability._shared import RULE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import EnforcementPoint, ProfileMode, RuleLevel
@@ -223,6 +223,7 @@ def vocabulary(db: Session, organization_id: uuid.UUID, project: Project | None,
         artefact_types=registry.get_linkable_artefact_types(),
         fields={key: (f.value_kind, f.artefact_types) for key, (_module, f) in registry.get_rule_condition_fields().items()},
         link_type_ids=link_type_ids_for(db, organization_id, project), source_type=source_type,
+        target_conditions=rule_references.shapes(),
     )
 
 
@@ -236,7 +237,9 @@ def parse_trees(
     """
     vocab = vocabulary(db, organization_id, project, source_type)
     try:
-        return rule_tree.parse_applies_when(applies_when, vocab), rule_tree.parse_requires(requires, vocab)
+        scope, requirement = rule_tree.parse_applies_when(applies_when, vocab), rule_tree.parse_requires(requires, vocab)
+        rule_references.check_owner(db, requirement, organization_id, project)
+        return scope, requirement
     except RuleTreeError as error:
         where = f" (part {error.path})" if error.path else ""
         raise _unprocessable(f"{error}{where}") from None
@@ -563,7 +566,7 @@ def problems_for_rules(
     db: Session, rules: Sequence[GovernanceTraceabilityRule], organization_id: uuid.UUID, project: Project | None,
 ) -> dict[uuid.UUID, list[str]]:
     """Why each stored rule cannot be evaluated or does not match what exists: an unregistered record type or field, a link
-    type its owner cannot use, or a document that does not parse.
+    type its owner cannot use, a condition that names a deleted record, or a document that does not parse.
 
     Args:
         db: Active session (read only).
@@ -575,6 +578,7 @@ def problems_for_rules(
         `{rule id: problems}`; a rule with none is absent. The owner's vocabulary is read once for all the rules.
     """
     base = vocabulary(db, organization_id, project, "")
+    names = rule_references.names_of(db, rule_references.stored_references(rule.requires for rule in rules))
     found: dict[uuid.UUID, list[str]] = {}
     for rule in rules:
         vocab = replace(base, source_type=rule.source_type)
@@ -586,6 +590,10 @@ def problems_for_rules(
             continue
         if not record_summaries.has_summaries(rule.source_type):
             found[rule.id] = [f"The record type {rule.source_type!r} is not available."]
+            continue
+        missing = rule_references.missing_problem(rule.requires, names)
+        if missing is not None:
+            found[rule.id] = [missing]
     return found
 
 
@@ -816,14 +824,15 @@ def _link_type_ids_in(doc: Any) -> set[uuid.UUID]:
 
 def _export(db: Session, rules: Sequence[GovernanceTraceabilityRule]) -> list[dict[str, Any]]:
     names = _link_type_names(db, {i for rule in rules for i in _link_type_ids_in(rule.requires)})
-    return [_export_rule(rule, names) for rule in rules]
+    entries = [_export_rule(rule, names) for rule in rules]
+    return [{**entry, "requires": rule_references.to_portable(db, entry["requires"])} for entry in entries]
 
 
 def _import_rule(
     db: Session, entry: Mapping[str, Any], *, organization_id: uuid.UUID, profile: GovernanceProfile | None,
     project: Project | None, warn: Callable[[str], None],
 ) -> None:
-    """Writes one bundled rule, translating link type names to this organisation's ids. A rule of the same name (ignoring
+    """Writes one bundled rule, translating the names of link types and of what its conditions name to ids here. A rule of the same name (ignoring
     case) that the owner already holds is updated in place, so its exceptions keep their rule. A rule that cannot be
     written is reported and left out."""
     name = str(entry.get("name", ""))
@@ -846,6 +855,12 @@ def _import_rule(
     if missing:
         warn(f"The traceability rule {name!r} was not imported: the link type {missing[0]!r} does not exist here.")
         return
+    requires, not_found, emptied = rule_references.from_portable(db, requires, organization_id, project)
+    if emptied:
+        warn(f"The traceability rule {name!r} was not imported: a condition names {emptied[0]!r}, which does not exist here.")
+        return
+    for lost in not_found:
+        warn(f"The traceability rule {name!r} was imported without {lost!r} in a condition: it does not exist here.")
     owner_filter = (
         GovernanceTraceabilityRule.profile_id == profile.id if profile is not None
         else GovernanceTraceabilityRule.project_id == (project.id if project is not None else None)

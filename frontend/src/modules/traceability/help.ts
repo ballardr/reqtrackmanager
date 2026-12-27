@@ -274,6 +274,10 @@ export const RULE_HELP = {
     "Not approved: only records that have not been approved, or are no longer in force, count.",
     "A record type with no approval is counted by neither Approved nor Not approved.",
   ].join("\n"),
+  linkedConditions: [
+    "Limits which linked records of this type count. One record must meet every condition set.",
+    "Within a condition any one of the choices is enough. Nothing chosen is no limit.",
+  ].join("\n"),
   enforceAt: [
     "Where a Blocking rule refuses something. It has no effect on a rule below the Blocking level.",
     "Every point the policy enables: a baseline or approval that runs the traceability check judges the rule.",

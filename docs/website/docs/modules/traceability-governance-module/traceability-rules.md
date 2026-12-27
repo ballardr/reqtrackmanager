@@ -56,6 +56,7 @@ Each link requirement says:
 | **Linked record is in** | Any project (the default), or any of this project, a parent project and a child project: see [Cross-project traceability](./cross-project-traceability.md). |
 | **Owner of linked record** | Any owner (the default), the organisation, or a project. Judges whether the record at the other end belongs to the organisation or to a project, for a type that either can own (a Strategy, for instance). |
 | **Approval of linked record** | Any (the default), approved, or not approved. Judges whether the record at the other end has passed its approval. |
+| **Conditions on the linked Engagement** | Shown when Engagement is a chosen record type: which persona it covers, which stakeholder group it includes, who facilitated it and whether it has taken place. See [Conditions on an engagement](#conditions-on-an-engagement). |
 | **Label** | A name for this requirement on a record's status, in place of the generated description. |
 
 An ended record, or one that no longer exists, is not counted.
@@ -65,6 +66,31 @@ The two conditions on the linked record narrow what is counted. Several record t
 - **Approval** reads each record type's own states: a requirement is approved when its status is Approved, a Strategy when it is Approved or Active, a Pain Point when it is Accepted, Addressed or Closed, a Risk when it is Accepted. A record type with no approval step (a Persona, for instance) is not judged: it counts as neither approved nor not approved, so the condition never matches it.
 - A baseline or approval that approves several records together counts each of them as approved when it judges the others, so two requirements that link to each other can be approved in one baseline. Approving one of them alone is still refused while the other is a draft; an approved [exception](./exceptions.md) is the way out.
 - "Every linked record is approved" is a requirement over the chosen link types with **Approval of linked record** *Not approved* and **At most** 0. "Use organisation Strategy only" is a requirement over Strategies with **Owner of linked record** *A project* and **At most** 0.
+
+### Conditions on an engagement
+
+A rule can ask for an engagement that met particular people, so that an Architecture decision, for instance, is approved only after the review meeting it depends on. One engagement must meet every condition set; within a condition, any one of the choices is enough.
+
+| Condition | An engagement counts when |
+| --- | --- |
+| **Covers persona** | The persona is recorded as covered, or a participating stakeholder represents it (an anonymous participant too, while Research extras are on). This is the engagement page's own list of personas covered. |
+| **Includes stakeholder group** | The group is its audience, or a member of the group, or of a group beneath it, took part. |
+| **Facilitated by** | The user or group is recorded as a facilitator. A group counts only where the group itself is recorded, not where one of its members facilitated alone. |
+| **Has taken place** | Its date is today or earlier. A planned engagement does not count. |
+
+```mermaid
+flowchart LR
+    D["Decision<br/>(Architecture)"] -->|"at least 1 link"| E["Engagement"]
+    E -->|"covers persona"| P["Clinician"]
+    E -->|"facilitated by"| G["Review board"]
+    E -->|"has taken place"| T["Date is today or earlier"]
+```
+
+- Set **Refuse a forward change of status** for *Approved* to hold the decision back until such an engagement is linked.
+- A rule keeps to the persona, group or person chosen, so renaming it changes the name shown and not the rule. If it is deleted, the rule shows a problem and no engagement meets the condition until the rule is changed. A user group that a rule names cannot be deleted.
+- A project's rule may name the project's own personas and groups and the organisation's. A governance profile's rule may name only the organisation's.
+- An exported file carries names, not identifiers. On import each name is looked up again; one that is not found is reported, and a rule left with an empty condition is not imported.
+- For a formal sign-off by a group, use the [approval policy](./lifecycle-and-approval-policies.md) instead: a rule asks that a meeting took place, not that anyone approved the record.
 
 ### Combining parts
 

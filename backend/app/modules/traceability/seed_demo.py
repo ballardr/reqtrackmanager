@@ -18,6 +18,10 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from app.modules.traceability.seed_policy import (
+    import_product_policy,
+    seed_product_policy_records,
+)
 from app.seeding.context import SeedContext
 from app.seeding.demo_api import (
     BASE,
@@ -249,6 +253,24 @@ def seed_governance_profiles(
             "requires": {
                 "op": "link", "min": 1, "link_types": {"mode": "any"},
                 "targets": [{"artefact_type": "decision", "subtype": "Architecture"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    # An architecture decision of the safety case follows a review meeting run by Safety Assurance that has taken place.
+    web.post(
+        f"{base}/{safety.json()['id']}/rules",
+        json={
+            "name": "Architecture decisions follow a safety review",
+            "description": "Safety Assurance reviews the decision with the people it affects before it is approved.",
+            "source_type": "decision", "source_subtype": "Architecture", "level": "required",
+            "refuse_move": True, "refuse_move_states": ["approved"],
+            "requires": {
+                "op": "link", "min": 1, "link_types": {"mode": "any"},
+                "targets": [{"artefact_type": "engagement", "conditions": [
+                    {"key": "engagement_facilitated_by", "references": [{"type": "org_group", "id": assurance.json()["id"]}]},
+                    {"key": "engagement_has_taken_place"},
+                ]}],
             },
         },
         headers=headers, timeout=30,
@@ -495,6 +517,9 @@ def seed_finish(ctx: SeedContext) -> None:
     unready = seed_requirement_failing_checks(h_pm, drone["id"], drone_components["AV"]["id"], drone_categories["AV"]["FN"]["id"])
     drone_reqs[unready["name"]] = unready
     seed_link_to_rejected_pain_point(h_pm, drone["id"], unready["id"], default_link_types["Depends on"]["id"])
+    print("Importing the Product traceability policy for Falcon-3 and creating and linking the records that follow it...")
+    import_product_policy(h_pm, ctx.org["id"], [drone["code"]])
+    seed_product_policy_records(ctx)
 
 
 def seed_summary(ctx: SeedContext) -> None:
@@ -503,7 +528,7 @@ def seed_summary(ctx: SeedContext) -> None:
     Args:
         ctx: The run's shared records; the steps this one needs have set their names on it.
     """
-    print("  Traceability & Governance (enabled org-wide): three governance profiles. The Enforced one requires the"
+    print("  Traceability & Governance (enabled org-wide): four organisation governance profiles. The Enforced one requires the"
           " organisation group Safety Assurance (which may also accept risks, and alone approves decisions under the opt-in"
           " Safety case profile) and the Default one gives every project an Engineering review board group."
           " Falcon-3 adds its own baseline policy"
@@ -511,4 +536,7 @@ def seed_summary(ctx: SeedContext) -> None:
           " with no description that now fails the Required fields check (the Governance health tab of Project status, and the baseline preview"
           " under Project administration). The Solstice Cloud Platform may not define its own traceability rules"
           " (Organisation administration, Governance, Project policies). Falcon-3 owns a Default profile, Programme review"
-          " cadence, which reaches it and its nested projects (Project administration, Governance, Own profiles)")
+          " cadence, which reaches it and its nested projects (Project administration, Governance, Own profiles). The Default"
+          " profile Product traceability, imported from a policy file, reaches Falcon-3 and its nested projects with eleven"
+          " rules; at least 95% of their checks are met, and a Product Requirement with no source and an Architecture"
+          " decision waiting for its engagement are not (Project status, Governance health)")

@@ -87,6 +87,7 @@ from app.modules.seams import (
     BaselineCheckProvider,
     GovernanceSeam,
     ModuleAdministrativePermission,
+    PageRead,
     PolicyResolver,
     ProfileContributor,
 )
@@ -115,6 +116,7 @@ from app.modules.traceability import (
     required_groups,
     review_policy,
     rule_fields,
+    rule_references,
     rules,
     setup_sections,
     stage_workflow_policy,
@@ -209,6 +211,16 @@ def _subtype_in_use(db: Session, artefact_type: str, organization_id: UUID, proj
     return " ".join(r for r in reasons if r) or None
 
 
+def _org_group_block(db: Session, group_id: UUID) -> str | None:
+    """Why an organisation group cannot be deleted: an approval policy or a condition of a traceability rule names it."""
+    return approval_policy.org_group_block_message(db, group_id) or rule_references.group_block_message(db, group_id)
+
+
+def _project_group_block(db: Session, group_id: UUID) -> str | None:
+    """Why a project group cannot be deleted, as `_org_group_block`."""
+    return approval_policy.project_group_block_message(db, group_id) or rule_references.group_block_message(db, group_id)
+
+
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
     """`ModuleDefinition.artefact_ids_in_organization`: every exception in the organisation's projects."""
     from app.models.project import Project
@@ -216,6 +228,8 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
     project_ids = select(Project.id).where(Project.organization_id == organization_id)
     return set(db.scalars(select(TraceabilityException.id).where(TraceabilityException.project_id.in_(project_ids))))
 
+
+_PROJECT_ROUTES = "/api/v1/projects/{project_id}/modules/traceability"
 
 MODULE_DEFINITION = ModuleDefinition(
     key=TRACEABILITY_MODULE_KEY,
@@ -331,8 +345,8 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     managed_group_providers=(required_groups.PROVIDER,),
-    validate_org_group_deletion=approval_policy.org_group_block_message,
-    validate_project_group_deletion=approval_policy.project_group_block_message,
+    validate_org_group_deletion=_org_group_block,
+    validate_project_group_deletion=_project_group_block,
     validate_subtype_removal=_subtype_in_use,
     validate_subtype_disabling=configuration_policy.type_lock_message,
     hold_provider=hold.PROVIDER,
@@ -491,6 +505,10 @@ MODULE_DEFINITION = ModuleDefinition(
         DEFINITION_CONTROL_ENTITY_TYPE: "structure",
     },
     record_list_filters=(record_lists.ORPHAN_FILTER,),
+    record_page_reads=(
+        PageRead(f"{_PROJECT_ROUTES}/status/{{artefact_type}}/{{record_id}}"),
+        PageRead(f"{_PROJECT_ROUTES}/exceptions", query="include_archived=true&record_id={record_id}"),
+    ),
     record_column_contributors=(record_lists.LINK_COLUMNS,),
     scheduled_jobs=(ModuleScheduledJob(job_id="health_snapshots", hour=None, minute=7, run=health.run_scheduled_refresh),),
     mcp_tools=build_mcp_tools(),

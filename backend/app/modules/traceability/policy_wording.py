@@ -167,7 +167,16 @@ def _target(target: Mapping[str, Any]) -> str:
     """A record type at the other end of a link, with its conditions."""
     text = type_label(target.get("artefact_type"), target.get("subtype"))
     extras = [words(target[key]) for key in ("owner_scope", "approval") if target.get(key) not in (None, "any")]
+    extras.extend(_target_condition(condition) for condition in target.get("conditions") or [])
     return f"{text} ({', '.join(extras)})" if extras else text
+
+
+def _target_condition(condition: Mapping[str, Any]) -> str:
+    """A registered condition of a linked record with the names it carries in a file."""
+    registered = registry.get_rule_target_conditions().get(str(condition.get("key")))
+    phrase = words(condition.get("key")) if registered is None else registered.phrase
+    names = [str(r.get("name") or r.get("email") or "a deleted record") for r in condition.get("references") or []]
+    return " ".join([phrase, " or ".join(names)]).strip()
 
 
 def requirement_words(node: Mapping[str, Any] | None) -> str:

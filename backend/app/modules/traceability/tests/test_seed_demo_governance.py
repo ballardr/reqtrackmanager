@@ -113,7 +113,10 @@ def test_the_safety_case_refuses_to_complete_a_question_and_adds_a_requirement_t
     safety = next(p for p in _get(seeded, base) if p["name"] == "Safety case")
     rules = _get(seeded, f"{base}/{safety['id']}/rules")
     refusing = [(r["source_type"], r["refuse_move_states"]) for r in rules if r["refuse_move"]]
-    assert refusing == [("open_question", ["completed"])]
+    assert refusing == [("open_question", ["completed"]), ("decision", ["approved"])]
+    review = next(r for r in rules if r["source_type"] == "decision")
+    named = review["requires"]["targets"][0]["conditions"][0]["references"]
+    assert [n["label"] for n in named] == ["Safety Assurance"] and review["problems"] == []
     rows = _get(seeded, f"{base}/{safety['id']}/configuration")["rows"]
     assert [(r["kind"], r["key"], r["sub_component"], r["enforcement"]) for r in rows] == [
         ("type", "requirement", "Safety Requirement", "apply"),

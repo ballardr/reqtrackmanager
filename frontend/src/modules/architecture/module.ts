@@ -50,6 +50,8 @@ export const moduleDefinition: TierAModuleDefinition = {
       render: ({ projectId }) => createElement(AllocationCoverageTiles, { projectId }),
     },
   ],
+  recordPageReads: ({ projectId, artefactType, artefactId }) =>
+    artefactType === "requirement" ? [`/api/v1/projects/${projectId}/modules/architecture/requirements/${artefactId}/allocation`] : [],
   requirementDetailSections: [
     {
       key: "allocation",

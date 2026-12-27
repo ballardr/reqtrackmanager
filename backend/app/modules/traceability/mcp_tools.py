@@ -736,11 +736,13 @@ _RULE_BODY = [
         "requires", "object",
         'What an in-scope record must have: a tree of `{"op": "all"|"any", "children": [...]}` and link leaves '
         '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ..., "owner_scope": "any"|"organisation"|"project", '
-        '"approval": "any"|"approved"|"not_approved"}], "direction": "outgoing"|"incoming" (outgoing: the record is the link\'s '
-        'source and points at the target; incoming: the record is the target), '
-        '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`. A target\'s `owner_scope` and '
-        '`approval` limit the count to records the organisation or a project owns and to records that have, or have not, '
-        "passed their approval (a type with no approval is never counted by `approval`); leave them out for no limit.",
+        '"approval": "any"|"approved"|"not_approved", "conditions": [{"key": ..., "references": [{"type": ..., "id": ...}]}]}], '
+        '"direction": "outgoing"|"incoming" (outgoing: the record is the link\'s source and points at the target; '
+        'incoming: the record is the target), "link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`. '
+        'A target\'s `owner_scope` and `approval` limit the count to records the organisation or a project owns and to records that have, '
+        "or have not, passed their approval (a type with no approval is never counted by `approval`); leave them out for no limit. A target's "
+        "`conditions` count only a record that meets every one of them (an Engagement that covers a persona); take each key, "
+        "the types it applies to and the `references` it may name (any one is enough) from the options' `target_conditions`.",
         required=True,
     ),
     _body("source_subtype", "string", "Limit the rule to one sub-type of the source type."),
@@ -810,7 +812,10 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="get_traceability_rule_options",
-            description="What a rule may name: record types and sub-types, condition fields, link types and levels.",
+            description=(
+                "What a rule may name: record types and sub-types, condition fields, conditions on a linked record "
+                "(`target_conditions`), link types and levels."
+            ),
             method="GET", path_template=f"{_PROJECT}/rules/options", params=[_PROJECT_ID],
         ),
         McpToolDefinition(

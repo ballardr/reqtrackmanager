@@ -24,6 +24,7 @@ import {
   type OwnerScope,
   type RuleChoice,
   type RuleNode,
+  type TargetCondition,
   type TypeOption,
   type TypeTarget,
 } from "./ruleTypes";
@@ -74,7 +75,44 @@ export function targetText(target: TypeTarget, options: EditorOptions): string {
   const named = target.subtype ? `${label} (${target.subtype})` : label;
   const approval = target.approval && target.approval !== "any" ? APPROVAL_CONDITION_LABEL[target.approval].toLowerCase() : "";
   const owner = target.owner_scope && target.owner_scope !== "any" ? OWNER_SCOPE_LABEL[target.owner_scope].toLowerCase() : "";
-  return [approval, owner, named].filter(Boolean).join(" ");
+  return [approval, owner, named, conditionsText(target, options)].filter(Boolean).join(" ");
+}
+
+/** The registered conditions of a target in words: "that covers persona Clinician or Nurse and has taken place"; empty for none. */
+export function conditionsText(target: TypeTarget, options: EditorOptions): string {
+  const parts = (target.conditions ?? []).map((condition) => {
+    const phrase = options.target_conditions?.find((option) => option.key === condition.key)?.phrase ?? condition.key;
+    return [phrase, (condition.references ?? []).map((reference) => reference.label ?? "a deleted record").join(" or ")].filter(Boolean).join(" ");
+  });
+  return parts.length > 0 ? `that ${parts.join(" and ")}` : "";
+}
+
+/** What identifies a condition's content, whatever order its references are in. */
+const contentOf = (condition: TargetCondition | undefined) =>
+  (condition ? JSON.stringify((condition.references ?? []).map((r) => `${r.type}:${r.id}`).sort()) : "");
+
+/**
+ * The condition `key` that every target of `artefactType` holds: `undefined` when none holds it, `null` when they differ (a
+ * rule stored with a different condition per sub-type).
+ */
+export function sharedTargetCondition(targets: TypeTarget[], artefactType: string, key: string): TargetCondition | null | undefined {
+  const held = targets.filter((t) => t.artefact_type === artefactType).map((t) => (t.conditions ?? []).find((c) => c.key === key));
+  return new Set(held.map(contentOf)).size > 1 ? null : held[0];
+}
+
+/** The targets with condition `key` set on every one of `artefactType`; `null` removes it. */
+export function withTargetCondition(
+  targets: TypeTarget[], artefactType: string, key: string, condition: TargetCondition | null,
+): TypeTarget[] {
+  return targets.map((target) => {
+    if (target.artefact_type !== artefactType) return target;
+    const { conditions, ...rest } = target;
+    const held = conditions ?? [];
+    const next = held.some((c) => c.key === key)
+      ? held.flatMap((c) => (c.key === key ? (condition ? [condition] : []) : [c]))
+      : [...held, ...(condition ? [condition] : [])];
+    return next.length > 0 ? { ...rest, conditions: next } : rest;
+  });
 }
 
 /**

@@ -18,11 +18,13 @@
  * - A page passes `record`, and the cards modules add to every record detail page (`ModuleRecordCard`) are placed
  *   among its own by their rank. A page that passes `record` (or `organizationRecord`, for a record the organisation owns) and an aside also gets the Watching tab (`useRecordWatching`)
  *   after Activity: every viewer subscribes or unsubscribes, a manager adds and removes watchers.
+ * - A page that passes `record` has its header's and panels' reads answered by one request (`useRecordPageRead`).
  */
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
+import { useRecordPageRead } from "../hooks/usePageReads";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import { useRecordWatching } from "../hooks/useRecordWatching";
 import { useUiPreference } from "../hooks/useUiPreference";
@@ -105,6 +107,7 @@ export function DetailLayout({
   watchingRefreshKey?: unknown;
   onSubscriptionChange?: () => void;
 }) {
+  useRecordPageRead(record);
   const strings = useStrings();
   const narrow = useNarrowViewport(DETAIL_ASIDE_BREAKPOINT_PX);
   const [collapsed, setCollapsed] = useUiPreference<boolean>("detail_aside_collapsed", false);

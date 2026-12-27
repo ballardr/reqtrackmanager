@@ -24,7 +24,7 @@
 import dagre from "@dagrejs/dagre";
 
 import type { GraphCanvasEdge, GraphCanvasNode } from "../../components/GraphCanvas";
-import { describeNode, sharedCondition } from "./ruleTree";
+import { conditionsText, describeNode, sharedCondition } from "./ruleTree";
 import {
   APPROVAL_CONDITION_LABEL, LINK_PROJECT_LABEL, OWNER_SCOPE_LABEL, type EditorOptions, type Rule, type RuleNode, type TypeTarget,
 } from "./ruleTypes";
@@ -74,7 +74,13 @@ function splitCondition(rule: Rule): { subtype: string | null; rest: RuleNode | 
   return { subtype: named[0].value as string, rest: others.length === 0 ? null : others.length === 1 ? others[0] : { ...node, children: others } };
 }
 
-/** What is particular about a link requirement: its link types, count, linked record's owner and state, and projects. */
+/** `text` with its first letter a capital, as the first word on a line. */
+const sentenceCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * What is particular about a link requirement: its link types, count, linked record's owner and state, and projects. A
+ * condition of one record type is on that type's own line instead (`conditionsText`).
+ */
 function linkText(node: RuleNode, options: EditorOptions): string {
   const parts: string[] = [];
   if (node.link_types?.mode === "untyped") parts.push("Untyped link");
@@ -93,8 +99,7 @@ function linkText(node: RuleNode, options: EditorOptions): string {
   const owner = sharedCondition(node.targets ?? [], "owner_scope");
   if (owner && owner !== "any") parts.push(`owned by the ${OWNER_SCOPE_LABEL[owner].toLowerCase()}`);
   if (node.projects && node.projects.length > 0) parts.push(`in: ${node.projects.map((p) => LINK_PROJECT_LABEL[p].toLowerCase()).join(", ")}`);
-  const text = parts.join(", ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return sentenceCase(parts.join(", "));
 }
 
 /** Collects the boxes and lines of the rules, before they are placed. */
@@ -175,12 +180,12 @@ class Builder {
     const targets: TypeTarget[] = node.targets ?? [];
     const about = linkText(node, this.options);
     if (targets.length === 1) {
-      this.line(rule, from, this.box(targets[0].artefact_type, targets[0].subtype), [...texts, about]);
+      this.line(rule, from, this.box(targets[0].artefact_type, targets[0].subtype), [...texts, about, sentenceCase(conditionsText(targets[0], this.options))]);
       return;
     }
     const at = this.diamond(rule, "OR");
     this.line(rule, from, at, [...texts, about]);
-    targets.forEach((target) => this.line(rule, at, this.box(target.artefact_type, target.subtype), []));
+    targets.forEach((target) => this.line(rule, at, this.box(target.artefact_type, target.subtype), [sentenceCase(conditionsText(target, this.options))]));
   }
 }
 
