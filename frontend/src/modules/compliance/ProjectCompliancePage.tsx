@@ -140,7 +140,7 @@ export function ProjectCompliancePage() {
   if (selected) {
     const status = statuses.find((s) => s.project_compliance_id === selected.id) ?? null;
     return (
-      <div className="container stack">
+      <div className="stack">
         <ProjectComplianceDetail
           orgId={project.organization_id}
           projectId={projectId}
@@ -167,7 +167,7 @@ export function ProjectCompliancePage() {
   }));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <h1 style={{ margin: 0 }}>{navName ?? "Compliance"}</h1>
       <Tabs<ComplianceTabKey>
         idPrefix="project-compliance"

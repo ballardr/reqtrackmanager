@@ -214,13 +214,13 @@ def create_state_machine_copy(
         The new diagram, flushed and not committed.
 
     Raises:
-        HTTPException: 400 when the element the diagram describes cannot be used by the caller.
+        HTTPException: 400 when the element the diagram describes or its folder cannot be used by the caller.
     """
     try:
         copy = state_machines.create_state_machine(
             ctx.db, ctx.project, ctx.user, StateMachineDiagramCreate(
                 name=title or f"{source.name} (copy)", description=source.description, element_id=source.element_id,
-                line_shape=LineShape(source.line_shape), activate=False,
+                line_shape=LineShape(source.line_shape), folder_id=source.folder_id, activate=False,
             ),
         )
     except RuleError as error:

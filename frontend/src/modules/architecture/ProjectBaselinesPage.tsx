@@ -96,7 +96,7 @@ export function ProjectBaselinesPage({ chrome }: { chrome?: ArchitectureListChro
   if (baselines === null) return <Spinner />;
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         columnChooser={shown.chooser}

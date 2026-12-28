@@ -20,7 +20,10 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { markdownPlainText } from "../../utils/markdownPlain";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
@@ -80,6 +83,7 @@ export function ProjectOpenQuestionsPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("open_questions", OPEN_QUESTION_SORT_KEYS, "code");
+  const viewMode = useViewMode("context_strategy.open_questions", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, Object.keys(OPEN_QUESTION_STATUS_LABEL));
@@ -153,7 +157,7 @@ export function ProjectOpenQuestionsPage() {
   const emptyBecauseOfOpenOnly = openOnly && filtered.length === 0 && openQuestions.some((q) => matches(q, false));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Open questions"
         columnChooser={shown.chooser}
@@ -194,7 +198,8 @@ export function ProjectOpenQuestionsPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (q) => markdownPlainText(q.question, { math: true }), extra: (q) => <ProjectScopeLabel row={q} /> }}
           ariaLabel="Open questions"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, OPEN_QUESTION_SORT_VALUES)}

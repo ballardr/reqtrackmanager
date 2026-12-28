@@ -31,6 +31,14 @@ flowchart LR
 - **Change control.** A [baseline](baselines.md) freezes the architecture at a point in time and compares it with the live model.
 - **Output.** [Reports and interchange](reports-and-interchange.md) cover the architecture reports and the JSON and Structurizr files, and [AI assistants](ai-assistants.md) can read and change it through the MCP tools.
 
+## Folders
+
+Folders organise the **Diagrams**, **Elements** and **Connections** lists, each with its own tree; they never change a record. A diagram folder holds block diagrams and state machine diagrams together.
+
+- Create, rename, move and delete folders from the page's **⋮** menu. Choose one in the filter panel to list its records.
+- To file several records, select them in the list and choose **Move to folder**. A record that cannot be moved has an unavailable box, and its tooltip gives the reason.
+- A copy of a diagram stays in the original's folder. Deleting a folder moves its records and sub-folders up one level.
+
 ## Who can do what
 
 | Role | May |

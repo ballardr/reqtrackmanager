@@ -28692,3 +28692,72 @@ flowchart LR
 - **Passed:** the 96 affected backend test files (1,973 passed, 8 skipped) and, after the last fixes, 188 tests of the export queue and the performance tooling; the type check; 15 browser tests of exports, imports, limits and background reports against a temporary stack, two of them after a correction (an old button name, and the time limit described above); migrations 0255 to 0257 down and up; the performance scenario's export code against that stack, small and large.
 - **Storybook:** 7,374 of 7,375. The story *Owner Can Be An Org Group* of the Persona page reached its 15 s limit while the backend tests and an image build ran beside it, at a load above 300 on 12 cores. Four copies of the file at once, at a load of 33, passed 148 of 148 and the story took 0.35 to 0.5 s, so the page is not slow and no limit was changed.
 - **Not run:** the export measurements at T2 and T3 on the new path, and two organisations side by side with a limit of 1 and 2. Both need the review stack stopped on the Mac. The default of 2 is therefore a choice and not yet a measured one. The full backend and browser suites belong to the final phase of the plan.
+
+## Platform review, December 2026 (second review): Phases 21ac, 21ad, 21ae and 21af, server administration in an organisation's settings, page width, state machine diagrams in folders and tiles on lists (2026-12-29)
+
+### Phase 21ac: server administration of an organisation in its own settings
+
+```mermaid
+flowchart LR
+    A["Person opens an organisation's settings"] --> B{"Member who administers it?"}
+    B -->|yes| C["Every setting"]
+    C -->|"server role"| D["+ Server administration"]
+    B -->|"no, server role"| E["Operator view: directory details, limits, status"]
+    B -->|"no server role"| F["Refused"]
+```
+
+- **User.** Limits, Disable or enable and Delete are in a Server administration group of the settings and stay in the row menu of the Organisations list. An organisation's own administrators read their limits in the usage table only: no Limits page, no menu entry.
+- **Agent.**
+  - The dialog of the limits is a page (`OrgLimitsPanel`); the row menu opens it. Each group of settings has its own Save.
+  - The operator view needs no new backend read: it uses the directory record and the storage and work-limit reads, which already answered a server role. A figure the person's role may not read is left out instead of shown as an error.
+  - The settings open for every person who may read the organisation directory, so the two subscription roles reach the pages their role has instead of a refusal.
+  - A disabled organisation offers no Users page and no **Become admin** button, because nobody can enter it until it is enabled.
+  - After a deletion the person returns to the Organisations list.
+
+### Security review of Phase 21ac (identify, verify, remediate; Agent)
+
+Reviewed against the access control policy. No permission check of the backend changed.
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| The operator view shows a non-member the organisation's records, members or settings | It calls four reads that a server role already had; `test_server_admin_isolation.py` walks the organisation's routes as a server administrator who is not a member, and now covers reading and setting the work limit | Refused everywhere else |
+| Opening the settings makes the person a member | A browser test opens the settings, sets a limit and finds the member list unchanged | Joining is a separate, audited action |
+| A subscription role gains a right by reaching the page | The pages follow the rights the server reports, and each action is checked again by its own route | No right gained |
+| An organisation's own administrator reaches the Limits page by its address | The page is not theirs to open, and the server answers 403 to a change | Refused |
+
+### Phase 21ad: page width
+
+- **User.** Included with the other three. The cap is removed from the thirteen list pages, a code stays on one line, and a script guards both.
+- **Agent.** Seven other pages had the same cap and lost it too: Traceability, Compliance, People, Stakeholder groups, Needs, Engagements and Sharing. `DetailLayout` keeps it, since a record is prose and a long line is hard to read, as do the pages for a person who is not signed in, who has no width setting. The exceptions are listed with reasons in `scripts/check_list_page_layout.py`.
+
+### Phase 21ae: state machine diagrams in folders
+
+- **User.** State machine diagrams are filed and selected like block diagrams, in one shared tree: a folder holds both.
+- **Agent.**
+  - `folder_id` was added to `architecture_state_machine_diagrams` (migration 0258), set to empty when its folder is deleted, as for block diagrams. A copy keeps it, and the project bundle, the record table and the interchange file carry it.
+  - A folder can be used by a person who may use either kind of diagram. Its counts, and the records a deletion moves up, include only kinds that are switched on, and a move includes only records the person may change. A diagram of an element the person may not read is neither counted nor movable (404).
+  - A row that cannot be selected shows a disabled box with its reason, in every list with a selection that states one.
+  - The MCP tools are unchanged: those for block diagrams do not name a folder either. No verification with an AI client was therefore needed.
+  - Creating a state machine diagram runs 55 statements instead of 53, and each step along its path one more, to read the folder the answer names. The write ceilings were raised by exactly that.
+
+### Phase 21af: tiles on lists
+
+- **User.** The lists of the plan: tiles on Decisions, Risks, Strategies, Guiding Principles, Open Questions, Workflows, Diagrams, Elements, Actions, Files, People, Engagements and the organisation's standards; a table only on Connections, Baselines, States, Exceptions, History, Notifications, Search, Reviews due, Managed groups, the server's Organisations and outstanding compliance work. The table is the default and the choice is remembered for each page.
+- **Agent.**
+  - `RecordList` draws the table and the tiles from the same columns, so no page writes a card.
+  - A tile shows every column selected, not four as proposed: a limit would ignore part of the person's choice.
+  - Pain Points, Product Requests and Needs also gained tiles; the finding assumed the first two had them.
+  - A diagram tile has no picture, because no picture of a diagram is stored and drawing one for each row would slow the list.
+  - The organisation chooser stays a table: it has one column.
+  - The Files lists, the shared resources and the organisation's standards gained sortable headers and a column chooser, which the shared list requires. Files are sorted by the server, since they are loaded a page at a time; equal values stay newest first.
+
+### Found while testing these phases (Agent)
+
+- **A record page stopped working at some narrow widths.** The lifecycle track under a record's title collapses when its steps do not fit, and measures a hidden copy of them to decide. The hidden copy drew the next step without its bold text, so it was narrower than the visible one. At the widths between the two, about 10 pixels, the track collapsed and expanded without end and the page went blank. It affected every record with states, for a person who may promote it. The hidden copy now has the same controls as the visible one, and a story steps through every width around the limit; it fails with the former code.
+- **Browser tests that join an organisation changed what others see.** Three specs made the shared server administrator a member of their organisations, while another expects that person to belong to none. Each now creates its own administrator and withdraws it afterwards. One of them also waited for a request that the page has sent as part of a combined read since Phase 21w.
+
+### Verification of Phases 21ac, 21ad, 21ae and 21af (2026-12-29)
+
+- **Passed:** 1,385 affected backend tests (1 skipped), including the scaling and write-ceiling tests; all 7,415 Storybook tests; the type checks, linters and repository checks; the documentation site build; migration 0258 on a new database.
+- **Browser tests:** 194 spec files that use the changed pages, on a temporary stack: 567 of 570 passed. The other three passed after a correction: two could not reach the mail catcher from the temporary stack, and one waited for a request the page no longer sends. The specs written or changed for these phases pass.
+- **Not run:** the rest of the backend and browser suites, which belong to the final phase of the plan, and the performance scenarios.

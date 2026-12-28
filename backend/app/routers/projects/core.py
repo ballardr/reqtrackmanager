@@ -50,7 +50,7 @@ from app.modules.registry import (
     snapshot_project_module_state,
 )
 from app.schemas.changes import ChangeEntryOut
-from app.schemas.file import ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
+from app.schemas.file import FileSortKey, ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
 from app.schemas.principal import PrincipalOut
 from app.schemas.project import (
     ImportedPersonOut,
@@ -92,7 +92,7 @@ from app.services.project_access import accessible_project_ids as _accessible_pr
 from app.services.project_access import administered_org_ids
 from app.services.project_counts import project_counts, project_stage_progress
 from app.services.project_export import import_project_bundle, preview_project_people
-from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity
+from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity, sorted_file_rows
 from app.services.project_hierarchy import build_project_tree, would_create_project_cycle
 from app.services.project_module_listing import creation_modules
 from app.services.project_scope import ProjectScope
@@ -849,7 +849,7 @@ def _existing_project(db: Session, project_id: UUID) -> Project:
 
 def _files_page(
     db: Session, response: Response, project_id: UUID, project_scope: ProjectScope, user: User,
-    filters: FileFilters, limit: int | None, offset: int,
+    filters: FileFilters, limit: int | None, offset: int, sort: FileSortKey | None = None, order: Literal["asc", "desc"] = "asc",
 ) -> list[ProjectFileOut]:
     """One page of the project's files (plus the related projects' in scope), with `X-Total-Count` set.
 
@@ -863,6 +863,7 @@ def _files_page(
         # A file may hang from several records, so a row is identified by its origin as well.
         id_of=row_identity,
     )
+    out = sorted_file_rows(out, sort, order)
     response.headers["X-Total-Count"] = str(len(out))
     if limit is not None:
         out = out[offset:offset + limit]
@@ -912,13 +913,14 @@ def search_project_files(
     A POST so the file name typed into the search is in the body, never in a URL the access log records; it is a
     read, changes nothing and writes no audit event. The text is used only as a bound pattern and is never logged
     or traced. Access, project scope, ordering, pagination and `X-Total-Count` are exactly those of
-    `GET .../files`, applied after the filters, so the count matches what the filters leave.
+    `GET .../files`, applied after the filters, so the count matches what the filters leave; `sort` and `order` replace the
+    newest-first order.
     """
     filters = FileFilters(
         search=body.search, sources=frozenset(body.sources), kind=body.kind, uploaded_by=body.uploaded_by,
         uploaded_from=body.uploaded_from, uploaded_before=body.uploaded_before,
     )
-    return _files_page(db, response, project_id, project_scope, current_user, filters, limit, offset)
+    return _files_page(db, response, project_id, project_scope, current_user, filters, limit, offset, body.sort, body.order)
 
 
 @router.get("/{project_id}/files/uploaders", response_model=list[ProjectFileUploaderOut])

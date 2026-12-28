@@ -57,11 +57,14 @@ function upload(page: import("@playwright/test").Page, headers: Headers, project
   });
 }
 
-async function openLimitsDialog(page: import("@playwright/test").Page, orgName: string) {
+/** Opens an organisation's Limits page from its row menu; returns the page's two groups. */
+async function openLimits(page: import("@playwright/test").Page, orgName: string) {
   await page.goto("/server/organisations");
   await page.getByRole("button", { name: `${orgName} actions` }).click();
   await page.getByRole("menuitem", { name: "Limits" }).click();
-  return page.getByRole("dialog", { name: `Limits: ${orgName}` });
+  await expect(page).toHaveURL(/\/admin\/server\/limits$/);
+  await expect(page.getByRole("heading", { name: orgName, level: 1 })).toBeVisible();
+  return { storage: page.getByRole("region", { name: "File storage" }), work: page.getByRole("region", { name: "Large operations" }) };
 }
 
 /**
@@ -74,11 +77,11 @@ test("a server administrator sets a storage limit and uploads are refused past i
   const other = await seedOrganisation(page, headers, "Other");
   await loginAs(page, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
 
-  await test.step("set a limit of 0.001 MB in the Limits dialog", async () => {
-    const dialog = await openLimitsDialog(page, limited.org.name);
-    await dialog.getByRole("spinbutton", { name: "Storage limit" }).fill("0.001");
-    await dialog.getByRole("combobox", { name: "Storage limit unit" }).selectOption("MB");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await test.step("set a limit of 0.001 MB on the Limits page", async () => {
+    const { storage } = await openLimits(page, limited.org.name);
+    await storage.getByRole("spinbutton", { name: "Storage limit" }).fill("0.001");
+    await storage.getByRole("combobox", { name: "Storage limit unit" }).selectOption("MB");
+    await storage.getByRole("button", { name: "Save file storage limits" }).click();
     await expect(page.getByText("The limits were saved.")).toBeVisible();
   });
 
@@ -91,9 +94,9 @@ test("a server administrator sets a storage limit and uploads are refused past i
   });
 
   await test.step("raising the limit lets the upload through", async () => {
-    const dialog = await openLimitsDialog(page, limited.org.name);
-    await dialog.getByRole("spinbutton", { name: "Storage limit" }).fill("1");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const { storage } = await openLimits(page, limited.org.name);
+    await storage.getByRole("spinbutton", { name: "Storage limit" }).fill("1");
+    await storage.getByRole("button", { name: "Save file storage limits" }).click();
     await expect(page.getByText("The limits were saved.")).toBeVisible();
     const accepted = await upload(page, limited.headers, limited.project.id, limited.requirement.id, 2048);
     expect(accepted.status()).toBe(201);
@@ -110,18 +113,18 @@ test("a server administrator limits large operations and the organisation sees i
   const address = `${apiBaseUrl}/api/v1/orgs/${seeded.org.id}/work-limit`;
   await loginAs(page, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
 
-  await test.step("set a limit, then no limit, in the Limits dialog", async () => {
-    let dialog = await openLimitsDialog(page, seeded.org.name);
-    await dialog.getByRole("spinbutton", { name: "Large operations at once" }).fill("3");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await test.step("set a limit, then no limit, on the Limits page", async () => {
+    let { work } = await openLimits(page, seeded.org.name);
+    await work.getByRole("spinbutton", { name: "Large operations at once" }).fill("3");
+    await work.getByRole("button", { name: "Save limit on large operations" }).click();
     await expect(page.getByText("The limits were saved.")).toBeVisible();
     expect(await (await page.request.get(address, { headers })).json()).toMatchObject({ effective_limit: 3, limit_source: "organization" });
 
-    dialog = await openLimitsDialog(page, seeded.org.name);
-    await expect(dialog.getByRole("spinbutton", { name: "Large operations at once" })).toHaveValue("3");
-    await dialog.getByRole("checkbox", { name: "No limit on large operations" }).check();
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(dialog).toBeHidden();
+    ({ work } = await openLimits(page, seeded.org.name));
+    await expect(work.getByRole("spinbutton", { name: "Large operations at once" })).toHaveValue("3");
+    await work.getByRole("checkbox", { name: "No limit on large operations" }).check();
+    await work.getByRole("button", { name: "Save limit on large operations" }).click();
+    await expect(work.getByRole("button", { name: "Save limit on large operations" })).toBeDisabled();
     expect(await (await page.request.get(address, { headers })).json()).toMatchObject({ effective_limit: null, limit_source: "organization" });
   });
 
@@ -131,6 +134,7 @@ test("a server administrator limits large operations and the organisation sees i
     await loginAs(page, seeded.adminEmail, PASSWORD);
     await page.goto(`/orgs/${seeded.org.id}/admin/overview`);
     await expect(page.getByRole("table", { name: "Usage" }).getByRole("row", { name: /Large operations at once\s+4/ })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Organisation admin sections" }).getByText("Server administration")).toHaveCount(0);
   });
 });
 
@@ -144,9 +148,9 @@ test("a server administrator disables uploads for one organisation", async ({ pa
   await loginAs(page, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
 
   await test.step("switch uploads off", async () => {
-    const dialog = await openLimitsDialog(page, seeded.org.name);
-    await dialog.getByRole("switch", { name: "Allow file uploads" }).click();
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const { storage } = await openLimits(page, seeded.org.name);
+    await storage.getByRole("switch", { name: "Allow file uploads" }).click();
+    await storage.getByRole("button", { name: "Save file storage limits" }).click();
     await expect(page.getByText("The limits were saved.")).toBeVisible();
   });
 
@@ -157,9 +161,9 @@ test("a server administrator disables uploads for one organisation", async ({ pa
   });
 
   await test.step("switching uploads on restores them", async () => {
-    const dialog = await openLimitsDialog(page, seeded.org.name);
-    await dialog.getByRole("switch", { name: "Allow file uploads" }).click();
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const { storage } = await openLimits(page, seeded.org.name);
+    await storage.getByRole("switch", { name: "Allow file uploads" }).click();
+    await storage.getByRole("button", { name: "Save file storage limits" }).click();
     await expect(page.getByText("The limits were saved.")).toBeVisible();
     expect((await upload(page, seeded.headers, seeded.project.id, seeded.requirement.id, 10)).status()).toBe(201);
   });

@@ -1088,6 +1088,30 @@ export async function createDisposableAdmin(request: APIRequestContext, label: s
 }
 
 /**
+ * A new server administrator who belongs to no organisation, for a spec that joins one: joining changes what the shared
+ * server administrator persona sees, which other specs running at the same time depend on. The right is withdrawn and
+ * the account deactivated on cleanup (the describe must call `installCleanupHook`). Call it before creating an
+ * organisation, so the account outlives the organisations it is the last administrator of.
+ *
+ * @returns The administrator's email (password `PASSWORD`).
+ */
+export async function createDisposableServerAdmin(request: APIRequestContext, label: string): Promise<string> {
+  const users = "http://localhost:8000/api/v1/system/users";
+  const email = `e2e-${label}-${crypto.randomUUID()}@example.com`;
+  const headers = await apiHeaders(request, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+  const made = await request.post(users, { headers, data: { mode: "password", email, display_name: `E2E ${label} Server Admin`, password: PASSWORD } });
+  expect(made.status(), await made.text()).toBe(201);
+  const { user_id: id } = await made.json();
+  onCleanup(async (cleanup) => {
+    const auth = await apiHeaders(cleanup, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+    await cleanup.put(`${users}/${id}/server-admin`, { headers: auth, data: { is_server_admin: false } });
+    await cleanup.post(`${users}/${id}/status`, { headers: auth, data: { action: "deactivate" } });
+  });
+  expect((await request.put(`${users}/${id}/server-admin`, { headers, data: { is_server_admin: true } })).status()).toBe(204);
+  return email;
+}
+
+/**
  * A disposable organisation with an organisation admin, a project and one saved document layout (a heading and a text
  * block), for a spec that needs a layout to open in the designer. The organisation is deleted on cleanup.
  *

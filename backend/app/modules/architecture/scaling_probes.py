@@ -45,10 +45,11 @@ def _vocabulary_ids(api: Any, project_id: str) -> tuple[str, str]:
     return element_type, connection_type
 
 
-def _folder_id(api: Any, project_id: str, kind: str, start: int) -> str:
+def _folder_id(api: Any, project_id: str, kind: str, start: int, name: str = "Probe folder") -> str:
     """A two-level folder for the probe's records (so the folder paths are part of what is measured); the folder is
-    created before the records so a probe's last `post` is still the record under test."""
-    top = api.post(f"/projects/{project_id}/{_BASE}/{kind}-folders", {"name": f"Probe folder {start}"})
+    created before the records so a probe's last `post` is still the record under test. Two types that share a kind of
+    folder give a different `name`, since a name is unique beside its siblings."""
+    top = api.post(f"/projects/{project_id}/{_BASE}/{kind}-folders", {"name": f"{name} {start}"})
     return api.post(f"/projects/{project_id}/{_BASE}/{kind}-folders", {"name": "Sub", "parent_id": top["id"]})["id"]
 
 
@@ -175,7 +176,7 @@ def _create_diagrams(api: Any, project_id: str, start: int, count: int) -> list[
 _PROBE_STATES = 4
 
 
-def _create_state_machines(api: Any, project_id: str, start: int, count: int) -> tuple[list[str], list[str]]:
+def _create_state_machines(api: Any, project_id: str, start: int, count: int, label: str = "Probe state machine") -> tuple[list[str], list[str]]:
     """Creates `count` state machine diagrams describing one element, each with the same few states (one nested in
     another) and transitions, and returns the diagram ids and the state ids. Every diagram holds the same fixed number
     of states, so the statements behind the lists, detail, comments and bundle export are compared at two diagram
@@ -183,12 +184,14 @@ def _create_state_machines(api: Any, project_id: str, start: int, count: int) ->
     element_type, _connection_type = _vocabulary_ids(api, project_id)
     base = f"/projects/{project_id}/{_BASE}"
     element = api.post(f"{base}/elements", {"name": f"Probe behaviour {start}", "element_type_id": element_type})
+    folder_id = _folder_id(api, project_id, "diagram", start, f"{label} folder")
     diagram_ids: list[str] = []
     state_ids: list[str] = []
     for i in range(count):
         diagram = api.post(
             f"{base}/state-machine-diagrams",
-            {"name": f"Probe state machine {start + i}", "description": "The modes of the probe element.", "element_id": element["id"]},
+            {"name": f"Probe state machine {start + i}", "description": "The modes of the probe element.",
+             "element_id": element["id"], "folder_id": folder_id},
         )
         version = diagram["version"]
         made: list[dict[str, Any]] = []
@@ -249,7 +252,7 @@ def _create_state_ids(api: Any, project_id: str, start: int, count: int) -> list
     """Creates enough state machine diagrams to hold `count` states and returns the state ids (rounded up to whole
     diagrams, so the list's size is a multiple of `_PROBE_STATES`)."""
     diagrams = max(1, -(-count // _PROBE_STATES))
-    return _create_state_machines(api, project_id, start, diagrams)[1]
+    return _create_state_machines(api, project_id, start, diagrams, "Probe state")[1]
 
 
 def _move(status: str) -> Callable[[Any, str], dict[str, Any]]:
@@ -281,7 +284,7 @@ SCALING_PROBES = {
     ),
     STATE_MACHINE_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/state-machine-diagrams", create=_create_machine_ids,
-        writes=WriteCeilings(create=53, tags=45, steps=_review_and_active(62, 64)),
+        writes=WriteCeilings(create=55, tags=45, steps=_review_and_active(63, 65)),
     ),
     # A state has no create endpoint of its own, so `create` holds the last request of its probe: drawing a transition.
     STATE_ARTEFACT_TYPE: ScalingProbe(

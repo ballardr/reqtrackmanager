@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useLocation } from "react-router-dom";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
@@ -119,31 +120,20 @@ export const DirectoryTableSortSearchAndLink: Story = {
   },
 };
 
-/** The Limits action opens the organisation's limits for a caller who may change them. */
-export const LimitsActionOpensTheLimitsDialog: Story = {
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === "/api/v1/system/access") return ADMIN_ACCESS;
-      if (path === "/api/v1/orgs/org-1/work-limit") {
-        return {
-          work_limit: null, work_limit_unlimited: false, default_work_limit: null, effective_limit: null, limit_source: null,
-          running: 0, waiting: 0, refused_last_day: 0, can_edit: true,
-        };
-      }
-      if (path === "/api/v1/orgs/org-1/storage") {
-        return {
-          file_uploads_enabled: true, deployment_uploads_enabled: true, storage_quota_bytes: null, storage_quota_unlimited: false, default_storage_quota_bytes: null,
-          effective_quota_bytes: null, quota_source: null, used_bytes: 0, file_count: 0, warning: false, can_edit: true,
-        };
-      }
-      return path === "/api/v1/orgs/creation-choices" ? [] : [org({ id: "org-1", name: "Acme Corp", is_active: true })];
-    });
-  },
+/** The address the router is at, for a story that checks where an action leads. */
+function Address() {
+  return <output data-testid="address">{useLocation().pathname}</output>;
+}
+
+/** The Limits action opens the Limits page of the organisation's settings. */
+export const LimitsActionOpensTheLimitsPage: Story = {
+  decorators: [(StoryView) => <><StoryView /><Address /></>],
+  beforeEach: () => mockOrgsGet([org({ id: "org-1", name: "Acme Corp" })]),
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Acme Corp actions" }));
-    const menu = within(document.body).getByRole("menu", { name: "Acme Corp actions" });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Limits" }));
-    await expect(await within(document.body).findByRole("dialog", { name: "Limits: Acme Corp" })).toBeVisible();
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Acme Corp actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Limits" }));
+    await expect(await canvas.findByTestId("address")).toHaveTextContent("/orgs/org-1/admin/server/limits");
   },
 };
 

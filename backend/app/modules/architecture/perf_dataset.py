@@ -521,6 +521,11 @@ def generate_state_machines(ctx: PerfProjectContext) -> dict[str, int]:
     if count == 0 or not elements:
         return {}
     start = dict(ctx.counts)
+    # The diagram folders `generate_diagrams` wrote: both types of diagram share one tree.
+    folder_ids = list(ctx.db.scalars(
+        select(ArchitectureFolder.id).where(ArchitectureFolder.project_id == ctx.project_uuid, ArchitectureFolder.kind == "diagram")
+        .order_by(ArchitectureFolder.id)
+    ))
     batch = RecordBatch.start(ctx, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX, ArchitectureStateMachineDiagram)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
@@ -530,7 +535,7 @@ def generate_state_machines(ctx: PerfProjectContext) -> dict[str, int]:
             {
                 "name": name, "description": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
                 "element_id": rng.choice(elements), "line_hops": rng.random() < 0.5, "line_shape": rng.choice(_SHAPES),
-                "status": status.value, "version": 1,
+                "folder_id": _pick_folder(rng, folder_ids), "status": status.value, "version": 1,
             },
             creator=creator, at=created, title=name, detail={"status": status.value},
         )

@@ -120,7 +120,7 @@ from app.services.record_tables_core import (
 ELEMENT_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "roots_only", "folder", "subfolders"})
 CONNECTION_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "folder", "subfolders"})
 DIAGRAM_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "folder", "subfolders"})
-STATE_MACHINE_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "element_id"})
+STATE_MACHINE_FILTERS = frozenset({"include_archived", "status", "open_only", "search", "element_id", "folder", "subfolders"})
 STATE_FILTERS = frozenset({"include_archived", "kind", "search", "state_machine_diagram_id"})
 
 _STATUS_TONES = {"Draft": "info", "Active": "accent", "Retired": "muted"}
@@ -753,6 +753,7 @@ class _MachinePrepared:
     def __init__(self, db: Session, project: Project, records_: Sequence[ArchitectureStateMachineDiagram]) -> None:
         ids = [r.id for r in records_]
         self.tags = tag_service.tag_names_for_records(db, STATE_MACHINE_ARTEFACT_TYPE, ids) if ids else {}
+        self.folders = folders.paths_for(db, (r.folder_id for r in records_))
         viewer = Viewer.of_project(project.id, project.organization_id)
         self.outs = {d.id: d for d in machines.state_machine_outs(db, list(records_), viewer)}
 
@@ -771,13 +772,13 @@ def _list_machines(
         element_id = uuid.UUID(element) if element else None
     except ValueError:
         raise HTTPException(422, "element_id is not a valid value.") from None
-    return machines.filter_state_machines(
+    return _folder_filtered(db, ElementOwner.of_project(project), "diagram", machines.filter_state_machines(
         machines.list_state_machines(
             db, Viewer.of_user(user, project), project_id, include_archived=includes_ended(STATE_MACHINE_ARTEFACT_TYPE, filters),
         ),
         status_=status.value if status else None, open_only=bool(filters.flag("open_only")),
         search=filters.one("search"), element_id=element_id,
-    )
+    ), filters)
 
 
 def _machine_columns(db: Session, project: Project) -> list[RecordColumn]:
@@ -789,6 +790,7 @@ def _machine_columns(db: Session, project: Project) -> list[RecordColumn]:
         RecordColumn("transitions", "Transitions", lambda t, r: str(t.outs[r.id].transition_count), text_parser),
         RecordColumn("errors", "Errors", lambda t, r: str(t.outs[r.id].error_count), text_parser),
         RecordColumn("warnings", "Warnings", lambda t, r: str(t.outs[r.id].warning_count), text_parser),
+        _folder_column("diagram"),
         replace(_status_column(), editable=False),
         _tags_column(),
     ]

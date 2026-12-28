@@ -7,6 +7,7 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectHeaderSorts } from "../../testing/sortHelpers";
 import { buildRequest, buildRequestScheme, buildUnscoredRequest, ORG_USERS, PROJECT_ID } from "./requestFixtures";
 import { ProjectRequestsPage } from "./ProjectRequestsPage";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import type { EnhancementRequest, FeedbackAccess } from "./types";
 
 const REQUESTS: EnhancementRequest[] = [
@@ -80,6 +81,12 @@ export const OpensOnOpenRequestsWithScoreAndWarnings: Story = {
     await expect(duplicateRow.getByText("Duplicate of ENH-001")).toBeInTheDocument();
     await expect(within(within(table).getByRole("link", { name: "ENH-004" }).closest("tr")!).getByText("2 to tell")).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...OpensOnOpenRequestsWithScoreAndWarnings,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Enhancement requests"),
 };
 
 /** The score columns follow the enabled models, ICE and RICE here. */

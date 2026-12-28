@@ -7,6 +7,7 @@ import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectGuidingPrinciplesPage } from "./ProjectGuidingPrinciplesPage";
 import type { GuidingPrinciple } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -51,6 +52,12 @@ export const ListsGuidingPrinciples: Story = {
     await waitFor(() => expect(canvas.getByText("Field data is captured once")).toBeInTheDocument());
     await expect(canvas.getByText("Operate safely under degraded connectivity")).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsGuidingPrinciples,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Guiding principles"),
 };
 
 export const EmptyState: Story = {

@@ -77,7 +77,6 @@ import { ImportedPeoplePanel } from "../components/ImportedPeoplePanel";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { BackLink } from "../components/BackLink";
-import { PageTitle } from "../components/PageTitle";
 import { FilterCheckbox } from "../components/FilterPanel";
 import { FilteredList, type ActiveFilter } from "../components/FilteredList";
 import { FilterSelect } from "../components/FilterSelect";
@@ -87,6 +86,7 @@ import { LinkTypesPanel } from "../components/LinkTypesPanel";
 import { OrgAuditLogPanel } from "../components/OrgAuditLogPanel";
 import { Modal } from "../components/Modal";
 import { OrganisationDetailsPanel } from "../components/OrganisationDetailsPanel";
+import { OrgServerAdminPanel } from "../components/OrgServerAdminPanel";
 import { OrgUsageTable } from "../components/OrgUsageTable";
 import { AddUserMenu } from "../components/AddUserMenu";
 import { NewUserFields } from "../components/NewUserFields";
@@ -125,6 +125,9 @@ import { HeadedSection } from "../components/HeadedSection";
 import { Spinner } from "../components/Spinner";
 import { UserAutocomplete } from "../components/UserAutocomplete";
 import { useFederatedModules } from "../hooks/useFederatedModules";
+import { useServerAccessState } from "../hooks/useServerAccess";
+import { OrgOperatorView } from "./OrgOperatorView";
+import { ORG_SERVER_GROUP_KEY, orgServerMenu, orgServerMenuKey, orgServerPageAt } from "./orgServerMenu";
 import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadOrgSwitcherOptions } from "../utils/entitySwitcherLoaders";
@@ -172,6 +175,8 @@ const CORE_ORG_ADMIN_GROUP_KEYS = [
   "role-management",
   // Listed only for a person who may read it (`view_org_audit_log`).
   "audit-log",
+  // Listed only for a person with a server role (`orgServerMenu`).
+  ORG_SERVER_GROUP_KEY,
 ] as const;
 type CoreOrgAdminGroupKey = (typeof CORE_ORG_ADMIN_GROUP_KEYS)[number];
 
@@ -299,16 +304,9 @@ export function OrgAdminPage() {
   const delegate = useOrgDelegate(orgId);
   const canReadAuditLog = delegate.access?.permissions?.includes("view_org_audit_log") ?? false;
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [degradedOrgName, setDegradedOrgName] = useState<string | null>(null);
-  const [joinError, setJoinError] = useState<string | null>(null);
-  const [joining, setJoining] = useState(false);
-  const [enableError, setEnableError] = useState<string | null>(null);
-  const [enabling, setEnabling] = useState(false);
-  const [bootstrapEmail, setBootstrapEmail] = useState("");
-  const [bootstrapName, setBootstrapName] = useState("");
-  const [bootstrapPassword, setBootstrapPassword] = useState("");
-  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
-  const [bootstrapCreated, setBootstrapCreated] = useState(false);
+  // Whether the organisation refused the person (not a member, or it is disabled), which a server role can still work with.
+  const [refused, setRefused] = useState(false);
+  const serverAccess = useServerAccessState();
   const [users, setUsers] = useState<OrgUser[]>([]);
   const [usersTotal, setUsersTotal] = useState(0);
   const [userSearch, setUserSearch] = useState("");
@@ -598,17 +596,10 @@ export function OrgAdminPage() {
       ]);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : strings.common.error);
-      // `GET /orgs/{id}` has a server-administrator bypass (unlike the calls above, which is why the bundle fails); fetched best-effort so
-      // the degraded view can show which organisation this is.
-      try {
-        setDegradedOrgName((await api.get<Organization>(`/api/v1/orgs/${orgId}`)).name);
-      } catch {
-        setDegradedOrgName(null);
-      }
+      setRefused(err instanceof ApiError && err.status === 403);
       return;
     }
     setLoadError(null);
-    setDegradedOrgName(null);
     setOrg(o);
     setUseOwnAccentColor(o.accent_color_hex != null);
     setAccentColorInput(o.accent_color_hex ?? "#475569");
@@ -919,58 +910,6 @@ export function OrgAdminPage() {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgId]);
-
-  /** Degraded-view action for a disabled organisation (a server administrator may already be a member of one since disabled): re-enables it,
-   * then reloads. */
-  async function enableThisOrg() {
-    if (!orgId) return;
-    setEnableError(null);
-    setEnabling(true);
-    try {
-      await api.post(`/api/v1/orgs/${orgId}/enable`);
-      showToast(strings.mutation.success(orgLabel, strings.mutation.past.enable));
-      await reload();
-    } catch (err) {
-      setEnableError(err instanceof ApiError ? err.message : strings.common.error);
-    } finally {
-      setEnabling(false);
-    }
-  }
-
-  /** Degraded-view action (self-hosting): a server administrator with no role in this organisation grants themselves org_admin, then reloads. */
-  async function joinAsAdmin() {
-    if (!orgId) return;
-    setJoinError(null);
-    setJoining(true);
-    try {
-      await api.post(`/api/v1/orgs/${orgId}/join-as-admin`);
-      showToast(strings.mutation.success("administrator access", strings.mutation.past.grant));
-      await reload();
-    } catch (err) {
-      setJoinError(err instanceof ApiError ? err.message : strings.common.error);
-    } finally {
-      setJoining(false);
-    }
-  }
-
-  /** Degraded-view action (hosting company): a server administrator creates an org_admin user in this organisation for someone else without
-   * becoming a member, the carve-out `create_org_user` grants (whether or not the organisation has users). */
-  async function createInitialAdmin() {
-    if (!orgId) return;
-    setBootstrapError(null);
-    setBootstrapCreated(false);
-    try {
-      await api.post(`/api/v1/orgs/${orgId}/users`, {
-        email: bootstrapEmail, display_name: bootstrapName, password: bootstrapPassword, role: "org_admin",
-      });
-      setBootstrapEmail("");
-      setBootstrapName("");
-      setBootstrapPassword("");
-      setBootstrapCreated(true);
-    } catch (err) {
-      setBootstrapError(err instanceof ApiError ? err.message : strings.common.error);
-    }
-  }
 
   async function createUser() {
     try {
@@ -1649,82 +1588,20 @@ export function OrgAdminPage() {
     openOrgGroup ? `${openOrgGroup.member_user_ids.join(",")}|${openOrgGroup.member_org_group_ids.join(",")}` : "",
   );
 
-  const orgIsDisabled = loadError?.toLowerCase().includes("disabled") ?? false;
-
-  if (loadError && orgIsDisabled && user?.is_server_admin) {
-    // A server administrator reaching a disabled organisation (possibly already a member of it): the one useful action is re-enabling it, then
-    // the page reloads as normal for anyone with a role.
+  if (refused && serverAccess.loading) return <Spinner />;
+  if (loadError && refused && orgId && serverAccess.access?.can_view_organizations) {
     return (
-      <div className="stack">
-        {/* An escape from the degraded page: the organisation is disabled, but a server administrator can jump to a working one. */}
-        <PageTitle
-          title={degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}
-          switcher={orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
-        />
-        <div className="card stack">
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.serverOrgs.disabled}</h2>
-          <p className="text-muted">{loadError}</p>
-          <InlineMessage>{enableError}</InlineMessage>
-          <button className="btn btn-primary" onClick={enableThisOrg} disabled={enabling} style={{ alignSelf: "flex-start" }}>
-            {strings.serverOrgs.enable}
-          </button>
-        </div>
-        <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
-      </div>
+      <OrgOperatorView
+        orgId={orgId} access={serverAccess.access} group={groupParam} section={sectionParam} onChanged={reload}
+      />
     );
   }
 
-  if (loadError && (orgIsDisabled || !user?.is_server_admin)) {
-    // Plain, non-actionable error: a disabled organisation for a non-server-administrator, or any organisation they are not a member of.
+  if (loadError) {
+    // Plain, non-actionable error: a disabled organisation, or one the person is not a member of.
     return (
       <div className="card stack">
         <p>{loadError}</p>
-        <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
-      </div>
-    );
-  }
-
-  if (loadError && user?.is_server_admin) {
-    // I-M-05's carve-out: a server administrator has no automatic role here but can become its admin (self-hosting) or create an admin user
-    // for someone else (hosting company, whether or not the organisation has users); both are server-administrator-only at the API.
-    return (
-      <div className="stack">
-        {/* The same escape: a server administrator who is not a member here can jump to another organisation they administer. */}
-        <PageTitle
-          title={degradedOrgName ?? strings.orgAdmin.organizations(orgLabelPlural)}
-          switcher={orgId && <EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
-        />
-        <div className="card stack">
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.orgAdmin.notAMemberTitle(orgLabel)}</h2>
-          <p className="text-muted">{strings.orgAdmin.notAMemberHint}</p>
-          <InlineMessage>{joinError}</InlineMessage>
-          <button className="btn btn-primary" onClick={joinAsAdmin} disabled={joining} style={{ alignSelf: "flex-start" }}>
-            {strings.orgAdmin.joinAsAdmin(orgLabel)}
-          </button>
-        </div>
-        <div className="card stack">
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.orgAdmin.createInitialAdmin}</h2>
-          <FormGrid minColumn="14rem">
-            <TextField helpNotNeeded required label={strings.orgAdmin.email} value={bootstrapEmail} onChange={setBootstrapEmail} />
-            <TextField helpNotNeeded required label={strings.orgAdmin.name} value={bootstrapName} onChange={setBootstrapName} />
-            <TextField helpNotNeeded required
-              label={strings.orgAdmin.password}
-              value={bootstrapPassword}
-              onChange={setBootstrapPassword}
-              inputProps={{ type: "password" }}
-            />
-          </FormGrid>
-          <InlineMessage>{bootstrapError}</InlineMessage>
-          {bootstrapCreated && <InlineMessage tone="success">{strings.orgAdmin.initialAdminCreated(orgLabel)}</InlineMessage>}
-          <button
-            className="btn btn-primary"
-            onClick={createInitialAdmin}
-            disabled={!bootstrapEmail || !bootstrapName || !bootstrapPassword}
-            style={{ alignSelf: "flex-start" }}
-          >
-            {strings.orgAdmin.newUser}
-          </button>
-        </div>
         <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
       </div>
     );
@@ -1764,7 +1641,7 @@ export function OrgAdminPage() {
   const adminBasePath = `/orgs/${orgId}/admin`;
   const moduleRoute = resolveAdminSection(moduleAdminSections, adminBasePath, groupParam, sectionParam);
 
-  const orgAdminGroups: ResourceMenuGroupDef<OrgAdminGroupKey>[] = withModuleEntries<OrgAdminGroupKey>([
+  const orgAdminGroups: ResourceMenuGroupDef<OrgAdminGroupKey>[] = [...withModuleEntries<OrgAdminGroupKey>([
     { key: "overview", label: strings.orgAdmin.groupOverview, href: `/orgs/${orgId}/admin/overview` },
     { key: "details", label: strings.orgAdmin.groupOrganisationDetails(orgLabelCap), href: `/orgs/${orgId}/admin/details` },
     { key: "users", label: strings.orgAdmin.groupUsers, href: `/orgs/${orgId}/admin/users` },
@@ -1783,11 +1660,12 @@ export function OrgAdminPage() {
     ...(canReadAuditLog
       ? [{ key: "audit-log", label: strings.orgAuditLog.heading, href: `/orgs/${orgId}/admin/audit-log` }]
       : []),
-  ], moduleAdminSections, adminBasePath);
+  ], moduleAdminSections, adminBasePath), ...(orgId ? orgServerMenu(orgId, serverAccess.access) : [])];
   // The active entry is a core group key or a module section key; the menu opens the group holding a section.
-  const activeGroup: OrgAdminGroupKey = moduleRoute.section
+  const serverPage = orgServerPageAt(groupParam, sectionParam, serverAccess.access);
+  const activeGroup: OrgAdminGroupKey = serverPage ? orgServerMenuKey(serverPage) : moduleRoute.section
     ? moduleRoute.section.key
-    : (CORE_ORG_ADMIN_GROUP_KEYS as readonly string[]).includes(groupParam ?? "")
+    : groupParam !== ORG_SERVER_GROUP_KEY && (CORE_ORG_ADMIN_GROUP_KEYS as readonly string[]).includes(groupParam ?? "")
       ? (groupParam as OrgAdminGroupKey)
       : "overview";
 
@@ -3088,6 +2966,10 @@ export function OrgAdminPage() {
           <CollapsibleSection sectionKey="orgAdmin.auditLog" collapsible={false} title={strings.orgAuditLog.heading} help={strings.orgAuditLog.headingHelp}>
             <OrgAuditLogPanel orgId={orgId} />
           </CollapsibleSection>
+        )}
+
+        {serverPage && serverAccess.access && (
+          <OrgServerAdminPanel org={org} access={serverAccess.access} page={serverPage} onChanged={reload} />
         )}
 
         {activeGroup === "role-management" && (

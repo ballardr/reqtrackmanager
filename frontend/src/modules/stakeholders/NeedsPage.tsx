@@ -99,7 +99,7 @@ export function NeedsPage() {
   }
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <NeedListView
         needs={needs}
         ariaLabel="Stakeholder needs"

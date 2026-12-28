@@ -3,8 +3,9 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import type { Organization } from "../../api/types";
-import { withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { OrgComplianceStandardsPanel } from "./OrgComplianceStandardsPanel";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import type { ProjectComplianceStatus } from "./types";
 
 const ORG_ID = "org-1";
@@ -53,7 +54,7 @@ const DEFAULT_PATH = "/standards/by-standard?org=org-1";
 const meta: Meta<typeof OrgComplianceStandardsPanel> = {
   title: "Modules/Compliance/OrgComplianceStandardsPanel",
   component: OrgComplianceStandardsPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withAuth(buildUser())],
   args: { frame: { tabs: undefined, contentProps: undefined, orgFilter: undefined, orgs: [ORG], showOrg: false } },
 };
 export default meta;
@@ -82,6 +83,13 @@ export const GroupedByStandard: Story = {
     await expect(table.getByRole("link", { name: "Alpha Bridge" })).toBeInTheDocument();
     await expect(table.getByRole("link", { name: "Beta Tunnel" })).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...GroupedByStandard,
+  decorators: [withRouter(DEFAULT_PATH), withStatefulAuth(buildUser())],
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Compliance standards"),
 };
 
 /** Reading two organisations joins their assignments, and each standard row states its organisation. */

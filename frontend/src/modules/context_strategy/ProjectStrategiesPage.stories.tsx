@@ -10,6 +10,7 @@ import type { ModuleNavEntry } from "../../api/types";
 import { groupedModules } from "../../testing/navGroupFixtures";
 import type { Strategy } from "./types";
 import { buildStrategy, effectiveStrategyTypes } from "./strategyFixtures";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -49,6 +50,12 @@ export const ListsStrategies: Story = {
     await waitFor(() => expect(canvas.getByText("Lead the regional market")).toBeInTheDocument());
     await expect(canvas.getByText("Modernise the delivery pipeline")).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsStrategies,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Strategies"),
 };
 
 export const EmptyState: Story = {

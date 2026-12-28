@@ -8,7 +8,6 @@ import { api } from "../api/client";
 import type { Organization, OrgCreationChoice, OrgImportResult } from "../api/types";
 import { ActionMenu } from "../components/ActionMenu";
 import { BundleImportDialog } from "../components/BundleImportDialog";
-import { ConfirmDialog } from "../components/ConfirmDialog";
 import type { DirectoryColumn } from "../components/DirectoryTable";
 import { DirectoryTable } from "../components/DirectoryTable";
 import { FilterBadge } from "../components/FilterBadge";
@@ -16,20 +15,21 @@ import { FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { Modal } from "../components/Modal";
-import { OrgLimitsDialog } from "../components/OrgLimitsDialog";
 import { Spinner } from "../components/Spinner";
 import { cycleSort } from "../components/sortState";
 import { sortRows } from "../utils/sortRows";
 import { SplitButtonTrigger } from "../components/SplitButtonTrigger";
 import { useOrgLabel, useOrgLabelCapitalized, useOrgLabelPlural } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
-import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useToast } from "../context/ToastContext";
 import { FormActions } from "../components/FormActions";
 import { FormGrid } from "../components/FormGrid";
 import { TextField, CheckboxField } from "../components/FormFields";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { useOrgServerActions } from "../hooks/useOrgServerActions";
 import { useServerAccess } from "../hooks/useServerAccess";
 import { useUrlChoice, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
+import { orgServerPath } from "./orgServerMenu";
 
 /**
  * Server-admin console listing every organisation on the deployment (`GET /orgs`
@@ -38,7 +38,7 @@ import { useUrlChoice, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
  * - **Disable/enable**: reversible, no data touched; blocks every org/project
  *   request for everyone, including the org's admins, until re-enabled.
  * - **Limits**: the file upload switch, the storage limit and the limit on large operations, for a Platform
- *   subscription manager or server administrator (`OrgLimitsDialog`).
+ *   subscription manager or server administrator (opens the organisation's Limits page).
  * - **Delete**: irreversible, confirmed by typing the organisation's exact name;
  *   removes everything it owns. See docs/decisions.md "Organisation disable and
  *   hard delete".
@@ -79,12 +79,6 @@ export function ServerOrganisationsPage() {
   const [selectedChoiceKeys, setSelectedChoiceKeys] = useState<Set<string> | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
-  const [deletingOrgId, setDeletingOrgId] = useState<string | null>(null);
-  // ConfirmDialog (Tier 1) state for disable — converted from
-  // `window.confirm` per the sixth-pass audit's "Confirmation and feedback
-  // rollout, precisely" list. Delete already uses ConfirmDialog (Tier 2).
-  const [disablingOrgId, setDisablingOrgId] = useState<string | null>(null);
-  const [storageOrgId, setStorageOrgId] = useState<string | null>(null);
   const { showToast } = useToast();
 
   async function reload() {
@@ -92,6 +86,7 @@ export function ServerOrganisationsPage() {
   }
 
   useLoadOnChange(reload, []);
+  const serverActions = useOrgServerActions(reload);
 
   useEffect(() => {
     // Fetched once, independent of the modal opening. Only a caller who may
@@ -145,44 +140,6 @@ export function ServerOrganisationsPage() {
     showToast(strings.serverOrgs.createdToast(orgLabelCap));
   }
 
-  async function runAction(action: () => Promise<void>, successMessage?: string) {
-    try {
-      await action();
-      await reload();
-      if (successMessage) showToast(successMessage);
-    } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
-    }
-  }
-
-  function disableOrg(org: Organization) {
-    setDisablingOrgId(org.id);
-  }
-
-  function confirmDisable(org: Organization) {
-    setDisablingOrgId(null);
-    runAction(() => api.post(`/api/v1/orgs/${org.id}/disable`), strings.serverOrgs.disabledToast(orgLabelCap));
-  }
-
-  function enableOrg(org: Organization) {
-    runAction(() => api.post(`/api/v1/orgs/${org.id}/enable`), strings.serverOrgs.enabledToast(orgLabelCap));
-  }
-
-  function startDelete(org: Organization) {
-    setDeletingOrgId(org.id);
-  }
-
-  function cancelDelete() {
-    setDeletingOrgId(null);
-  }
-
-  async function confirmDelete(org: Organization) {
-    await runAction(async () => {
-      await api.delete(`/api/v1/orgs/${org.id}`, { confirm_name: org.name });
-    }, strings.serverOrgs.deletedToast(orgLabelCap));
-    setDeletingOrgId(null);
-  }
-
   const visibleOrgs = useMemo(() => {
     const needle = search.toLowerCase();
     const rows = (orgs ?? []).filter((o) => {
@@ -199,24 +156,24 @@ export function ServerOrganisationsPage() {
 
   if (!orgs) return <Spinner />;
 
-  /** The row actions this caller may use: Administration opens the organisation's own administration, which only a server
-   * administrator reaches; the subscription roles never see content. */
+  /** The row actions this caller may use. Administration opens the organisation's settings, where a person who is not a
+   * member sees only what is managed from here. */
   function rowActions(o: Organization) {
     return [
-      ...(access?.can_administer_server
+      ...(access?.can_view_organizations
         ? [{ label: strings.serverOrgs.administration, icon: <Settings size={14} />, onSelect: () => navigate(`/orgs/${o.id}/admin`) }]
         : []),
       ...(canCreate
         ? [
             o.is_active
-              ? { label: strings.serverOrgs.disable, icon: <Power size={14} />, onSelect: () => disableOrg(o) }
-              : { label: strings.serverOrgs.enable, icon: <Power size={14} />, onSelect: () => enableOrg(o) },
+              ? { label: strings.serverOrgs.disable, icon: <Power size={14} />, onSelect: () => serverActions.disable(o) }
+              : { label: strings.serverOrgs.enable, icon: <Power size={14} />, onSelect: () => serverActions.enable(o) },
           ]
         : []),
       ...(canCreate
-        ? [{ label: strings.orgStorage.action, icon: <HardDrive size={14} />, onSelect: () => setStorageOrgId(o.id) }]
+        ? [{ label: strings.orgStorage.action, icon: <HardDrive size={14} />, onSelect: () => navigate(orgServerPath(o.id, "limits")) }]
         : []),
-      ...(canDelete ? [{ label: strings.serverOrgs.delete, icon: <Trash2 size={14} />, onSelect: () => startDelete(o) }] : []),
+      ...(canDelete ? [{ label: strings.serverOrgs.delete, icon: <Trash2 size={14} />, onSelect: () => serverActions.remove(o) }] : []),
     ];
   }
 
@@ -359,7 +316,7 @@ export function ServerOrganisationsPage() {
           rowKey={(o) => o.id}
           sort={sort}
           onSort={(key) => setSort(cycleSort(sort, key as OrgSortKey))}
-          rowHref={access?.can_administer_server ? (o) => `/orgs/${o.id}/admin` : undefined}
+          rowHref={access?.can_view_organizations ? (o) => `/orgs/${o.id}/admin` : undefined}
           emptyState={
             <p className="text-muted">
               {orgs.length === 0 ? strings.serverOrgs.none(orgLabelPlural) : strings.serverOrgs.empty(orgLabelPlural)}
@@ -368,43 +325,7 @@ export function ServerOrganisationsPage() {
         />
       </ListPageLayout>
 
-      {deletingOrgId &&
-        (() => {
-          const org = orgs.find((o) => o.id === deletingOrgId);
-          if (!org) return null;
-          return (
-            <ConfirmDialog
-              title={strings.serverOrgs.deleteTitle(orgLabel)}
-              message={strings.serverOrgs.deleteHint(org.name, orgLabel)}
-              confirmLabel={strings.serverOrgs.deleteConfirmButton}
-              requireTypedText={org.name}
-              onConfirm={() => confirmDelete(org)}
-              onCancel={cancelDelete}
-            />
-          );
-        })()}
-
-      {storageOrgId &&
-        (() => {
-          const org = orgs.find((o) => o.id === storageOrgId);
-          if (!org) return null;
-          return <OrgLimitsDialog orgId={org.id} orgName={org.name} onClose={() => setStorageOrgId(null)} />;
-        })()}
-
-      {disablingOrgId &&
-        (() => {
-          const org = orgs.find((o) => o.id === disablingOrgId);
-          if (!org) return null;
-          return (
-            <ConfirmDialog
-              title={strings.serverOrgs.disableTitle.replace("{name}", org.name)}
-              message={strings.serverOrgs.disableConfirm}
-              confirmLabel={strings.serverOrgs.disable}
-              onConfirm={() => confirmDisable(org)}
-              onCancel={() => setDisablingOrgId(null)}
-            />
-          );
-        })()}
+      {serverActions.dialog}
     </div>
   );
 }

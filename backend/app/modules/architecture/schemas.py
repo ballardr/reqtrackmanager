@@ -1102,6 +1102,7 @@ class StateMachineDiagramCreate(BaseModel):
     Attributes:
         element_id: The element whose behaviour is drawn (one the person may read).
         line_shape: How a transition with no shape of its own is drawn (curved when left out).
+        folder_id: The folder of the project's diagram tree it is listed in.
         activate: Create it `active` instead of `draft` (Save and activate); refused, and nothing stored, while the
             checks find an error (a new diagram has no initial state, so it is refused).
     """
@@ -1110,6 +1111,7 @@ class StateMachineDiagramCreate(BaseModel):
     description: str = Field(default="", max_length=20000)
     element_id: UUID
     line_shape: LineShape = LineShape.CURVED
+    folder_id: UUID | None = None
     activate: bool = False
 
 
@@ -1122,6 +1124,7 @@ class StateMachineDiagramUpdate(BaseModel):
     element_id: UUID | None = None
     line_hops: bool | None = None
     line_shape: LineShape | None = None
+    folder_id: UUID | None = None
 
 
 class ValidationIssueOut(BaseModel):
@@ -1148,6 +1151,8 @@ class StateMachineDiagramOut(ProjectScopedRow):
     element_name: str | None = None
     line_hops: bool
     line_shape: LineShape
+    folder_id: UUID | None = None
+    folder_path: str | None = None
     status: str
     allowed_status_moves: list[str]
     is_ended: bool = False

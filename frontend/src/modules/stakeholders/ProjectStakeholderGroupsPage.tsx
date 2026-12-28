@@ -16,7 +16,7 @@ export function ProjectStakeholderGroupsPage() {
   const [params] = useSearchParams();
   if (!projectId) return null;
   return (
-    <div className="container stack">
+    <div className="stack">
       <h1 style={{ margin: 0 }}>Stakeholder groups</h1>
       <StakeholderGroupsPanel projectId={projectId} initialGroupId={params.get("group")} />
     </div>

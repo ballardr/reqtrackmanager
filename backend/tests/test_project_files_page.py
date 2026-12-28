@@ -280,3 +280,23 @@ def test_the_search_text_is_never_logged_audited_or_put_in_a_url(world, caplog):
     assert len(events) == before  # a read writes no audit event
     assert not any(needle in str(event.detail) for event in events)
     assert needle not in str(resp.request.url)
+
+
+def test_the_whole_list_is_ordered_by_a_column_before_the_page_is_cut(world):
+    """The first page holds the first rows of all of them, in either direction, and equal values stay newest first."""
+    project = world.project("Sorted")
+    for name, data in (("bravo.txt", b"12"), ("Alpha.txt", b"1"), ("charlie.txt", b"1")):
+        attach(world, project, name, data)
+
+    def order(body: dict, query: str = "") -> list[str]:
+        return [r["file"]["filename"] for r in search(world, project, body, query).json()]
+
+    assert order({}) == ["charlie.txt", "Alpha.txt", "bravo.txt"]
+    assert order({"sort": "filename"}) == ["Alpha.txt", "bravo.txt", "charlie.txt"]
+    assert order({"sort": "filename"}, "?limit=1&offset=1") == ["bravo.txt"]
+    assert order({"sort": "filename", "order": "desc"}, "?limit=1") == ["charlie.txt"]
+    assert order({"sort": "uploaded_at"}) == ["bravo.txt", "Alpha.txt", "charlie.txt"]
+    assert order({"sort": "size"}) == ["charlie.txt", "Alpha.txt", "bravo.txt"]
+    assert order({"sort": "size", "order": "desc"}) == ["bravo.txt", "charlie.txt", "Alpha.txt"]
+    assert order({"sort": "uploaded_by"}) == ["charlie.txt", "Alpha.txt", "bravo.txt"]
+    assert search(world, project, {"sort": "content"}).status_code == 422

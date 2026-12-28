@@ -42,6 +42,8 @@ _FLAG_ROUTES: dict[str, str] = {
     "POST /api/v1/orgs/{organization_id}/users": "create a user (I-M-05)",
     "GET /api/v1/orgs/{organization_id}/storage": "storage rules and byte counts",
     "PUT /api/v1/orgs/{organization_id}/storage": "set the storage rules",
+    "GET /api/v1/orgs/{organization_id}/work-limit": "the limit on large operations and counts of them",
+    "PUT /api/v1/orgs/{organization_id}/work-limit": "set the limit on large operations",
     "GET /api/v1/system/orgs/{organization_id}/module-entitlements": "module entitlements",
     "PUT /api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}": "module entitlements",
     "POST /api/v1/system/orgs/{organization_id}/module-entitlements/{module_key}/preview": "module entitlements",

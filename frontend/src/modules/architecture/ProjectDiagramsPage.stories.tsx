@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildDiagram, buildElement, buildFolder, buildStateMachine, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ProjectDiagramsPage } from "./ProjectDiagramsPage";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const DIAGRAMS = [
@@ -38,6 +39,13 @@ export const ListShowsScopeAndHidesRetiredByDefault: Story = {
     await expect(inside.getByText("ELM-001 Gateway")).toBeInTheDocument();
     await expect(within(table).queryByRole("link", { name: "DGM-003" })).not.toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListShowsScopeAndHidesRetiredByDefault,
+  decorators: [withStatefulAuth(buildUser())],
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Diagrams"),
 };
 
 export const NewDiagramPostsTheForm: Story = {
@@ -183,6 +191,47 @@ export const NewStateMachineDiagramPostsItsOwnForm: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/architecture/state-machine-diagrams`,
       expect.objectContaining({ name: "Modes", element_id: "el-1", activate: false }),
+    ));
+  },
+};
+
+/** Block diagrams and state machine diagrams share the diagram folders: the filter keeps both, and one move takes both. A
+ * diagram of another project cannot be moved here, and its disabled box says why. */
+export const BothTypesAreFiledSelectedAndMovedTogether: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      diagrams: [
+        buildDiagram({ folder_id: "df-1", folder_path: "Flight" }),
+        buildDiagram({ id: "dgm-9", unique_code: "DGM-009", name: "Child layout", project_id: "child", from_project_id: "child", from_project_code: "CHD", from_project_name: "Child" }),
+      ],
+      stateMachines: [
+        buildStateMachine({ folder_id: "df-1", folder_path: "Flight" }),
+        buildStateMachine({ id: "smd-2", unique_code: "SMD-002", name: "Loose modes" }),
+      ],
+      folders: [buildFolder({ id: "df-1", kind: "diagram", name: "Flight", path: "Flight", record_count: 2 })],
+    });
+    spyOn(api, "post").mockResolvedValue({ moved: 2 } as never);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Diagrams" });
+    const foreign = within(table).getByRole("checkbox", { name: "Select DGM-009" });
+    await expect(foreign).toBeDisabled();
+    await userEvent.hover(foreign.parentElement!);
+    await expect(await screen.findByText(/filed in folders there/)).toBeVisible();
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Folder Flight" }));
+    await waitFor(() => expect(within(table).queryByRole("link", { name: "SMD-002" })).not.toBeInTheDocument());
+    await expect(within(within(table).getByRole("link", { name: "SMD-001" }).closest("tr")!).getByText("Flight")).toBeInTheDocument();
+    await userEvent.click(within(table).getByRole("checkbox", { name: "Select DGM-001" }));
+    await userEvent.click(within(table).getByRole("checkbox", { name: "Select SMD-001" }));
+    await expect(canvas.getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Move to folder" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Move 2 diagrams to a folder" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/architecture/diagram-folders/move-records`,
+      { record_ids: ["dgm-1", "smd-1"], folder_id: null },
     ));
   },
 };

@@ -14,14 +14,14 @@
  * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
  * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
  * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
- * one width on every row. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
+ * one width on every row. A Code column (keyed `code`, `unique_code` or `record_code`) keeps each code on one line. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
  * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
  * stacked and the header is hidden. `rowDetails` opens a panel in a row of its own directly under a record's row, starting
  * under a named column and spanning the rest (the settings of a row that has some; a table with lines does not take it). Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
-import { Fragment, useEffect, useId, useRef } from "react";
+import { Fragment, useId } from "react";
 import type { CSSProperties, JSX, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -31,29 +31,17 @@ import { useStrings } from "../context/TerminologyContext";
 import { usePagePlacementsByType } from "../hooks/usePagePlacements";
 import { usePageReferencesByType } from "../hooks/usePageReferences";
 
+import { CODE_COLUMN_KEYS } from "./columnKeys";
+import { placementIdsByType } from "./placementIds";
 import { directoryLines, type LineCell } from "./directoryLines";
 import { FieldHelp } from "./FieldHelp";
-import { InlineCheckbox } from "./FormFields";
 import { LoadMoreButton } from "./LoadMoreButton";
 import { ReferencesCell } from "./ReferencesCell";
+import { RowSelectBox, SelectAllBox, type DirectoryTableSelection } from "./RowSelectBox";
 import { SortableHeader } from "./SortableHeader";
 import type { SortState } from "./sortState";
 import { StackedSort } from "./StackedSort";
 import { Tooltip } from "./Tooltip";
-
-/** Row selection for a bulk action: a leading column of checkboxes, with a box in the header that selects every row that can be. */
-export interface DirectoryTableSelection<Row> {
-  /** The keys (`rowKey`) of the selected rows. The caller owns the set. */
-  selected: ReadonlySet<string>;
-  /** Called with the new set when a box is ticked or cleared. */
-  onChange: (next: Set<string>) => void;
-  /** The box's accessible name for a row ("Select ELM-001"). */
-  label: (row: Row) => string;
-  /** A row that cannot be selected (another owner's record) shows no box; omit when every row can be. */
-  selectable?: (row: Row) => boolean;
-  /** The header box's accessible name (default "Select all rows"). */
-  allLabel?: string;
-}
 
 export interface DirectoryColumn<Row> {
   key: string;
@@ -107,7 +95,7 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
   const classes = [
     outer ? "directory-table-outer" : "", outer && column.alignTop ? "directory-table-outer--top" : "",
     column.minWidth ? "directory-table-floor" : "", column.hideBelow && !column.tier ? "directory-table-wide" : "",
-    column.fixedWidth ? "directory-table-fixed" : "",
+    column.fixedWidth ? "directory-table-fixed" : "", CODE_COLUMN_KEYS.has(column.key) ? "directory-table-code" : "",
   ].filter(Boolean).join(" ");
   const style: Record<string, string> = {};
   if (column.minWidth) style.minWidth = column.minWidth;
@@ -115,48 +103,8 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
   return { className: classes || undefined, style: Object.keys(style).length > 0 ? (style as CSSProperties) : undefined };
 }
 
-/** The row ids on the page grouped by record type, for the Components column's read (one type unless the list mixes several). */
-function placementIdsByType<Row>(
-  rows: Row[],
-  placements: { artefactType: string | ((row: Row) => string); rowId: (row: Row) => string; stored?: (row: Row) => boolean } | undefined,
-): Record<string, string[]> {
-  const found: Record<string, string[]> = {};
-  if (!placements) return found;
-  for (const row of rows) {
-    if (placements.stored && !placements.stored(row)) continue;
-    const type = typeof placements.artefactType === "string" ? placements.artefactType : placements.artefactType(row);
-    (found[type] ??= []).push(placements.rowId(row));
-  }
-  return found;
-}
-
-/**
- * Renders `rows` as a `<table>` (see the module docstring). It owns no data: sorting, pagination and search stay
- * with the caller.
- */
-export function DirectoryTable<Row>({
-  ariaLabel,
-  columns,
-  rows,
-  rowKey,
-  sort = null,
-  onSort,
-  total,
-  onLoadMore,
-  onRowClick,
-  rowHref,
-  rowNotOpenableReason,
-  emptyState,
-  placements,
-  selection,
-  rowAccent,
-  alignTop = false,
-  compactLines = false,
-  stackedSort,
-  rowExtras,
-  rowDetails,
-  groupHeading,
-}: {
+/** The properties of a {@link DirectoryTable}, which `RecordTileView` takes too. */
+export interface DirectoryTableProps<Row> {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
   columns: DirectoryColumn<Row>[];
@@ -237,20 +185,41 @@ export function DirectoryTable<Row>({
     /** Every column the list can draw, so a column hidden by the chooser can still be sorted by; default `columns`. */
     columns?: DirectoryColumn<Row>[];
   };
-}): JSX.Element {
+}
+
+/**
+ * Renders `rows` as a `<table>` (see the module docstring). It owns no data: sorting, pagination and search stay
+ * with the caller.
+ */
+export function DirectoryTable<Row>({
+  ariaLabel,
+  columns,
+  rows,
+  rowKey,
+  sort = null,
+  onSort,
+  total,
+  onLoadMore,
+  onRowClick,
+  rowHref,
+  rowNotOpenableReason,
+  emptyState,
+  placements,
+  selection,
+  rowAccent,
+  alignTop = false,
+  compactLines = false,
+  stackedSort,
+  rowExtras,
+  rowDetails,
+  groupHeading,
+}: DirectoryTableProps<Row>): JSX.Element {
   const strings = useStrings();
   const placed = usePagePlacementsByType(placements?.projectId, placementIdsByType(rows, placements), placements?.api);
   const showPlacements = placements !== undefined && rows.some((r) => (placed[placements.rowId(r)] ?? []).length > 0);
   const referenced = usePageReferencesByType(placements?.projectId, placementIdsByType(rows, placements), placements?.referencesApi);
   const showReferences = placements !== undefined && rows.some((r) => (referenced[placements.rowId(r)] ?? []).length > 0);
-  const selectAll = useRef<HTMLInputElement>(null);
   const idPrefix = useId();
-  const choosable = selection ? rows.filter((r) => selection.selectable?.(r) ?? true) : [];
-  const chosen = selection ? choosable.filter((r) => selection.selected.has(rowKey(r))).length : 0;
-  // `indeterminate` is a DOM property only, so it is set after render: some, but not all, of the choosable rows are selected.
-  useEffect(() => {
-    if (selectAll.current) selectAll.current.indeterminate = chosen > 0 && chosen < choosable.length;
-  }, [chosen, choosable.length]);
   if (rows.length === 0) {
     return <>{emptyState}</>;
   }
@@ -332,21 +301,7 @@ export function DirectoryTable<Row>({
   const bodyRows = (row: Row) => (
     <>
       <tr {...rowPropsOf(row)}>
-        {selection && (
-          <td rowSpan={span}>
-            {(selection.selectable?.(row) ?? true) && (
-              <InlineCheckbox
-                ariaLabel={selection.label(row)} checked={selection.selected.has(rowKey(row))}
-                onChange={(checked) => {
-                  const next = new Set(selection.selected);
-                  if (checked) next.add(rowKey(row));
-                  else next.delete(rowKey(row));
-                  selection.onChange(next);
-                }}
-              />
-            )}
-          </td>
-        )}
+        {selection && <td rowSpan={span}><RowSelectBox selection={selection} row={row} rowKey={rowKey(row)} /></td>}
         {upper.map((cell) => bodyCell(row, cell))}
         {showPlacements && placements && (
           <td rowSpan={span}>{placementsText(placed[placements.rowId(row)])}</td>
@@ -374,15 +329,7 @@ export function DirectoryTable<Row>({
             <tr>
               {selection && (
                 <th style={{ width: "2rem" }} rowSpan={headSpan}>
-                  <input
-                    ref={selectAll} type="checkbox" aria-label={selection.allLabel ?? "Select all rows"}
-                    checked={choosable.length > 0 && chosen === choosable.length} disabled={choosable.length === 0}
-                    onChange={(e) => {
-                      const next = new Set(selection.selected);
-                      choosable.forEach((r) => (e.target.checked ? next.add(rowKey(r)) : next.delete(rowKey(r))));
-                      selection.onChange(next);
-                    }}
-                  />
+                  <SelectAllBox selection={selection} rows={rows} rowKey={rowKey} />
                 </th>
               )}
               {upper.map((cell) => headerCell(cell.column, cell.spans))}

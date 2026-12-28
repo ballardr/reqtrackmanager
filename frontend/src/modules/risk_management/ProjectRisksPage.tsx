@@ -24,7 +24,9 @@ import { useParams } from "react-router-dom";
 
 import { api } from "../../api/client";
 import type { OrgUser, Project } from "../../api/types";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
@@ -152,6 +154,7 @@ export function ProjectRisksPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("risks", RISK_SORT_KEYS, "code");
+  const viewMode = useViewMode("risk_management.risks", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -257,7 +260,7 @@ export function ProjectRisksPage() {
   const unplotted = filtered.length - countPlottable(filtered, basis);
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Risks"
         columnChooser={view === "register" ? shown.chooser : null}
@@ -314,7 +317,8 @@ export function ProjectRisksPage() {
               </div>
             )}
             {view === "register" ? (
-              <DirectoryTable
+              <RecordList
+                view={viewMode} tile={{ name: (r) => r.title, extra: (r) => <ProjectScopeLabel row={r} /> }}
                 ariaLabel="Risks"
                 columns={shown.columns}
                 rows={sortRows(filtered, listSort.sort, RISK_SORT_VALUES)}

@@ -19,7 +19,9 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { rowProjectId } from "../../api/projectScope";
 import type { ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
@@ -52,6 +54,7 @@ import { ARCHITECTURE_PAGE_TITLE, type ArchitectureListChrome } from "./architec
 import { buildElementTree, elementCodeRecord } from "./architectureFields";
 import { ElementFormModal } from "./ElementFormModal";
 import { useCreateElement } from "./useCreateElement";
+import { ARCHITECTURE_HELP } from "./help";
 import { useFolderListControls } from "./useFolderListControls";
 import { useInterchangeActions } from "./useInterchangeActions";
 import { useArchitectureReference } from "./useArchitectureReference";
@@ -82,6 +85,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const listSort = useListSort("elements", ELEMENT_SORT_KEYS, "code");
+  const viewMode = useViewMode("architecture.elements", "list");
 
   const [refreshKey, setRefreshKey] = useState(0);
   const folders = useFolderListControls({ projectId }, "element", "elements", () => setRefreshKey((k) => k + 1));
@@ -184,7 +188,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   );
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_element", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
@@ -220,19 +224,18 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
         />
         <div className="stack" {...tabPanelProps("elements-view", view)}>
           {view === "list" ? (
-            <>
-            {folders.bar}
-            <DirectoryTable
+            <RecordList
+              toolbar={folders.bar}
+              view={viewMode} tile={{ name: (e) => e.name, extra: (e) => <>{e.shared && <Badge tone="info">Shared</Badge>}<ProjectScopeLabel row={e} /></> }}
               ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
               selection={{
                 selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
-                selectable: (e) => e.project_id === projectId, allLabel: "Select all elements",
+                selectable: (e) => e.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all elements",
               }}
               sort={listSort.sort} onSort={listSort.onHeaderSort}
               placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
               rowHref={rowHref} emptyState={emptyState}
             />
-            </>
           ) : (
             <TreeView
               nodes={tree}

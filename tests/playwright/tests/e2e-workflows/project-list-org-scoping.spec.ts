@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PERSONAS } from "./helpers";
+import { createDisposableServerAdmin, deleteOrgOnCleanup, installCleanupHook, loginAs } from "./helpers";
 
 /**
  * Job to be done: a server admin's project list (the org filter and the "new project" org picker) offers only
@@ -10,13 +10,13 @@ import { deleteOrgOnCleanup, installCleanupHook, loginAs, PERSONAS } from "./hel
  *
  * Builds two disposable organisations through the API and self-elevates into them (the join-as-admin pattern
  * `backend/scripts/seed_e2e_dataset.py` uses for its zero-org server-admin persona) rather than reusing the shared
- * Alpha/Beta/Gamma organisations, so PERSONAS.serverAdmin does not become permanently multi-org for other specs.
+ * Alpha/Beta/Gamma organisations, joined by a server administrator of its own.
  */
 test.describe("project list organisation scoping for a server admin", () => {
   installCleanupHook();
 
   test("org filter and new-project org picker only list orgs the server admin actually belongs to", async ({ page }) => {
-    await loginAs(page, PERSONAS.serverAdmin.email);
+    await loginAs(page, await createDisposableServerAdmin(page.request, "scoping"));
     const serverAdminToken = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
     const authHeaders = { Authorization: `Bearer ${serverAdminToken}` };
 
@@ -34,8 +34,7 @@ test.describe("project list organisation scoping for a server admin", () => {
     deleteOrgOnCleanup({ id: orgB.id });
 
     // Both organisations are deleted after the test (`deleteOrgOnCleanup` above, an afterEach that runs even on failure
-    // or timeout): the test self-elevates the shared serverAdmin persona into both, and leaked organisations accumulate
-    // scoped organisations across retries.
+    // or timeout).
     for (const org of [orgA, orgB]) {
       const resp = await page.request.post(`http://localhost:8000/api/v1/orgs/${org.id}/join-as-admin`, { headers: authHeaders });
       expect(resp.status()).toBe(204);
@@ -43,9 +42,10 @@ test.describe("project list organisation scoping for a server admin", () => {
 
     // Real UI navigation, not only an API assertion, since the page's rendering is what matters. The real request the
     // page fires is intercepted so the check uses the exact response the UI acted on.
-    const orgsResponse = page.waitForResponse((r) => r.url().includes("/api/v1/orgs?mine=true") && r.status() === 200);
+    const orgsResponse = page.waitForResponse((r) => r.url().includes("/api/v1/me/page-shell") && r.status() === 200);
     await page.goto("/projects");
-    const orgsBody: { id: string; name: string }[] = await (await orgsResponse).json();
+    const { parts }: { parts: { path: string; body: { id: string; name: string }[] }[] } = await (await orgsResponse).json();
+    const orgsBody = parts.find((part) => part.path === "/api/v1/orgs?mine=true")!.body;
     const scopedIds = orgsBody.map((o) => o.id);
     expect(scopedIds).toContain(orgA.id);
     expect(scopedIds).toContain(orgB.id);

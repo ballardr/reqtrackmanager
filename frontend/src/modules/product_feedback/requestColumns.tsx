@@ -23,6 +23,29 @@ const NO_WRAP = { whiteSpace: "nowrap" } as const;
 const instantText = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
+ * The marks shown with a request's title, in the table and on a tile.
+ *
+ * @param r The request.
+ * @param options `titleExtra` draws the list's own mark (a related project's name); `showLinkWarnings` adds the requesters still to be told.
+ */
+export function requestMarks(
+  r: EnhancementRequest,
+  { titleExtra, showLinkWarnings }: { titleExtra?: (r: EnhancementRequest) => ReactNode; showLinkWarnings: boolean },
+): ReactNode {
+  return (
+    <>
+      {titleExtra?.(r)}
+      {r.merged_into && <Badge tone="muted" className="badge-after">Duplicate of {r.merged_into.unique_code}</Badge>}
+      {showLinkWarnings && r.loop_open_count > 0 && (
+        <Badge tone="warning" className="badge-after" title="Requesters who have not been told the outcome">
+          {r.loop_open_count} to tell
+        </Badge>
+      )}
+    </>
+  );
+}
+
+/**
  * The columns of a request list.
  *
  * @param scheme The scoring scheme in effect (model labels for the score columns).
@@ -54,19 +77,13 @@ export function requestColumns({
         : <Badge tone="warning" title="A solution with no stated problem. Link the Pain Point it addresses.">None</Badge>
   );
   return [
-    { key: "code", label: "Code", sortable: true, render: (r) => <span style={NO_WRAP}>{codeCell(r)}</span> },
+    { key: "code", label: "Code", sortable: true, render: (r) => codeCell(r) },
     {
       key: "title", label: "Title", sortable: true,
       render: (r) => (
         <>
           {r.title}
-          {titleExtra?.(r)}
-          {r.merged_into && <Badge tone="muted" className="badge-after">Duplicate of {r.merged_into.unique_code}</Badge>}
-          {showLinkWarnings && r.loop_open_count > 0 && (
-            <Badge tone="warning" className="badge-after" title="Requesters who have not been told the outcome">
-              {r.loop_open_count} to tell
-            </Badge>
-          )}
+          {requestMarks(r, { titleExtra, showLinkWarnings })}
         </>
       ),
     },

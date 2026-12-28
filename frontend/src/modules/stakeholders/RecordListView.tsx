@@ -32,7 +32,9 @@ import { useState, type HTMLAttributes, type ReactNode } from "react";
 
 import type { BadgeTone } from "../../api/types";
 import { CellText } from "../../components/CellText";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { FilterBadge } from "../../components/FilterBadge";
@@ -229,6 +231,7 @@ export function RecordListView<R extends ListedRecord, V>({
   };
   for (const column of [...columnsBeforeType, ...columnsAfterScope]) if (column.sortValue) sortValues[column.key] = column.sortValue;
   const listSort = useListSort(sectionKey, Object.keys(sortValues), "code", !page);
+  const viewMode = useViewMode(sectionKey, "list");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const canCreate = !!onCreate && !!renderCreateModal;
@@ -264,7 +267,7 @@ export function RecordListView<R extends ListedRecord, V>({
   const callerColumn = (column: RecordColumn<R>): DirectoryColumn<R> => ({ optional: true, hideBelow: true, ...column });
   const columns: DirectoryColumn<R>[] = [
     { key: "name", label: "Name", sortable: true, minWidth: "12rem", render: (r) => <>{nameIcon && <span className="record-name-icon">{nameIcon(r)}</span>}{r.name}<ProjectScopeLabel row={r} /></> },
-    { key: "code", label: "Code", sortable: true, render: (r) => <span className="text-muted record-code-cell"><ScopedRecordCode record={r} /></span> },
+    { key: "code", label: "Code", sortable: true, render: (r) => <span className="text-muted"><ScopedRecordCode record={r} /></span> },
     ...columnsBeforeType.map(callerColumn),
     ...(typeName
       ? [{
@@ -359,7 +362,8 @@ export function RecordListView<R extends ListedRecord, V>({
         </FilterPanel>
   );
   const table = (
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (r) => r.name, extra: (r) => <>{nameIcon && <span className="record-name-icon">{nameIcon(r)}</span>}<ProjectScopeLabel row={r} /></> }}
           ariaLabel={ariaLabel}
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, sortValues)}
@@ -367,7 +371,8 @@ export function RecordListView<R extends ListedRecord, V>({
           onSort={listSort.onHeaderSort}
           rowKey={(r) => r.id}
           placements={tagFilter && placementType ? { projectId: tagFilter.projectId, artefactType: placementType, rowId: (r) => r.id } : undefined}
-          onRowClick={(r) => { if (!r.project_hidden) onOpen(r); }}
+          onRowClick={onOpen}
+          rowNotOpenableReason={(r) => (r.project_hidden ? "This record is hidden in this project. Select Show to open it." : undefined)}
           emptyState={<p className="text-muted">{emptyText}</p>}
         />
   );

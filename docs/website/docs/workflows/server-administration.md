@@ -53,6 +53,19 @@ flowchart LR
 
 The two subscription roles are independent: holding one does not give the other, so provisioning and deletion can be held by different people. They read only the organisation directory (names, state and counts), never the records an organisation holds. Each person sees only the sections their role allows: the navigation shows **Organisations** to either subscription role and **Server management** to a server administrator, a Module administrator or a Platform subscription manager (**Modules** only). Every action is recorded in the audit log under the person's name and the role used.
 
+## Managing one organisation
+
+Open an organisation from **Organisations** to reach its settings. A person with a server role sees a **Server administration** group, last in the menu:
+
+| Page | What it holds | Who sees it |
+| --- | --- | --- |
+| **Limits** | File uploads, storage and large operations, each with its current use (see [Limits for each organisation](#limits-for-each-organisation)) | Server administrator, Platform subscription manager |
+| **Status and deletion** | Disable or enable the organisation; delete it permanently after typing its name | Disable and enable: server administrator, Platform subscription manager. Delete: server administrator, Subscription removal authority |
+
+The same actions are in the organisation's **⋮** menu on the **Organisations** list.
+
+You do not have to join an organisation to manage it. A person who is not a member sees only **Overview**, **Organisation details** (read-only) and **Server administration**, and none of the organisation's records, members or other settings. A server administrator also sees **Users**, with two actions: **Become admin of this organisation**, which adds you to it and is recorded in its audit log, and a form that creates an administrator for someone else.
+
 ## Server Management
 
 **Server Management** groups deployment-wide settings and platform-level user directory tools:
@@ -80,7 +93,7 @@ The groups are listed in the order above, related ones together. Each group of f
 
 ## Limits for each organisation
 
-A server administrator or a **Platform subscription manager** can stop new files for one organisation, cap how much storage it uses, and limit how many large operations it runs at once, from **Organisations → ⋮ → Limits**. An organisation's administrators see the limits and their usage but cannot change them.
+A server administrator or a **Platform subscription manager** can stop new files for one organisation, cap how much storage it uses, and limit how many large operations it runs at once, from the organisation's settings, **Server administration → Limits** (also **Organisations → ⋮ → Limits**). An organisation's administrators see the limits and their usage but cannot change them.
 
 | Setting | Effect |
 | --- | --- |
@@ -121,7 +134,7 @@ flowchart TD
     E --> C
 ```
 
-A change applies to the next operation, without a restart, and never stops one in progress. The **Limits** dialog shows how many are running, how many files wait in the background and how many requests were refused in the last 24 hours: refusals every day suggest a higher limit. A new installation starts with a default of 2; an upgraded one starts with no limit. The limit counts operations and does not divide processor time or memory exactly. For a guaranteed share, give an organisation a server of its own.
+A change applies to the next operation, without a restart, and never stops one in progress. The **Limits** page shows how many are running, how many files wait in the background and how many requests were refused in the last 24 hours: refusals every day suggest a higher limit. A new installation starts with a default of 2; an upgraded one starts with no limit. The limit counts operations and does not divide processor time or memory exactly. For a guaranteed share, give an organisation a server of its own.
 
 ## Messages
 

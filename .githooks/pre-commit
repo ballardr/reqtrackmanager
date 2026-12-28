@@ -100,6 +100,14 @@ if staged_matches '^frontend/src/.*\.tsx$|^scripts/check_settings_save\.py$'; th
   }
 fi
 
+# A list page follows the content-width setting and offers tiles; see scripts/check_list_page_layout.py.
+if staged_matches '^frontend/src/.*\.tsx$|^scripts/check_list_page_layout\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_list_page_layout.py" || {
+    echo "pre-commit: follow the shared list page (or state the reason in the script), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A registered record type needs a lifecycle or a stated reason; see backend/scripts/check_governed_records.py. `--staged` checks only
 # the modules that own a staged file (every type when the registry or a core registration file is staged). It needs the backend
 # dependencies, so it uses the repository virtualenv when there is one and skips with a note otherwise; CI runs the full check.

@@ -399,15 +399,16 @@ export const LongCellsKeepPillsAndControlsTidy: Story = {
   },
 };
 
-/** The selection demo: the caller owns the chosen keys; one row cannot be selected and shows no box. */
-function SelectionDemo({ onChange }: { onChange: (next: Set<string>) => void }) {
+/** The selection demo: the caller owns the chosen keys; one row cannot be selected and shows no box, or a disabled one when the
+ * list gives a reason. */
+function SelectionDemo({ onChange, reason }: { onChange: (next: Set<string>) => void; reason?: string }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   return (
     <DirectoryTable
       ariaLabel="Demo directory" columns={COLUMNS} rows={ROWS} rowKey={(row) => row.id}
       emptyState={<p className="text-muted">No rows yet.</p>}
       selection={{
-        selected, label: (row) => `Select ${row.name}`, selectable: (row) => row.id !== "u-jordan",
+        selected, label: (row) => `Select ${row.name}`, selectable: (row) => row.id !== "u-jordan", notSelectableReason: reason,
         onChange: (next) => { setSelected(next); onChange(next); },
       }}
     />
@@ -431,6 +432,21 @@ export const SelectionColumnSelectsRowsAndTheHeaderSelectsAllThatCanBe: Story = 
 };
 
 const selectionChanged = fn();
+
+/** A row that cannot be selected says why: a disabled box with the reason as its tooltip, which the header box passes over. */
+export const ARowThatCannotBeSelectedSaysWhy: Story = {
+  render: () => <SelectionDemo onChange={selectionChanged} reason="This record belongs to another project." />,
+  play: async ({ canvasElement }) => {
+    selectionChanged.mockClear();
+    const canvas = within(canvasElement);
+    const box = canvas.getByRole("checkbox", { name: "Select Jordan Lee" });
+    await expect(box).toBeDisabled();
+    await userEvent.hover(box.parentElement!);
+    await expect(await within(document.body).findByText("This record belongs to another project.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Select all rows" }));
+    await expect(selectionChanged).toHaveBeenLastCalledWith(new Set(["u-alex", "u-priya"]));
+  },
+};
 
 /**
  * Long text in several cells of several rows: a 200-character name, a 60-character word and a long email in a
@@ -653,5 +669,30 @@ export const WhiteCellOffACardIsReported: Story = {
     const reported = tableGroundViolations(canvasElement);
     await expect(reported).toHaveLength(1);
     await expect(reported[0]).toContain("White on the page");
+  },
+};
+
+/** A record code stays on one line in a table too narrow for its columns, whatever key its list gives the column; the text beside it wraps. */
+export const ACodeStaysOnOneLine: Story = {
+  render: () => (
+    <div style={{ width: 320 }}>
+      {(["code", "unique_code"] as const).map((key) => (
+        <DirectoryTable<{ id: string; code: string; name: string }>
+          key={key} ariaLabel={key} rowKey={(row) => row.id} emptyState={null}
+          rows={[{ id: "1", code: "F3IDLONGCO-DGM-0001", name: "Site-wide control network for the northern pumping station" }]}
+          columns={[
+            { key: "name", label: "Name", render: (row) => row.name },
+            { key, label: "Code", render: (row) => row.code },
+          ]}
+        />
+      ))}
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    for (const cell of within(canvasElement).getAllByRole("cell", { name: "F3IDLONGCO-DGM-0001" })) {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      await expect(range.getClientRects()).toHaveLength(1);
+    }
   },
 };

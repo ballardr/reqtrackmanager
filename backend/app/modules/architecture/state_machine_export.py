@@ -37,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.modules.architecture import folders as folder_rules
 from app.modules.architecture import note_bundle
 from app.modules.architecture.diagram_line_path import bundle_default_shape, bundle_line_shape, clean_waypoints
 from app.modules.architecture.diagrams import leaders_of
@@ -152,6 +153,7 @@ def export_state_machines(
     if not machines:
         return [], []
     ids = [m.id for m in machines]
+    folder_paths = folder_rules.paths_for(db, (m.folder_id for m in machines))
     states = list(db.scalars(
         select(ArchitectureState).where(ArchitectureState.state_machine_diagram_id.in_(ids)).order_by(ArchitectureState.unique_code)
     ))
@@ -208,6 +210,7 @@ def export_state_machines(
         {
             "unique_code": m.unique_code, "name": m.name, "description": m.description, "status": m.status,
             "line_hops": m.line_hops, "line_shape": m.line_shape, "element": element_ref(m.element_id),
+            "folder": folder_paths.get(m.folder_id) if m.folder_id else None,
             "states": [
                 {
                     "unique_code": s.unique_code, "name": s.name, "description": s.description, "kind": s.kind,
@@ -317,7 +320,7 @@ def _import_notes(
 
 def import_state_machines(
     db: Session, project: Project, entries: list[dict[str, Any]], element_for: Callable[[dict[str, Any] | None], UUID | None],
-    creator_fallback: UUID, users: UserResolver, warnings: BundleImportWarnings,
+    creator_fallback: UUID, users: UserResolver, warnings: BundleImportWarnings, folder_importer: folder_rules.FolderImporter,
 ) -> tuple[dict[str, UUID], dict[str, UUID]]:
     """Recreates the bundle's state machine diagrams, numbered afresh, with their states, transitions, tags, places and
     comments. A diagram whose element is not available is skipped with a warning; a state or transition that cannot be
@@ -331,6 +334,7 @@ def import_state_machines(
         creator_fallback: The user recorded as creator when a row's creator cannot be resolved.
         users: Resolves the `*_email` references.
         warnings: Receives a note for everything dropped.
+        folder_importer: Finds or creates the diagram folder a row names.
 
     Returns:
         `(diagram ids by bundled code, state ids by bundled code)`, for the links and comments.
@@ -350,6 +354,7 @@ def import_state_machines(
             unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
             name=entry["name"], description=entry.get("description", ""), element_id=element_id,
             line_hops=bool(entry.get("line_hops")), line_shape=bundle_default_shape(entry),
+            folder_id=folder_importer.ensure("diagram", entry.get("folder")),
             status=RecordStatus(legacy_end_status(STATE_MACHINE_ARTEFACT_TYPE, entry.get("status", "draft"), archived)).value,
             version=1, creator_id=creator,
         )

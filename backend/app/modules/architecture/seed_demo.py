@@ -31,7 +31,8 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     REST API, Power; one left on the "Serial bus" group to show a connection refined later; the airframe's own link to the
     ground station, realised by the radio's upload), an organisation-owned identity service shared with the project
     through a collection, a diagram of the airframe with a boundary box for that link and a toggle that hides its sensors, and
-    folders that organise the three lists (Hardware with Boards and Sensors, Software, Buses, Overviews, and the organisation's Shared services).
+    folders that organise the three lists (Hardware with Boards and Sensors, Software, Buses, Overviews, Behaviour for the
+    state machine diagram, and the organisation's Shared services).
     The Board, Sensor and Service types are added to the organisation and drawn with built-in symbols, and the
     drone with a symbol uploaded to the project's own library. The flight controller is placed in the Avionics component, with
     one requirement allocated to it and one suggestion dismissed. And a state machine diagram of the flight controller's modes
@@ -85,6 +86,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     software = make_folder(base, "element", "Software")
     buses = make_folder(base, "connection", "Buses")
     overviews = make_folder(base, "diagram", "Overviews")
+    behaviour = make_folder(base, "diagram", "Behaviour")
     quadcopter = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" '
         'stroke-linecap="round"><circle cx="14" cy="14" r="8"/><circle cx="50" cy="14" r="8"/><circle cx="14" cy="50" r="8"/>'
@@ -296,7 +298,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     machine = web.post(
         f"{base}/state-machine-diagrams", headers=headers, timeout=30,
         json={"name": "Flight controller modes", "description": "The modes the flight controller moves between in flight.",
-              "element_id": fc["id"]},
+              "element_id": fc["id"], "folder_id": behaviour},
     )
     machine.raise_for_status()
     machine_id, version = machine.json()["id"], machine.json()["version"]

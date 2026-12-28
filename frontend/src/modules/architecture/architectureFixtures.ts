@@ -91,7 +91,7 @@ export function buildDiagram(overrides: Partial<ArchitectureDiagram> = {}): Arch
 export function buildStateMachine(overrides: Partial<StateMachineDiagram> = {}): StateMachineDiagram {
   return {
     id: "smd-1", project_id: PROJECT_ID, unique_code: "SMD-001", name: "Gateway modes", description: "The operating modes of the gateway.",
-    element_id: "el-1", element_code: "ELM-001", element_name: "Gateway", line_hops: false, line_shape: "straight", status: "draft", allowed_status_moves: movesFrom(overrides.status ?? "draft"),
+    element_id: "el-1", element_code: "ELM-001", element_name: "Gateway", line_hops: false, line_shape: "straight", folder_id: null, folder_path: null, status: "draft", allowed_status_moves: movesFrom(overrides.status ?? "draft"),
     version: 5, creator_id: "user-1", is_ended: false, created_at: "2026-11-01T00:00:00Z",
     updated_at: "2026-11-01T00:00:00Z", state_count: 4, transition_count: 4, error_count: 0, warning_count: 0, ...overrides,
   };

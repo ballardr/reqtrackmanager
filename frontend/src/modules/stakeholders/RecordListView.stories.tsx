@@ -6,6 +6,7 @@ import { ProjectContext } from "../../context/ProjectContextValue";
 import { buildUser, withStatefulAuth } from "../../testing/storybook-helpers";
 import { columnTexts, expectHeaderOrdersText, expectHeaderSorts } from "../../testing/sortHelpers";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { TextStress } from "../../testing/TextStress";
 import { RecordListView, type ListedRecord } from "./RecordListView";
 
@@ -61,6 +62,11 @@ export const RendersFixedAndKindColumnsThroughLabelMaps: Story = {
     await expect(table.getByText("Organisation")).toBeInTheDocument();
     await expect(table.queryByText("organization")).not.toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Widgets"),
 };
 
 /** A record the organisation owns shows its code qualified by the organisation's code; a project record by the project's. */

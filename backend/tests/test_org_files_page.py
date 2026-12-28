@@ -229,3 +229,11 @@ def test_the_search_text_is_never_logged_audited_or_put_in_a_url(world, caplog):
         events = db.scalars(select(AuditEvent)).all()
     assert len(events) == before and not any(needle in str(event_.detail) for event_ in events)
 
+
+
+def test_the_list_is_ordered_by_project_across_projects(world):
+    first, second = world.project("Zulu"), world.project("Alpha")
+    attach(world, second, "one.txt")
+    attach(world, first, "two.txt")
+    assert [r["file"]["filename"] for r in search(world, {"sort": "project"}).json()] == ["one.txt", "two.txt"]
+    assert [r["file"]["filename"] for r in search(world, {"sort": "project", "order": "desc"}).json()] == ["two.txt", "one.txt"]

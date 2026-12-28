@@ -11,7 +11,7 @@
  * own projects. The limit on large operations and its use come from `GET /orgs/{id}/work-limit`, read once those totals
  * say the caller administers the organisation. A failed or pending read draws nothing, because the page below is usable without it.
  *
- * External dependencies: `api`, `DirectoryTable`, `formatFileSize`.
+ * External dependencies: `api`, `UsageFiguresTable`, `formatFileSize`.
  */
 import type { JSX } from "react";
 import { useEffect, useState } from "react";
@@ -21,14 +21,8 @@ import type { OrgOverviewStats, OrgWorkLimit } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { formatFileSize } from "../utils/formatFileSize";
 
-import { DirectoryTable } from "./DirectoryTable";
 import { InlineMessage } from "./InlineMessage";
-
-interface UsageRow {
-  key: string;
-  measure: string;
-  value: string;
-}
+import { UsageFiguresTable, type UsageFigure } from "./UsageFiguresTable";
 
 /**
  * The organisation's usage figures as a two-column table.
@@ -57,7 +51,7 @@ export function OrgUsageTable({ orgId }: { orgId: string }): JSX.Element | null 
 
   if (!stats || !stats.is_full_org_total) return null;
 
-  const rows: UsageRow[] = [
+  const rows: UsageFigure[] = [
     { key: "users", measure: strings.orgAdmin.usage.users, value: stats.member_count.toLocaleString() },
     { key: "active", measure: strings.orgAdmin.usage.activeProjects, value: stats.project_count.toLocaleString() },
     { key: "archived", measure: strings.orgAdmin.usage.archivedProjects, value: stats.archived_project_count.toLocaleString() },
@@ -80,17 +74,8 @@ export function OrgUsageTable({ orgId }: { orgId: string }): JSX.Element | null 
 
   return (
     <div className="stack">
-    <DirectoryTable
-      ariaLabel={strings.orgAdmin.usage.title}
-      columns={[
-        { key: "measure", label: strings.orgAdmin.usage.measure, render: (row) => row.measure },
-        { key: "value", label: strings.orgAdmin.usage.value, render: (row) => row.value },
-      ]}
-      rows={rows}
-      rowKey={(row) => row.key}
-      emptyState={null}
-    />
-    {stats.storage_warning && <InlineMessage tone="warning">{strings.orgAdmin.usage.nearlyFull}</InlineMessage>}
+      <UsageFiguresTable rows={rows} />
+      {stats.storage_warning && <InlineMessage tone="warning">{strings.orgAdmin.usage.nearlyFull}</InlineMessage>}
     </div>
   );
 }

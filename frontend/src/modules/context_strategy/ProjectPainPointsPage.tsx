@@ -32,7 +32,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
 import { projectScoringApi, type ScoringScheme } from "../../api/scoring";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { BadgeList } from "../../components/BadgeList";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
@@ -40,7 +42,7 @@ import { RecordGrid } from "../../components/RecordGrid";
 import { ScoringModelSwitcher } from "../../components/ScoringModelSwitcher";
 import { SettingsPopoverButton } from "../../components/SettingsPopoverButton";
 import { Spinner } from "../../components/Spinner";
-import { ViewToggle, useViewMode } from "../../components/ViewToggle";
+import { useViewMode } from "../../components/ViewToggle";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
@@ -282,7 +284,7 @@ export function ProjectPainPointsPage() {
   // Scoring is the manager tier, and so is editing a Pain Point: the same grant opens the grid.
   const canScore = scoringTargets?.can_score === true;
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Pain points"
         records={{ projectId, recordType: "pain_point", filters: filterParams().toString(), onImported: reloadPainPoints }}
@@ -339,20 +341,26 @@ export function ProjectPainPointsPage() {
           </FilterPanel>
         }
       >
-          {canScore && (
-            <div className="row" style={{ justifyContent: "flex-end", alignItems: "center" }}>
-              <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />
-              <ViewToggle mode={viewMode} onChange={setViewMode} showTilesOption={false} showGridOption />
-            </div>
-          )}
-          {canScore && viewMode === "grid" ? (
-            <RecordGrid
-              projectId={projectId} toolbarHost={toolbarHost} recordType="pain_point" filters={filterParams().toString()} contextKeys={["title"]}
-              recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/context_strategy/pain-points/${row.id}`}
-              onSaved={() => { setScoresVersion((n) => n + 1); void reloadPainPoints(); }}
-            />
-          ) : (
-          <DirectoryTable
+          <RecordList
+            view={[viewMode, setViewMode]}
+            tile={{
+              name: (p) => p.title,
+              extra: (p) => (
+                <BadgeList>
+                  {p.from_project_id && <ProjectScopeLabel row={p} />}
+                  {p.is_intentional && <Badge tone="info">Intentional</Badge>}
+                  {summaryById.get(p.id) && <BlockerBadge summary={summaryById.get(p.id)!} />}
+                </BadgeList>
+              ),
+            }}
+            tools={canScore && <div ref={setToolbarHost} className="row" style={{ alignItems: "center" }} />}
+            grid={canScore && (
+              <RecordGrid
+                projectId={projectId} toolbarHost={toolbarHost} recordType="pain_point" filters={filterParams().toString()} contextKeys={["title"]}
+                recordHref={(row) => `/projects/${row.project_id ?? projectId}/modules/context_strategy/pain-points/${row.id}`}
+                onSaved={() => { setScoresVersion((n) => n + 1); void reloadPainPoints(); }}
+              />
+            )}
             ariaLabel="Pain points"
             columns={shown.columns}
             rows={rows}
@@ -371,7 +379,6 @@ export function ProjectPainPointsPage() {
               </p>
             }
           />
-          )}
       </ListPageLayout>
 
       {creating && (

@@ -9,6 +9,7 @@ import { ProjectOpenQuestionsPage } from "./ProjectOpenQuestionsPage";
 import type { ModuleNavEntry } from "../../api/types";
 import { groupedModules } from "../../testing/navGroupFixtures";
 import type { OpenQuestion } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -68,6 +69,12 @@ export const ListsOpenQuestions: Story = {
     await expect(canvas.getByRole("columnheader", { name: "Code" })).toBeInTheDocument();
     await expect(canvas.getAllByText(/OQ-\d{3}/).length).toBeGreaterThan(0);
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsOpenQuestions,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Open questions"),
 };
 
 /** The question cell shows the words without marks and draws an equation, never the TeX or the marks. */

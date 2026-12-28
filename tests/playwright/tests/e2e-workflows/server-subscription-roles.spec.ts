@@ -23,8 +23,8 @@ async function createDisposableOrg(request: import("@playwright/test").APIReques
 }
 
 /**
- * Job to be done: a Platform subscription manager provisions and suspends organisations but cannot delete one,
- * open its administration or reach any other server setting.
+ * Job to be done: a Platform subscription manager provisions and suspends organisations and sets their limits, but cannot
+ * delete one, join it, see its records or reach any other server setting.
  */
 test("a Platform subscription manager suspends an organisation and has no Delete", async ({ page }) => {
   const org = await createDisposableOrg(page.request, "Manager");
@@ -42,7 +42,21 @@ test("a Platform subscription manager suspends an organisation and has no Delete
     const menu = page.getByRole("menu", { name: `${org.name} actions` });
     await expect(menu.getByRole("menuitem", { name: "Disable" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Delete" })).toHaveCount(0);
-    await expect(menu.getByRole("menuitem", { name: "Administration" })).toHaveCount(0);
+    await menu.getByRole("menuitem", { name: "Administration" }).click();
+  });
+
+  await test.step("the organisation's settings hold only what the role manages", async () => {
+    const nav = page.getByRole("navigation", { name: "Organisation admin sections" });
+    await expect(nav.getByRole("link", { name: "Overview" })).toBeVisible();
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "Organisation details"]);
+    await expect(page.getByText("You are not a member of this organisation")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Become admin/ })).toHaveCount(0);
+    await nav.getByRole("button", { name: "Server administration" }).click();
+    await nav.getByRole("link", { name: "Status and deletion" }).click();
+    await expect(page.getByRole("button", { name: "Disable" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+    await page.goto("/server/organisations");
+    await page.getByRole("button", { name: `${org.name} actions` }).click();
   });
 
   await test.step("suspending the organisation takes effect", async () => {

@@ -51,11 +51,14 @@ from app.modules.architecture.models import (
     ArchitectureTransition,
 )
 from app.modules.architecture.records import (
+    ElementOwner,
     RuleError,
     _check_version,
     _detail,
     _forget,
     _touch,
+    _usable_folder,
+    folder_paths,
     require_lifecycle_move,
 )
 from app.modules.architecture.schemas import (
@@ -227,15 +230,17 @@ def create_state_machine(
     commits, so a refused activation stores nothing.
 
     Raises:
-        RuleError: 400 for an element the person cannot use; `ActivationRefused` (409) when `activate` is set, since a
-            new diagram has no initial state.
+        RuleError: 400 for an element or a folder the person cannot use; `ActivationRefused` (409) when `activate` is
+            set, since a new diagram has no initial state.
     """
     _check_new_element(db, Viewer.of_user(actor, project), [payload.element_id])
+    if payload.folder_id is not None:
+        _usable_folder(db, ElementOwner.of_project(project), "diagram", payload.folder_id)
     diagram = ArchitectureStateMachineDiagram(
         project_id=project.id,
         unique_code=generate_unique_code(db, project, STATE_MACHINE_ARTEFACT_TYPE, STATE_MACHINE_CODE_PREFIX),
         name=payload.name.strip(), description=payload.description, element_id=payload.element_id, line_shape=payload.line_shape.value,
-        status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id,
+        folder_id=payload.folder_id, status=RecordStatus.DRAFT.value, version=1, creator_id=actor.id,
     )
     db.add(diagram)
     db.flush()
@@ -253,7 +258,7 @@ def update_state_machine(
     """Applies the fields the body names. The caller commits.
 
     Raises:
-        RuleError: 404 if absent, 409 on a stale `version`, 400 for an element the person cannot use.
+        RuleError: 404 if absent, 409 on a stale `version`, 400 for an element or a folder the person cannot use.
     """
     viewer = Viewer.of_user(actor, project)
     diagram = get_state_machine(db, viewer, project.id, diagram_id, lock=True)
@@ -270,6 +275,10 @@ def update_state_machine(
         changes["line_hops"] = payload.line_hops
     if payload.line_shape is not None and payload.line_shape.value != diagram.line_shape:
         changes["line_shape"] = payload.line_shape.value
+    if "folder_id" in payload.model_fields_set and payload.folder_id != diagram.folder_id:
+        if payload.folder_id is not None:
+            _usable_folder(db, ElementOwner.of_project(project), "diagram", payload.folder_id)
+        changes["folder_id"] = payload.folder_id
     if not changes:
         return diagram
     _touch(diagram, **changes)
@@ -814,6 +823,7 @@ def state_machine_outs(
     state_counts, transition_counts = counts(ArchitectureState), counts(ArchitectureTransition)
     found = checks.validation_by_diagram(db, ids)
     elements = _element_info(db, viewer, (d.element_id for d in diagrams))
+    paths = folder_paths(db, (d.folder_id for d in diagrams))
     out: list[StateMachineDiagramOut] = []
     dropped = dropped_states(STATE_MACHINE_ARTEFACT_TYPE)
     for d in diagrams:
@@ -821,7 +831,8 @@ def state_machine_outs(
         issues = found.get(d.id, [])
         out.append(StateMachineDiagramOut(
             id=d.id, project_id=d.project_id, unique_code=d.unique_code, name=d.name, description=d.description,
-            element_id=d.element_id, element_code=code, element_name=name, line_hops=d.line_hops, line_shape=LineShape(d.line_shape), status=d.status,
+            element_id=d.element_id, element_code=code, element_name=name, line_hops=d.line_hops, line_shape=LineShape(d.line_shape),
+            folder_id=d.folder_id, folder_path=paths.get(d.folder_id) if d.folder_id else None, status=d.status,
             allowed_status_moves=moves.of(d.project_id, d.status), version=d.version, creator_id=d.creator_id,
             is_ended=d.status in dropped, created_at=d.created_at, updated_at=d.updated_at,
             state_count=state_counts.get(d.id, 0), transition_count=transition_counts.get(d.id, 0),

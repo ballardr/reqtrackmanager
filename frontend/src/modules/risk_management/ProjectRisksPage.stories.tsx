@@ -8,6 +8,7 @@ import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "..
 import { buildRisk, buildRiskScheme, ORG_USERS, PROJECT_ID, RISK_TYPES } from "./riskFixtures";
 import { ProjectRisksPage } from "./ProjectRisksPage";
 import type { Risk } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const RISKS: Risk[] = [
@@ -88,6 +89,12 @@ export const RegisterShowsRatingsStatusOwnerAndOverdue: Story = {
       "href", `/projects/${PROJECT_ID}/modules/risk_management/risks/risk-1`,
     );
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...RegisterShowsRatingsStatusOwnerAndOverdue,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Risks"),
 };
 
 const COMPLETED_RISK = buildRisk({ id: "risk-3", unique_code: "RSK-003", title: "Retired supplier risk", status: "completed", allowed_next_statuses: [] });

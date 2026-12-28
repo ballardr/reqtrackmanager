@@ -1108,8 +1108,8 @@ const en = {
   },
   orgStorage: {
     action: "Limits",
-    title: (name: string) => `Limits: ${name}`,
     storageSection: "File storage",
+    saveStorage: "Save file storage limits",
     unlimited: "No storage limit",
     uploadsEnabled: "Allow file uploads",
     limit: "Storage limit",
@@ -1132,6 +1132,7 @@ const en = {
   // The limit on how many large operations an organisation runs at once (exports, imports, reports, checks, matrices).
   workLimit: {
     section: "Large operations",
+    save: "Save limit on large operations",
     limit: "Large operations at once",
     unlimited: "No limit on large operations",
     placeholderDefault: (limit: number) => `Server default (${limit})`,
@@ -1184,6 +1185,15 @@ const en = {
     // Style guide "Pattern: action menu": the row-level `ActionMenu` (Edit/Disable-Enable/Delete), named after the row's
     // organisation per Principle 8 (each `ActionMenu` trigger needs a disambiguating accessible name).
     actionsFor: (name: string) => `${name} actions`,
+    group: "Server administration",
+    limitsHeading: "Limits",
+    statusHeading: "Status and deletion",
+    disabledNotice: (org: string) => `This ${org} is disabled`,
+    disabledNoticeHint: "Its members have no access until it is enabled again. Its data is unchanged.",
+    disableHint: (org: string) => `Every member of the ${org} loses access until it is enabled again. No data is changed.`,
+    enableHint: (org: string) => `Members of the ${org} regain the access they had.`,
+    deleteShortHint: (org: string) => `Removes the ${org} and everything it owns. This cannot be undone.`,
+    disabledSince: (when: string) => `Disabled since ${when}`,
   },
   companyDetails: {
     companyName: "Company name",
@@ -1302,7 +1312,11 @@ const en = {
     orgActions: (orgCap: string) => `${orgCap} actions`,
     organizationsLink: (orgPlural: string) => orgPlural,
     notAMemberTitle: (org: string) => `You are not a member of this ${org}`,
-    notAMemberHint: "As a server admin you can still set it up: become its admin yourself, or create an admin user for someone else to log in as.",
+    notAMemberHint: (org: string) => `Only what is managed without membership is shown. The ${org}'s records, members and other settings are not.`,
+    readOnlyDetails: (org: string) => `Only an administrator of the ${org} can change these details.`,
+    notSet: "Not set",
+    operatorCode: "Code",
+    joinHeading: "Join as an administrator",
     joinAsAdmin: (org: string) => `Become admin of this ${org}`,
     createInitialAdmin: "Create an admin user",
     initialAdminCreated: (org: string) => `User created — they can now log in and manage this ${org}.`,
@@ -5996,6 +6010,7 @@ const en = {
     problemLine: (line: number, column: number | null) => (column === null ? `Line ${line}` : `Line ${line}, column ${column}`),
     requiredLegend: "* required",
     actionsColumn: "Actions",
+    selectAllRows: "Select all rows",
     earlierTabs: "Show earlier tabs",
     laterTabs: "Show later tabs",
     clear: "Clear",

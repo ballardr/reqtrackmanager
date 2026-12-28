@@ -118,6 +118,7 @@ FIELDS: dict[str, tuple[dict[str, str], dict[str, str]]] = {
             "name": "the diagram's title is edited on its page",
             "description": "the diagram's description is edited on its page",
             "element_id": "the element a state machine describes is chosen when it is created",
+            "folder_id": "where the list files the diagram, not part of the drawing",
             "status": "a status move has its own rules and permissions",
         },
     ),

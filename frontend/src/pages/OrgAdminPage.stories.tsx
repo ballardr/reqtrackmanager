@@ -4,7 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 
 import { ApiError, api } from "../api/client";
 import type { ServiceUser } from "../api/serviceUsers";
-import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, UserAccess } from "../api/types";
+import type { ArtefactLinkRule, ArtefactTypeOption, CustomRoleDefinition, CustomRolePreset, DuplicateGroupName, GroupManagers, EntityScope, LinkTypeDefinition, ModuleRoleDefinition, ModuleUse, OrgAccess, OrgAdvancedSettings, OrgGroup, OrgModule, OrgModuleSubComponent, OrgPendingInvite, OrgPersonalAccessToken, OrgRole, OrgSsoConfig, OrgUser, Organization, OutsideDomainUser, Permission, ProjectStatusDefinition, ServerAccess, UserAccess } from "../api/types";
 import { installedModules } from "../modules/registry";
 import { filterFields } from "../testing/filterFields";
 import { chooseRecordAction } from "../testing/recordActions";
@@ -119,6 +119,8 @@ function mockOrgAdminApis(overrides: {
   /** The admin header's `EntitySwitcher` sibling-organisation list (`GET /api/v1/orgs?mine=true`); defaults to empty because every
    * render of the header calls it. */
   orgs?: Organization[];
+  /** The person's server role (`GET /system/access`); by default they have none. */
+  serverAccess?: ServerAccess;
   /** Link types panel: the artefact types the
    * restriction pickers offer, and the "By artefact type" rules. */
   artefactTypes?: ArtefactTypeOption[]; artefactRules?: ArtefactLinkRule[];
@@ -134,6 +136,10 @@ function mockOrgAdminApis(overrides: {
   const orgGroups = overrides.groups ?? groups;
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === "/api/v1/system/branding") return PLATFORM_BRANDING;
+    if (path === "/api/v1/system/access") {
+      if (!overrides.serverAccess) throw new ApiError(403, "Forbidden");
+      return overrides.serverAccess;
+    }
     if (path.endsWith("/my-access")) return overrides.access ?? { is_org_admin: true, permissions: ["view_org_audit_log"], module_roles: [] };
     if (path.endsWith("/enabled-modules")) return [{ module_key: "traceability", disabled_sub_components: ["required_groups"] }];
     if (path.includes("/audit-log/facets")) return { entity_types: [], actions: [], total: 0 };
@@ -1202,63 +1208,78 @@ export const ViewUserAccessPanelExpandRoles: Story = {
   },
 };
 
-/** A server administrator who is not a member of this organisation gets the degraded view (join as admin, or bootstrap an admin user) instead of the normal page. */
-export const NotAMemberServerAdminDegradedView: Story = {
+const SERVER_ACCESS: ServerAccess = {
+  roles: ["server_admin"], can_view_organizations: true, can_create_organizations: true, can_delete_organizations: true,
+  can_manage_entitlements: true, can_administer_server: true,
+};
+
+/** An organisation that refuses the person's member reads with `message`, while the directory record still answers. */
+function mockRefused(message: string, shown: Organization = org, access: ServerAccess | null = SERVER_ACCESS) {
+  spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === `/api/v1/orgs/${ORG_ID}` && access) return shown;
+    if (path === "/api/v1/system/access" && access) return access;
+    if (path === "/api/v1/orgs?mine=true") return [shown, { ...org, id: "org-2", name: "Globex Corporation" }];
+    throw new ApiError(403, message);
+  });
+  mockPostWithoutBody();
+}
+
+/** A server administrator who is not a member sees what is managed without membership, in the usual settings menu. */
+export const NotAMemberSeesTheOperatorView: Story = {
   decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockRejectedValue(new ApiError(403, "You are not a member of this organisation."));
-  },
+  beforeEach: () => mockRefused("Insufficient organisation permissions."),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("You are not a member of this organisation")).toBeInTheDocument());
-    await expect(canvas.getByRole("button", { name: "Become admin of this organisation" })).toBeInTheDocument();
-    // "Create an admin user" is the section heading; the submit button
-    // underneath it is labelled "New user" (`strings.orgAdmin.newUser`).
-    await expect(canvas.getByRole("heading", { name: "Create an admin user" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "New user" })).toBeInTheDocument();
+    await expect(await canvas.findByText("You are not a member of this organisation")).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Become admin of this organisation" })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: "Groups" })).not.toBeInTheDocument();
   },
 };
 
-export const DisabledOrgServerAdminCanReEnable: Story = {
-  decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === `/api/v1/orgs/${ORG_ID}`) return org;
-      throw new ApiError(403, "This organisation is disabled.");
-    });
-    mockPostWithoutBody();
-  },
+/** Anyone without a server role is only told that they may not open it. */
+export const NotAMemberWithoutAServerRoleSeesTheRefusal: Story = {
+  beforeEach: () => mockRefused("Insufficient organisation permissions.", org, null),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("This organisation is disabled.")).toBeInTheDocument());
-    await userEvent.click(canvas.getByRole("button", { name: "Enable" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/enable`));
+    await expect(await canvas.findByText("Insufficient organisation permissions.")).toBeVisible();
+    await expect(canvas.queryByRole("button")).not.toBeInTheDocument();
   },
 };
 
-/** The entity quick-switch chevron is also the way off this degraded page: a server administrator stuck here (the organisation is
- * disabled) can jump to another organisation through the `?mine=true` sibling list Organisation Overview uses. */
+/** The switcher is the way from a disabled organisation to another one the person administers. */
 export const DisabledOrgEntitySwitcherOffersOtherOrgs: Story = {
   decorators: [withStatefulAuth(buildUser({ id: "user-2", is_server_admin: true }))],
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path === `/api/v1/orgs/${ORG_ID}`) return org;
-      if (path === "/api/v1/orgs?mine=true") return [org, { ...org, id: "org-2", name: "Globex Corporation" }];
-      throw new ApiError(403, "This organisation is disabled.");
-    });
-    mockPostWithoutBody();
-  },
+  beforeEach: () => mockRefused("This organisation has been disabled.", { ...org, is_active: false }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("This organisation is disabled.")).toBeInTheDocument());
-
-    const trigger = await canvas.findByRole("button", { name: "Switch organisation" });
-    await userEvent.click(trigger);
+    await expect(await canvas.findByText("This organisation is disabled")).toBeVisible();
+    await userEvent.click(await canvas.findByRole("button", { name: "Switch organisation" }));
     const dialog = within(document.body).getByRole("dialog", { name: "Switch organisation" });
-    await expect(within(dialog).getByRole("link", { name: "Globex Corporation" })).toHaveAttribute(
-      "href",
-      "/orgs/org-2/admin"
-    );
+    await expect(within(dialog).getByRole("link", { name: "Globex Corporation" })).toHaveAttribute("href", "/orgs/org-2/admin");
+  },
+};
+
+/** A member with a server role has the Server administration entry after every other one; without a role it is absent. */
+export const ServerAdministrationIsTheLastEntry: Story = {
+  beforeEach: () => mockOrgAdminApis({ serverAccess: SERVER_ACCESS }),
+  play: async ({ canvasElement }) => {
+    const nav = within(await within(canvasElement).findByRole("navigation", { name: "Organisation admin sections" }));
+    const entry = await nav.findByRole("button", { name: "Server administration" });
+    await userEvent.click(entry);
+    await expect(nav.getByRole("link", { name: "Limits" })).toHaveAttribute("href", `/orgs/${ORG_ID}/admin/server/limits`);
+    await expect(nav.getByRole("link", { name: "Status and deletion" })).toHaveAttribute("href", `/orgs/${ORG_ID}/admin/server/status`);
+    const labels = [...nav.getAllByRole("link"), entry].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    await expect(labels.slice(-3).map((el) => el.textContent)).toEqual(["Server administration", "Limits", "Status and deletion"]);
+  },
+};
+
+/** An organisation administrator with no server role has no Server administration entry. */
+export const NoServerAdministrationWithoutAServerRole: Story = {
+  beforeEach: () => mockOrgAdminApis(),
+  play: async ({ canvasElement }) => {
+    const nav = within(await within(canvasElement).findByRole("navigation", { name: "Organisation admin sections" }));
+    await expect(nav.queryByText("Server administration")).not.toBeInTheDocument();
   },
 };
 

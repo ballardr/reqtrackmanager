@@ -3366,12 +3366,9 @@ th.directory-table-floor {
   left: 0;
   background: var(--ground);
 }
-/* A record code stays whole up to 12rem, then breaks, so a long organisation-qualified code cannot widen its column. */
-.record-code-cell {
-  display: inline-block;
-  max-width: 12rem;
-  overflow-wrap: anywhere;
-  vertical-align: top;
+/* A record code identifies its row, so it stays on one line; an owner's code has at most ten characters, which bounds the width. */
+.directory-table-code {
+  white-space: nowrap;
 }
 /* A two-line `DirectoryTable` (`directoryLines`): each record is a `<tbody>` of two rows, with the rule between records
    only, and every field starts in a box one control high so the text of a line sits level with the controls beside it. */
@@ -4760,6 +4757,47 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
 .tile-card-head > :not(.tile-card-heading),
 .tile-card-heading > :not(.tile-card-title) {
   flex-shrink: 0;
+}
+
+/* A tile drawn from a list's columns (`RecordTileView`): the values as label and value pairs in two fixed shares of the
+   card, so a long value wraps in its own share and the labels line up from card to card. */
+.record-tile-eyebrow,
+.record-tiles-select-all {
+  align-items: center;
+  gap: var(--space-2);
+}
+.record-tile-eyebrow {
+  font-size: 0.8rem;
+}
+.record-tile-extra:empty {
+  display: none;
+}
+.record-tile-body {
+  display: flex;
+  gap: var(--space-3);
+}
+.record-tile-picture {
+  flex: none;
+}
+.record-tile-values {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+}
+.record-tile-values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2);
+}
+.record-tile-values dt {
+  color: var(--color-text-muted);
+}
+.record-tile-values dd {
+  margin: 0;
+  min-width: 0;
 }
 
 /* A pill that follows running text on the same line (a status after a title): a gap, not a margin hack at each use. */

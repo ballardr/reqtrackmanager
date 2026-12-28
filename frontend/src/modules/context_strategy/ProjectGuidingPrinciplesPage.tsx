@@ -11,7 +11,9 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
@@ -66,6 +68,7 @@ export function ProjectGuidingPrinciplesPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("guiding_principles", GUIDING_PRINCIPLE_SORT_KEYS, "code");
+  const viewMode = useViewMode("context_strategy.guiding_principles", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -126,7 +129,7 @@ export function ProjectGuidingPrinciplesPage() {
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Guiding principles"
         columnChooser={shown.chooser}
@@ -164,7 +167,8 @@ export function ProjectGuidingPrinciplesPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (g) => g.name, extra: (g) => <ProjectScopeLabel row={g} /> }}
           ariaLabel="Guiding principles"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, GUIDING_PRINCIPLE_SORT_VALUES)}

@@ -32,7 +32,7 @@ Dependencies: SQLAlchemy models for the attachment link tables, `schemas.file`.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -47,7 +47,7 @@ from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
-from app.schemas.file import FileAssetOut, ProjectFileOut
+from app.schemas.file import FileAssetOut, FileSortKey, ProjectFileOut
 from app.services.project_access import accessible_project_ids
 from app.services.rbac import session_may_reach_project
 
@@ -248,6 +248,34 @@ def project_file_rows(db: Session, project_id: uuid.UUID, filters: FileFilters |
         One row per file per place it hangs (a file linked to two requirements is two rows), newest link first.
     """
     return [row for _project, row in file_rows(db, [project_id], filters)]
+
+
+#: The value each sortable column of a Files page orders by: text without regard to case, as the page shows it.
+_SORT_VALUES: dict[FileSortKey, Callable[[ProjectFileOut], str | int | datetime | tuple[str, str]]] = {
+    "filename": lambda row: row.file.filename.casefold(),
+    "project": lambda row: (row.from_project_name or "").casefold(),
+    "origin": lambda row: (row.source, (row.action_unique_code or row.requirement_unique_code or "").casefold()),
+    "uploaded_by": lambda row: row.uploaded_by_display_name.casefold(),
+    "uploaded_at": lambda row: row.file.created_at,
+    "size": lambda row: row.file.size_bytes,
+}
+
+
+def sorted_file_rows(rows: list[ProjectFileOut], sort: FileSortKey | None, order: Literal["asc", "desc"]) -> list[ProjectFileOut]:
+    """Orders a Files page's rows by one of its columns, before the page is cut from them.
+
+    Args:
+        rows: Every row the filters leave, in the default order (newest upload first).
+        sort: The column, or `None` for the default order.
+        order: The direction.
+
+    Returns:
+        The ordered rows; rows with the same value keep the default order, so paging never repeats or skips one.
+    """
+    if sort is None:
+        return rows
+    # A reversed sort is stable as well, so equal rows stay newest first in either direction.
+    return sorted(rows, key=_SORT_VALUES[sort], reverse=order == "desc")
 
 
 def row_identity(row: ProjectFileOut) -> tuple:

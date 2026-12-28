@@ -9,6 +9,7 @@ import { buildProject, buildUser, withStatefulAuth, withRouter, withToast } from
 import { ProjectDecisionsPage } from "./ProjectDecisionsPage";
 import { DECISION_TYPES } from "./decisionTypeFixtures";
 import type { Decision } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -76,6 +77,12 @@ export const ListsDecisions: Story = {
     // The Owner column shows a group owner by name with its kind.
     await expect(canvas.getAllByText("Platform Architecture")).toHaveLength(2);
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsDecisions,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Decisions"),
 };
 
 /** A row is a link to the Decision page, in its own project for a row from a nested project. */

@@ -14,7 +14,9 @@ import { useNavigate, useParams } from "react-router-dom";
 
 import type { Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
@@ -76,6 +78,7 @@ export function ProjectStrategiesPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("strategies", STRATEGY_SORT_KEYS, "code");
+  const viewMode = useViewMode("context_strategy.strategies", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -148,7 +151,7 @@ export function ProjectStrategiesPage() {
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Strategies"
         columnChooser={shown.chooser}
@@ -197,7 +200,8 @@ export function ProjectStrategiesPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (s) => s.title, extra: (s) => <ProjectScopeLabel row={s} /> }}
           ariaLabel="Strategies"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, STRATEGY_SORT_VALUES)}

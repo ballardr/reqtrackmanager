@@ -22,7 +22,9 @@ import { useParams } from "react-router-dom";
 
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
@@ -85,6 +87,7 @@ export function ProjectDecisionsPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [ownedByMe, setOwnedByMe] = useUrlFlag("mine");
   const listSort = useListSort("decisions", DECISION_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("decisions", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -172,7 +175,7 @@ export function ProjectDecisionsPage() {
   });
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Decisions"
         columnChooser={shown.chooser}
@@ -212,7 +215,8 @@ export function ProjectDecisionsPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (d) => d.title, extra: (d) => <ProjectScopeLabel row={d} /> }}
           ariaLabel="Decisions"
           columns={shown.columns}
           rows={sorted}

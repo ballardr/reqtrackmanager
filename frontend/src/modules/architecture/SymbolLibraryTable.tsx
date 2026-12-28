@@ -11,7 +11,8 @@ import type { ReactNode } from "react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
-import { DirectoryTable, type DirectoryColumn, type DirectoryTableSelection } from "../../components/DirectoryTable";
+import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryTableSelection } from "../../components/RowSelectBox";
 import type { SortState } from "../../components/sortState";
 import { SymbolImage } from "./SymbolImage";
 import { sourceText, symbolRowActions, type SymbolRowActionContext } from "./symbolLibraryActions";

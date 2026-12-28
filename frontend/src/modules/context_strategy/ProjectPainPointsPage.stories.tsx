@@ -7,6 +7,7 @@ import { buildProject, buildScoringScheme, buildUser, withRouter, withStatefulAu
 import { scoreValue, scoringSummary } from "./painPointScoringFixtures";
 import { ProjectPainPointsPage } from "./ProjectPainPointsPage";
 import type { EffectivePainPointType, PainPoint, PainPointScoringSummary, PainPointSubmissionSettings } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -81,6 +82,12 @@ export const ListsPainPoints: Story = {
     await expect(canvas.getByRole("columnheader", { name: "Code" })).toBeInTheDocument();
     await expect(canvas.getAllByText(/PP-001/).length).toBeGreaterThan(0);
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsPainPoints,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Pain points"),
 };
 
 /** Where submission is restricted to managers (the platform default), a member sees why instead of a New button. */

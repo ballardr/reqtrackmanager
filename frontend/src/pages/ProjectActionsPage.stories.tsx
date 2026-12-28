@@ -8,6 +8,7 @@ import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { buildActionType, buildRequirementAction, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ProjectActionsPage } from "./ProjectActionsPage";
+import { expectTilesShowTheRows } from "../testing/tileView";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
 
 const PROJECT_ID = "project-1";
@@ -66,6 +67,12 @@ export const ListWithFilters: Story = {
     await expect(table.getByText("QA Team")).toBeInTheDocument();
     await expect(table.getByText("Organisation group, 3 members")).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListWithFilters,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Actions"),
 };
 
 /** The shared list actions: Export downloads the list with the page's filters, Import opens a file picker. */

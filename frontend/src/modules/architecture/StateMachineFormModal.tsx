@@ -35,7 +35,7 @@ export function StateMachineFormModal({
       <div className="stack">
         <FormGrid minColumn="18rem">
           <StateMachineFields
-            values={values} elements={elements} currentElementId={initial.element_id}
+            values={values} elements={elements} projectId={initial.project_id} currentElementId={initial.element_id}
             onChange={(key, value) => setValues((prev) => ({ ...prev, [key]: value }))}
           />
         </FormGrid>

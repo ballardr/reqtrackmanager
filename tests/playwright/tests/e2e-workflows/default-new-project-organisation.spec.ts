@@ -1,20 +1,20 @@
 import { expect, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PERSONAS } from "./helpers";
+import { createDisposableServerAdmin, deleteOrgOnCleanup, installCleanupHook, loginAs } from "./helpers";
 
 /**
  * Job to be done: a person who belongs to several organisations chooses, on the Preferences page, the organisation the
  * New project dialog starts on. Without a choice (or with "None") the dialog starts on the first organisation, and a
  * choice that no longer applies degrades to that.
  *
- * Two disposable organisations, joined by the server administrator persona as `project-list-org-scoping.spec.ts` does,
+ * Two disposable organisations, joined by a server administrator of its own as `project-list-org-scoping.spec.ts` does,
  * and deleted after the test.
  */
 test.describe("default organisation for new projects", () => {
   installCleanupHook();
 
   test("the Preferences choice is where New project starts, and clearing it restores the first organisation", async ({ page }) => {
-    await loginAs(page, PERSONAS.serverAdmin.email);
+    await loginAs(page, await createDisposableServerAdmin(page.request, "default-org"));
     const token = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
     const headers = { Authorization: `Bearer ${token}` };
     const api = "http://localhost:8000/api/v1";

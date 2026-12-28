@@ -45,7 +45,8 @@ export const ScopeIsChosenNotDefault: Story = {
 
 /** Long names, details and codes at the page's usual width: the Name column keeps its floor and the table keeps its shape. */
 export const LongText: Story = {
-  render: (args) => <TextStress width={960} render={(long) => <PeopleListView {...args} rows={rows(long)} />} />,
+  // Six columns whose Name and Code keep their floors: the longest possible code needs 853px of table beside the filter panel.
+  render: (args) => <TextStress width={1120} render={(long) => <PeopleListView {...args} rows={rows(long)} />} />,
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
   },

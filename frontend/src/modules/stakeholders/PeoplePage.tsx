@@ -264,7 +264,7 @@ export function PeoplePage() {
   };
 
   return (
-    <div className="container stack">
+    <div className="stack">
       {only === "persona" && (
         <PersonaListView
           personas={personas}

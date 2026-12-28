@@ -64,6 +64,29 @@ export const UnreachableStepsAreNotBold: Story = {
   },
 };
 
+/**
+ * At every width the track is either whole or collapsed, and settles: the hidden copy that is measured is as wide as the
+ * shown one. A difference between them makes the two forms alternate without end at the widths between, which stops the page.
+ */
+export const SettlesAtEveryWidth: Story = {
+  decorators: [(Story) => <div data-testid="frame"><Story /></div>],
+  play: async ({ canvas, canvasElement }) => {
+    const frame = canvas.getByTestId("frame");
+    const steps = canvasElement.querySelector<HTMLElement>(".lifecycle-track__full")!;
+    frame.style.width = "200px";
+    await waitFor(() => expect(canvas.getByRole("button", { name: /Draft/ })).toBeVisible());
+    const natural = steps.scrollWidth;
+    for (let width = natural - 12; width <= natural + 12; width += 1) {
+      frame.style.width = `${width}px`;
+      // Two frames: the resize is announced after the first one and drawn in the second.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const collapsed = canvas.queryByRole("button", { name: /Draft/ }) !== null;
+      await expect(collapsed).toBe(width + 1 < steps.scrollWidth);
+      await expect(steps.scrollWidth).toBe(collapsed ? natural : Math.max(natural, width));
+    }
+  },
+};
+
 /** The track fills the width of its row. */
 export const FullWidth: Story = {
   play: async ({ canvasElement }) => {

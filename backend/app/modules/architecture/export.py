@@ -1494,7 +1494,7 @@ def import_project_data(
     _import_comments(db, project, data, elements, connections, diagram_ids, users, warnings)
     machine_ids, state_ids = state_machine_export.import_state_machines(
         db, project, data.get(STATE_MACHINES_KEY, []), lambda ref: _resolve_ref(db, project, current_user, elements, ref),
-        current_user.id, users, warnings,
+        current_user.id, users, warnings, folder_importer,
     )
     _import_collections(
         db, data.get(COLLECTIONS_KEY, []), owner={"project_id": project.id},

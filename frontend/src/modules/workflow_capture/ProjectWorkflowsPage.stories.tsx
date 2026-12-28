@@ -7,6 +7,7 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectWorkflowsPage } from "./ProjectWorkflowsPage";
 import type { Workflow } from "./types";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { buildVersion, buildWorkflow, PROJECT_ID, TYPE_OPTIONS, WORKFLOWS } from "./workflowFixtures";
 
 function mockApis(workflows: Workflow[] = WORKFLOWS) {
@@ -54,6 +55,12 @@ export const ListsWorkflowsWithExportAndImport: Story = {
     await expect(menu.getByRole("menuitem", { name: /Download shown items/ })).toBeInTheDocument();
     await expect(menu.getByRole("menuitem", { name: /Import from CSV/ })).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListsWorkflowsWithExportAndImport,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Workflows"),
 };
 
 /** A workflow with kept versions opens them under its row; each links to the workflow at that version. Steps is off by default. */

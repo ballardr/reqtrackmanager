@@ -900,6 +900,9 @@ export interface StateMachineDiagram extends ProjectScopedRow {
   line_hops: boolean;
   /** How a transition or leader with no shape of its own is drawn. */
   line_shape: LineShape;
+  /** The folder of the project's diagram folders (shared with block diagrams), or null for the top level. */
+  folder_id: string | null;
+  folder_path: string | null;
   status: ArchitectureRecordStatus;
   allowed_status_moves: ArchitectureRecordStatus[];
   version: number;
@@ -919,6 +922,7 @@ export interface StateMachineFieldValues {
   name: string;
   description: string;
   element_id: string;
+  folder_id: string | null;
 }
 
 /** Create payload: the shared fields plus Save and activate. */

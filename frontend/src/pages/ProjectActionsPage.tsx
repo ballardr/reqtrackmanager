@@ -22,7 +22,9 @@ import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { PrincipalBadge } from "../components/PrincipalBadge";
 import { CellText } from "../components/CellText";
-import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
+import type { DirectoryColumn } from "../components/DirectoryTable";
+import { RecordList } from "../components/RecordList";
+import { useViewMode } from "../components/ViewToggle";
 import { SortField } from "../components/SortField";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort";
 import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
@@ -77,6 +79,7 @@ export function ProjectActionsPage() {
   // This list has no backend pagination at all (`routers/actions.py::list_actions` always returns every match), so
   // the already-loaded array is ordered client-side; the same sort goes to the export (`addSortParams`).
   const listSort = useListSort("actions", ACTION_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("actions", "list");
 
   const [showNewForm, setShowNewForm] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -261,19 +264,19 @@ export function ProjectActionsPage() {
             {!actions && <Spinner />}
             {actions && actions.length === 0 && <p className="text-muted">{strings.actions.empty}</p>}
             {actions && actions.length > 0 && (
-              <div className="card">
-                <DirectoryTable
-                  ariaLabel={strings.actions.title}
-                  columns={shown.columns}
-                  rows={sortRows(actions, listSort.sort, sortValues)}
-                  rowKey={(a) => a.id}
-                  sort={listSort.sort}
-                  onSort={listSort.onHeaderSort}
-                  rowAccent={ENTITY_ACCENT_COLOR.action}
-                  placements={{ projectId, artefactType: "requirement_action", rowId: (a) => a.id }}
-                  emptyState={null}
-                />
-              </div>
+              <RecordList
+                framed
+                view={viewMode} tile={{ name: (a) => a.title, extra: (a) => <ProjectScopeLabel row={a} /> }}
+                ariaLabel={strings.actions.title}
+                columns={shown.columns}
+                rows={sortRows(actions, listSort.sort, sortValues)}
+                rowKey={(a) => a.id}
+                sort={listSort.sort}
+                onSort={listSort.onHeaderSort}
+                rowAccent={ENTITY_ACCENT_COLOR.action}
+                placements={{ projectId, artefactType: "requirement_action", rowId: (a) => a.id }}
+                emptyState={null}
+              />
             )}
           </div>
       </ListPageLayout>

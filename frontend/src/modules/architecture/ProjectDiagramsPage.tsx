@@ -15,13 +15,16 @@
  *   Type filter value, Export group and Type choice are left out. The tab shows an error only when no type can be read.
  * - Export and Import are one `ListActions` per type shown (the page's `records` array), each acting on its own filtered rows;
  *   the Type filter hides the other group.
+ * - Both types are filed in the one tree of diagram folders and are selected and moved together.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
 import type { RecordListActions } from "../../components/ListActions";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FieldHelp } from "../../components/FieldHelp";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
@@ -92,6 +95,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("diagrams", DIAGRAM_SORT_KEYS, "code");
+  const viewMode = useViewMode("architecture.diagrams", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -147,7 +151,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
       if (applyOpenOnly && isOutOfUse(d.status)) return false;
       if (statusFilter && d.status !== statusFilter) return false;
       if (kindFilter && r.kind !== kindFilter) return false;
-      if (folders.folderPath && !(r.kind === "block" && folders.matches(r.source.folder_path))) return false;
+      if (!folders.matches(d.folder_path)) return false;
       const text = r.kind === "block" ? r.source.purpose : r.source.description;
       return !needle || `${d.unique_code} ${d.name} ${text} ${rowElementText(r)}`.toLowerCase().includes(needle);
     };
@@ -159,7 +163,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
     { key: "code", label: "Code", sortable: true, render: (r) => <RecordCode code={r.source.unique_code} ownerProjectCode={r.source.from_project_code} /> },
     { key: "name", label: "Name", sortable: true, render: (r) => <>{r.source.name}<ProjectScopeLabel row={r.source} /></> },
     ...(offered.length > 1 ? [{ key: "type", label: "Type", sortable: true, optional: true, render: (r: DiagramListRow) => DIAGRAM_KIND_LABEL[r.kind] }] : []),
-    { key: "folder", label: "Folder", sortable: true, optional: true, render: (r) => (r.kind === "block" ? r.source.folder_path ?? "—" : "—") },
+    { key: "folder", label: "Folder", sortable: true, optional: true, render: (r) => r.source.folder_path ?? "—" },
     {
       key: "scope", label: "Element", sortable: true, optional: true,
       render: (r) => (r.kind === "block" && !r.source.scope_element_id
@@ -210,20 +214,15 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
 
   const records: RecordListActions[] = offered
     .filter((k) => !kindFilter || k === kindFilter)
-    .map((k) => {
-      const params = filterParams();
-      // A state machine diagram has no folder, so the folder filter does not apply to its export.
-      if (k === "state_machine") { params.delete("folder"); params.delete("subfolders"); }
-      return {
-        projectId, recordType: DIAGRAM_KIND_ARTEFACT_TYPE[k], filters: params.toString(), kindLabel: `${DIAGRAM_KIND_LABEL[k].toLowerCase()}s`,
-        onImported: () => setRefreshKey((n) => n + 1),
-      };
-    });
+    .map((k) => ({
+      projectId, recordType: DIAGRAM_KIND_ARTEFACT_TYPE[k], filters: filterParams().toString(), kindLabel: `${DIAGRAM_KIND_LABEL[k].toLowerCase()}s`,
+      onImported: () => setRefreshKey((n) => n + 1),
+    }));
 
   const emptyBecauseOfOpenOnly = openOnly && filtered.length === 0 && rows.some((r) => matches(r, false));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={records} columnChooser={shown.chooser}
@@ -254,12 +253,13 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
         }
       >
         {viewTabs}
-        {folders.bar}
-        <DirectoryTable
+        <RecordList
+          toolbar={folders.bar}
+          view={viewMode} tile={{ name: (r) => r.source.name, extra: (r) => <ProjectScopeLabel row={r.source} /> }}
           ariaLabel="Diagrams" columns={shown.columns} rows={sorted} rowKey={(r) => r.id}
           selection={{
             selected: folders.selected, onChange: folders.setSelected, label: (r) => `Select ${r.source.unique_code}`,
-            selectable: (r) => r.kind === "block" && r.source.project_id === projectId, allLabel: "Select all diagrams",
+            selectable: (r) => r.source.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all diagrams",
           }}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: (r) => DIAGRAM_KIND_ARTEFACT_TYPE[r.kind], rowId: (r) => r.id }}

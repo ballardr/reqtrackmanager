@@ -4,6 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../../api/client";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { ProjectElementsPage } from "./ProjectElementsPage";
 
 const ELEMENTS = [
@@ -53,6 +54,13 @@ export const ListShowsTypeParentAndStatusAndHidesRetiredByDefault: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Open only" }));
     await expect(await canvas.findByRole("link", { name: "ELM-003" })).toBeInTheDocument();
   },
+};
+
+/** The rows as tiles, and back. */
+export const RowsAsTiles: Story = {
+  ...ListShowsTypeParentAndStatusAndHidesRetiredByDefault,
+  decorators: [withStatefulAuth(buildUser())],
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Elements"),
 };
 
 /** An element shared by another owner is listed, marked Shared. */
@@ -189,7 +197,7 @@ export const SelectedElementsMoveToAFolder: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "ELM-009" });
-    await expect(canvas.queryByRole("checkbox", { name: "Select ELM-009" })).toBeNull();
+    await expect(canvas.getByRole("checkbox", { name: "Select ELM-009" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("checkbox", { name: "Select ELM-001" }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Select ELM-005" }));
     await expect(canvas.getByText("2 selected")).toBeInTheDocument();

@@ -18,6 +18,17 @@ import type { ServerAccess } from "../api/types";
  * @returns The caller's server access, or `null` while loading or when the read failed.
  */
 export function useServerAccess(enabled = true): ServerAccess | null {
+  return useServerAccessState(enabled).access;
+}
+
+/**
+ * The same read for a page that must tell "not known yet" from "no access".
+ *
+ * @param enabled False while nobody is signed in, so no request is made.
+ * @returns The caller's server access, and whether the answer is still awaited.
+ */
+export function useServerAccessState(enabled = true): { access: ServerAccess | null; loading: boolean } {
+  const [settled, setSettled] = useState(false);
   const [access, setAccess] = useState<ServerAccess | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -29,10 +40,13 @@ export function useServerAccess(enabled = true): ServerAccess | null {
       })
       .catch(() => {
         if (!cancelled) setAccess(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSettled(true);
       });
     return () => {
       cancelled = true;
     };
   }, [enabled]);
-  return enabled ? access : null;
+  return enabled ? { access, loading: !settled } : { access: null, loading: false };
 }

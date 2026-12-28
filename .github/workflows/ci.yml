@@ -1506,6 +1506,9 @@ jobs:
       - name: Check related settings share one Save
         working-directory: .
         run: python3 scripts/check_settings_save.py
+      - name: Check list pages follow the shared layout, width and views
+        working-directory: .
+        run: python3 scripts/check_list_page_layout.py
       - name: Check every module screen is opened by a browser specification
         working-directory: .
         run: python3 scripts/check_route_specs.py

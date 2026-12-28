@@ -9,7 +9,9 @@ import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
-import { DirectoryTable } from "../../components/DirectoryTable";
+import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
@@ -53,6 +55,7 @@ export function ProjectWorkflowsPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [typeFilter, setTypeFilter] = useUrlList("type");
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");
+  const viewMode = useViewMode("workflow_capture.workflows", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const importScope = useMemo<WorkflowScope>(() => ({ kind: "project", projectId: projectId ?? "" }), [projectId]);
@@ -106,7 +109,7 @@ export function ProjectWorkflowsPage() {
 
   const filtered = Boolean(search || statusFilter || typeFilter.length > 0 || tagFilter.query);
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title="Workflows"
         actions={<NewWorkflowButton scope={{ kind: "project", projectId }} onCreated={() => void reload()} />}
@@ -130,7 +133,8 @@ export function ProjectWorkflowsPage() {
           </FilterPanel>
         }
       >
-        <DirectoryTable
+        <RecordList
+          view={viewMode} tile={{ name: (w) => w.title, extra: (w) => <ProjectScopeLabel row={w} /> }}
           ariaLabel="Workflows"
           columns={shown.columns}
           rows={sortRows(workflows, listSort.sort, workflowSortValues)}

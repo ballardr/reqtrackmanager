@@ -18,20 +18,23 @@
  *   Compliance Manager assigns a standard version on a project's behalf through the organisation route.
  */
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { CellText } from "../../components/CellText";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { loadOrgProjects } from "../../api/lifecycles";
+import { RecordList } from "../../components/RecordList";
 import { ReportExportButton } from "../../components/ReportExportButton";
 import { Spinner } from "../../components/Spinner";
+import { useViewMode } from "../../components/ViewToggle";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { downloadBlob } from "../../utils/download";
 import * as complianceApi from "./api";
 import { AssignStandardModal, type AssignStandardValues } from "./AssignStandardModal";
-import { OrganisationCell, OrganisationHeader } from "./OrganisationCell";
 import {
   COMPLIANCE_OVERALL_STATE_LABEL,
   type ComplianceOverallState,
@@ -40,7 +43,10 @@ import {
 import { Badge } from "../../components/Badge";
 import { useStrings } from "../../context/TerminologyContext";
 import { t } from "../../i18n/strings";
-import { useUrlChoice, useUrlText } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
+import { useOptionalColumns } from "../../hooks/useOptionalColumns";
+import { cycleSort } from "../../components/sortState";
+import { sortRows, type SortValue } from "../../utils/sortRows";
 import type { ComplianceStatusFrame } from "./StandardsTabs";
 import { COMPLIANCE_FILTER_LABEL } from "./filterLabels";
 
@@ -81,6 +87,25 @@ function countByState(rows: StatusRow[], state: ComplianceOverallState): number 
   return rows.filter((r) => r.overall_compliance_state === state).length;
 }
 
+/** The mean compliance percentage of a group's assignments. */
+function averageCompliance(group: Group): number {
+  return group.rows.reduce((sum, r) => sum + r.compliance_percentage, 0) / group.rows.length;
+}
+
+const GROUP_SORT_KEYS = ["group", "organisation", "count", "compliant", "non_compliant", "in_progress", "average"] as const;
+type GroupSortKey = (typeof GROUP_SORT_KEYS)[number];
+
+/** What each column of the grouped list orders by. */
+const GROUP_SORT_VALUES: Record<GroupSortKey, (group: Group) => SortValue> = {
+  group: (group) => group.displayLabel,
+  organisation: (group) => group.rows[0].organization_name ?? null,
+  count: (group) => group.rows.length,
+  compliant: (group) => countByState(group.rows, "compliant"),
+  non_compliant: (group) => countByState(group.rows, "non_compliant"),
+  in_progress: (group) => countByState(group.rows, "in_progress"),
+  average: averageCompliance,
+};
+
 interface VersionGroup {
   key: string;
   label: string;
@@ -114,6 +139,7 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
   const exportOrgId = orgs.length === 1 ? orgs[0].id : null;
   const strings = useStrings();
   const { showToast } = useToast();
+  const view = useViewMode("compliance.standards_status", "list");
   const [statusRows, setStatusRows] = useState<StatusRow[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   // Every filter is in the URL, so the view comes back as it was left after a visit to a project's page, and the
@@ -124,6 +150,7 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
   const [versionFilter, setVersionFilter] = useUrlText("version");
   const [projectFilter, setProjectFilter] = useUrlText("project");
   const [stateFilter, setStateFilter] = useUrlChoice<ComplianceOverallState>("state", COMPLIANCE_OVERALL_STATES);
+  const [sort, setSort] = useUrlSort(GROUP_SORT_KEYS);
   const [expandedGroupKeys, setExpandedGroupKeys] = useState<Set<string>>(new Set());
   const [expandedVersionKeys, setExpandedVersionKeys] = useState<Set<string>>(new Set());
   const [assignProjects, setAssignProjects] = useState<{ id: string; name: string }[] | null>(null);
@@ -285,6 +312,129 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
     </FilterPanel>
   );
 
+  /** The control that opens the {projects or standards} behind one group. */
+  const expandButton = (group: Group, text: string) => {
+    const expanded = expandedGroupKeys.has(group.key);
+    return (
+      <button
+        type="button" className="disclosure-toggle" aria-expanded={expanded}
+        aria-label={`${expanded ? "Collapse" : "Expand"} ${counterpartNoun} for ${group.ariaLabel}`}
+        onClick={() => toggleExpanded(group.key)}
+      >
+        {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {text}
+      </button>
+    );
+  };
+
+  const columns: DirectoryColumn<Group>[] = [
+    { key: "group", label: groupBy === "project" ? "Project" : "Standard", sortable: true, render: (group) => expandButton(group, group.displayLabel) },
+    ...(showOrg ? [{
+      key: "organisation", label: "Organisation", sortable: true, optional: true,
+      render: (group: Group) => <CellText lines={2} maxWidth="14rem">{group.rows[0].organization_name}</CellText>,
+    }] : []),
+    { key: "count", label: groupBy === "project" ? "Standards" : "Projects", sortable: true, optional: true, render: (group) => group.rows.length },
+    { key: "compliant", label: "Compliant", sortable: true, optional: true, render: (group) => countByState(group.rows, "compliant") },
+    { key: "non_compliant", label: "Non-Compliant", sortable: true, optional: true, render: (group) => countByState(group.rows, "non_compliant") },
+    { key: "in_progress", label: "In Progress", sortable: true, optional: true, render: (group) => countByState(group.rows, "in_progress") },
+    { key: "average", label: "Avg. compliance", sortable: true, optional: true, render: (group) => `${averageCompliance(group).toFixed(1)}%` },
+  ];
+  const shown = useOptionalColumns("compliance_by_standard", columns, { empty: statusRows?.length === 0 });
+
+  /** What a group's row or tile opens: its projects by standard version, or its standards. */
+  const groupDetails = (group: Group) => (
+    groupBy === "standard" ? (
+        (() => {
+          const versionGroups = groupByVersion(group.rows);
+          // A lone version behind an explicit "expand this standard" click has nothing to disambiguate,
+          // so it renders pre-expanded with no toggle.
+          const singleVersion = versionGroups.length === 1;
+          return (
+            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {versionGroups.map((versionGroup) => {
+                const versionExpanded = singleVersion || expandedVersionKeys.has(versionGroup.key);
+                return (
+                  <li
+                    key={versionGroup.key}
+                    style={{ marginLeft: "1.75rem", borderLeft: "2px solid var(--color-border)", paddingLeft: "var(--space-4)", marginBottom: "var(--space-3)" }}
+                  >
+                    {singleVersion ? (
+                      <h4 style={{ margin: "var(--space-1) 0" }}>{versionGroup.label}</h4>
+                    ) : (
+                      <button
+                        type="button"
+                        className="disclosure-toggle"
+                        aria-expanded={versionExpanded}
+                        aria-label={`${versionExpanded ? "Collapse" : "Expand"} projects for ${versionGroup.label}`}
+                        onClick={() => toggleVersionExpanded(versionGroup.key)}
+                      >
+                        {versionExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                        <strong>{versionGroup.label}</strong>
+                      </button>
+                    )}
+                    {versionExpanded && (
+                      <ul
+                        style={{
+                          listStyle: "none",
+                          margin: 0,
+                          padding: 0,
+                          marginLeft: "1.75rem",
+                          borderLeft: "2px solid var(--color-border)",
+                          paddingLeft: "var(--space-4)",
+                        }}
+                      >
+                        {versionGroup.rows.map((row) => (
+                          <li
+                            key={row.project_compliance_id}
+                            className="row"
+                            style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", padding: "var(--space-2) 0" }}
+                          >
+                            <Link to={`/projects/${row.project_id}/modules/compliance`}>{row.project_name}</Link>
+                            <span>
+                              <Badge>{COMPLIANCE_OVERALL_STATE_LABEL[row.overall_compliance_state]}</Badge>{" "}
+                              {row.compliance_percentage.toFixed(1)}%
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          );
+        })()
+      ) : (
+        <ul
+          style={{
+            listStyle: "none",
+            margin: 0,
+            padding: 0,
+            marginLeft: "1.75rem",
+            borderLeft: "2px solid var(--color-border)",
+            paddingLeft: "var(--space-4)",
+          }}
+        >
+          {group.rows.map((row) => (
+            <li
+              key={row.project_compliance_id}
+              className="row"
+              style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", padding: "var(--space-2) 0" }}
+            >
+              <span>
+                <Link to={`/projects/${row.project_id}/modules/compliance`}>{`${row.standard_reference} — ${row.standard_name}`}</Link>
+                <span className="text-muted"> — {row.version_label}</span>
+              </span>
+              <span>
+                <Badge>{COMPLIANCE_OVERALL_STATE_LABEL[row.overall_compliance_state]}</Badge>{" "}
+                {row.compliance_percentage.toFixed(1)}%
+              </span>
+            </li>
+          ))}
+        </ul>
+      )
+  );
+
   return (
     <>
     <ListPageLayout
@@ -307,148 +457,20 @@ export function OrgComplianceStandardsPanel({ frame }: { frame: ComplianceStatus
         {groups.length === 0 ? (
           <p className="text-muted">No compliance assignments match these filters.</p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table>
-              <thead>
-                <tr>
-                  <th>{groupBy === "project" ? "Project" : "Standard"}</th>
-                  <OrganisationHeader show={showOrg} />
-                  <th>{groupBy === "project" ? "Standards" : "Projects"}</th>
-                  <th>Compliant</th>
-                  <th>Non-Compliant</th>
-                  <th>In Progress</th>
-                  <th>Avg. compliance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((group) => {
-                  const expanded = expandedGroupKeys.has(group.key);
-                  const avgPercentage =
-                    group.rows.reduce((sum, r) => sum + r.compliance_percentage, 0) / group.rows.length;
-                  return (
-                    <Fragment key={group.key}>
-                      <tr>
-                        <td>
-                          <button
-                            type="button"
-                            className="disclosure-toggle"
-                            aria-expanded={expanded}
-                            aria-label={`${expanded ? "Collapse" : "Expand"} ${counterpartNoun} for ${group.ariaLabel}`}
-                            onClick={() => toggleExpanded(group.key)}
-                          >
-                            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            {group.displayLabel}
-                          </button>
-                        </td>
-                        <OrganisationCell name={group.rows[0].organization_name} show={showOrg} />
-                        <td>{group.rows.length}</td>
-                        <td>{countByState(group.rows, "compliant")}</td>
-                        <td>{countByState(group.rows, "non_compliant")}</td>
-                        <td>{countByState(group.rows, "in_progress")}</td>
-                        <td>{avgPercentage.toFixed(1)}%</td>
-                      </tr>
-                      {expanded && (
-                        <tr>
-                          <td colSpan={showOrg ? 7 : 6}>
-                            {groupBy === "standard" ? (
-                              (() => {
-                                const versionGroups = groupByVersion(group.rows);
-                                // A lone version behind an explicit "expand this standard" click has nothing to disambiguate,
-                                // so it renders pre-expanded with no toggle.
-                                const singleVersion = versionGroups.length === 1;
-                                return (
-                                  <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                                    {versionGroups.map((versionGroup) => {
-                                      const versionExpanded = singleVersion || expandedVersionKeys.has(versionGroup.key);
-                                      return (
-                                        <li
-                                          key={versionGroup.key}
-                                          style={{ marginLeft: "1.75rem", borderLeft: "2px solid var(--color-border)", paddingLeft: "var(--space-4)", marginBottom: "var(--space-3)" }}
-                                        >
-                                          {singleVersion ? (
-                                            <h4 style={{ margin: "var(--space-1) 0" }}>{versionGroup.label}</h4>
-                                          ) : (
-                                            <button
-                                              type="button"
-                                              className="disclosure-toggle"
-                                              aria-expanded={versionExpanded}
-                                              aria-label={`${versionExpanded ? "Collapse" : "Expand"} projects for ${versionGroup.label}`}
-                                              onClick={() => toggleVersionExpanded(versionGroup.key)}
-                                            >
-                                              {versionExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                                              <strong>{versionGroup.label}</strong>
-                                            </button>
-                                          )}
-                                          {versionExpanded && (
-                                            <ul
-                                              style={{
-                                                listStyle: "none",
-                                                margin: 0,
-                                                padding: 0,
-                                                marginLeft: "1.75rem",
-                                                borderLeft: "2px solid var(--color-border)",
-                                                paddingLeft: "var(--space-4)",
-                                              }}
-                                            >
-                                              {versionGroup.rows.map((row) => (
-                                                <li
-                                                  key={row.project_compliance_id}
-                                                  className="row"
-                                                  style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", padding: "var(--space-2) 0" }}
-                                                >
-                                                  <Link to={`/projects/${row.project_id}/modules/compliance`}>{row.project_name}</Link>
-                                                  <span>
-                                                    <Badge>{COMPLIANCE_OVERALL_STATE_LABEL[row.overall_compliance_state]}</Badge>{" "}
-                                                    {row.compliance_percentage.toFixed(1)}%
-                                                  </span>
-                                                </li>
-                                              ))}
-                                            </ul>
-                                          )}
-                                        </li>
-                                      );
-                                    })}
-                                  </ul>
-                                );
-                              })()
-                            ) : (
-                              <ul
-                                style={{
-                                  listStyle: "none",
-                                  margin: 0,
-                                  padding: 0,
-                                  marginLeft: "1.75rem",
-                                  borderLeft: "2px solid var(--color-border)",
-                                  paddingLeft: "var(--space-4)",
-                                }}
-                              >
-                                {group.rows.map((row) => (
-                                  <li
-                                    key={row.project_compliance_id}
-                                    className="row"
-                                    style={{ justifyContent: "space-between", borderBottom: "1px solid var(--color-border)", padding: "var(--space-2) 0" }}
-                                  >
-                                    <span>
-                                      <Link to={`/projects/${row.project_id}/modules/compliance`}>{`${row.standard_reference} — ${row.standard_name}`}</Link>
-                                      <span className="text-muted"> — {row.version_label}</span>
-                                    </span>
-                                    <span>
-                                      <Badge>{COMPLIANCE_OVERALL_STATE_LABEL[row.overall_compliance_state]}</Badge>{" "}
-                                      {row.compliance_percentage.toFixed(1)}%
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <RecordList
+            ariaLabel={t().standardsPage.title} columns={shown.columns} tools={shown.chooser} rows={sortRows(groups, sort, GROUP_SORT_VALUES)}
+            sort={sort} onSort={(key) => setSort(cycleSort(sort, key as GroupSortKey))} rowKey={(group) => group.key} emptyState={null} view={view}
+            rowDetails={{ from: "group", render: (group) => (expandedGroupKeys.has(group.key) ? groupDetails(group) : null) }}
+            tile={{
+              name: (group) => group.displayLabel,
+              details: (group) => (
+                <div className="stack">
+                  {expandButton(group, expandedGroupKeys.has(group.key) ? `Hide ${counterpartNoun}` : `Show ${counterpartNoun}`)}
+                  {expandedGroupKeys.has(group.key) && groupDetails(group)}
+                </div>
+              ),
+            }}
+          />
         )}
         </>
       )}

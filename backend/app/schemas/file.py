@@ -75,6 +75,10 @@ class ProjectFileOut(ProjectScopedRow):
     comment_id: UUID | None = None
 
 
+#: The columns of a Files page a person can order it by.
+FileSortKey = Literal["filename", "project", "origin", "uploaded_by", "uploaded_at", "size"]
+
+
 class ProjectFileSearchIn(BaseModel):
     """Body of `POST /projects/{id}/files/search`: the Files page's filters.
 
@@ -89,6 +93,8 @@ class ProjectFileSearchIn(BaseModel):
         uploaded_by: Only files this user uploaded.
         uploaded_from: Only files uploaded at or after this instant.
         uploaded_before: Only files uploaded before this instant.
+        sort: The column the rows are ordered by; without it the newest upload is first.
+        order: The direction of `sort`.
     """
 
     search: str = Field("", max_length=255)
@@ -97,6 +103,8 @@ class ProjectFileSearchIn(BaseModel):
     uploaded_by: UUID | None = None
     uploaded_from: AwareDatetime | None = None
     uploaded_before: AwareDatetime | None = None
+    sort: FileSortKey | None = None
+    order: Literal["asc", "desc"] = "asc"
 
 
 class ProjectFileUploaderOut(ProjectScopedRow):

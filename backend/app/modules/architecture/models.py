@@ -992,6 +992,7 @@ class ArchitectureStateMachineDiagram(UUIDPKMixin, TimestampMixin, Base):
             while a state machine diagram describes it.
         line_hops: When true a transition that crosses another is drawn with a small arc over it (the later by id hops).
         line_shape: A `LineShape` value: how a transition or leader with no shape of its own is drawn.
+        folder_id: The folder of the project's diagram tree (shared with block diagrams), or `None` for the top level.
         status: A `RecordStatus` value.
         version: Optimistic counter.
         creator_id: As for `ArchitectureElement`.
@@ -1014,6 +1015,9 @@ class ArchitectureStateMachineDiagram(UUIDPKMixin, TimestampMixin, Base):
     )
     line_hops: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     line_shape: Mapped[str] = mapped_column(String(16), default="curved", server_default="curved")
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("architecture_folders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(20), default="draft")
     version: Mapped[int] = mapped_column(Integer, default=1)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))

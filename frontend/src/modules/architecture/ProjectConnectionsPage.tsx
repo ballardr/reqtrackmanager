@@ -165,7 +165,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const emptyBecauseOfOpenOnly = openOnly && filtered.length === 0 && connections.some((c) => matches(c, false));
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_connection", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
@@ -202,7 +202,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
           ariaLabel="Connections" columns={shown.columns} rows={sorted} rowKey={(c) => c.id}
           selection={{
             selected: folders.selected, onChange: folders.setSelected, label: (c) => `Select ${c.unique_code}`,
-            selectable: (c) => c.project_id === projectId, allLabel: "Select all connections",
+            selectable: (c) => c.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all connections",
           }}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
           placements={{ projectId, artefactType: "architecture_connection", rowId: (c) => c.id }}

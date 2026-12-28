@@ -96,7 +96,7 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
   }
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_state", filters: filterParams().toString(), kindLabel: "states" }}

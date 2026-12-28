@@ -51,7 +51,7 @@ export function TraceabilityPage() {
   };
   const offered = TAB_KEYS.filter((key) => on[key]);
   if (offered.length === 0) {
-    return <p className="container text-muted">Traceability rules and matrices are not enabled for this project.</p>;
+    return <p className="text-muted">Traceability rules and matrices are not enabled for this project.</p>;
   }
   const tabs: TabDef<TabKey>[] = offered.map((key) => ({ key, label: TAB_LABEL[key] }));
   const active: TabKey = tabParam !== "" && offered.includes(tabParam) ? tabParam : offered[0];
@@ -59,14 +59,14 @@ export function TraceabilityPage() {
 
   if (active === "exceptions") {
     return (
-      <div className="container stack">
+      <div className="stack">
         <ExceptionsTab projectId={projectId} title="Traceability" tabs={tabStrip} contentProps={tabPanelProps(idPrefix, active)} />
       </div>
     );
   }
 
   return (
-    <div className="container stack">
+    <div className="stack">
       <h1 style={{ margin: 0 }}>{navName ?? "Traceability"}</h1>
       {tabStrip}
       <div {...tabPanelProps(idPrefix, active)} className="stack">

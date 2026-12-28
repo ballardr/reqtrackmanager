@@ -105,4 +105,60 @@ test.describe("System Architecture: folders", () => {
       await expect(page.locator("tr", { hasText: auth }).getByText("Software", { exact: true })).toBeVisible();
     });
   });
+
+  test("an architect files a block diagram and a state machine diagram together from the Diagrams list", async ({ page }) => {
+    const { suffix, project } = await setUpOrg(page, "DiagramFolders", false, "System Architecture");
+    const controller = `Controller ${suffix}`;
+    const context = `Context ${suffix}`;
+    const modes = `Modes ${suffix}`;
+
+    await test.step("make the element, one diagram of each type and a folder", async () => {
+      await page.goto(`/projects/${project.id}/modules/architecture?tab=elements`);
+      await page.getByRole("button", { name: "New element" }).click();
+      const element = page.getByRole("dialog", { name: "New element" });
+      await element.getByLabel("Name", { exact: true }).fill(controller);
+      await element.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.locator("tr", { hasText: controller })).toBeVisible();
+
+      for (const [name, type] of [[context, "Block diagram"], [modes, "State machine diagram"]]) {
+        await page.goto(`/projects/${project.id}/modules/architecture?tab=diagrams`);
+        await page.getByRole("button", { name: "New diagram" }).click();
+        const dialog = page.getByRole("dialog", { name: "New diagram" });
+        await dialog.getByLabel("Type", { exact: true }).selectOption({ label: type });
+        await dialog.getByLabel("Name", { exact: true }).fill(name);
+        if (type === "State machine diagram") {
+          const choice = dialog.getByLabel("Element", { exact: true });
+          await choice.selectOption({ index: 1 });
+        }
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await expect(page).toHaveURL(/\/(diagrams|state-machine-diagrams)\/[0-9a-f-]+/);
+      }
+      await page.goto(`/projects/${project.id}/modules/architecture?tab=diagrams`);
+      await page.getByRole("button", { name: "List actions" }).click();
+      await clickMenuRow(page, "New folder");
+      const folder = page.getByRole("dialog", { name: "New folder" });
+      await folder.getByLabel("Name", { exact: true }).fill("Flight");
+      await folder.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Folder Flight" })).toBeVisible();
+    });
+
+    await test.step("select both and move them in one step", async () => {
+      await page.locator("tr", { hasText: context }).getByRole("checkbox").check();
+      await page.locator("tr", { hasText: modes }).getByRole("checkbox").check();
+      await expect(page.getByText("2 selected")).toBeVisible();
+      await page.getByRole("button", { name: "Move to folder" }).click();
+      const dialog = page.getByRole("dialog", { name: /Move 2 diagrams to a folder/ });
+      await dialog.getByRole("button", { name: "Folder", exact: true }).click();
+      await page.getByRole("radio", { name: "Flight", exact: true }).click();
+      await dialog.getByRole("button", { name: "Move", exact: true }).click();
+      await expect(page.getByText("2 diagrams moved.")).toBeVisible();
+    });
+
+    await test.step("the folder holds both after a reload", async () => {
+      await page.reload();
+      await page.getByRole("button", { name: "Folder Flight" }).click();
+      await expect(page.locator("tr", { hasText: context }).getByText("Flight", { exact: true })).toBeVisible();
+      await expect(page.locator("tr", { hasText: modes }).getByText("Flight", { exact: true })).toBeVisible();
+    });
+  });
 });

@@ -30,6 +30,10 @@ The binding rules for frontend UI, one line per rule, each naming its pattern an
 - Every non-obvious form field has `help` text (a `(?)` button, `components/FieldHelp.tsx`, whose text opens as a tooltip on hover, focus or click and never moves the fields around it): pass `help={strings.help.<key>}` to the shared field component and write the one or two sentences in `strings.help` (`frontend/src/i18n/strings.ts`) saying what the field is, what it affects and a typical value. A self-explanatory field (a name, a title, a comment) passes `helpNotNeeded` instead, and so does one whose visible `hint` already explains it; never both. `scripts/check_field_help.py` fails a field with neither, and its baseline is empty. See "Pattern: field help".
 - Every form marks its required fields with a `*` after the label, and never writes "(optional)" (or any equivalent) on the others: unmarked means optional. Mark exactly the fields the form blocks on and the API rejects, through the shared field components' `required` prop (which renders the `*` and sets the native/ARIA required state together), never a hand-typed asterisk. A new or changed form states in its story test which fields are required (`requiredCaptions` in `frontend/src/testing/requiredMarkers.ts`), and `scripts/check_required_markers.py` fails a label that says "(optional)". See "Pattern: required fields".
 - Every list page that has a side filter panel is laid out with `ListPageLayout` (`frontend/src/components/ListPageLayout.tsx`), never a hand-written `side-grid` under an `<h1>`: the title, its actions, any tabs and the list are in the left column and the filter panel runs down the right from the title's row, so its top edge is level with the title. A page setting (a scoring-model switcher, a view toggle) is a child of the list column, never placed above the layout. `scripts/check_list_page_layout.py` fails a file with an `<h1>` and a hand-written `side-grid`; the only exemptions are the two admin shells, with their reasons. See "Pattern: filter panel placement".
+- **A page never sets its own width; the person's content-width setting does.** Never put `container` on a page inside the signed-in shell. `scripts/check_list_page_layout.py` fails otherwise. See "Pattern: page width".
+- **A list page offers tiles and a table, or gives a reason for the table only.** Draw it with `RecordList`, which reads both views from the same columns; name the reason in `TABLE_ONLY` of `scripts/check_list_page_layout.py`. See "Pattern: tile view of a record list".
+- **A record code is never broken over two lines.** Give the code column a key from `CODE_COLUMN_KEYS` (`components/columnKeys.ts`). See "Pattern: directory table".
+- **What the server's owner manages for one organisation is in that organisation's settings, last, under Server administration.** Add a page to `orgServerMenu.ts`. See "Pattern: server administration of an organisation".
 - **A list inside an administration panel or a dialog is drawn with `FilteredList`** (`frontend/src/components/FilteredList.tsx`), never a hand-written filter bar or a `FilterPanel` placed by hand: with room (its own box at least 1040px) the filters are the side card; without room, or with only a search, one toolbar holds the search and count, a Filters button with a popover, the list's controls (`toolbar`: column chooser, Export, Add) and a chip per filter in use (`activeFilters`). A list the browser holds whole uses `FilteredRows`, which matches the rows too. A Governance table that can pass about ten rows has a search; `scripts/check_admin_sections.py` fails one with neither a search nor `filter-not-needed: <reason>`. `FilterPanel` has no `layout` option. A story or spec reaches a filter field through `filterFields` / `withFilters` so it works in both arrangements. Badges beside a name are a `BadgeList` under the name (`CellText`), never inline beside it. See "Pattern: filter panel placement".
 - **The order of rows is changed with `RowReorder`, never Move up and Move down rows.** A list whose rows have a person-set order draws a `ReorderGrip` in each row inside `RowReorder` (`frontend/src/components/RowReorder.tsx`): drag, a held touch, keyboard lift with Space and a click menu of one-step moves (the single-pointer alternative). The grip is unavailable, with its reason, while the list is sorted away from its own order. A row with no place to move to (the only row, a workflow's only pool) draws no grip, and a list with no grip anywhere omits the column: build the list's rules once and give them to `RowReorder` and `movableRows`. A table's grip is its first column, key `reorder`. See "Pattern: row reorder".
 - Every list rendered with `DirectoryTable` makes every data column sortable on a header click, through `sortable` and the shared `SortableHeader`, with the sort in the URL (`useUrlSort`); only a row-controls column (actions, preview, select, reorder) stays unsortable. A client-side list gives each sortable column a sort value that matches what the cell shows (`utils/sortRows`); a list that pages sorts on the server (`sort`/`order`, a key per column), never only the loaded rows. A column that truly cannot be ordered is named in `scripts/check_every_column_sortable.py`'s `UNSORTABLE` with its reason, recorded in `docs/decisions.md`. `scripts/check_sortable_columns.py` fails a file that renders a `DirectoryTable` with no `sortable` column (empty baseline) and `scripts/check_every_column_sortable.py` fails a data column that is not sortable. See "Pattern: sortable column header".
@@ -289,6 +293,24 @@ An organisation's own pages (company settings, personal data policy, scoring) do
 - **A toggle that has a platform value** (personal data policy): the row's hint states the platform value; setting the toggle equal to it follows the platform again.
 
 The pill stays wherever the fallback is a **tier**: a project's value inherited from its organisation or a parent project (the next pattern). Server administrator pages are not organisation pages: they *set* the platform defaults, so they keep their own controls. They follow the same shapes as the organisation pages where one exists (a text field whose empty state means "use the built-in value" with the built-in value as the placeholder; a picture with a **Remove** button that reverts to the built-in picture, `BrandingImageField` with no platform picture), and the help of each platform field says what an organisation that has not set its own value shows.
+
+## Pattern: server administration of an organisation
+
+What the server's owner manages for one organisation (its limits, whether it is enabled, its deletion) is in that organisation's settings, in a **Server administration** group that is last in the menu, after a separator. Only a person with a server role sees it.
+
+```mermaid
+flowchart TD
+  O["Open an organisation's settings"] --> M{"Member who may administer it?"}
+  M -->|yes| S["All settings"]
+  S --> R{"Server role?"}
+  R -->|yes| G["and the Server administration group"]
+  M -->|"no, with a server role"| V["Operator view: Overview, Organisation details,<br/>Users (server administrators), Server administration"]
+  M -->|"no, without one"| X["Refused, with a way back"]
+```
+
+- **The operator view reads only what a server role may read without joining.** A page that needs membership is not listed, never listed and then refused. Joining stays a deliberate action (**Become admin**).
+- **A page in the group is one entry of `pages/orgServerMenu.ts`**, shown by the right it needs; the panel is `OrgServerAdminPanel`, used by both views. The row menu of the server's **Organisations** list offers the same actions through `useOrgServerActions`, and its **Limits** opens the page.
+- **An organisation's own administrators read their limits** in the usage table on the overview and have no Limits page.
 
 ## Pattern: settings group save
 
@@ -834,6 +856,24 @@ Every tile view (the "tiles" mode of a `ViewToggle`) draws its rows with `TileGr
 - **Slots, not variants.** `titleBadges` follow the title on its row, `actions` sit at the right of it, `eyebrow` is a row above it (a record code), `accentColor` is the entity stripe (`ENTITY_ACCENT_COLOR`, or a module's own `entityAccentColor`), and the body is the children. A module's card passes its own content through these; the component knows no record type.
 - A new list with a tile view uses them; a page that needs a shape they cannot express extends the component with a generic slot, and does not copy it.
 
+## Pattern: tile view of a record list
+
+A list whose rows a person recognises one by one (a decision, a risk, a diagram, a file) offers tiles beside its table. `RecordList` (`components/RecordList.tsx`) takes the properties of `DirectoryTable` and a `tile`, and draws `DirectoryTable` or `RecordTileView` from them, so the two views cannot differ.
+
+```mermaid
+flowchart LR
+  P["Page: columns, rows, sort, selection, column chooser"] --> L["RecordList"]
+  L -->|"List (default)"| T["DirectoryTable"]
+  L -->|"Tiles"| R["RecordTileView: one TileCard per row"]
+```
+
+- **A page writes no card.** The code is above the title, the name is the title's link, the status is under it, and every other shown column is a label and its value. The row menu, selection boxes, components, references and "Show more" are those of the table.
+- **The column chooser decides what a tile shows**, so a hidden column leaves both views and no choice is ignored.
+- **The table is the default** and the choice is remembered for each page (`useViewMode` with the page's own key).
+- **What the columns cannot say is a slot** of `tile`: `extra` beside the name, `picture`, `details`, `actions` for a list with no actions column.
+- **Table only** where a row is a line to compare or act on (an event, a message, a pair of elements, a ranked result). The page is listed with its reason in `TABLE_ONLY` of `scripts/check_list_page_layout.py`, which fails a list page with neither.
+- **Tests:** a `RowsAsTiles` story with `expectTilesShowTheRows` (`testing/tileView.ts`).
+
 ## Pattern: file-upload trigger
 
 *(New 2026-08-24 — see [File upload triggers: three different visual treatments](plans/completed/ux-audit-2026-08.md#file-upload-triggers-three-different-visual-treatments).)*
@@ -919,6 +959,13 @@ flowchart LR
 - A list that is a whole page passes `page={{ title, actions, tabs, above }}` to `RecordListView`; an embedded panel with no title keeps the plain `side-grid`.
 - A list inside an administration panel or a dialog uses `FilteredList`, never a hand-written bar.
 - `scripts/check_list_page_layout.py` fails a file with an `<h1>` and a hand-written `side-grid`.
+
+## Pattern: page width
+
+A page inside the signed-in shell fills the width the person's **content width** setting gives it (full, or boxed at 1200px). Its root is a plain `stack`, never `container`, which caps the page at 1200px whatever the setting says.
+
+- `DetailLayout` keeps the cap: a record's page is prose beside an aside, and a long line is hard to read. Pages for a person who is not signed in keep it too, because they have no setting.
+- `scripts/check_list_page_layout.py` fails any other page that names `container`; an exception is listed with its reason in `WIDTH_EXEMPT`.
 
 ## Pattern: project-scoped member lists match Org Admin's Users table
 
@@ -1148,6 +1195,8 @@ First applied when Decisions (lifecycle actions + relationships + comments + att
 - **No "add"/"create" control slot.** "New group," "Invite user," "Add member" — every such control is a page-composed sibling of `<DirectoryTable>` (in `FilteredList`'s `toolbar`), not threaded through a prop.
 - **No fetch/mutate/merge logic.** 100% caller-owned: row merging (e.g. `kind: "user" | "invited"`), pagination mode, and every mutation handler stay in the page. Sorting is the same contract — `DirectoryTable` only calls `onSort(key)` on a header click; the caller owns `sort` state and decides how to re-sort (refetch or re-slice), then passes new `rows` back in.
 - **The row-opening affordance is real, not a bare `<tr onClick>`.** `onRowClick` makes the first column's cell a real `<button>`; `rowHref` makes it a real, deep-linkable `<Link>` instead (`rowHref` wins if a caller somehow passes both — a `<Link>` is strictly more capable than a click handler for row navigation). Neither is required — a directory with no per-row detail (Server Admin's Access Review) simply leaves both unset, which is an ordinary consumer with two unset optional props, not a reason for a variant component.
+
+- **A code stays on one line.** The column whose key is in `CODE_COLUMN_KEYS` (`components/columnKeys.ts`) never wraps: a code is short and identifies the row. In a narrow window the table scrolls instead.
 
 **What stays bespoke on purpose, not folded into `DirectoryTable`:** every detail view's own content — the Project Groups page and the Org Groups page show genuinely different fields, and `RecordHeader` over cards is already the shared frame for that; a further wrapper around the content would force a shape onto data that doesn't share one. Likewise the per-row role-editor control — `MultiSelectDropdown` for a genuinely multi-valued role vs. a plain `<select>` for a group's single `role` column — stays per-caller, since unifying these would repeat the exact mistake "Pattern: multi-select dropdown" above already warns against.
 
@@ -1854,12 +1903,12 @@ Rules: the system, key, link, role and note are always edited through `Reference
 
 ## Pattern: folders (organising a list)
 
-A list whose records pile up may be organised into **folders**: a name in a tree, per kind of record, used only to find records. A folder has no code, is not linkable and never changes what a record is, how a diagram resolves or what a report says. The first use is System Architecture (elements, connections and diagrams each have their own tree; the organisation has element folders too).
+A list whose records pile up may be organised into **folders**: a name in a tree, per kind of record, used only to find records. A folder has no code, is not linkable and never changes what a record is, how a diagram resolves or what a report says. The first use is System Architecture (elements, connections and diagrams each have their own tree, and the diagram tree holds block diagrams and state machine diagrams together; the organisation has element folders too).
 
 - **Optional.** Every record starts at the top level; someone who never makes a folder sees no change but one Folder field and one "Folders" control in the filter panel.
 - **The filter panel holds the tree** (`FolderPanel`): choose a folder to show its records, choose it again to clear it; "Include sub-folders" appears once the chosen folder has sub-folders and is on by default. "New folder", "Edit folder" (rename and move, one dialog) and "Delete folder" (a confirmation that says its records and sub-folders move up) are rows of the page's one actions menu ([Pattern: page actions menu](#pattern-page-actions-menu)); Edit and Delete appear once a folder is chosen. The choice is in the page address (`folder`, `nosub`), so a list keeps its place and the export (`folder`, `subfolders`) matches the page.
 - **A Folder column** (sortable) and a **Folder field** in the create and edit forms (`FolderField`, a one-choice tree) through the one shared field group.
-- **Moving several records** uses `DirectoryTable`'s `selection` (a leading column of tick boxes, a header box that ticks every selectable row) and a "Move to folder" action in the bar above the list; a row the person may not change (another owner's) has no box.
+- **Moving several records** uses `DirectoryTable`'s `selection` (a leading column of tick boxes, a header box that ticks every selectable row) and a "Move to folder" action in the bar above the list; a row the person may not change (another owner's) has no box. Where only some rows of the person's own list can be ticked, the others show a disabled box with the reason in its tooltip (`selection.notSelectableReason`), so a missing box never has to be guessed at.
 - **Another owner's folders are never shown in full.** Where a person picks among records of several owners (the diagram's Add menu), records are grouped by owner and then by that owner's folders, drawing only the folders on the way to a record the person may read.
 - A folder name never contains `/`, which separates a path in the CSV (`Software/Modules`) and in a bundle.
 
