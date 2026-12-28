@@ -255,7 +255,9 @@ def test_the_compose_override_publishes_nothing_names_nothing_and_uses_perf_only
 def test_caps_env_matches_the_variables_the_override_reads():
     text = (_PERF / "docker-compose.perf.yml").read_text()
     wanted = set(re.findall(r"\$\{(PERF_[A-Z_]+)", text))
-    provided = set(resources.plan_caps(8, 16, max_mem_gib=5).env()) | {"PERF_USER_PASSWORD", "PERF_BACKEND_IMAGE", "PERF_LOADGEN_IMAGE"}
+    provided = set(resources.plan_caps(8, 16, max_mem_gib=5).env()) | {
+        "PERF_USER_PASSWORD", "PERF_BACKEND_IMAGE", "PERF_LOADGEN_IMAGE", "PERF_WORK_LIMIT",
+    }
     # set only by --pg-shared-buffers / --pg-work-mem / --malloc-arena-max / --limit-max-requests; the override has defaults
     optional = {"PERF_PG_SHARED_BUFFERS", "PERF_PG_WORK_MEM", "PERF_MALLOC_ARENA_MAX", "PERF_LIMIT_MAX_REQUESTS"}
     assert wanted - optional <= provided
@@ -783,6 +785,17 @@ def test_the_profile_summary_read_without_yaml_matches_the_yaml_file():
         assert summary["projects"][name] == expected and summary["organisations"][name] == shape["organisations"]
     assert set(summary["organisations"]) == set(document["breadth"])
     assert summary["policies"] == list(document["policies"])
+
+
+def test_the_limit_on_large_operations_is_none_unless_asked_for():
+    caps = resources.plan_caps(8, 16)
+    assert run_profile.parse_args(["linux-server"]).work_limit == 0
+    limited = run_profile.parse_args(["linux-server", "--work-limit", "2"])
+    env = run_profile.stack_environment(caps=caps, workers=4, backend_image="x", loadgen_image="y", work_limit=limited.work_limit)
+    assert env["PERF_WORK_LIMIT"] == "2"
+    assert run_profile.stack_environment(caps=caps, workers=4, backend_image="x", loadgen_image="y")["PERF_WORK_LIMIT"] == "0"
+    with pytest.raises(SystemExit):
+        run_profile.parse_args(["linux-server", "--work-limit", "-1"])
 
 
 def test_a_policy_is_checked_recorded_and_marks_the_projects_it_reaches():

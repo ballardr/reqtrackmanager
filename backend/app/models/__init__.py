@@ -37,6 +37,7 @@ from app.models.file import FileAsset, RequirementActionFile, RequirementFile
 from app.models.generated_report import GeneratedReport
 from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
+from app.models.heavy_work import HeavyOperation, HeavyWorkRefusal
 from app.models.lifecycle import (
     OrganizationLifecycleExemption,
     OrganizationLifecycleRequirement,
@@ -108,6 +109,7 @@ from app.models.requirement_link_type import (
     RequirementLinkTypeDefinition,
 )
 from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
+from app.models.scheduled_run import ScheduledRun
 from app.models.scoring import (
     ScoringBand,
     ScoringCellRating,
@@ -165,6 +167,7 @@ __all__ = [
     "PolicyDocumentVersion",
     "AuditEvent",
     "RateLimitBucket",
+    "ScheduledRun",
     "LoginEvent",
     "ChangeRequest",
     "ChangeRequestTask",
@@ -181,6 +184,8 @@ __all__ = [
     "Subscription",
     "FileAsset",
     "GeneratedReport",
+    "HeavyOperation",
+    "HeavyWorkRefusal",
     "GroupManager",
     "OrganizationHandle",
     "RequirementAlias",

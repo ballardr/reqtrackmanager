@@ -819,6 +819,8 @@ export interface OrgStorage {
   deployment_uploads_enabled: boolean;
   /** The organisation's own limit in bytes; null follows the server default. */
   storage_quota_bytes: number | null;
+  /** No limit, whatever the server default. */
+  storage_quota_unlimited: boolean;
   default_storage_quota_bytes: number | null;
   effective_quota_bytes: number | null;
   quota_source: "organization" | "server" | null;
@@ -1840,6 +1842,21 @@ export interface OrgProjectSummary {
   name: string;
   is_archived: boolean;
   is_template: boolean;
+}
+
+/** An organisation's limit on large operations and what it is running (`GET /orgs/{id}/work-limit`). */
+export interface OrgWorkLimit {
+  /** The organisation's own limit; null follows the server default. */
+  work_limit: number | null;
+  /** No limit, whatever the server default. */
+  work_limit_unlimited: boolean;
+  default_work_limit: number | null;
+  effective_limit: number | null;
+  limit_source: "organization" | "server" | null;
+  running: number;
+  waiting: number;
+  refused_last_day: number;
+  can_edit: boolean;
 }
 
 /** `pages/OrgOverviewPage.tsx`'s stats header.

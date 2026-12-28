@@ -72,7 +72,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import configuration_enforcement, group_membership, managed_grants, module_switches, module_use
+from app.services import configuration_enforcement, export_jobs, group_membership, heavy_work, managed_grants, module_switches, module_use
 from app.services import tags as tag_service
 from app.services import terminology as terminology_service
 from app.services.activity_kinds import entity_groups
@@ -91,7 +91,7 @@ from app.services.org_membership import assert_account_active
 from app.services.project_access import accessible_project_ids as _accessible_project_ids
 from app.services.project_access import administered_org_ids
 from app.services.project_counts import project_counts, project_stage_progress
-from app.services.project_export import build_project_bundle, import_project_bundle, preview_project_people
+from app.services.project_export import import_project_bundle, preview_project_people
 from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity
 from app.services.project_hierarchy import build_project_tree, would_create_project_cycle
 from app.services.project_module_listing import creation_modules
@@ -415,7 +415,7 @@ def _people_choices(raw: str | None) -> PeopleChoices:
 
 
 @router.post("/import/preview", response_model=ProjectImportPreview)
-async def preview_project_import(
+def preview_project_import(
     request: Request, organization_id: UUID = Form(...), file: UploadFile = File(...), people: str | None = Form(None),
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
@@ -428,14 +428,15 @@ async def preview_project_import(
     org_roles = get_effective_org_roles(db, current_user.id, organization_id)
     if not org_roles & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR}:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
+    heavy_work.begin(organization_id, "import")
     found = preview_project_people(
-        db, organization_id=organization_id, zip_bytes=await file.read(), choices=_people_choices(people),
+        db, organization_id=organization_id, zip_bytes=file.file.read(), choices=_people_choices(people),
     )
     return ProjectImportPreview(people=[ImportedPersonOut(**vars(p)) for p in found])
 
 
 @router.post("/import", response_model=ProjectImportResult, status_code=status.HTTP_201_CREATED)
-async def import_project(
+def import_project(
     request: Request,
     organization_id: UUID = Form(...), name: str = Form(...), summary: str | None = Form(None),
     file: UploadFile = File(...), skip_files: bool = Form(False), people: str | None = Form(None),
@@ -464,7 +465,8 @@ async def import_project(
     if not org_roles & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR}:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
 
-    zip_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    zip_bytes = file.file.read()
     # The import tags and names thousands of records in one organisation and project: each organisation role and
     # each scope's tag list is read once, not once per record.
     with memoize_user_lookups(), tag_service.reuse_offered_tags():
@@ -947,13 +949,13 @@ def export_project(project: Project = Depends(require_project_manage), current_u
     (`require_project_manage`): project managers, project administrators,
     or organisation admins of this project's organisation.
     """
-    # Read-only: each person or group named on many records is looked up once, not once per record.
-    with memoize_module_state(), memoize_user_lookups():
-        bundle = build_project_bundle(db, project, current_user)
+    heavy_work.begin(project.organization_id, "export")
+    bundle = export_jobs.build_project(db, project, current_user)
+    export_jobs.audit_download(db, current_user, project.organization_id, project.id, bundle_size(bundle))
     return StreamingResponse(
         iter_bundle_file(bundle), media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename_safe(project.name, fallback="project")}-export.zip"',
+            "Content-Disposition": f'attachment; filename="{export_jobs.file_stem(project.name, "project")}.zip"',
             "Content-Length": str(bundle_size(bundle)),
         },
     )
@@ -1258,6 +1260,7 @@ def export_project_changes(
         db, project, since=since, until=until, include_comments=include_comments, entity_type=entity_type,
         kinds=kind, actors=actor, groups=group,
     )
+    heavy_work.begin(project.organization_id, "export")
     entries, total = get_project_changes_page(db, project, flt, limit=MAX_EXPORT_ROWS, viewer_id=current_user.id)
     if total > MAX_EXPORT_ROWS or (format in DOCUMENT_FORMATS and total > MAX_DOCUMENT_ROWS):
         raise HTTPException(

@@ -6,16 +6,16 @@
 
 ## Status / Resume Here
 
-71 / 78 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21y built; 21z, 21aa and 21ab recorded, not started). Next: Phase 21ab (a small defect fix that depends on nothing), then 21z, then 21aa; Phase 22 after the review closes.
+74 / 78 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21ab built). Next: Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-28):**
 
-- **Waiting for the user:** the open questions of 21z (four) and 21aa (three), listed in each section with a recommendation. None is answered. The user agreed to both phases and to how the limit is set; the user has not yet confirmed the recommendations. Ask before building. 21ab has two smaller questions, also with recommendations; the user will have it fixed in another session.
-- **State of the work:** Phase 21y and the text of 21z, 21aa and 21ab are in the working tree, not committed (last commit `954c54d2`). The user commits.
+- **Waiting for the user:** the two-organisation and export measurements of 21z and 21aa on the Mac, which need the review stack stopped (`ONLY=11 perf/run_governance.sh <label>`, and with `--work-limit 1` and `--work-limit 2`; `ONLY=4 perf/run_governance.sh <label>`). Question 3 of 21z is answered: a stored export counts in the storage figure and is refused at the limit.
+- **State of the work:** Phase 21y is committed (`2ed9af31`). The Linux results and Phases 21z, 21aa and 21ab are in the working tree, not committed. The user commits.
 - **Not run for 21y:** the full backend, Storybook and Playwright suites (Phase 24). The affected backend tests, type check, lint and documentation checks pass.
-- **Linux comparison, run by the user, not done:** `perf/run_governance.sh linux-server --dedicated`, several hours. On a host that also serves production, set `PROD_HEALTH_URL` and leave out `--dedicated`. Compare with `docs/performance.md` ("A governance policy in force, and two organisations on one server") and record the result there.
+- **Linux comparison: done 2026-12-28** (all 11 runs, commit `2ed9af31`), recorded in `docs/performance.md` ("The same runs on a Linux server"). Still unknown: the most that server can carry, because 64 requests a second did not fill it.
 - **Review stack:** running on images built before the 21y fixes; rebuild the backend image before reviewing them.
-- **Open from 21y with no phase:** health with every check at 1,000 requirements (1.3 s, budget 1 s) and the panels of a heavily linked requirement (up to 390 ms at 1,000 links, budget 300 ms), O30 in `docs/performance.md`.
+- **Open from 21y with no phase:** over budget on the Mac only, within it on the Linux server: health with every check at 1,000 requirements (1.3 s, budget 1 s) and the panels of a heavily linked requirement (up to 390 ms at 1,000 links, budget 300 ms), O30 in `docs/performance.md`.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -92,9 +92,9 @@
 | 21w | Finding of the Phase 21v test run: loading one record page makes 50 to 90 API requests, so pages queue behind one another when several people load them at once | (agent) | [x] |
 | 21x | Review finding 22: the traceability policy the user drew (about a dozen rules, sub-types, alternatives, a status condition, an engagement covering a group) is a governance profile in the demo data, written once and shared with the performance dataset | R22 | [x] |
 | 21y | Review finding 23: a performance review of traceability and governance at scale with that policy in force (rule evaluation, status views, link guard, status moves, approvals, baselines, policy file, diagram) | R23 | [x] |
-| 21z | Review finding 24: project and organisation exports are prepared in the background, outside the web workers, and the person is notified when the file is ready | R24 | [ ] |
-| 21aa | Review finding 25: a limit on each organisation's heavy work, with a server default and a value per organisation, changed by a server administrator while the server runs | R25 | [ ] |
-| 21ab | Review finding 26: the daily digest is never sent on an installation that restarts at least once a day, and one failed email stops the digest for everyone | R26 | [ ] |
+| 21z | Review finding 24: project and organisation exports are prepared in the background, outside the web workers, and the person is notified when the file is ready | R24 | [x] |
+| 21aa | Review finding 25: a limit on each organisation's heavy work, with a server default and a value per organisation, changed by a server administrator while the server runs | R25 | [x] |
+| 21ab | Review finding 26: the daily digest is never sent on an installation that restarts at least once a day, and one failed email stops the digest for everyone | R26 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -917,7 +917,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21y. Review finding 23: a performance review of traceability and governance with that policy (R23)
 
-- **Done 2026-12-28:** see `docs/decisions.md` ("Phase 21y, performance with the drawn traceability policy in force") and `docs/performance.md` (F39, F40, O29 to O31). Answers to the open questions (**Decided by: User**): 11 rules as drawn and 100; both reaches, plus two organisations on one server; the Mac first, then the Linux server (`perf/run_governance.sh linux-server --dedicated`, run by the user). Over budget and open: exports at 5,000 requirements, health with every check at 1,000, and the panels of a heavily linked requirement. For Phase 22: the two performance pages, including the hosting result.
+- **Done 2026-12-28:** see `docs/decisions.md` ("Phase 21y, performance with the drawn traceability policy in force") and `docs/performance.md` (F39, F40, O29 to O31). Answers to the open questions (**Decided by: User**): 11 rules as drawn and 100; both reaches, plus two organisations on one server; the Mac first, then the Linux server (`perf/run_governance.sh linux-server --max-cpus 6`, run by the user, done). Over budget and open: exports at 5,000 requirements, health with every check at 1,000, and the panels of a heavily linked requirement. For Phase 22: the two performance pages, including the hosting result.
 
 - **Added from 21w:** include the combined page reads (`page-shell`, `page-panels`) in the scenarios, as every page load now makes them.
 
@@ -935,6 +935,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21z. Review finding 24: exports are prepared in the background (R24)
 
+- **Done 2026-12-28:** see `docs/decisions.md` ("Phases 21ab, 21z and 21aa"). Answers (**Decided by: User**): only a large export is prepared in the background and a small one downloads at once; the file is kept as the report output setting says; large imports and record-list exports stay as they are. The storage question was not answered and follows the recommendation. Not run: the T2 and T3 export runs on the new path.
+
 - **Finding (from the Phase 21y measurements; Decided by: User, 2026-12-28, agreeing the recommendation):** a project or organisation export at 5,000 requirements takes 66 to 74 s against a 30 s budget (O29) and occupies a web worker throughout.
 - **Why:** the person waits on an open request that a proxy or browser may end, and everyone served by the same worker is slowed. Expected outcome: the request answers at once, pages stay fast while an export runs, and the file is there when the person returns.
 - **What exists and is reused:** background report runs (`services/report_run_jobs.py`: queue row, run as the requester, access checked again at run and at download, retention, expiry, notification).
@@ -950,12 +952,14 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
   - What comes after: [horizontal-scaling-and-saas-plan.md](horizontal-scaling-and-saas-plan.md) extends this queue to pools of workers on several servers, so a job names its kind and organisation, the process is started by a role setting, and nothing assumes a single worker.
   - The queue: `services/report_run_jobs.py` (`_claim`, `run_next`, `run_job_loop`, `MAX_ACTIVE_PER_USER`, `MAX_OUTPUT_BYTES` of 200 MiB) and its row, `models/generated_report.py`, whose `layout_id`, `layout_version` and `tree_hash` are required and belong to reports only. The loop is started by `start_singletons` in `main.py`, in whichever web worker is leader.
   - The exports: `export_project` in `routers/projects/core.py` and `export_organization` in `routers/orgs/core.py`. Keep the `memoize_module_state()` and `memoize_user_lookups()` blocks around the build; without them the statement count grows with the records.
-  - Memory: the backend reached 3,304 MiB of its 3,562 MiB limit during the export runs at 5,000 requirements. A separate process needs its own share of that limit, so measure it.
+  - Memory: the backend reached 3,304 MiB of its 3,562 MiB limit during the export runs at 5,000 requirements. On the Linux server it reached a 4,513 MiB limit and a process was killed: each web worker that serves such an export keeps about 800 MiB afterwards. A process that ends after its job, or is replaced after a large one, gives that memory back. A separate process needs its own share of that limit, so measure it.
   - The scenarios `bundle_export` and `org_bundle_export` in `perf/loadgen/scenarios.py` call the released addresses and are changed with this phase.
 - **Open questions:** (1) whether every export is prepared in the background or only one above a size (recommended: every one, so there is one behaviour to learn); (2) how long a file is kept (recommended: the report output setting, capped by the platform maximum); (3) whether the file counts towards the storage limit (recommended: shown in usage but never refused, so an organisation at its limit can still take its data out); (4) whether large imports and record-list exports join the queue in this phase (recommended: no; lists finish within 8 s at 5,000 requirements, and imports need their own progress and error design).
-- **Verification to run:** backend tests for access lost between request and download, expiry, cancel, a process that dies during a job and turn-taking between organisations; bundle round-trip tests on a file produced by the queue; Storybook and Playwright for request, notify and download; the T2 and T3 export runs and the two-organisation run of `perf/run_governance.sh`, with page times beside a running export recorded against 189 ms (an equally busy neighbour) and 778 ms (today). The change is reviewed against the access control, retention and confidentiality policies.
+- **Verification to run:** backend tests for access lost between request and download, expiry, cancel, a process that dies during a job and turn-taking between organisations; bundle round-trip tests on a file produced by the queue; Storybook and Playwright for request, notify and download; the T2 and T3 export runs and the two-organisation run of `perf/run_governance.sh`, with page times beside a running export recorded against 189 ms (an equally busy neighbour) and 778 ms (today) on the Mac, 74 ms and 304 ms on the Linux server. The change is reviewed against the access control, retention and confidentiality policies.
 
 ### Phase 21aa. Review finding 25: a limit on each organisation's heavy work (R25)
+
+- **Done 2026-12-28:** see `docs/decisions.md` ("Phases 21ab, 21z and 21aa"). Answers (**Decided by: User**): no limit after an upgrade, 2 on a new installation, which a deployment can change; **No limit** can be set for an organisation, for storage too. The unit is one operation, about one processor core; a share of processor time or memory per organisation is not possible in shared processes. Not run: the two-organisation measurement with limits of 1 and 2.
 
 - **Finding (Decided by: User, 2026-12-28):** throttle or limit the heavy work of an organisation. A server administrator sets it while the server runs, and can set it per organisation, in the way file storage limits work.
 - **Why:** organisations on one server have separate data but share its processors. One exporting without pause made another's requests 6.4 times slower (121 to 778 ms, O31). Expected outcome: one organisation cannot take the server from the others, and an operator can give a larger customer more.
@@ -976,6 +980,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21ab. Review finding 26: the daily digest is not sent reliably (R26)
 
+- **Done 2026-12-28:** see `docs/decisions.md` ("Phases 21ab, 21z and 21aa"). Answers (**Decided by: User**): a digest holds unread notifications of the last seven days, and later digests leave out what has been read.
+
 - **Finding (Agent, 2026-12-28, while planning horizontal scaling; Decided by: User: recorded here and fixed in another session).** Found by reading the code; not yet reproduced. Two defects in `services/notifications.py`:
   1. **The timer starts again with the process.** `run_digest_loop` waits 24 hours (`DIGEST_INTERVAL_SECONDS`) before each run, and the wait is held in memory. A restart, a deployment or a change of leader begins it again, so an installation where that happens at least once a day never sends a digest. Nothing is logged.
   2. **One failure stops the run.** `send_daily_digests` sends to each person in turn and commits once at the end. If one send raises (a refused address, the relay unavailable), the people after it get nothing, and the people before it are not recorded as sent, so they receive the same digest again next time.
@@ -994,7 +1000,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 
 - **Why:** documentation describes the behaviour after [R], so it is written once.
-- **From Phases 21z and 21aa:** the export pages, the server administration page for limits, the sizing page (hosting several organisations) and the architecture diagram of the background process.
+- **From Phases 21z and 21aa:** the text is written (exports, limits, sizing, architecture). Remaining: a screenshot of Recent exports and of the Limits dialog, and the measured effect of a limit on the sizing page.
 - **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools gained fields after the Phase 20 check (`refuse_move`, `refuse_move_states`, a requirement of kind `type`, `rule_demands`, and from Phase 21v a target's `conditions` and the options' `target_conditions`) and are exercised again with a fresh AI session.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 

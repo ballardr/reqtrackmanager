@@ -94,6 +94,8 @@ import { Spinner } from "../components/Spinner";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useBundleExport } from "../hooks/useBundleExport";
+import { RecentExports } from "../components/RecentExports";
 import { refreshProjectEnabledModules, useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
 import type { ProjectAdminSectionDef } from "../modules/types";
 import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
@@ -101,7 +103,6 @@ import { installedModules } from "../modules/registry";
 import { loadProjectSwitcherOptions } from "../utils/entitySwitcherLoaders";
 import { anyChanged } from "../utils/anyChanged";
 import { describeCodePolicy, normaliseProjectCode } from "../utils/codePolicy";
-import { downloadBlob } from "../utils/download";
 import { phaseOptions } from "../utils/phaseOptions";
 import { reportLayoutApi } from "../api/reportLayouts";
 import { reportPackApi } from "../api/reportPacks";
@@ -639,19 +640,7 @@ function ProjectAdminSettings() {
     reload();
   }
 
-  const [exporting, setExporting] = useState(false);
-
-  async function exportProject() {
-    if (!projectId || !project) return;
-    setExporting(true);
-    try {
-      const blob = await api.getForBlob(`/api/v1/projects/${projectId}/export`);
-      const safeName = project.name.replace(/[\\/"\r\n\t]/g, "") || "project";
-      downloadBlob(blob, `${safeName}-export.zip`);
-    } finally {
-      setExporting(false);
-    }
-  }
+  const bundleExport = useBundleExport(projectId && project ? { kind: "project", id: projectId, name: project.name } : null);
 
   useEffect(() => {
     // Documented false positive: every setState in `reload()` runs after its first `await`, so none is synchronous in this effect.
@@ -1343,14 +1332,15 @@ function ProjectAdminSettings() {
 
           <div className="row" style={{ justifyContent: "space-between" }}>
             <Tooltip label={strings.admin.exportProjectHint(orgLabel)} wrap>
-              <button className="btn" onClick={exportProject} disabled={exporting}>
-                <Download /> {exporting ? "Exporting…" : strings.admin.exportProject}
+              <button className="btn" onClick={() => void bundleExport.start()} disabled={bundleExport.busy}>
+                <Download /> {bundleExport.busy ? strings.bundleExport.exporting : strings.admin.exportProject}
               </button>
             </Tooltip>
             <button className="btn btn-danger" onClick={toggleArchive}>
               {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
             </button>
           </div>
+          <RecentExports state={bundleExport} />
 
         </CollapsibleSection>
 

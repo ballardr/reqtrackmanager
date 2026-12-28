@@ -9,7 +9,12 @@ nested directories are created automatically.
 from __future__ import annotations
 
 import os
+import shutil
+from collections.abc import Iterator
 from pathlib import Path
+from typing import IO
+
+from app.storage_backends.base import STREAM_CHUNK_BYTES
 
 
 class LocalFileStorageBackend:
@@ -61,6 +66,35 @@ class LocalFileStorageBackend:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
+    def save_file(self, key: str, file: IO[bytes]) -> None:
+        """Copies an open file under `key`; the checks before the write are those of `save`, repeated for the same reason."""
+        if not key or os.path.isabs(key) or "\\" in key or any(
+            segment in ("", ".", "..") for segment in key.split("/")
+        ):
+            raise ValueError("Invalid storage key.")
+        base = os.path.realpath(self._base_dir)
+        candidate = os.path.realpath(os.path.join(base, key))
+        if os.path.commonpath([base, candidate]) != base:
+            raise ValueError("Invalid storage key.")
+        path = Path(candidate)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        file.seek(0)
+        with path.open("wb") as target:
+            shutil.copyfileobj(file, target, STREAM_CHUNK_BYTES)
+
+    def stream(self, key: str) -> Iterator[bytes]:
+        """The file under `key`, in pieces."""
+        path = Path(self._confine(key))
+        if not path.is_file():
+            raise FileNotFoundError(key)
+
+        def pieces() -> Iterator[bytes]:
+            with path.open("rb") as source:
+                while chunk := source.read(STREAM_CHUNK_BYTES):
+                    yield chunk
+
+        return pieces()
+
     def read(self, key: str) -> bytes:
         path = Path(self._confine(key))
         if not path.is_file():
@@ -81,7 +115,5 @@ class LocalFileStorageBackend:
 
     def disk_usage_percent(self) -> float:
         """Returns the percentage of disk space used on the storage volume (I-M-11)."""
-        import shutil
-
         usage = shutil.disk_usage(self._base_dir)
         return (usage.used / usage.total) * 100

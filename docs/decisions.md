@@ -28573,7 +28573,7 @@ The policy the user drew is the governance profile **Product traceability**: ele
 Every scenario was run with no policy, with the 11-rule Product traceability policy and with that policy grown to 100 rules, before and after the fixes. The figures, with each budget, are in `docs/performance.md` ("A governance policy in force, and two organisations on one server"); findings F39 and F40, open items O29 to O31.
 
 - **User.**
-  - Measured on the developer Mac with the review stack stopped, then on the Linux server for comparison (`perf/run_governance.sh linux-server --dedicated`; not run yet).
+  - Measured on the developer Mac with the review stack stopped, then on the Linux server for comparison (`perf/run_governance.sh linux-server --max-cpus 6`; results below).
   - The large case is the drawn policy grown to 100 rules.
   - Both reaches are measured (every project, and three in ten), and two organisations on one server, to show what hosting several would cost.
 - **Agent.**
@@ -28611,3 +28611,84 @@ Every scenario was run with no policy, with the 11-rule Product traceability pol
 | One organisation reads another's project under load | Every request for the other organisation's project was refused in run 11 | No change needed |
 | One organisation slows another | Measured: 6.4 times slower beside continuous exports | Open (O31) |
 | Results identify a person or host | `perf/scrub_check.py` passes for every bundle; the results are not committed | No change needed |
+
+### Phase 21y: the Linux server comparison (2026-12-28)
+
+All 11 runs finished with no failed request; figures are in `docs/performance.md` ("The same runs on a Linux server").
+
+- **The agreed work stands (Agent).** The faster host does not remove either reason for it: exports at 5,000 requirements still exceed 30 s (33 to 35 s), and an organisation exporting without pause slows another 8.2 times (37 to 304 ms).
+- **Memory is a further reason for background exports (Agent).** The backend reached its 4.4 GiB limit during an organisation export and a process was killed. Workers keep the memory of the heaviest request they served; the advised 5 GiB for four workers at 5,000 requirements already allows for it, so no default changes.
+- **O30 is a slow-host result (Agent).** Health at 1,000 requirements (0.53 s) and the panels of a heavily linked requirement (99 ms) meet their budgets on the server. No phase is proposed for them.
+- **Not established:** the server's capacity. 64 requests a second, the highest level run, used 160 to 179% of the backend's 300%.
+
+## Platform review, December 2026 (second review): Phases 21ab, 21z and 21aa, the daily digest, exports in the background and a limit on each organisation's heavy work (2026-12-28)
+
+### Phase 21ab: the daily digest
+
+```mermaid
+flowchart LR
+    T["Leading worker checks<br/>every few minutes"] --> D{"A run due?<br/>(scheduled_runs row)"}
+    D -->|"yes: claimed"| P["Each person: unread,<br/>last 7 days"]
+    P --> C["Sent and committed<br/>person by person"]
+    D -->|no| T
+```
+
+- **User.** A digest holds unread notifications of the last seven days. Older ones are never emailed, and later digests leave out what has been read.
+- **Agent.**
+  - The time of the last run is a row (`scheduled_runs`, migration 0255), claimed with a conditional update. A restart neither delays nor skips a run, and two processes cannot both send it. The table is installation state, so it is in no bundle.
+  - Each person's digest is committed on its own; a failure is logged by exception type and tried again on the next run.
+  - The nightly jobs in `services/scheduler.py` were read one by one: each selects everything that is due, so a missed night is recovered the next. No change.
+
+### Phase 21z: large exports in the background
+
+- **User.**
+  - Only a large export is prepared in the background. A small one downloads at once, because waiting for a notification and storing the file cost more than they give.
+  - The file is kept as long as the organisation keeps background reports, never beyond the platform maximum.
+  - Large imports and record-list exports stay as they are.
+  - A stored export counts towards the organisation's storage and is refused at its limit. The server's resources are limited, so an organisation works within the limits set for it.
+- **Agent.**
+  - **Storage limit, how it is applied.** The rule is in the shared queue, so a stored background report is refused at the limit too; it counted before without being refused. A request is refused (403 `storage_quota_exceeded`) when no space is left. The size is known only when the file is finished, so it is checked before the file is stored and again, under a lock, after; one that does not fit is deleted and the requester told. The upload switch does not apply. A stored file can also trigger the 90% notice. The direct download addresses store nothing, so the storage limit does not apply to them; the limit on large operations does.
+  - **Large** means more than 50,000 history rows (audit events and requirement versions) or 100 MiB of attachments; both are settings. On the Mac an export runs at about 5,000 rows a second, so the limit is about ten seconds of work: 72,000 rows took 14.5 s and 325,000 rows took 60 s.
+  - The report queue became a queue of registered kinds (`BackgroundJobKind`, `ModuleDefinition.job_kinds`) worked by a separate process (`app.job_worker`). The leading worker starts it when a job can start; it ends when the queue is empty, which returns the memory. It has a lower CPU priority and is the first process the kernel ends when memory runs out.
+  - Organisations take turns. A job whose process stops reporting is marked failed; a process asked to stop puts its job back.
+  - The released addresses `GET /projects/{id}/export` and `GET /orgs/{id}/export` still answer with the file at any size, for scripts. The downloads are now audited, which they were not.
+  - **Found and fixed:** the project, organisation and compliance standard imports were asynchronous handlers doing synchronous work, so an import stopped every other request of its web worker until it ended. They run in a thread now.
+
+### Phase 21aa: a limit on each organisation's heavy work
+
+- **User.** An upgraded installation has no limit; a new one starts with 2, and a deployment can set another default. An organisation can be set to **no limit** for both large operations and storage.
+- **The unit (asked by the user; Agent).** One operation at work: an export, import, report, governance health check, or matrix or coverage read. Python runs one on at most one processor core, so a limit of N is about N cores of this work, plus its database statements.
+- **Throttling processor time or memory for each organisation (asked by the user; Agent): not built.** Organisations share the web processes and one PostgreSQL server, and neither can divide its processor time or memory by organisation. A guaranteed share needs separate servers. What is bounded: the number of operations, and the background process, which yields to pages.
+- **Agent.**
+  - Places are rows counted under a lock per organisation, so all workers and replicas agree; one held by a process that died lapses within a minute. If places cannot be counted the work goes ahead: the limit is for fairness, not access.
+  - A request waits up to 5 s and is then answered 429 with `Retry-After`; a background file waits for its turn. Six requests at most wait in one worker, so waiting cannot use up its threads.
+  - Places are written over a small pool of their own, which adds two connections per worker: 19 instead of 17.
+  - A route declares itself heavy with one call after its permission check. A test fails for a route of that shape with neither the call nor a reason.
+  - The two tables have no foreign key and are in no bundle: they hold work in progress and refusals of the last day. The settings are the operator's and are not in the organisation bundle, as for storage.
+  - The dialog **Storage** of an organisation is named **Limits** and holds both.
+
+### Security review of Phases 21z, 21aa and 21ab (identify, verify, remediate; Agent)
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| A file prepared for a person who has since lost the right to export | The right is asked for when the job runs and at each download (`test_export_jobs.py`) | Refused |
+| Another person, or a server administrator without a role, fetches an export | 404 for anyone but the requester | Refused |
+| A token limited to some projects queues an organisation export | The scope of the token is checked at the request and the download | Refused with 403 |
+| A stored export stays after it is needed, or reaches backups | It expires on the organisation's setting; older backup sets keep it, as for reports | Recorded in the retention policy |
+| An error message quotes record content | A failure stores a fixed sentence and logs the exception type | No content disclosed |
+| One organisation prevents another's work by filling the waiting places | Waiting is limited per worker, and places are counted per organisation | Bounded |
+| An organisation raises its own limit | Only a server administrator or Platform subscription manager may; its own administrators read it | Refused with 403 |
+| A limit withholds an organisation's data | A background export waits for its turn. At the storage limit it is refused until space is freed or the limit raised; the direct download address, which stores nothing, still answers | Accepted (User): limits set by the operator apply |
+
+### Found while testing these phases (Agent)
+
+- **A background report waits for the job process to start.** Its browser test passed the 30 s limit on a busy host. Measured in the container at a load of 14 on 12 cores: a job waits 0.7 to 1.9 s and runs 0.1 to 0.3 s when the process is there, and the process takes 9 to 11 s to start (about 5 s on an idle host). It is started for the work and ends a minute after the last job, so the first report after a quiet time waits for the start. Kept, because an idle process would hold about 220 MiB for good; a deployment that wants none of the wait runs `python -m app.job_worker` in a container of its own. The test allows two starts.
+- **A file could outlive its organisation.** An organisation deleted while its export was being prepared left the stored file with no record that would ever delete it. The job now looks for its own row, locked, after storing the file, and deletes the file when the row is gone. Tested for a job that succeeds and one that fails.
+- **Every seed script stopped at its first import.** The performance policy of Traceability & Governance read a constant from the module's seed code, so loading the modules loaded seed code, and a script that starts with the seed context met itself half loaded. The policy file is now read by `modules/traceability/product_policy.py`, which imports no seed code. A test loads the modules and the seed context in fresh processes and fails if either is reversed.
+
+### Verification of Phases 21ab, 21z and 21aa (2026-12-28)
+
+- **Storage limit applied to stored exports and reports (2026-12-29):** the export queue tests, with new ones for a refusal at the limit, a finished file that does not fit, space taken while the file is stored, and the 90% notice; and 13 related test files (storage rules, reports, packs, files, heavy work). All pass.
+- **Passed:** the 96 affected backend test files (1,973 passed, 8 skipped) and, after the last fixes, 188 tests of the export queue and the performance tooling; the type check; 15 browser tests of exports, imports, limits and background reports against a temporary stack, two of them after a correction (an old button name, and the time limit described above); migrations 0255 to 0257 down and up; the performance scenario's export code against that stack, small and large.
+- **Storybook:** 7,374 of 7,375. The story *Owner Can Be An Org Group* of the Persona page reached its 15 s limit while the backend tests and an image build ran beside it, at a load above 300 on 12 cores. Four copies of the file at once, at a load of 33, passed 148 of 148 and the story took 0.35 to 0.5 s, so the page is not slow and no limit was changed.
+- **Not run:** the export measurements at T2 and T3 on the new path, and two organisations side by side with a limit of 1 and 2. Both need the review stack stopped on the Mac. The default of 2 is therefore a choice and not yet a measured one. The full backend and browser suites belong to the final phase of the plan.

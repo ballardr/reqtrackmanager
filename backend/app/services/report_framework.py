@@ -60,6 +60,7 @@ from app.modules.registry import (
     report_enabled_for_project,
     validate_report_definitions,
 )
+from app.services import heavy_work
 from app.services.codes import display_code
 from app.services.csv_safety import csv_safe
 from app.services.downloads import file_response, filename_safe
@@ -948,6 +949,7 @@ def _build_project_route(module_key: str, definition: ReportDefinition) -> Calla
         organization = db.get(Organization, project.organization_id)
         assert organization is not None  # the project's own organisation
         params = validated_params(live, kw)
+        heavy_work.begin(organization.id, "report")
         ctx = ReportContext(
             module_key=module_key, organization=organization, root_project=project, params=params,
             viewer_id=kw["current_user"].id, record_order=live.record_order,
@@ -982,6 +984,7 @@ def _build_org_route(module_key: str, definition: ReportDefinition) -> Callable[
         organization = db.get(Organization, organization_id)
         assert organization is not None  # the route dependency has checked the organisation
         params = validated_params(live, kw)
+        heavy_work.begin(organization_id, "report")
         projects = scope_projects(
             db, current_user, definition=live, organization=organization, root_project=None, include_children=False,
         )
@@ -1029,6 +1032,7 @@ def _build_org_breakdown_route(module_key: str, definition: ReportDefinition) ->
             raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not hold the role required for organisation-wide reports.")
         organization = get_or_404(db, Organization, organization_id, "Organisation")
         params = validated_params(live, kw)
+        heavy_work.begin(organization_id, "report")
         projects = scope_projects(
             db, current_user, definition=live, organization=organization, root_project=None, include_children=False,
         )

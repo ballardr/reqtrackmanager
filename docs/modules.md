@@ -3038,7 +3038,7 @@ with a notification. The job is the run's own provenance row (`GeneratedReport`)
 flowchart LR
     R["GET .../run?format=pdf"] -->|"over the limits"| X["409 async_required"]
     X --> Q["POST .../runs<br/>(queued row)"]
-    Q --> L["leader: run_job_loop<br/>FOR UPDATE SKIP LOCKED"]
+    Q --> L["job process: run_next<br/>FOR UPDATE SKIP LOCKED"]
     L --> J["run_job: as the requester,<br/>background limits x5, 10 min"]
     J --> S["object store<br/>report-runs/ORG/RUN.ext"]
     J --> N["notification<br/>report_run_finished"]
@@ -3054,10 +3054,8 @@ flowchart LR
 - **Job state** is `GeneratedReport.status`: `completed` (a synchronous run), `queued`, `running`, `ready`, `failed`,
   `expired`; with `started_at`, `finished_at`, `expires_at`, `output_key`, `output_filename`, `output_size` and a fixed-sentence
   `error` (never an exception message).
-- **The queue** is worked by `services/report_run_jobs.run_job_loop`, started through the lifespan's `start_singletons`, so
-  one process works it. It claims the oldest queued row with `FOR UPDATE SKIP LOCKED` and runs one job at a time in a worker
-  thread. A job still `running` past `ASYNC_TIMEOUT_SECONDS` plus two minutes (the leader died) is marked `failed`, never
-  re-run.
+- **The queue** is worked outside the web workers by `python -m app.job_worker`, which `services/job_supervisor.py` (in the
+  leading worker) starts while work is waiting. It is shared with every other background file; see §4l49.
 - **Limits.** A background run uses `ASYNC_LIMIT_SCALE` (5) times the work and output limits and `ASYNC_TIMEOUT_SECONDS`
   (600 s) (`evaluate_layout(limit_scale=)`, `run_*_layout(background=True)`); a stored file over `MAX_OUTPUT_BYTES`
   (200 MB) fails.
@@ -5120,6 +5118,37 @@ flowchart LR
 - **Client:** `api/primedReads.ts` answers a component's request from the part. Any write and any change of session drops every part; a part marked `live` (notifications, record status) answers only the requests that waited for it.
 - **A module's part:** declare `ModuleDefinition.shell_reads` or `record_page_reads` (`PageRead(path, query, live, artefact_types)`) and the same address in `TierAModuleDefinition.shellReads` or `recordPageReads`. Do this for a read every page or every record page makes, never for one that only the module's own page needs.
 - **Guards:** `tests/playwright/tests/page-requests.spec.ts` holds the number of requests of each record page and fails when a combined part is requested again on its own; `backend/tests/test_combined_reads.py` compares each part with its own route and its statements.
+
+### 4l49. Background files and heavy work
+
+Two mechanisms keep large work from slowing pages: a queue for files too large to wait for, and a limit on how many heavy
+operations one organisation runs at once.
+
+```mermaid
+flowchart TD
+    A["Route, after its permission check"] --> B{"A file too large<br/>to wait for?"}
+    B -->|yes| Q["Queue: a generated_reports row<br/>of a BackgroundJobKind"]
+    B -->|no| H["heavy_work.begin(organisation, kind)"]
+    H -->|"a place is free, or none is limited"| R["Work, then the response"]
+    H -->|"none within 5 s"| X["429 with Retry-After"]
+    Q --> C{"Does the organisation<br/>have a place?"}
+    C -->|yes| J["app.job_worker runs the job"]
+    C -->|"no: wait"| C
+```
+
+- **A background file.** Declare `ModuleDefinition.job_kinds` with a `BackgroundJobKind` (`modules/seams.py`; core kinds in
+  `services/export_jobs.py` and `report_run_jobs.py`): `run` produces the file as the requester, `may_access` is asked when the
+  job runs and again at each download, `again` repeats an expired or failed request. The queue supplies the account and
+  organisation checks, turn-taking between organisations, the deadline, the organisation's storage limit, storage, retention, the notification, the page at
+  `/report-runs/:id` and, for an `audited` kind, the audit events. Never add a second queue or loop.
+- **A process that dies.** A job reports that it is alive; one that has stopped reporting is marked failed and the person is
+  told. A process asked to stop puts its job back in the queue.
+- **Heavy work.** A route that exports, imports, builds a report or judges every record of a project calls
+  `services.heavy_work.begin(organization_id, "<kind>")` on the line after its permission check. A handler that does such work is
+  a plain `def`, so it runs in a thread and does not hold the event loop. `backend/tests/test_heavy_work.py` fails for a route of
+  that shape with neither the call nor a reason.
+- **The unit** is one operation at work, about one processor core. The limit is the organisation's own, "no limit", or the
+  server default, read when the work starts.
 
 ---
 

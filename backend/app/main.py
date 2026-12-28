@@ -50,6 +50,7 @@ from app.routers import (
     combined_reads,
     custom_fields,
     custom_reports,
+    exports,
     external_references,
     external_systems,
     files,
@@ -106,10 +107,11 @@ from app.services import after_commit, markdown_fields, pubsub, reading_terms, r
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
+from app.services.heavy_work import HeavyWorkMiddleware
+from app.services.job_supervisor import run_job_supervisor
 from app.services.module_defaults import seed_fresh_install_defaults
 from app.services.notifications import run_digest_loop
 from app.services.process_coordination import run_leadership_loop, startup_lock
-from app.services.report_run_jobs import run_job_loop
 from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.scoring import sync_scoring_levels
 from app.services.storage_health import run_storage_health_loop
@@ -180,7 +182,7 @@ async def lifespan(_: FastAPI):
             asyncio.create_task(run_disk_monitor_loop()),
             asyncio.create_task(run_storage_health_loop()),
             asyncio.create_task(run_digest_loop()),
-            asyncio.create_task(run_job_loop()),
+            asyncio.create_task(run_job_supervisor()),
         ])
         start_scheduler()
 
@@ -230,6 +232,8 @@ app = FastAPI(
 # until after its commit starts once the response has been sent (`services.after_commit`).
 app.add_middleware(LookupReuseMiddleware)
 app.add_middleware(after_commit.AfterResponseMiddleware)
+# Gives back an organisation's heavy work place when the response starts (`services.heavy_work`).
+app.add_middleware(HeavyWorkMiddleware)
 # A request that fails because its project or organisation was deleted while it ran answers 404 (`deleted_scope`).
 app.add_middleware(DeletedScopeMiddleware)
 # Added before CORS so it ends up inside it (middleware added last runs first): a 413 still carries the CORS
@@ -478,6 +482,7 @@ app.include_router(report_placements.project_router)
 app.include_router(custom_reports.org_router)
 app.include_router(custom_reports.project_router)
 app.include_router(custom_reports.runs_router)
+app.include_router(exports.router)
 app.include_router(combined_reads.router)
 app.include_router(search.router)
 app.include_router(record_tables.router)

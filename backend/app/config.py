@@ -105,6 +105,15 @@ class Settings(BaseSettings):
             when the organisation has not set `Organization.report_output_retention_days`.
         report_output_max_retention_days: Platform ceiling on that retention; an organisation's own value is capped
             by it (`services.report_run_jobs.effective_retention_days`).
+        export_background_rows / export_background_file_bytes: A project or organisation export with more history rows, or
+            more attachment bytes, than these is prepared in the background (`services.export_jobs.is_large`).
+        background_job_processes: Processes this deployment starts at most, when work is waiting, to prepare files in the
+            background (`services.job_supervisor`). 0 starts none: run `python -m app.job_worker` in a container of its own.
+        default_organization_work_limit: The number of heavy operations each organisation may run at once that a fresh install
+            starts with (0 for no limit). Afterwards the value is the server setting `ServerSettings.default_work_limit`; an
+            upgraded deployment starts with no limit.
+        heavy_work_wait_seconds: How long a request waits for a place when its organisation is at that limit, before it is
+            answered 429 (`services.heavy_work`).
         report_run_record_retention_days: How long the provenance row of a custom report run is kept
             (`services.report_run_jobs.expire`); the row holds identifiers and counts, never report content.
         oidc_internal_base_url_override: Development and test only. An organisation's `oidc_issuer_url` is
@@ -308,6 +317,11 @@ class Settings(BaseSettings):
     report_output_default_retention_days: int = 7
     report_output_max_retention_days: int = 30
     report_run_record_retention_days: int = 400
+    export_background_rows: int = Field(default=50_000, ge=0)
+    export_background_file_bytes: int = Field(default=100 * 1024 * 1024, ge=0)
+    background_job_processes: int = Field(default=1, ge=0)
+    default_organization_work_limit: int = Field(default=2, ge=0)
+    heavy_work_wait_seconds: float = Field(default=5.0, ge=0)
     two_factor_max_failed_attempts: int = 5
     two_factor_lockout_minutes: int = 15
     force_password_change_on_admin_set: bool = True

@@ -1364,6 +1364,7 @@ export const ExportOrgBundleViaActionMenu: Story = {
   beforeEach: () => {
     mockOrgAdminApis();
     spyOn(api, "getForBlob").mockResolvedValue(new Blob(["fake zip"]));
+    spyOn(api, "post").mockResolvedValue({ run: null, download_path: `/api/v1/orgs/${ORG_ID}/export` });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

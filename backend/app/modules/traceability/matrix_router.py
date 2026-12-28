@@ -65,7 +65,7 @@ from app.modules.traceability.models import GovernanceProfile, GovernanceTraceab
 from app.modules.traceability.profile_access import announce, profile_manager, require_may_write
 from app.modules.traceability.rule_tree import RuleTreeError
 from app.modules.traceability.rules_router import options_for
-from app.services import project_definitions, record_summaries
+from app.services import heavy_work, project_definitions, record_summaries
 from app.services.audit import log_event
 from app.services.downloads import file_response, filename_safe
 from app.services.lookups import project_or_404
@@ -406,6 +406,7 @@ def view_project_matrix(
     """Generates a saved matrix from the links as they are now; the list filter parameters narrow its first column."""
     project = project_or_404(db, project_id)
     _name, matrix = _parsed_or_422(db, project, matrix_id)
+    heavy_work.begin(project.organization_id, "matrix")
     return _page(
         db, current_user, project, matrix, tag_filter, project_scope, layout=layout, offset=offset, limit=limit,
         gaps_only=gaps_only,
@@ -421,6 +422,7 @@ def view_ad_hoc_matrix(
     """Generates a matrix from the definition sent, without saving it."""
     project = project_or_404(db, project_id)
     matrix = matrices.parse_definition(db, project.organization_id, project, payload.definition.document())
+    heavy_work.begin(project.organization_id, "matrix")
     return _page(
         db, current_user, project, matrix, tag_filter, project_scope, layout=layout, offset=offset, limit=limit,
         gaps_only=gaps_only,
@@ -466,6 +468,7 @@ def export_project_matrix(
     """A saved matrix as a file."""
     project = project_or_404(db, project_id)
     name, matrix = _parsed_or_422(db, project, matrix_id)
+    heavy_work.begin(project.organization_id, "matrix")
     return _export(
         db, current_user, project, matrix, tag_filter, project_scope, name=name, matrix_id=matrix_id, layout=layout, fmt=format,
         gaps_only=gaps_only,
@@ -481,6 +484,7 @@ def export_ad_hoc_matrix(
     """An ad hoc matrix as a file."""
     project = project_or_404(db, project_id)
     matrix = matrices.parse_definition(db, project.organization_id, project, payload.definition.document())
+    heavy_work.begin(project.organization_id, "matrix")
     return _export(
         db, current_user, project, matrix, tag_filter, project_scope, name="Traceability matrix", matrix_id=None, layout=layout,
         fmt=format, gaps_only=gaps_only,
@@ -520,6 +524,7 @@ def get_project_coverage(
     Only record types the caller may view are counted; a type named that the caller may not view is left out.
     """
     project = project_or_404(db, project_id)
+    heavy_work.begin(project.organization_id, "matrix")
     held = get_effective_permissions(db, current_user.id, project_id=project.id)
 
     def readable(artefact_type: str) -> bool:

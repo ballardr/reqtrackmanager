@@ -1,8 +1,9 @@
 """
 Module: models.generated_report
 
-Provenance of a custom report run: one row per run of a report layout, recording what was run, for whom and
-over what, so a report traces to the layout version and data it came from.
+Provenance of a custom report run, and the queue of files prepared in the background: one row per run of a report layout,
+recording what was run, for whom and over what, so a report traces to the layout version and data it came from, and one
+row per other background job (a project or organisation export, a kind a module registers).
 
 Responsibilities:
 - `GeneratedReport`: the layout (id, name, version, tree hash), the caller, the UTC time, the engine version,
@@ -15,6 +16,9 @@ Design decisions:
   object storage under `output_key`) or `failed`; a `ready` row becomes `expired` when retention passes
   (`services.report_run_jobs`), the file deleted and the row kept. The row holds the request so the job
   can run later as the same person.
+- One table is the queue for every kind of job (`kind`, `services.job_kinds`), so waiting, turn-taking, retention, expiry
+  and the requester's list work the same for each. A kind that is not a report leaves the layout columns empty and puts
+  the name the person sees in `layout_name`.
 - The layout is named, not linked: `layout_id` has no foreign key and the name and tree hash are copied, so
   the row still says what was run after the layout is deleted. The organisation foreign key cascades; the
   project key is `SET NULL` because `scope_project_ids` names every project covered.
@@ -31,7 +35,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +45,9 @@ from app.models.base import UUIDPKMixin, utcnow
 
 SCOPE_PROJECT = "project"
 SCOPE_ORGANIZATION = "organization"
+
+KIND_REPORT = "report"
+KIND_PACK = "report_pack"
 
 STATUS_COMPLETED = "completed"
 STATUS_QUEUED = "queued"
@@ -58,8 +65,9 @@ class GeneratedReport(UUIDPKMixin, Base):
         project_id: The project a project-level run was for; `None` for an organisation-wide run or once
             that project is deleted.
         scope: `project` or `organization`.
-        layout_id: The layout run (no foreign key; see the module docstring).
-        layout_name: The layout's name when it ran.
+        kind: The kind of job (`services.job_kinds`): a report, a report pack, an export or a module's own kind.
+        layout_id: The layout run (no foreign key; see the module docstring); `None` for a kind that is not a report.
+        layout_name: The layout's name when it ran, or the name of what another kind prepares.
         layout_version: The layout version that ran.
         tree_hash: SHA-256 of that version's tree.
         requested_by: The caller, `None` once that user is deleted.
@@ -76,6 +84,7 @@ class GeneratedReport(UUIDPKMixin, Base):
         record_versions_truncated: Whether `record_versions` was cut at the bound (the digest still covers all).
         status: `completed` (a synchronous run), or a background run's `queued`, `running`, `ready`, `failed`, `expired`.
         started_at / finished_at: When a background run began and ended (UTC); `None` otherwise.
+        heartbeat_at: When the process running it last showed it is alive (UTC).
         expires_at: When a `ready` run's stored output is deleted (UTC).
         output_key / output_filename / output_size: The stored file's storage key, download name and size in bytes.
         error: Why a `failed` run failed, in words safe to show the requester (never record content).
@@ -85,6 +94,13 @@ class GeneratedReport(UUIDPKMixin, Base):
     """
 
     __tablename__ = "generated_reports"
+    __table_args__ = (
+        # Turn-taking reads when an organisation's last job began, among up to a year of finished runs.
+        Index(
+            "ix_generated_reports_org_started", "organization_id", "started_at",
+            postgresql_where=text("started_at IS NOT NULL"),
+        ),
+    )
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), index=True
@@ -93,10 +109,11 @@ class GeneratedReport(UUIDPKMixin, Base):
         PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), index=True, nullable=True
     )
     scope: Mapped[str] = mapped_column(String(20))
-    layout_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), index=True)
+    kind: Mapped[str] = mapped_column(String(64), default=KIND_REPORT, server_default=KIND_REPORT)
+    layout_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), index=True, nullable=True)
     layout_name: Mapped[str] = mapped_column(String(200))
-    layout_version: Mapped[int] = mapped_column(Integer)
-    tree_hash: Mapped[str] = mapped_column(String(64))
+    layout_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tree_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     requested_by: Mapped[uuid.UUID | None] = mapped_column(
         PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -113,11 +130,12 @@ class GeneratedReport(UUIDPKMixin, Base):
     record_versions_truncated: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(12), default=STATUS_COMPLETED, server_default=STATUS_COMPLETED, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     output_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
     output_filename: Mapped[str | None] = mapped_column(String(300), nullable=True)
-    output_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     pack_run_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True, index=True)
     report_key: Mapped[str | None] = mapped_column(String(200), nullable=True)

@@ -41,6 +41,7 @@ function mockServerManagementApis(users: SystemUser[], settings: ServerSettings 
     if (path.includes("/system/branding")) return settings;
     if (path.includes("/system/signup-config")) return SIGNUP_CONFIG;
     if (path.includes("/system/default-storage-quota")) return { default_storage_quota_bytes: null };
+    if (path.includes("/system/default-work-limit")) return { default_work_limit: 2 };
     if (path === "/api/v1/system/access") return ADMIN_ACCESS;
     throw new Error(`unmocked path: ${path}`);
   });
@@ -641,7 +642,7 @@ export const FileUploadsSwitch: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "File uploads" }));
+    await userEvent.click(canvas.getByRole("link", { name: "File uploads and limits" }));
     const toggle = await canvas.findByRole("switch", { name: "Allow file uploads" });
     await expect(toggle).toBeChecked();
     await expect(canvas.getByRole("button", { name: "Save" })).toBeDisabled();
@@ -659,7 +660,7 @@ export const DefaultStorageLimit: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "File uploads" }));
+    await userEvent.click(canvas.getByRole("link", { name: "File uploads and limits" }));
     const amount = await canvas.findByRole("spinbutton", { name: "Default storage limit" });
     await expect(amount).toHaveAttribute("placeholder", "No limit");
     await userEvent.type(amount, "2");
@@ -667,6 +668,24 @@ export const DefaultStorageLimit: Story = {
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith("/api/v1/system/default-storage-quota", { default_storage_quota_bytes: 2 * 1024 ** 3 }),
     );
+  },
+};
+
+/** The default limit on large operations is a setting of its own beside the storage default; empty is no limit. */
+export const DefaultWorkLimit: Story = {
+  beforeEach: () => {
+    mockServerManagementApis([]);
+    spyOn(api, "put").mockResolvedValue({ default_work_limit: null });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "File uploads and limits" }));
+    const field = await canvas.findByRole("spinbutton", { name: "Default large operations at once" });
+    await expect(field).toHaveValue(2);
+    await userEvent.clear(field);
+    await expect(field).toHaveAttribute("placeholder", "No limit");
+    await userEvent.click(canvas.getByRole("button", { name: "Save default large operations" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/v1/system/default-work-limit", { default_work_limit: null }));
   },
 };
 

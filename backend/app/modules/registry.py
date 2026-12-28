@@ -37,6 +37,7 @@ from app.models.stale_policy import ALL_TYPES
 from app.modules.mcp_param_schema import MCP_PARAM_TYPES, apply_hints, derive_param_hints
 from app.modules.seams import (
     ApprovalGateDefinition,
+    BackgroundJobKind,
     BaselineCheckProvider,
     ConfigurationSection,
     GovernanceSeam,
@@ -3845,6 +3846,8 @@ class ModuleDefinition:
             module in registry order.
         scheduled_jobs: `ModuleScheduledJob`s registered by
             `services.scheduler.start_scheduler`, id-prefixed with `key`.
+        job_kinds: `seams.BackgroundJobKind`s: files the module prepares in the background through the core queue
+            (`services.report_run_jobs`), with its retention, turn-taking, notification and download rules.
         org_bundle_hooks / no_org_bundle: `ModuleOrgBundleHooks` for the
             organisation bundle (`services.org_export`), or the reason there are none.
         project_bundle_hooks / no_project_bundle: `ModuleProjectBundleHooks` for
@@ -4147,6 +4150,7 @@ class ModuleDefinition:
     get_global_router: Callable[[], APIRouter | None] | None = None
     resolve_file_owner_project_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
     scheduled_jobs: tuple[ModuleScheduledJob, ...] = field(default=())
+    job_kinds: tuple[BackgroundJobKind, ...] = field(default=())
     org_bundle_hooks: ModuleOrgBundleHooks | None = None
     no_org_bundle: str | None = None
     project_bundle_hooks: ModuleProjectBundleHooks | None = None

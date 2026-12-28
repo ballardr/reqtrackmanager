@@ -21,7 +21,7 @@ from app.deps import get_current_user
 from app.models.enums import SignupMode
 from app.models.organization import Organization, ServerSettings
 from app.models.user import User
-from app.schemas.branding import DefaultStorageQuota, FileUploadsConfig
+from app.schemas.branding import DefaultStorageQuota, DefaultWorkLimit, FileUploadsConfig
 from app.schemas.email import TestEmailRequest
 from app.schemas.signup import SelfSignupOrgOut, SignupConfigOut, SignupConfigUpdate
 from app.services.audit import log_event
@@ -229,3 +229,28 @@ def update_default_storage_quota(
               detail={"before": before, "after": payload.default_storage_quota_bytes})
     db.commit()
     return DefaultStorageQuota(default_storage_quota_bytes=server_settings.default_storage_quota_bytes)
+
+
+@router.get("/default-work-limit", response_model=DefaultWorkLimit)
+def get_default_work_limit(
+    current_user: User = Depends(require_server_admin), db: Session = Depends(get_db),
+) -> DefaultWorkLimit:
+    """Reads how many heavy operations an organisation without a limit of its own may run at once (server-admin only)."""
+    return DefaultWorkLimit(default_work_limit=db.scalar(select(ServerSettings.default_work_limit)))
+
+
+@router.put("/default-work-limit", response_model=DefaultWorkLimit)
+def update_default_work_limit(
+    payload: DefaultWorkLimit, current_user: User = Depends(require_server_admin), db: Session = Depends(get_db),
+) -> DefaultWorkLimit:
+    """Sets how many heavy operations an organisation without a limit of its own may run at once (server-admin only).
+
+    Null removes the default. It applies to the next operation, without a restart; work in progress is never stopped.
+    """
+    server_settings = get_server_settings(db)
+    before = server_settings.default_work_limit
+    server_settings.default_work_limit = payload.default_work_limit
+    log_event(db, entity_type="system", entity_id="platform", action="default_work_limit_updated",
+              actor_id=current_user.id, detail={"before": before, "after": payload.default_work_limit})
+    db.commit()
+    return DefaultWorkLimit(default_work_limit=server_settings.default_work_limit)

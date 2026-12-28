@@ -26,8 +26,10 @@ from __future__ import annotations
 import csv
 import io
 import random
+import time
 import uuid
 
+import gevent
 from gevent.lock import Semaphore
 from locust import HttpUser, constant, constant_throughput, task
 
@@ -126,6 +128,48 @@ class PerfUser(HttpUser):
     def get(self, path: str, name: str, **kwargs):
         """GET with the endpoint template as the statistics name."""
         return self.client.get(path, name=name, **kwargs)
+
+    def bundle_file(self, exports: str, name: str) -> bytes:
+        """Asks for a project or organisation export and waits for its file, the way the page does.
+
+        A large export is prepared in the background. `name` (the statistics name) then carries the time from the request to
+        the downloaded file, and the requests that wait for it are reported apart; a small one carries its direct download.
+
+        Args:
+            exports: The address the export is asked at (`POST .../exports`).
+            name: The statistics name.
+
+        Returns:
+            The file, empty when the request, the preparation or the download failed.
+        """
+        started = time.monotonic()
+        with self.client.post(exports, name=f"{name} asked", timeout=LONG_TIMEOUT, catch_response=True) as asked:
+            if asked.status_code == 429:
+                asked.failure(THROTTLED)
+            if asked.status_code != 200:
+                return b""
+        answer = asked.json()
+        run = answer["run"]
+        if run is None:
+            return self.get(answer["download_path"], name, timeout=LONG_TIMEOUT).content or b""
+        while run["status"] in ("queued", "running") and time.monotonic() - started < LONG_TIMEOUT:
+            gevent.sleep(1)
+            response = self.get(f"/api/v1/report-runs/{run['id']}", f"{name} waiting")
+            if response.status_code == 200:
+                run = response.json()
+        ready = run["status"] == "ready"
+        content = self.get(f"/api/v1/report-runs/{run['id']}/download", f"{name} file", timeout=LONG_TIMEOUT).content if ready else b""
+        self.environment.events.request.fire(
+            request_type="GET", name=self.reported_name(name), response_time=(time.monotonic() - started) * 1000,
+            response_length=len(content or b""), exception=None if ready else RuntimeError(f"export {run['status']}"), context={},
+        )
+        # The next request of the same person would be given this file again.
+        self.client.delete(f"/api/v1/report-runs/{run['id']}", name=f"{name} deleted")
+        return content or b""
+
+    def reported_name(self, name: str) -> str:
+        """The statistics name of a figure this scenario measures itself."""
+        return name
 
     def overview(self, query: str, label: str, **kwargs) -> None:
         """Loads the project overview the way the page does: the layout, then every built-in widget's figure in one
@@ -470,7 +514,7 @@ class BundleExport(PerfUser):
 
     @task
     def export(self) -> None:
-        self.get(f"{self.base}/export", "GET /projects/{id}/export (bundle)", timeout=LONG_TIMEOUT)
+        self.bundle_file(f"{self.base}/exports", "GET /projects/{id}/export (bundle)")
 
 
 class BundleImport(PerfUser):
@@ -481,7 +525,7 @@ class BundleImport(PerfUser):
 
     def on_start(self) -> None:
         super().on_start()
-        self.bundle = self.client.get(f"{self.base}/export", name="setup: export", timeout=LONG_TIMEOUT).content
+        self.bundle = self.bundle_file(f"{self.base}/exports", "setup: export")
 
     @task
     def import_bundle(self) -> None:
@@ -1320,7 +1364,7 @@ class OrgBundleExport(PerfUser):
 
     @task
     def export(self) -> None:
-        self.get(f"/api/v1/orgs/{self.persona['org_id']}/export", "GET /orgs/{id}/export (bundle)", timeout=LONG_TIMEOUT)
+        self.bundle_file(f"/api/v1/orgs/{self.persona['org_id']}/exports", "GET /orgs/{id}/export (bundle)")
 
 
 class Soak(Browse):
@@ -1411,6 +1455,10 @@ class _Neighbour(PerfUser):
             method, url, name=name if name is None or name.startswith("setup:") else f"{name} (neighbour)", **kwargs,
         )
 
+    def reported_name(self, name: str) -> str:
+        """The name with `(neighbour)`, as the wrapped client reports it."""
+        return f"{name} (neighbour)"
+
 
 class _BusyNeighbour(_Neighbour, TenantAlone):
     """The second organisation doing the same work as the first."""
@@ -1428,7 +1476,7 @@ class _HeavyNeighbour(_Neighbour, _TypeReads):
 
     @task(4)
     def bundle(self) -> None:
-        self.get(f"{self.base}/export", "GET /projects/{id}/export (bundle)", timeout=LONG_TIMEOUT)
+        self.bundle_file(f"{self.base}/exports", "GET /projects/{id}/export (bundle)")
 
     @task(6)
     def unpaged(self) -> None:

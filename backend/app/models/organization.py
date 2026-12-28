@@ -276,6 +276,12 @@ class Organization(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     file_uploads_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     storage_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     storage_warned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # No storage limit, whatever the server default; `storage_quota_bytes` is then empty.
+    storage_quota_unlimited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # How many heavy operations the organisation may run at once (`services.heavy_work`), set by the platform operator like
+    # the storage rules: null follows the server default, and `work_limit_unlimited` is no limit whatever the default.
+    work_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    work_limit_unlimited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class ServerSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
@@ -327,6 +333,8 @@ class ServerSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
             new files only; existing files stay readable and deletable.
         default_storage_quota_bytes: The storage limit, in bytes, of an organisation that has none of its own
             (`Organization.storage_quota_bytes`); null means no limit.
+        default_work_limit: How many heavy operations an organisation that sets no limit of its own may run at once
+            (`services.heavy_work`); null means no limit.
     """
 
     __tablename__ = "server_settings"
@@ -370,6 +378,7 @@ class ServerSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     )
     file_uploads_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     default_storage_quota_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    default_work_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class PendingInvite(UUIDPKMixin, TimestampMixin, Base):

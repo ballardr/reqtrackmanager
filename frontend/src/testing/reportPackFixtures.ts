@@ -89,7 +89,7 @@ export function buildPreview(overrides: Partial<ReportPackPreview> = {}): Report
 /** A queued background run. */
 export function buildRun(overrides: Partial<ReportRun> = {}): ReportRun {
   return {
-    id: "run-1", organization_id: "org-1", project_id: "project-1", scope: "project", layout_name: "Handover pack", layout_version: 2,
+    kind: "report_pack", noun: "report", id: "run-1", organization_id: "org-1", project_id: "project-1", scope: "project", layout_name: "Handover pack", layout_version: 2,
     format: "zip", status: "queued", created_at: "2026-10-27T09:00:00Z", started_at: null, finished_at: null, expires_at: null,
     output_filename: null, output_size: null, error: null, ...overrides,
   };

@@ -10,7 +10,7 @@ Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
   `rule_condition_fields`, `rule_target_conditions`, `record_list_filters`, `record_column_contributors`,
-  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`);
+  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`, `job_kinds`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -33,7 +33,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Literal
+from typing import IO, TYPE_CHECKING, Any, Literal
 
 from sqlalchemy.orm import Session
 
@@ -41,7 +41,10 @@ from app.models.enums import OrgRole, ProjectRole
 from app.schemas.principal import PrincipalRef
 
 if TYPE_CHECKING:
+    from app.models.generated_report import GeneratedReport
+    from app.models.organization import Organization
     from app.models.project import Project
+    from app.models.user import User
 
 _ATOM_KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -1642,3 +1645,54 @@ class ConfigurationSection:
     access: ConfigurationAccess
     read: Callable[[ConfigurationScope], Any]
     sub_component: str | None = None
+
+
+class JobFailure(Exception):
+    """A background job that cannot be produced; its message is shown to the requester, so it never quotes a record."""
+
+
+@dataclass(frozen=True)
+class JobOutput:
+    """The file a background job produced.
+
+    Attributes:
+        content: The bytes, or an open file (stored without being read whole into memory, then closed).
+        extension: The file name's extension, without a dot.
+        stem: The download name without its extension.
+        columns: Columns of the job's row to set when it finishes (the record of what was run).
+    """
+
+    content: bytes | IO[bytes]
+    extension: str
+    stem: str
+    columns: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class BackgroundJobKind:
+    """One kind of file prepared in the background (`services.report_run_jobs`): how it is run and who may have it.
+
+    Attributes:
+        key: Stable identifier stored on the job (at most 64 characters); a module's key starts with its module key.
+        noun: What a person calls the result ("report", "export"), used in messages.
+        run: `run(db, row, user, organization)` produces the file as the requester. It reads what was asked from the row,
+            raises `JobFailure` with a sentence for the requester, commits nothing and leaves no state behind on failure.
+        may_access: `may_access(db, user, row, organization)`: whether the person may have this file now. Asked when the job
+            runs, and again at each download. The queue has already checked the account and the organisation.
+        again: `again(db, user, row)` adds a fresh `queued` row for an expired or failed job's request and says whether what it
+            runs has changed since.
+        deadline_seconds: Longest a run may take; a job past it is stopped and marked failed.
+        max_output_bytes: Largest file that is kept.
+        too_large: The sentence for a file over that size.
+        audited: Whether the download and the deletion at expiry write audit events (the request is audited by its route).
+    """
+
+    key: str
+    noun: str
+    run: Callable[[Session, GeneratedReport, User, Organization], JobOutput]
+    may_access: Callable[[Session, User, GeneratedReport, Organization], bool]
+    again: Callable[[Session, User, GeneratedReport], tuple[GeneratedReport, bool]]
+    deadline_seconds: float
+    max_output_bytes: int
+    too_large: str
+    audited: bool = False

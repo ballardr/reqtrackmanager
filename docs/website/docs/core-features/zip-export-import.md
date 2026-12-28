@@ -8,14 +8,14 @@ A project — or an entire organisation — can be exported as a self-contained,
 
 ## What's included
 
-The bundle carries the full structure and history: components, categories, custom field definitions, requirements with their complete version history, change requests, [requirement actions](requirement-actions.md) (the project's action types, each action with its outcome, assignee, due date, comments, attachments, tags and components, and its links to requirements), baselines, review outcomes, and file attachments. **Restricted**-classified secrets — SMTP/OIDC credentials, password hashes — are deliberately never included, so they're re-entered by hand after a restore rather than travelling inside the export file.
+The bundle carries the full structure and history: components, categories, custom field definitions, requirements with their complete version history, change requests, [requirement actions](requirement-actions.md) (the project's action types, each action with its outcome, assignee, due date, comments, attachments, tags and components, and its links to requirements), baselines, review outcomes, and file attachments. **Restricted**-classified secrets — SMTP/OIDC credentials, password hashes — are deliberately never included, so they're re-entered manually after a restore rather than travelling inside the export file.
 
 ```mermaid
 flowchart LR
     Export["Export project or organisation bundle\n(Project Admin / Organisation admin)"] --> Zip[("Versioned .zip\n(structure + history, no secrets)")]
     Zip --> Import["Import into a new project or organisation"]
     Import --> New["Brand-new project/org\nsame structure & history"]
-    New -.->|"secrets, e.g. SMTP/OIDC"| Manual["Re-entered by hand"]
+    New -.->|"secrets, e.g. SMTP/OIDC"| Manual["Re-entered manually"]
 ```
 
 Owners, reviewers and task assignees are written as a user's email or a group's name and matched in the importing organisation; one that cannot be matched becomes an [imported person](#imported-people), with a warning.
@@ -57,7 +57,7 @@ A module's record travels as it is now: its current content and status, not its 
 
 ## What's excluded, and why
 
-Project-level **group membership** is deliberately excluded — only group structure (the groups themselves) is recreated on import, not who's in them — to avoid a cross-tenant privilege-escalation path where an exported bundle could silently grant access on import to accounts that exist in the target deployment but shouldn't inherit membership from the source. Members are re-added by hand after an import, the same as secrets.
+Project-level **group membership** is deliberately excluded — only group structure (the groups themselves) is recreated on import, not who's in them — to avoid a cross-tenant privilege-escalation path where an exported bundle could silently grant access on import to accounts that exist in the target deployment but shouldn't inherit membership from the source. Members are re-added manually after an import, the same as secrets.
 
 ## Exporting and importing
 
@@ -67,6 +67,22 @@ Project-level **group membership** is deliberately excluded — only group struc
 | --- |
 | The export action lives alongside a project's other settings |
 | ![Project settings panel with the Export project bundle button](../../static/img/screenshots/project-admin-settings.png) |
+
+A small export downloads at once. A large one, which would take more than about ten seconds, is prepared in the background: you can leave the page, and a notification tells you when the file is ready.
+
+```mermaid
+flowchart LR
+    A[Export project or organisation bundle] --> B{Large?}
+    B -- No --> C[Downloads at once]
+    B -- Yes --> D[Prepared in the background]
+    D --> E[Notification]
+    E --> F[Download, until the date shown]
+```
+
+- **Recent exports**, below the button, lists your own large exports with their state, size and the date until which each can be downloaded. Only the person who asked for an export can download it, and only while they may still export that project or organisation.
+- The file is kept as long as the organisation keeps background reports (seven days unless changed), then deleted. It counts towards the organisation's storage. When the organisation is at its [storage limit](../workflows/server-administration.md#limits-for-each-organisation), a large export is refused; a finished file that does not fit is not kept, and you are notified. Delete files or earlier exports to free space, or ask the server administrator to raise the limit. A small export is not stored, so the limit does not affect it.
+- An export that is waiting for its turn can be cancelled. One that expired or failed can be generated again, with the data of that moment.
+- Asking again while the same export is being prepared shows that one instead of starting another.
 
 **Import**: from **Organisation admin → Import into this organisation**, choose a previously exported zip file to stand up a new project (or, for an organisation-level bundle, a new organisation) from it.
 
@@ -111,7 +127,7 @@ flowchart TD
     F -- Import without files --> H[Records created, files left out]
 ```
 
-The same two choices appear when the bundle's files are larger than the space left under the organisation's [storage limit](../workflows/server-administration.md#organisation-storage), or when uploads are disabled for that organisation; the message gives the size of the files and the space left.
+The same two choices appear when the bundle's files are larger than the space left under the organisation's [storage limit](../workflows/server-administration.md#limits-for-each-organisation), or when uploads are disabled for that organisation; the message gives the size of the files and the space left.
 
 A report file imported with its pictures lists, in its preview, each picture that cannot be stored.
 

@@ -57,6 +57,8 @@ flowchart LR
     Unsub --> Audit["Preference updated + audit log entry"]
 ```
 
+The daily digest lists your notifications of the last seven days that you have not read and that were not in an earlier digest. A notification you read before the digest is sent is left out, and nothing is sent when none remain.
+
 An instant email is sent in the background after the change that caused it has been saved, so a slow or unreachable mail server never delays the person who made the change, and no email describes a change that was not saved. If the mail server refuses a message, the notification stays in the application and the failure is written to the server log.
 
 ## Where this fits

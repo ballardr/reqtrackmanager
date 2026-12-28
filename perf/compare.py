@@ -42,9 +42,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyse  # noqa: E402
 
 # A bundle is comparable only when these `run.json` inputs are equal (the commit is the thing being compared).
-COMPARABLE_INPUTS = ("host_label", "workers", "db_pool", "postgres", "backend_memory", "caps", "seed", "profiles_version", "density", "breadth", "policy")
+COMPARABLE_INPUTS = ("host_label", "workers", "db_pool", "postgres", "backend_memory", "caps", "seed", "profiles_version", "density", "breadth", "policy", "work_limit")
 #: What a bundle written without the input ran with.
-INPUT_DEFAULTS = {"policy": "none"}
+INPUT_DEFAULTS = {"policy": "none", "work_limit": 0}
 
 REQUIRED_FILES = ("run.json", "dataset.json", "latency.csv", "queries.csv", "samples.csv")
 

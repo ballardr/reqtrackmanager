@@ -51,7 +51,7 @@ from app.modules.compliance.service import (
 )
 from app.schemas.audit import AuditEventOut
 from app.schemas.principal import PrincipalRef
-from app.services import notifications
+from app.services import heavy_work, notifications
 from app.services.audit import log_event
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.downloads import filename_safe
@@ -274,6 +274,7 @@ def export_standard(
     bundle (`GET /orgs/{id}/export`), this is a narrower, standard-scoped
     document — see `export.py::export_standard_data`'s own docstring."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
+    heavy_work.begin(organization_id, "export")
     data = export_standard_data(db, standard)
     return Response(
         content=json.dumps(data, indent=2), media_type="application/json",
@@ -282,7 +283,7 @@ def export_standard(
 
 
 @router.post("/standards/import", response_model=StandardImportResult, status_code=status.HTTP_201_CREATED)
-async def import_standard(
+def import_standard(
     organization_id: UUID, file: UploadFile = File(...), resolution: str | None = Form(None),
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
@@ -297,7 +298,8 @@ async def import_standard(
     with a standard this organisation already has — omit it on the first
     attempt; a 409 response means the caller should ask the user to choose
     `"skip"` or `"import_as_copy"` and retry with that value."""
-    raw_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    raw_bytes = file.file.read()
     try:
         data = json.loads(raw_bytes)
     except json.JSONDecodeError:

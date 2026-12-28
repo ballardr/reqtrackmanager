@@ -201,25 +201,25 @@ def effective_enabled_source(db: Session, organization_id: uuid.UUID, module_key
 
 
 def seed_fresh_install_defaults(db: Session) -> bool:
-    """Seeds every registered module on/on as the server default for a fresh install, then
+    """Seeds a fresh install: every registered module on/on as the server default (unless
+    `MODULES_DEFAULT_AVAILABLE` is off) and the limit on each organisation's heavy work, then
     creates the `ServerSettings` row that marks the install as no longer fresh. Does nothing on
-    a database that already has server settings (an upgrade) or when
-    `MODULES_DEFAULT_AVAILABLE` is off. Commits its own transaction.
+    a database that already has server settings (an upgrade). Commits its own transaction.
 
     Args:
         db: An active database session.
 
     Returns:
-        `True` if the defaults were seeded.
+        `True` if the module defaults were seeded.
     """
-    if not get_settings().modules_default_available:
-        return False
     if db.scalar(select(ServerSettings.id)) is not None:
         return False
-    for definition in get_module_registry().values():
+    modules = get_settings().modules_default_available
+    for definition in get_module_registry().values() if modules else ():
         db.add(ServerModuleDefault(module_key=definition.key, org_enabled=True, project_default_enabled=True))
     db.flush()
     # Creating the settings row marks the install as non-fresh, so a restart never reseeds over an
     # administrator's changes; it commits the seeded rows in the same transaction.
-    get_server_settings(db)
-    return True
+    get_server_settings(db).default_work_limit = get_settings().default_organization_work_limit or None
+    db.commit()
+    return modules

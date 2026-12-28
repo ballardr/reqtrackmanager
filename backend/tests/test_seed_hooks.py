@@ -5,6 +5,10 @@ seed context fails loudly on a value no earlier step set.
 """
 
 import importlib
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -74,3 +78,20 @@ def test_a_module_seed_file_loads_by_key():
 def test_the_repository_demo_script_runs_only_the_phases_it_calls():
     phases = {hook.phase for definition in get_module_registry().values() for hook in definition.seed_hooks if hook.target == "repo_demo"}
     assert phases == {"prepare", "records"}
+
+
+def test_the_modules_load_no_seed_code_and_a_seed_script_can_load_first():
+    """A module definition that reaches seed code would load it into the application, and an import cycle would stop every
+    seed script, whose first import is the seed context. Each needs a process that has imported nothing yet."""
+    checks = "import sys, app.modules; print([m for m in sys.modules if m.startswith('app.seeding')])", "import app.seeding.context; print([])"
+    backend = Path(__file__).resolve().parents[1]
+    runs = [
+        subprocess.Popen(
+            [sys.executable, "-c", code], cwd=backend, env={**os.environ, "PYTHONPATH": str(backend)}, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) for code in checks
+    ]
+    for run in runs:
+        output, error = run.communicate(timeout=120)
+        assert run.returncode == 0, error
+        assert output.strip() == "[]"

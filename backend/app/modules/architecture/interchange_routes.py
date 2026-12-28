@@ -33,6 +33,7 @@ from app.modules.architecture.service import (
     enabled_record_types,
 )
 from app.modules.architecture.visibility import Viewer
+from app.services import heavy_work
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.rbac import require_project_subcomponent_enabled
@@ -73,6 +74,7 @@ def add_interchange_routes(router: APIRouter) -> None:
     def download_json(project_id: uuid.UUID, current_user: User = Depends(view), db: Session = Depends(get_db)):
         """The project's architecture as a versioned JSON file. A download is audited as an export (counts only)."""
         project = project_or_404(db, project_id)
+        heavy_work.begin(project.organization_id, "export")
         document = interchange.export_document(db, project, current_user)
         audit_export(
             db, current_user, project, record_type=PROJECT_FILE_TYPE, fmt="json",
@@ -85,6 +87,7 @@ def add_interchange_routes(router: APIRouter) -> None:
 
     def run(db: Session, user: User, project_id: uuid.UUID, raw: bytes, *, apply: bool) -> ImportReportOut:
         project = _require_importer(db, user, project_id)
+        heavy_work.begin(project.organization_id, "import")
         try:
             document = interchange.parse_document(raw)
             found = (interchange.apply_import if apply else interchange.preview_import)(db, project, document, user)
@@ -127,6 +130,7 @@ def add_interchange_routes(router: APIRouter) -> None:
         `toggle_on` / `toggle_off` override the saved state of a toggle, as for the diagram's own exports."""
         project = project_or_404(db, project_id)
         enabled = set(enabled_record_types(db, project.id))
+        heavy_work.begin(project.organization_id, "export")
         text = structurizr.render_workspace(
             db, project, Viewer.of_user(current_user, project), diagram_id=diagram_id,
             toggle_on=frozenset(toggle_on), toggle_off=frozenset(toggle_off),

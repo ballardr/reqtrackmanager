@@ -25,7 +25,7 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.schemas.audit import OrgAuditEntryOut, OrgAuditFacetsOut
 from app.schemas.principal import PrincipalOut
-from app.services import org_audit_log
+from app.services import heavy_work, org_audit_log
 from app.services.downloads import file_response, filename_safe
 from app.services.rbac import VIEW_ORG_AUDIT_LOG, require_permission
 
@@ -120,6 +120,7 @@ def export_org_audit_log(
     flt = org_audit_log.build_filter(
         db, organization, since=since, until=until, entity_types=entity_type, actions=action, actors=actor,
     )
+    heavy_work.begin(organization_id, "export")
     filter_keys = [
         name for name, given in (
             ("since", since), ("until", until), ("entity_type", entity_type or None), ("action", action or None),

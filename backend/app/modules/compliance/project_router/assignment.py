@@ -52,7 +52,7 @@ from app.modules.compliance.service import (
     materialize_assessment_rows,
     migrate_project_compliance,
 )
-from app.services import notifications
+from app.services import heavy_work, notifications
 from app.services.audit import log_event
 from app.services.lookups import get_or_404, project_or_404
 from app.services.project_scope import ProjectScope
@@ -367,6 +367,7 @@ def get_project_compliance_report(
     `standard_id`, `standard_version_id` and `requirement_id` are optional scoping filters (see
     `collect_project_compliance_report`) passed by `OutstandingPanel.tsx`'s Export trigger."""
     project = project_or_404(db, project_id)
+    heavy_work.begin(project.organization_id, "report")
     data = collect_project_compliance_report(
         db, project, include_archived=include_archived,
         standard_id=standard_id, standard_version_id=standard_version_id, requirement_id=requirement_id,

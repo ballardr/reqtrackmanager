@@ -33,9 +33,9 @@ export const ListsTheReportsBeingPrepared: Story = {
     ]);
   },
   play: async ({ canvasElement }) => {
-    const button = await within(canvasElement).findByRole("button", { name: "2 reports being prepared" });
+    const button = await within(canvasElement).findByRole("button", { name: "2 files being prepared" });
     await userEvent.click(button);
-    const popover = within(await within(document.body).findByRole("dialog", { name: "Reports being prepared" }));
+    const popover = within(await within(document.body).findByRole("dialog", { name: "Files being prepared" }));
     await expect(popover.getByText("Waiting report")).toBeInTheDocument();
     await expect(popover.getByText("Busy report")).toBeInTheDocument();
     await expect(popover.getByText(/Preparing · requested/)).toBeInTheDocument();

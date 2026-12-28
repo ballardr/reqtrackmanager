@@ -54,7 +54,7 @@ from app.schemas.record_tables import (
     RecordGridOut,
     RowResultOut,
 )
-from app.services import reading_terms, record_extensions, record_summaries
+from app.services import heavy_work, reading_terms, record_extensions, record_summaries
 from app.services.downloads import filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
@@ -237,6 +237,7 @@ def export_records(
     provider = provider_for(db, project, record_type)
     require_view(db, current_user, project, record_type)
     filters = split_params(provider, request.query_params.multi_items())
+    heavy_work.begin(project.organization_id, "export")
     table = build_table(
         db, current_user, project, record_type, provider, filters=filters, tag_filter=tag_filter, project_scope=project_scope,
         sort=sort_by,
@@ -273,6 +274,7 @@ async def import_records(
     if import_capability(provider, record_type) is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, import_capability(provider, record_type))
     data = await file.read(MAX_IMPORT_BYTES + 1)
+    await run_in_threadpool(heavy_work.begin, project.organization_id, "import")
     result = await run_in_threadpool(
         run_import, db, current_user, project, record_type, provider, data, apply=not dry_run,
     )

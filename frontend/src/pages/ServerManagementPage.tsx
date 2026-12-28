@@ -609,7 +609,7 @@ export function ServerManagementPage() {
     { key: "branding", label: strings.serverSettings.title, href: "/server/management/branding" },
     { key: "details", label: strings.serverSettings.detailsTitle, href: "/server/management/details" },
     { key: "reportFonts", label: strings.reportFonts.title, href: "/server/management/reportFonts" },
-    { key: "files", label: strings.fileUploads.title, href: "/server/management/files" },
+    { key: "files", label: strings.fileUploads.navLabel, href: "/server/management/files" },
     { key: "policies", label: strings.policies.heading, href: "/server/management/policies" },
     { key: "personalDataExport", label: strings.personalDataPolicy.groupTitle, href: "/server/management/personalDataExport" },
     { key: "email", label: strings.system.emailTab, href: "/server/management/email" },

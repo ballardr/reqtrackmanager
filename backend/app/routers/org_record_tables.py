@@ -34,6 +34,7 @@ from app.models.user import User
 from app.modules.registry import RecordTableProvider, artefact_type_module
 from app.routers.record_tables import columns_out, import_result_out
 from app.schemas.record_tables import ImportResultOut, RecordColumnsOut, RecordCopyIn, RecordCopyOut
+from app.services import heavy_work
 from app.services.downloads import file_response, filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.rbac import check_pat_scope, require_org_access_and_module_enabled
@@ -118,6 +119,7 @@ def export_org_records(
     """
     organization, provider = authorise(db, current_user, request, organization_id, record_type)
     filters = split_org_params(provider, request.query_params.multi_items())
+    heavy_work.begin(organization_id, "export")
     table = build_org_table(db, current_user, organization, record_type, provider, filters=filters, sort=sort_by)
     audit_export(db, current_user, organization, record_type, table, "csv")
     stem = f"{filename_safe(organization.name, fallback='organisation')}-{filename_safe(provider.label.lower())}"
@@ -150,6 +152,7 @@ async def import_org_records(
     if reason is not None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, reason)
     data = await file.read(MAX_IMPORT_BYTES + 1)
+    await run_in_threadpool(heavy_work.begin, organization_id, "import")
     result = await run_in_threadpool(run_org_import, db, current_user, organization, record_type, provider, data, apply=not dry_run)
     return import_result_out(result)
 
@@ -197,6 +200,7 @@ def org_record_list_report(
     if format == "json":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Use pdf, docx, html, odt, csv, xlsx or ods.")
     filters = split_org_params(provider, [(k, v) for k, v in request.query_params.multi_items() if k != "record_type"])
+    heavy_work.begin(organization_id, "export")
     table = build_org_table(db, current_user, organization, record_type, provider, filters=filters, sort=sort_by)
     if format in DOCUMENT_FORMATS and len(table.rows) > MAX_DOCUMENT_ROWS:
         raise HTTPException(

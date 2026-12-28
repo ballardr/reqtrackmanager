@@ -89,7 +89,7 @@ services:
       context: ../../backend
     # A worker keeps the memory of the heaviest request it has served (an organisation export, a bundle, a report):
     # about 0.8 GiB each on projects up to 1,000 requirements, 1.3 GiB at 5,000 and 2.4 GiB and more at 20,000. 5g fits
-    # four to six workers on the first; raise it with the worker count and project size (formula in docs/deployment.md).
+    # four or five workers on the first, with the process that prepares large exports; raise it with the worker count and project size (formula in docs/deployment.md).
     mem_limit: ${BACKEND_MEM_LIMIT:-5g}
     environment:
       # Worker processes (CPU cores the API can use); see backend/docker-entrypoint.sh.
@@ -99,12 +99,22 @@ services:
       # Optional: replace each worker after this many requests (uvicorn --limit-max-requests; empty = never), which hands
       # a worker's retained memory back at the cost of a restart. Off by default: see docs/performance.md, O22.
       UVICORN_LIMIT_MAX_REQUESTS: ${LIMIT_MAX_REQUESTS:-}
-      # Per-worker database pool: at most DB_POOL_SIZE + DB_MAX_OVERFLOW connections (plus two dedicated) each.
+      # Per-worker database pool: at most DB_POOL_SIZE + DB_MAX_OVERFLOW connections (plus four dedicated) each.
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
       # Requests a worker serves at once (0 = the pool's capacity) and how long an extra one waits before a 503.
       MAX_CONCURRENT_REQUESTS: ${MAX_CONCURRENT_REQUESTS:-0}
       REQUEST_QUEUE_TIMEOUT_SECONDS: ${REQUEST_QUEUE_TIMEOUT_SECONDS:-30}
+      # Processes started, while work is waiting, to prepare large exports and reports outside the workers (0 = none: run
+      # `python -m app.job_worker` in a container of its own). An export with more history rows or attachment bytes than
+      # the two limits is prepared there; a smaller one downloads at once.
+      BACKGROUND_JOB_PROCESSES: ${BACKGROUND_JOB_PROCESSES:-1}
+      EXPORT_BACKGROUND_ROWS: ${EXPORT_BACKGROUND_ROWS:-50000}
+      EXPORT_BACKGROUND_FILE_BYTES: ${EXPORT_BACKGROUND_FILE_BYTES:-104857600}
+      # Large operations (exports, imports, reports, governance checks) each organisation may run at once on a fresh
+      # install (0 = no limit; later changed in Server settings), and how long one waits for a place before a 429.
+      DEFAULT_ORGANIZATION_WORK_LIMIT: ${DEFAULT_ORGANIZATION_WORK_LIMIT:-2}
+      HEAVY_WORK_WAIT_SECONDS: ${HEAVY_WORK_WAIT_SECONDS:-5}
       # What one write request keeps of its configuration and permission lookups (results, and rows in total); 0 results
       # switches reuse off.
       LOOKUP_CACHE_MAX_ENTRIES: ${LOOKUP_CACHE_MAX_ENTRIES:-128}

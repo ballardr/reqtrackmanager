@@ -25,7 +25,7 @@ from app.models.project import Project, ProjectCategory, ProjectComponent
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.schemas.report import ReportRequest
-from app.services import record_extensions
+from app.services import heavy_work, record_extensions
 from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.codes import display_code
@@ -148,6 +148,7 @@ def generate_report(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    heavy_work.begin(project.organization_id, "report")
     rows = _collect_rows(db, project_id, payload, current_user.id)
     log_event(
         db, entity_type="project", entity_id=project_id, action="requirements_report_generated", actor_id=current_user.id,

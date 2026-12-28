@@ -25,6 +25,8 @@ ALWAYS_ON = {"db": "DB_MEM_LIMIT", "storage": "STORAGE_MEM_LIMIT", "backend": "B
              "frontend": "FRONTEND_MEM_LIMIT", "mcp-server": "MCP_MEM_LIMIT"}
 
 MIB_PER_WORKER = 800  # a worker's high-water after the heaviest request on a project up to 1,000 requirements (docs/performance.md, Sizing)
+#: The process that prepares large files, at 1,000 requirements.
+MIB_PER_JOB_PROCESS = 600
 UNITS = {"m": 1, "g": 1024}
 
 
@@ -51,11 +53,11 @@ def test_every_always_on_service_has_an_env_tunable_limit(services):
 
 
 def test_backend_default_limit_fits_the_default_worker_count(services):
-    """The backend's default limit covers the default workers at the measured per-worker memory, plus the parent."""
+    """The backend's default limit covers the default workers at the measured per-worker memory, the background process and the parent."""
     environment = services["backend"]["environment"]["BACKEND_WORKERS"]
     workers = int(re.fullmatch(r"\$\{BACKEND_WORKERS:-(\d+)\}", environment).group(1))
     limit = _default_mib(services["backend"]["mem_limit"], "BACKEND_MEM_LIMIT")
-    assert limit >= workers * MIB_PER_WORKER + 100, "raise BACKEND_MEM_LIMIT's default with the worker count"
+    assert limit >= workers * MIB_PER_WORKER + MIB_PER_JOB_PROCESS + 100, "raise BACKEND_MEM_LIMIT's default with the worker count"
 
 
 def _run_entrypoint(tmp_path, limit: str, workers: int) -> str:
@@ -80,8 +82,8 @@ def _run_entrypoint(tmp_path, limit: str, workers: int) -> str:
 
 
 def test_the_entrypoint_warns_when_the_memory_limit_cannot_hold_the_workers(tmp_path):
-    """Four workers need about 3.3 GiB: a 1 GiB limit warns, a 5 GiB limit and "max" (no limit) stay silent."""
+    """Four workers and the background process need about 3.8 GiB: a 1 GiB limit warns, a 5 GiB limit and "max" (no limit) stay silent."""
     assert "WARNING" in _run_entrypoint(tmp_path, str(1024 * 1024 * 1024), 4)
     assert _run_entrypoint(tmp_path, str(5000 * 1024 * 1024), 4) == ""
     assert _run_entrypoint(tmp_path, "max\n", 4) == ""
-    assert _run_entrypoint(tmp_path, str(3072 * 1024 * 1024), 2) == ""  # two workers need about 1.7 GiB; 1 GiB would warn, 3 GiB not
+    assert _run_entrypoint(tmp_path, str(3072 * 1024 * 1024), 2) == ""  # two workers need about 2.3 GiB; 1 GiB would warn, 3 GiB not

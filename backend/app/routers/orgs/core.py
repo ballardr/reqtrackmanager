@@ -24,7 +24,7 @@ from app.models.enums import OrgRole, ServerRole
 from app.models.organization import Organization, UserOrgRole
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import get_org_creation_choices, memoize_module_state, run_on_org_created_hooks
+from app.modules.registry import get_org_creation_choices, run_on_org_created_hooks
 from app.schemas.org import (
     MergeConflictOut,
     OrganizationCreate,
@@ -38,21 +38,19 @@ from app.schemas.org import (
     OrgOverviewStatsOut,
     OrgProjectSummaryOut,
 )
-from app.services import imported_people
+from app.services import export_jobs, heavy_work, imported_people
 from app.services.audit import log_event
 from app.services.bundle_common import bundle_size, iter_bundle_file
 from app.services.custom_role_presets import seed_custom_role_presets
 from app.services.definitions import seed_link_types, seed_project_statuses
-from app.services.downloads import filename_safe
 from app.services.end_reasons import seed_org_reasons
 from app.services.org_deletion import delete_organization_cascade
-from app.services.org_export import build_org_bundle, detect_merge_conflicts, import_org_bundle, merge_org_bundle
+from app.services.org_export import detect_merge_conflicts, import_org_bundle, merge_org_bundle
 from app.services.org_overview_stats import org_overview_stats
 from app.services.rbac import (
     check_pat_scope,
     get_effective_org_roles,
     get_granted_server_roles,
-    memoize_user_lookups,
     require_org_role,
     require_server_admin,
     require_server_role,
@@ -118,7 +116,7 @@ def create_organization(
 
 
 @router.post("/import", response_model=OrgImportResult, status_code=status.HTTP_201_CREATED)
-async def import_organization(
+def import_organization(
     name: str | None = Form(None), file: UploadFile = File(...), skip_files: bool = Form(False),
     current_user: User = Depends(require_server_role(ServerRole.SUBSCRIPTION_MANAGER)),
     db: Session = Depends(get_db),
@@ -132,7 +130,7 @@ async def import_organization(
     The bundle's files are imported whenever they can be stored. While uploads are disabled the call is refused
     (403 `uploads_disabled`, with the file count and size) unless `skip_files` is set, which imports without them.
     """
-    zip_bytes = await file.read()
+    zip_bytes = file.file.read()
     org, warnings = import_org_bundle(
         db, name=name, zip_bytes=zip_bytes, current_user=current_user, skip_files=skip_files,
     )
@@ -155,21 +153,20 @@ def export_organization(
     org = db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found.")
-    # Read-only: each person, group, tag list and attachment set is read once for the whole export, not once per
-    # record of every project.
-    with memoize_module_state(), memoize_user_lookups():
-        bundle = build_org_bundle(db, org, current_user)
+    heavy_work.begin(organization_id, "export")
+    bundle = export_jobs.build_organization(db, org, current_user)
+    export_jobs.audit_download(db, current_user, org.id, None, bundle_size(bundle))
     return StreamingResponse(
         iter_bundle_file(bundle), media_type="application/zip",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename_safe(org.name, fallback="organization")}-export.zip"',
+            "Content-Disposition": f'attachment; filename="{export_jobs.file_stem(org.name, "organization")}.zip"',
             "Content-Length": str(bundle_size(bundle)),
         },
     )
 
 
 @router.post("/{organization_id}/import/preview", response_model=OrgMergePreviewResult)
-async def preview_organization_merge(
+def preview_organization_merge(
     organization_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ):
@@ -185,13 +182,14 @@ async def preview_organization_merge(
     org = db.get(Organization, organization_id)
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
-    zip_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    zip_bytes = file.file.read()
     conflicts = detect_merge_conflicts(db, org, zip_bytes)
     return OrgMergePreviewResult(conflicts=[MergeConflictOut(**c) for c in conflicts])
 
 
 @router.post("/{organization_id}/import/merge", response_model=OrgMergeResult)
-async def merge_organization_bundle(
+def merge_organization_bundle(
     organization_id: UUID, file: UploadFile = File(...), resolutions: str = Form("{}"), skip_files: bool = Form(False),
     current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
 ):
@@ -212,7 +210,8 @@ async def merge_organization_bundle(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "resolutions must be a JSON object.") from None
     if not isinstance(parsed_resolutions, dict) or not all(isinstance(v, str) for v in parsed_resolutions.values()):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "resolutions must be a JSON object mapping conflict ids to string values.")
-    zip_bytes = await file.read()
+    heavy_work.begin(organization_id, "import")
+    zip_bytes = file.file.read()
     warnings, summary = merge_org_bundle(
         db, target_org=org, zip_bytes=zip_bytes, resolutions=parsed_resolutions, current_user=current_user,
         skip_files=skip_files,

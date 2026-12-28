@@ -4,8 +4,7 @@ Module: modules.traceability.seed_policy
 Puts the product traceability policy in force in seeded data and creates records that meet and fail its rules.
 
 Responsibilities:
-- `product_policy_file` and `import_product_policy`: the policy, kept once as a governance policy file
-  (`app/seeding/data/product-traceability-policy.json`), read for the projects given and imported as a person would.
+- `import_product_policy`: the policy of `product_policy`, imported for the projects given as a person would.
 - `seed_product_policy_records`: the records and links of the demonstration, which meet at least 95% of the policy's checks.
 
 Design decisions:
@@ -17,34 +16,18 @@ Design decisions:
 - Two records fail on purpose, so the status screens, the filters and a refused status change have something to show.
 - Records of other modules are created with those modules' own seed helpers (`module_seed`).
 
-External dependencies: `app.seeding.demo_api`, `app.seeding.context`.
+External dependencies: `product_policy`, `app.seeding.demo_api`, `app.seeding.context`.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 from typing import Any
 
+from app.modules.traceability.product_policy import PRODUCT, PRODUCT_REQUIREMENT, product_policy_file
 from app.seeding.context import SeedContext, module_seed
-from app.seeding.demo_api import BASE, DATA_DIR, create_artefact_link, create_pain_point, create_requirement, web
-
-POLICY_PATH = DATA_DIR / "product-traceability-policy.json"
-#: The sub-type the policy names for Decisions and Strategies, and for Requirements.
-PRODUCT, PRODUCT_REQUIREMENT = "Product", "Product Requirement"
-
-
-def product_policy_file(project_codes: Sequence[str]) -> dict[str, Any]:
-    """The policy file, reaching the projects given and the projects nested in them.
-
-    Args:
-        project_codes: The codes of the projects, in the organisation the file is imported into.
-    """
-    file = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
-    for profile in file["profiles"]:
-        profile["targets"] = [{"project_code": code, "include_children": True} for code in sorted(project_codes)]
-    return file
+from app.seeding.demo_api import BASE, create_artefact_link, create_pain_point, create_requirement, web
 
 
 def import_product_policy(headers: dict, org_id: str, project_codes: Sequence[str]) -> dict[str, Any]:

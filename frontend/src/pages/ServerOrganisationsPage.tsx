@@ -16,7 +16,7 @@ import { FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { Modal } from "../components/Modal";
-import { OrgStorageDialog } from "../components/OrgStorageDialog";
+import { OrgLimitsDialog } from "../components/OrgLimitsDialog";
 import { Spinner } from "../components/Spinner";
 import { cycleSort } from "../components/sortState";
 import { sortRows } from "../utils/sortRows";
@@ -37,8 +37,8 @@ import { useUrlChoice, useUrlSort, useUrlText } from "../hooks/useUrlFilter";
  * creation and the lifecycle actions of an existing one:
  * - **Disable/enable**: reversible, no data touched; blocks every org/project
  *   request for everyone, including the org's admins, until re-enabled.
- * - **Storage**: the file upload switch and storage limit, for a Platform
- *   subscription manager or server administrator (`OrgStorageDialog`).
+ * - **Limits**: the file upload switch, the storage limit and the limit on large operations, for a Platform
+ *   subscription manager or server administrator (`OrgLimitsDialog`).
  * - **Delete**: irreversible, confirmed by typing the organisation's exact name;
  *   removes everything it owns. See docs/decisions.md "Organisation disable and
  *   hard delete".
@@ -388,7 +388,7 @@ export function ServerOrganisationsPage() {
         (() => {
           const org = orgs.find((o) => o.id === storageOrgId);
           if (!org) return null;
-          return <OrgStorageDialog orgId={org.id} orgName={org.name} onClose={() => setStorageOrgId(null)} />;
+          return <OrgLimitsDialog orgId={org.id} orgName={org.name} onClose={() => setStorageOrgId(null)} />;
         })()}
 
       {disablingOrgId &&

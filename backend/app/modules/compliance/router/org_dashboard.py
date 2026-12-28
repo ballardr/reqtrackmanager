@@ -50,7 +50,7 @@ from app.modules.compliance.service import (
     list_reviews_due_for_project,
     materialize_assessment_rows,
 )
-from app.services import notifications
+from app.services import heavy_work, notifications
 from app.services.audit import log_event
 
 router = APIRouter(tags=["compliance-org-dashboard"])
@@ -301,6 +301,7 @@ def get_org_compliance_report(
     `OrgComplianceOutstandingPanel.tsx`."""
     org = db.get(Organization, organization_id)
     assert org is not None  # the route's manage gate has loaded it
+    heavy_work.begin(organization_id, "report")
     data = collect_org_compliance_report(
         db, organization_id, project_id=project_id, standard_id=standard_id,
         standard_version_id=standard_version_id, requirement_id=requirement_id,

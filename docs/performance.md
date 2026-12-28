@@ -416,6 +416,49 @@ requests a second:
 Every request for a project of the other organisation was refused. Data is separate; processor time is not: an export occupies
 one worker for its whole length, and nothing reserves a share for each organisation (O31).
 
+### The same runs on a Linux server (commit 2ed9af31, 2026-12-28)
+
+`perf/run_governance.sh linux-server --max-cpus 6`: 16-core AMD host with hard disks, shared with other programs, native Docker.
+The stack had 6 cores as on the Mac, but 7.6 GiB of memory instead of 6 (backend 4.4 GiB instead of 3.5). Two repeats
+throughout; the Mac read runs had one. No request failed. The columns compare whole hosts, so the difference is not
+attributable to the processor, the disk or Docker Desktop separately.
+
+| Request, median | Mac, 11 rules | Linux, no policy | Linux, 11 rules | Linux, 100 rules | Budget |
+|---------|------|------|------|------|------|
+| Health with every check, T2 | 1.3 s | 0.42 s | 0.53 s | 0.53 s | 1 s |
+| Health with every check, T3 | 8.4 s | 3.3 s | 3.7 s | 3.7 s | none at T3 |
+| Orphan filter, a page, T3 | 1.2 s | 0.36 s | 0.35 s | 0.34 s | none at T3 |
+| Link a decision to a requirement, T3 | 120 ms | 38 ms | 38 ms | 39 ms | 300 ms |
+| Approve a decision whose rules are met, T2 | 230 ms | 51 ms | 79 ms | 83 ms | 300 ms |
+| Statuses of a 50-record page, T2 | 120 ms | 39 ms | 54 ms | 58 ms | 300 ms |
+| Page panels of a 1,000-link requirement, T2 | 390 ms | 95 ms | 99 ms | 99 ms | 300 ms |
+| Policy file: apply a new one, T3 | 0.38 s | - | 0.11 s | 0.53 s | 30 s |
+| Project bundle, T2 / T3 | 15 s / 67 s | 7.4 s / 34 s | 7.5 s / 34 s | - | 30 s (over at T3) |
+| Organisation bundle, T2 / T3 | 16 s / 71 s | 7.7 s / 34 s | 7.9 s / 34 s | - | 30 s (over at T3) |
+
+- Most requests take 2.2 to 3 times less time than on the Mac. The policy costs about 30 ms on an approval on this host.
+- A parent over 30 nested projects: a matrix page 2.1 s, coverage 0.4 to 0.5 s.
+
+| Capacity, ten projects at T2 | 16 requests/s | 32 | 64 |
+|---|---|---|---|
+| Mac, one / two organisations: delivered | 98% / 100% | 73% / 76% | 36% / 31% |
+| Linux, one / two organisations: delivered | 96% / 100% | 100% / 100% | 101% / 101% |
+| Linux, mean response | 111 / 141 ms | 170 / 306 ms | 165 / 236 ms |
+| Linux, backend processor use (limit 300%) | 41% / 47% | 87% / 95% | 160% / 179% |
+
+64 requests a second was the highest level run and the server was not full, so this host's limit is not known.
+
+| The other organisation | Mac, mean | Linux, mean | Linux, against alone |
+|------------------------|------|------|------|
+| Idle | 121 ms | 37 ms | |
+| As busy | 189 ms | 74 ms | x2.0 |
+| Exporting without pause, four people | 778 ms | 304 ms | x8.2 |
+
+**Memory.** In run 5 the backend reached its 4.4 GiB limit during the organisation export at T3 and a process in it was killed;
+no recorded request failed. A worker rises from about 550 MiB to 1,340 to 1,430 MiB with its first T3 export and keeps it, so
+four workers that have each served one need more than that limit. This is the known behaviour behind the 5 GiB advised for
+four workers at 5,000 requirements. A faster server does not change it.
+
 ## Write paths: creating records and moving them through their states (Docker Desktop on a developer Mac, 2026-12-05 and 06)
 
 "Before" is commit 9661376c; "after" is the change made on it. Perf runs use two workers and a 6 GiB cap, with the
@@ -690,6 +733,6 @@ whose cost grows with the total number of link events in the project.
 | O26 | A decision loaded through the API is still five requests (about 210 statements and 345 ms in one process), against about 10 statements and 13 ms for a row of an import, which creates drafts only. Each request authenticates, resolves permissions and commits for itself | Single-process figures above | A call that creates and walks a record would remove the repeated preamble (estimated 25 to 30%, not measured). No new endpoint: the existing calls only |
 | O27 | At T3 with four users the write steps moved -27% to +37% at p50 in both directions, on steps that run a third to a half fewer statements | `write_steps`, two repeats, Docker Desktop on a developer Mac | Re-run `edit,write_steps` at T2 and T3 on the Linux server |
 | O28 | Email queued behind an unreachable relay waits in memory, each message holding one of a worker's two sending threads for the connection timeout, and is not sent if the process stops first. The notification itself is stored | Design of the deferred delivery (at most once, no retry) | A stored outbox with retries if delivery has to be guaranteed |
-| O29 | A project or organisation export at 5,000 requirements takes 66 to 74 s (30 s budget) and holds one worker throughout. No single part dominates: 44% of the document is the audit history, and the rest is spread over every module | Runs 4 and 5 of `run_governance.sh` | Agreed by the user: exports are prepared in the background, in a process of their own, and the person is notified |
-| O30 | Health with every check takes 1.3 s at 1,000 requirements (1 s budget), above the 4,000 records on-demand health is advised for; the page panels of a requirement take up to 450 ms, and 390 ms at 1,000 links (300 ms) | Runs 1 to 7; the profile shows each rule and record judged once, and 123 ms of the panels in judging the rules of 1,000 links | A stored health snapshot (offered today, under 0.1 s); storing a record's rule results |
-| O31 | One organisation exporting without pause makes another's pages 6.4 times slower (121 to 778 ms) | Run 11 | Agreed by the user: a limit on heavy work with a server default and a value per organisation, after O29 |
+| O29 | A project or organisation export at 5,000 requirements takes 66 to 74 s on the Mac and 33 to 35 s on the Linux server (30 s budget), holds one worker throughout and leaves it about 800 MiB larger. No single part dominates: 44% of the document is the audit history, and the rest is spread over every module | Runs 4 and 5 of `run_governance.sh` | Built: an export over 50,000 history rows (about ten seconds) is prepared by a process of its own, with a lower CPU priority, which ends when the queue is empty and so returns the memory. Page times beside such an export are not measured yet |
+| O30 | Within budget on the Linux server (0.53 s and 99 ms); on the Mac, health with every check takes 1.3 s at 1,000 requirements (1 s budget), above the 4,000 records on-demand health is advised for; the page panels of a requirement take up to 450 ms, and 390 ms at 1,000 links (300 ms) | Runs 1 to 7; the profile shows each rule and record judged once, and 123 ms of the panels in judging the rules of 1,000 links | A stored health snapshot (offered today, under 0.1 s); storing a record's rule results |
+| O31 | One organisation exporting without pause makes another's pages 6.4 times slower on the Mac (121 to 778 ms) and 8.2 times on the Linux server (37 to 304 ms) | Run 11 | Built: a limit on the large operations each organisation runs at once (server default and value per organisation). Its effect is not measured yet: run 11 with `--work-limit 1` and `2` |

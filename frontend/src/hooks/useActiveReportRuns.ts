@@ -1,10 +1,10 @@
 /**
  * Module: hooks/useActiveReportRuns
  *
- * The caller's own background reports that are waiting or being prepared, for the top-bar indicator
+ * The caller's own background reports and exports that are waiting or being prepared, for the top-bar indicator
  * (`ReportRunsIndicator`). While any is in progress it asks again every few seconds; with none it asks only
  * rarely (a report queued from another tab or by an MCP client still shows up), and it reloads at once when a
- * report is queued from the report runner (`REPORT_RUN_QUEUED_EVENT`). A failed load keeps the last known list: an
+ * report or export is queued or cancelled (`REPORT_RUN_QUEUED_EVENT`). A failed load keeps the last known list: an
  * indicator that cannot reach the server must not look like "nothing is running".
  */
 import { useCallback, useEffect, useState } from "react";
@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { reportRunsApi, type ReportRun } from "../api/reports";
 import { useLatest } from "./useLatest";
 
-/** Dispatched on `window` after a report is queued, so the indicator shows it without waiting for a poll. */
+/** Dispatched on `window` after a report or export is queued or cancelled, so the indicator shows it without waiting for a poll. */
 export const REPORT_RUN_QUEUED_EVENT = "reqtrack:report-run-queued";
 const BUSY_POLL_MS = 4000;
 const IDLE_POLL_MS = 60_000;

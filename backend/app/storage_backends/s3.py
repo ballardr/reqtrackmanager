@@ -10,9 +10,14 @@ not just local disk.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from typing import IO
+
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
+
+from app.storage_backends.base import STREAM_CHUNK_BYTES
 
 
 class S3CompatibleFileStorageBackend:
@@ -51,6 +56,19 @@ class S3CompatibleFileStorageBackend:
 
     def save(self, key: str, data: bytes) -> None:
         self._client.put_object(Bucket=self._bucket, Key=key, Body=data)
+
+    def save_file(self, key: str, file: IO[bytes]) -> None:
+        """Uploads an open file as one object (a single put: the bundled store is not relied on for multipart uploads)."""
+        file.seek(0)
+        self._client.put_object(Bucket=self._bucket, Key=key, Body=file)
+
+    def stream(self, key: str) -> Iterator[bytes]:
+        """The object under `key`, in pieces."""
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=key)
+        except ClientError as exc:
+            raise FileNotFoundError(key) from exc
+        return response["Body"].iter_chunks(STREAM_CHUNK_BYTES)
 
     def read(self, key: str) -> bytes:
         try:

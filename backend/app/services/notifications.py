@@ -9,11 +9,16 @@ Design decisions:
 - An immediate email is sent after the notification is committed, off the request (`services.after_commit`): a slow or
   unreachable mail server delays no response and holds no lock, and nothing is emailed about a change that was not
   stored. `emailed_at` is set once the relay has accepted the message; a failure leaves it empty.
+- The time of the last digest is stored (`services.scheduled_runs`), so a restart neither delays nor repeats one, and
+  each person's digest is recorded on its own.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import asyncio
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import select, update
@@ -26,14 +31,21 @@ from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import get_all_notification_types
 from app.security import create_email_unsubscribe_token
-from app.services import after_commit
+from app.services import after_commit, scheduled_runs
 from app.services.email import EmailDeliveryDisabled, send_email, send_email_async
 from app.services.email_branding import resolve_email_branding
 from app.services.email_templates import render_email
 from app.services.service_users import can_receive_email
 
-DIGEST_INTERVAL_SECONDS = 24 * 60 * 60
+#: The digest's name in the stored schedule, and the time between digests.
+DIGEST_RUN_KEY = "daily_digest"
+DIGEST_INTERVAL = timedelta(hours=24)
+#: Seconds between looks at whether a digest is due.
+DIGEST_CHECK_SECONDS = 5 * 60
+#: How far back a digest reads: an older notification stays in the application and is not emailed.
+DIGEST_WINDOW = timedelta(days=7)
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
@@ -224,61 +236,95 @@ def notify_server_admins(db: Session, *, notification_type: NotificationType | s
 
 
 async def run_digest_loop() -> None:
-    """Runs forever, sending the daily digest batch on a fixed interval.
-
-    Consistent with the disk-usage monitor (services/disk_monitor.py): an
-    in-process asyncio background task rather than a separate worker
-    service. This is a fixed-interval loop, not aligned to a calendar time of day.
-    """
-    import asyncio
-    import logging
-
-    logger = logging.getLogger(__name__)
+    """Runs forever (leader process only), sending the daily digest whenever the stored schedule says one is due."""
     while True:
-        await asyncio.sleep(DIGEST_INTERVAL_SECONDS)
-        db = SessionLocal()
         try:
-            await send_daily_digests(db)
-        except Exception:  # noqa: BLE001 - a digest failure must never crash the app
-            logger.exception("Daily digest run failed")
-        finally:
-            db.close()
+            await run_due_digest()
+        except Exception as exc:  # noqa: BLE001 - a digest failure must never crash the app
+            logger.error("Daily digest run failed (%s)", type(exc).__name__)
+        await asyncio.sleep(DIGEST_CHECK_SECONDS)
 
 
-async def send_daily_digests(db: Session) -> None:
+async def run_due_digest() -> bool:
+    """Sends the daily digest if one is due and no other process is sending it.
+
+    Nothing is claimed while email delivery is disabled, so the digest is due as soon as it is switched on.
+
+    Returns:
+        Whether this call ran the digest.
+    """
+    if get_settings().email_delivery == "disabled":
+        return False
+    with SessionLocal() as db:
+        held = scheduled_runs.claim(db, DIGEST_RUN_KEY, DIGEST_INTERVAL)
+        if held is None:
+            return False
+        if await send_daily_digests(db, keep_going=lambda: scheduled_runs.renew(db, held)):
+            scheduled_runs.complete(db, held)
+        return True
+
+
+async def send_daily_digests(db: Session, *, keep_going: Callable[[], bool] | None = None) -> bool:
     """Batches un-emailed notifications for users on daily digest mode into one email each (C-N-05).
 
-    Types the user has opted out of by email (`email_enabled` false) are left out.
+    A digest holds the person's unread notifications of the last `DIGEST_WINDOW`; types they have opted out of by email
+    (`email_enabled` false) are left out. Each person's digest is recorded on its own, once the relay has accepted it, so
+    a failure affects that person only and they are tried again on the next run.
+
+    Args:
+        db: Active session; commits per person.
+        keep_going: Asked before each person; a false answer ends the run.
+
+    Returns:
+        False when `keep_going` ended the run early.
     """
-    users = db.scalars(select(User).where(User.email_digest_mode == DigestMode.DAILY)).all()  # query-order-ok: each user's digest is independent
-    for user in users:
-        if not can_receive_email(user):
-            continue
-        email_opted_out = select(NotificationPreference.type).where(
-            NotificationPreference.user_id == user.id, NotificationPreference.email_enabled.is_(False)
-        )
-        pending = db.scalars(
-            select(Notification).where(
-                Notification.user_id == user.id, Notification.emailed_at.is_(None),
-                Notification.type.not_in(email_opted_out),
-            ).order_by(Notification.created_at, Notification.id)
-        ).all()
-        if not pending:
-            continue
-        # Always platform-branded, never a specific org's: a digest can
-        # span notifications from multiple orgs, so there's no single
-        # "right" org to brand it with (see services/email_templates.py).
-        branding = resolve_email_branding(db, organization_id=None)
-        items = [{"title": n.title, "body": n.body, "url": notification_url(n.id)} for n in pending]
-        cta_url = f"{settings.frontend_base_url}/notifications"
-        html_body, text_body = render_email(
-            "digest", branding=branding, unsubscribe_url=_unsubscribe_url(user.id), items=items, cta_url=cta_url,
-        )
-        await send_email_async(
-            user.email, f"ReqTrackManager: {len(pending)} new notifications", text_body,
-            html_body=html_body, inline_images=_inline_logo(branding),
-        )
-        now = datetime.now(UTC)
-        for n in pending:
-            n.emailed_at = now
+    user_ids = db.scalars(select(User.id).where(User.email_digest_mode == DigestMode.DAILY).order_by(User.id)).all()
+    since = datetime.now(UTC) - DIGEST_WINDOW
+    for user_id in user_ids:
+        if keep_going is not None and not keep_going():
+            return False
+        try:
+            await _send_digest(db, user_id, since)
+        except EmailDeliveryDisabled:
+            return True
+        except Exception as exc:  # noqa: BLE001 - one person's failure never stops the others
+            db.rollback()
+            # The type only: a mail server's message can quote an address.
+            logger.warning("Daily digest for user %s was not sent (%s)", user_id, type(exc).__name__)
+    return True
+
+
+async def _send_digest(db: Session, user_id: UUID, since: datetime) -> None:
+    """Emails one person's digest and records what it held; holds no transaction while the message is sent."""
+    user = db.get(User, user_id)
+    if user is None or not can_receive_email(user):
+        return
+    email_opted_out = select(NotificationPreference.type).where(
+        NotificationPreference.user_id == user_id, NotificationPreference.email_enabled.is_(False)
+    )
+    pending = db.scalars(
+        select(Notification).where(
+            Notification.user_id == user_id, Notification.emailed_at.is_(None), Notification.read_at.is_(None),
+            Notification.created_at >= since, Notification.type.not_in(email_opted_out),
+        ).order_by(Notification.created_at, Notification.id)
+    ).all()
+    if not pending:
+        db.commit()
+        return
+    # Always platform-branded, never a specific org's: a digest can
+    # span notifications from multiple orgs, so there's no single
+    # "right" org to brand it with (see services/email_templates.py).
+    branding = resolve_email_branding(db, organization_id=None)
+    ids, address = [n.id for n in pending], user.email
+    items = [{"title": n.title, "body": n.body, "url": notification_url(n.id)} for n in pending]
+    html_body, text_body = render_email(
+        "digest", branding=branding, unsubscribe_url=_unsubscribe_url(user_id), items=items,
+        cta_url=f"{settings.frontend_base_url}/notifications",
+    )
+    logo = _inline_logo(branding)
+    db.commit()
+    await send_email_async(
+        address, f"ReqTrackManager: {len(ids)} new notifications", text_body, html_body=html_body, inline_images=logo,
+    )
+    db.execute(update(Notification).where(Notification.id.in_(ids)).values(emailed_at=datetime.now(UTC)))
     db.commit()

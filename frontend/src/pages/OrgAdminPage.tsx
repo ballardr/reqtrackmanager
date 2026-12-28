@@ -19,6 +19,8 @@ import { useAuth } from "../context/AuthContext";
 import { useOrgLabel, useOrgLabelCapitalized, useOrgLabelPlural } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useBundleExport } from "../hooks/useBundleExport";
+import { RecentExports } from "../components/RecentExports";
 import type {
   CustomRoleDefinition,
   CustomRolePreset,
@@ -126,7 +128,6 @@ import { useFederatedModules } from "../hooks/useFederatedModules";
 import { resolveAdminSection, withModuleEntries } from "../modules/adminMenu";
 import { installedModules } from "../modules/registry";
 import { loadOrgSwitcherOptions } from "../utils/entitySwitcherLoaders";
-import { downloadBlob } from "../utils/download";
 import { labelOptions } from "../utils/labelOptions";
 import { defaultResolutions } from "../utils/mergeConflicts";
 import { useRequestSequence } from "../hooks/useRequestSequence";
@@ -1581,19 +1582,7 @@ export function OrgAdminPage() {
     }
   }
 
-  const [exportingOrg, setExportingOrg] = useState(false);
-
-  async function exportOrg() {
-    if (!orgId || !org) return;
-    setExportingOrg(true);
-    try {
-      const blob = await api.getForBlob(`/api/v1/orgs/${orgId}/export`);
-      const safeName = org.name.replace(/[\\/"\r\n\t]/g, "") || "organization";
-      downloadBlob(blob, `${safeName}-export.zip`);
-    } finally {
-      setExportingOrg(false);
-    }
-  }
+  const bundleExport = useBundleExport(orgId && org ? { kind: "organization", id: orgId, name: org.name } : null);
 
   const [importMergeFile, setImportMergeFile] = useState<File | null>(null);
   const [importMergeConflicts, setImportMergeConflicts] = useState<MergeConflict[] | null>(null);
@@ -2043,17 +2032,19 @@ export function OrgAdminPage() {
                     (the organisation-admin-only gate; a non-admin 403s on advanced-settings); export is available to every member. */}
                 <ActionMenu
                   triggerLabel={strings.orgAdmin.orgActions(orgLabelCap)}
-                  disabled={exportingOrg}
+                  disabled={bundleExport.busy}
                   items={[
                     {
                       label: strings.orgAdmin.exportBundle(orgLabel),
                       icon: <Download size={14} />,
-                      onSelect: exportOrg,
+                      onSelect: () => void bundleExport.start(),
                     },
                   ]}
                 />
               </div>
             </div>
+
+            <RecentExports state={bundleExport} />
 
             <CollapsibleSection sectionKey="orgAdmin.importMerge" title={strings.importMerge.action(orgLabel)} defaultCollapsed help={strings.importMerge.hint(orgLabel)}>
               {!importMergeConflicts && !importMergeResult && (

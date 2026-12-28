@@ -183,6 +183,7 @@ class OrgStorageOut(BaseModel):
         file_uploads_enabled: The organisation's own switch.
         deployment_uploads_enabled: The deployment-wide switch, which takes precedence.
         storage_quota_bytes: The organisation's own limit; None means it follows the server default.
+        storage_quota_unlimited: The organisation has no limit, whatever the server default.
         default_storage_quota_bytes: The server default limit; None means none.
         effective_quota_bytes: The limit that applies (own, else default), or None.
         quota_source: "organization", "server" or None.
@@ -195,6 +196,7 @@ class OrgStorageOut(BaseModel):
     file_uploads_enabled: bool
     deployment_uploads_enabled: bool
     storage_quota_bytes: int | None
+    storage_quota_unlimited: bool
     default_storage_quota_bytes: int | None
     effective_quota_bytes: int | None
     quota_source: str | None
@@ -210,10 +212,50 @@ class OrgStorageUpdate(BaseModel):
     Attributes:
         file_uploads_enabled: Whether the organisation may store new files.
         storage_quota_bytes: The organisation's own limit in bytes; None follows the server default.
+        storage_quota_unlimited: No limit, whatever the server default; `storage_quota_bytes` is then ignored.
     """
 
     file_uploads_enabled: bool
     storage_quota_bytes: int | None = Field(default=None, ge=0)
+    storage_quota_unlimited: bool = False
+
+
+class OrgWorkLimitOut(BaseModel):
+    """An organisation's limit on heavy work and what it is running (`GET /orgs/{id}/work-limit`).
+
+    Attributes:
+        work_limit: The organisation's own limit; None means it follows the server default.
+        work_limit_unlimited: The organisation has no limit, whatever the server default.
+        default_work_limit: The server default; None means none.
+        effective_limit: The limit that applies, or None.
+        limit_source: "organization", "server" or None.
+        running: Heavy operations at work now, in requests and in the background.
+        waiting: Background files waiting for their turn.
+        refused_last_day: Requests refused in the last 24 hours because the organisation was at its limit.
+        can_edit: Whether the caller may change the limit (server administrator or Platform subscription manager).
+    """
+
+    work_limit: int | None
+    work_limit_unlimited: bool
+    default_work_limit: int | None
+    effective_limit: int | None
+    limit_source: str | None
+    running: int
+    waiting: int
+    refused_last_day: int
+    can_edit: bool
+
+
+class OrgWorkLimitUpdate(BaseModel):
+    """The limit on heavy work a Platform subscription manager or server administrator sets for an organisation.
+
+    Attributes:
+        work_limit: Heavy operations it may run at once; None follows the server default.
+        work_limit_unlimited: No limit, whatever the server default; `work_limit` is then ignored.
+    """
+
+    work_limit: int | None = Field(default=None, ge=1, le=1000)
+    work_limit_unlimited: bool = False
 
 
 class OrgImportResult(BaseModel):

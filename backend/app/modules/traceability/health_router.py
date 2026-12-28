@@ -52,7 +52,7 @@ from app.modules.traceability.schemas import (
     HealthSettingsOut,
     HealthStaleOut,
 )
-from app.services import reading_terms
+from app.services import heavy_work, reading_terms
 from app.services.client_date import effective_today
 from app.services.lookups import project_or_404
 from app.services.rbac import (
@@ -174,6 +174,8 @@ def get_project_health(
     `snapshot_on_change` finds it stale). Only the record types the caller may read are included."""
     project = project_or_404(db, project_id)
     settings = health.effective_settings(db, project)
+    if not settings.mode.is_snapshot:
+        heavy_work.begin(project.organization_id, "check")
     view = health.build_view(db, project, current_user, settings, today=effective_today())
     db.commit()
     return _view_out(db, project, current_user, settings, view)
@@ -192,6 +194,7 @@ def refresh_project_health(
     settings = health.effective_settings(db, project)
     if not settings.mode.is_snapshot:
         raise HTTPException(status.HTTP_409_CONFLICT, "Governance health is computed on demand for this project; there is no snapshot to refresh.")
+    heavy_work.begin(project.organization_id, "check")
     if health.refresh_snapshot(db, project, actor=current_user) is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "A refresh of this project's governance health is already running.")
     health.record_manual_refresh(db, project, current_user)

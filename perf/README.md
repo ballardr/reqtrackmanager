@@ -336,6 +336,16 @@ flowchart LR
 
 The rules belong to the module that governs records (`ModuleDefinition.perf_policy`), not to this directory.
 
+### Limits and background exports
+
+`--work-limit <n>` sets how many large operations (exports, imports, reports, governance checks) each organisation may run at
+once; the default is none, so runs compare with earlier ones. `run_governance.sh`'s run 11 is repeated with it to see what a
+limit protects: `ONLY=11 perf/run_governance.sh <host-label> --work-limit 2`.
+
+`bundle_export`, `org_bundle_export` and the exporting neighbour ask for an export the way the page does. When it is prepared
+in the background, the request named `(bundle)` is the whole time from asking to the downloaded file, and `(bundle) asked`,
+`waiting`, `file` and `deleted` are its parts.
+
 ## Scenarios
 
 `browse`, `list_unpaged`, `list_filtered`, `search`, `links`, `edit`, `write_steps` (quick mode); `export_csv`, `import_preview`,

@@ -25,7 +25,7 @@ The server administrator role gives no access to what an organisation holds: no 
 | --- | --- |
 | Create an organisation and users in it | For the first user of a new organisation, or any later one |
 | See the organisation directory | Name, logo, state and counts |
-| Set module entitlements and storage limits | |
+| Set module entitlements, storage limits and limits on large operations | |
 | Disable and enable an organisation | |
 | Grant and revoke roles | Without gaining access to the content themselves |
 | Join an organisation as its administrator | Adds only themselves, and is recorded in the audit log. They then act as a visible organisation administrator |
@@ -47,7 +47,7 @@ flowchart LR
 
 | Role | Can | Cannot |
 | --- | --- | --- |
-| **Platform subscription manager** | Create, import, suspend and enable an organisation; see the organisation list; set an organisation's module entitlements | Delete an organisation; join one as its administrator; change any other server setting; read any organisation's records |
+| **Platform subscription manager** | Create, import, suspend and enable an organisation; see the organisation list; set an organisation's module entitlements and its limits on storage and large operations | Delete an organisation; join one as its administrator; change any other server setting; read any organisation's records |
 | **Subscription removal authority** | See the organisation list; permanently delete an organisation and all of its data after typing its name | Create, suspend or change an organisation; read any organisation's records |
 | **Module administrator** | Set the module entitlement policy, the module defaults and each organisation's entitlements | Create or delete an organisation |
 
@@ -70,7 +70,7 @@ The groups are listed in the order above, related ones together. Each group of f
 - **Logo band colour** — a logo that is white on a transparent background is invisible on a light page, so the logo sits on a coloured band. On **Platform branding**, **Logo band colour** sets that band for the sign-in pages, for the header of outgoing email and for reports. A preview shows the band with the current logo, and a warning appears while the colour is light (it never blocks saving: a dark logo suits a light band). The platform or organisation name is drawn on the same band, under the logo, so the two read as one; **Logo band text colour** sets its colour (empty is black or white, whichever reads better on the band, and a second warning appears when the chosen colour is hard to read). **Remove** beside either colour returns to its default, the colour of the application's top bar for the band. An organisation that sets no colour of its own shows the platform colour. Reports are unchanged until a colour is chosen, so an existing dark logo on white paper keeps its appearance.
 - **Server details** — the deployment's logo and the **Footer details**: an optional **Prefix** shown before the company name (for example "Hosted by" or "Managed by", so a person using the service for another organisation does not take the operator for their own company), the company name (which links to the website), the postal address and a company identifier (a label such as ABN and the number). They are printed in the footer of every page and of outgoing email. **Footer position** sets where the footer of the signed-out pages (sign in, sign up and password reset) sits: **After the content**, directly below the sign-in card, or **Bottom of the page**, at the bottom edge of the window. On a window shorter than the page the footer follows the content in both cases. An organisation can choose its own position for its sign-in page. In email, an organisation that has set its own company name shows its own details instead, without the prefix or identifier; an organisation that has not shows these. The logo and the login page background belong to the deployment, not to any organisation, and each has a **Remove** button that returns to the built-in picture.
 - **Public sign-up** — the deployment-wide sign-up mode: disabled (accounts created by an admin or invite only), always on (anyone can create an account, joining no organisation automatically), or restricted to organisations that have opted in by email domain. See [Signing in → Signing up](./signing-in.md#signing-up) for what a user sees on the other side of this setting.
-- **File uploads** — one switch, **Allow file uploads**, that is on by default, and a **Default storage limit** (in MB or GB) for organisations that have no limit of their own; leave it empty for no limit. Only a server administrator changes either. When it is off, no new file is accepted anywhere on the deployment: record and comment attachments, evidence, profile pictures, logos and login backgrounds, shared resources and report pictures. Existing files stay readable and can still be deleted. Every upload control stays visible but unavailable, and a tooltip says that uploads are disabled on this deployment. Reports run in the background still store their output, so reporting keeps working. See [Importing when uploads are disabled](../core-features/zip-export-import.md#importing-when-uploads-are-disabled). An organisation's own switch and limit are set per organisation (see [Organisation storage](#organisation-storage)).
+- **File uploads and limits** — one switch, **Allow file uploads**, that is on by default, and a **Default storage limit** (in MB or GB) for organisations that have no limit of their own; leave it empty for no limit. **Default large operations at once** is the same for exports, imports, reports and other heavy work (see [Limits for each organisation](#limits-for-each-organisation)). Only a server administrator changes them. When it is off, no new file is accepted anywhere on the deployment: record and comment attachments, evidence, profile pictures, logos and login backgrounds, shared resources and report pictures. Existing files stay readable and can still be deleted. Every upload control stays visible but unavailable, and a tooltip says that uploads are disabled on this deployment. Reports run in the background still store their output, so reporting keeps working. See [Importing when uploads are disabled](../core-features/zip-export-import.md#importing-when-uploads-are-disabled). An organisation's own switch and limit are set per organisation (see [Limits for each organisation](#limits-for-each-organisation)).
 - **Email** — send a test message to confirm that outgoing email works.
 - **Messages** — platform-wide announcements (see [below](#messages)).
 - **Policies** — the privacy policy, the data policy and any other policy the deployment publishes (see [below](#policies)).
@@ -78,14 +78,19 @@ The groups are listed in the order above, related ones together. Each group of f
 - **Modules** — which [modules](../modules/overview.md) exist for whom: the default entitlement policy (open or closed), what an organisation gets for a module it has not chosen itself (available, and on for new projects), an **Apply to all organisations** action that writes those defaults into existing organisations (type the word shown to confirm), and a per-organisation list to grant or withdraw a module. A module withdrawn from an organisation disappears from its administrators' and projects' module lists. A fresh install starts with every module available; an upgraded one changes only when you choose.
 - **Report fonts** — the fonts report authors can choose. The four bundled fonts are always offered. A house typeface is added by putting its `.ttf` files in the font directory the deployment mounts (see [Extra report fonts](../installation-deployment/production-deployment.md#extra-report-fonts)) and pressing **Rescan**. For each provided family you can switch **Offered to authors** off (layouts already using it keep working), set the **Name in Word and OpenDocument** and a **Generic fallback** (sans-serif, serif or monospace) for readers who lack the font. The page lists the faces found with each font's licence permission, and every file that was skipped with the reason (for example, a font whose licence forbids embedding). You are responsible for the licence of every font you provide. PDF reports always carry the real font; Word and OpenDocument files name it.
 
-## Organisation storage
+## Limits for each organisation
 
-A server administrator or a **Platform subscription manager** can stop new files for one organisation, or cap how much storage it uses, from **Organisations → ⋮ → Storage**. An organisation's administrators see the limit and their usage but cannot change them.
+A server administrator or a **Platform subscription manager** can stop new files for one organisation, cap how much storage it uses, and limit how many large operations it runs at once, from **Organisations → ⋮ → Limits**. An organisation's administrators see the limits and their usage but cannot change them.
 
 | Setting | Effect |
 | --- | --- |
 | **Allow file uploads** | Off stops every new file for that organisation. Other organisations are unaffected. |
-| **Storage limit** | The most the organisation may use, in MB or GB, counting its files and the stored outputs of its background reports. Empty follows the **Default storage limit**; a limit of 0 accepts no new file. |
+| **Storage limit** | The most the organisation may use, in MB or GB, counting its files and the stored outputs of its background reports and exports. At the limit, uploads, background reports and large exports are refused. Empty follows the **Default storage limit**; a limit of 0 accepts no new file. |
+| **No storage limit** | The organisation may store any amount, even when the server has a default limit. |
+| **Large operations at once** | How many exports, imports, reports, governance health checks and traceability matrices the organisation may run at the same time. Empty follows **Default large operations at once**. |
+| **No limit on large operations** | The organisation may run any number, even when the server has a default limit. |
+
+### Storage
 
 ```mermaid
 flowchart TD
@@ -99,6 +104,24 @@ flowchart TD
 ```
 
 Lowering a limit below current use only stops new files: nothing is deleted, files stay readable and can be deleted, and deleting frees space for the next upload. When an organisation reaches 90% of its limit, its administrators receive one notification and the usage table shows a warning; the notice is sent again only after usage has fallen below 90% and risen back. Importing a bundle whose files do not fit the space left offers **Cancel import** or **Import without files**. These settings belong to the platform operator and are not part of an organisation export.
+
+### Large operations
+
+Organisations on one server share its processors. Without a limit, one that exports continuously slows the pages of the others. Each large operation uses about one processor core while it runs, so a limit of 2 keeps an organisation to about two cores of this work. Ordinary pages and saves are never limited.
+
+```mermaid
+flowchart TD
+    A[Export, import, report, health check or matrix] --> B{Fewer running than the limit?}
+    B -- Yes --> C[Runs]
+    B -- No --> D{Prepared in the background?}
+    D -- Yes --> E[Waits for its turn]
+    D -- No --> F[Waits a few seconds]
+    F -- "A place becomes free" --> C
+    F -- "None becomes free" --> G[Asked to try again shortly]
+    E --> C
+```
+
+A change applies to the next operation, without a restart, and never stops one in progress. The **Limits** dialog shows how many are running, how many files wait in the background and how many requests were refused in the last 24 hours: refusals every day suggest a higher limit. A new installation starts with a default of 2; an upgraded one starts with no limit. The limit counts operations and does not divide processor time or memory exactly. For a guaranteed share, give an organisation a server of its own.
 
 ## Messages
 

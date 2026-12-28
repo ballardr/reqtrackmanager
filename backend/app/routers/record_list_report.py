@@ -23,7 +23,7 @@ from app.database import get_db
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.services import reading_terms
+from app.services import heavy_work, reading_terms
 from app.services.downloads import file_response, filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
@@ -72,6 +72,7 @@ def record_list_report(
         record_type = default_type(types)
     provider = provider_for(db, project, record_type)
     require_view(db, current_user, project, record_type)
+    heavy_work.begin(project.organization_id, "report")
     filters = split_params(provider, request.query_params.multi_items(), also=REPORT_PARAMS)
     organization = db.get(Organization, project.organization_id)
     table = build_table(

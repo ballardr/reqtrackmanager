@@ -272,7 +272,7 @@ def _app_client():
         await asyncio.Event().wait()
 
     patch = pytest.MonkeyPatch()
-    for loop_name in ("run_disk_monitor_loop", "run_storage_health_loop", "run_digest_loop", "run_job_loop"):
+    for loop_name in ("run_disk_monitor_loop", "run_storage_health_loop", "run_digest_loop", "run_job_supervisor"):
         patch.setattr(app_main, loop_name, _idle)
     patch.setattr(app_main, "start_scheduler", lambda: None)
     try:

@@ -211,14 +211,19 @@ export function reportQuery(format: "json" | ReportFileKind, values: ReportRunVa
   return query.toString();
 }
 
-/** One of the caller's background runs of a custom report (`ReportRunOut`). */
+/** One of the caller's background runs: a custom report, a pack or an export (`ReportRunOut`). */
 export interface ReportRun {
   id: string;
+  /** `report`, `report_pack`, `project_export`, `organization_export` or a module's own kind. */
+  kind: string;
+  /** What the file is called in a sentence: "report", "export". */
+  noun: string;
   organization_id: string;
   project_id: string | null;
   scope: "project" | "organization";
   layout_name: string;
-  layout_version: number;
+  /** Empty for a run that has no layout, such as an export. */
+  layout_version: number | null;
   format: string;
   status: ReportRunStatus;
   created_at: string;

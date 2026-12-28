@@ -584,7 +584,7 @@ A step's place in the outline (`2.1`). It is derived, read-only and renumbered w
 
 #### Storage limit
 
-The most storage an organisation may use for its files and stored report outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only; existing files stay readable and deletable. See [Organisation storage](../workflows/server-administration.md#organisation-storage).
+The most storage an organisation may use for its files and stored report and export outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only, including background reports and large exports; existing files stay readable and deletable. See [Limits for each organisation](../workflows/server-administration.md#limits-for-each-organisation).
 
 #### Strategy type
 

@@ -150,6 +150,7 @@ class Options:
         profiling: `none`, `cpu` (py-spy flamegraphs) or `heap` (one worker under memray; one tier).
         policy: The governance policy put in force over the restored dataset (`policies` in `datasets/profiles.yaml`); `none`
             leaves the records ungoverned.
+        work_limit: Large operations (exports, reports) each organisation may run at once; 0 for no limit.
     """
 
     label: str
@@ -187,6 +188,7 @@ class Options:
     scenarios: Optional[list] = None
     profiling: str = "none"
     policy: str = NO_POLICY
+    work_limit: int = 0
 
 
 # --- pure helpers ----------------------------------------------------------------------------------------
@@ -249,6 +251,10 @@ def parse_args(argv: list) -> Options:
         "--policy", default=NO_POLICY,
         help="governance policy put in force over the restored dataset (`policies` in datasets/profiles.yaml; default none), so the same "
              "records are measured with and without one",
+    )
+    parser.add_argument(
+        "--work-limit", type=int, default=0,
+        help="large operations (exports, imports, reports) each organisation may run at once (default 0, no limit)",
     )
     parser.add_argument("--density", default="typical", choices=["sparse", "typical", "dense"])
     parser.add_argument("--seed", type=int, default=1)
@@ -343,6 +349,8 @@ def parse_args(argv: list) -> Options:
         parser.error("--profiling builds the profile image from the working tree; it cannot use --images pull")
     if args.quick and args.full:
         parser.error("choose --quick or --full, not both")
+    if not 0 <= args.work_limit <= 1000:
+        parser.error("--work-limit is a number from 0 (no limit) to 1000")
     if not args.label and not args.cleanup:
         parser.error("a host label is required")
     return Options(
@@ -350,7 +358,7 @@ def parse_args(argv: list) -> Options:
         breadth=args.breadth, density=args.density, seed=args.seed, repeats=args.repeats, workers=1 if args.profiling == "heap" else (None if args.workers == "auto" else int(args.workers)), max_cpus=args.max_cpus,
         max_mem=args.max_mem, dedicated=args.dedicated, allow_heavy=args.allow_heavy or args.dedicated, soak_minutes=args.soak_minutes,
         plan=args.plan, cleanup=args.cleanup, images=args.images, storage=args.storage, keep=args.keep, out=args.out,
-        cache_dir=args.cache_dir, archive=args.archive, watch_url=args.watch_url, max_load_per_core=args.max_load_per_core, capacity_users=capacity_users, capacity_tier=args.capacity_tier, pg_shared_buffers=args.pg_shared_buffers, pg_work_mem=args.pg_work_mem, malloc_arena_max=args.malloc_arena_max, limit_max_requests=args.limit_max_requests, db_pool_size=args.db_pool_size, db_max_overflow=args.db_max_overflow, worker_sweep=worker_sweep, scenarios=args.scenarios.split(",") if args.scenarios else None, profiling=args.profiling, policy=args.policy,
+        cache_dir=args.cache_dir, archive=args.archive, watch_url=args.watch_url, max_load_per_core=args.max_load_per_core, capacity_users=capacity_users, capacity_tier=args.capacity_tier, pg_shared_buffers=args.pg_shared_buffers, pg_work_mem=args.pg_work_mem, malloc_arena_max=args.malloc_arena_max, limit_max_requests=args.limit_max_requests, db_pool_size=args.db_pool_size, db_max_overflow=args.db_max_overflow, worker_sweep=worker_sweep, scenarios=args.scenarios.split(",") if args.scenarios else None, profiling=args.profiling, policy=args.policy, work_limit=args.work_limit,
     )
 
 
@@ -367,6 +375,7 @@ def render_env_file(env: dict) -> str:
 def stack_environment(
     *, caps: resources.Caps, workers: int, backend_image: str, loadgen_image: str, generate: Callable[[], str] = lambda: secrets.token_urlsafe(24),
     profiling: str = "none", db_pool: tuple = (None, None), pg: tuple = (None, None), memory: tuple = (None, None),
+    work_limit: int = 0,
 ) -> dict:
     """The perf stack's environment: fresh throwaway credentials, images, caps and worker count. Nothing is read
     from the operator's environment or any `.env`.
@@ -380,6 +389,7 @@ def stack_environment(
         db_pool: `(DB_POOL_SIZE, DB_MAX_OVERFLOW)`; None leaves the application's default.
         pg: `(shared_buffers, work_mem)` for the database; None leaves PostgreSQL's default.
         memory: `(MALLOC_ARENA_MAX, limit-max-requests)` for the backend; None leaves the default.
+        work_limit: Large operations each organisation may run at once, set by `prepare_run.py`; 0 for no limit.
 
     Returns:
         The variables for the env file; `SECRET_KEYS` names those to mask.
@@ -391,6 +401,7 @@ def stack_environment(
         "STORAGE_SECRET_KEY": storage_secret, "STORAGE_ROOT_PASSWORD": storage_secret, "STORAGE_ACCESS_KEY": "perf",
         "SMTP_HOST": "mail-sink.invalid", "BACKEND_WORKERS": str(workers), "IMAGE_TAG": "perf", "GHCR_IMAGE_PREFIX": GHCR_IMAGE_PREFIX,
         "PERF_USER_PASSWORD": generate(), "PERF_BACKEND_IMAGE": backend_image, "PERF_LOADGEN_IMAGE": loadgen_image,
+        "PERF_WORK_LIMIT": str(work_limit),
     }
     env.update(caps.env())
     for name, value in zip(("DB_POOL_SIZE", "DB_MAX_OVERFLOW"), db_pool):
@@ -548,7 +559,7 @@ class ProfileRun:
             f"  Caps              : {caps.cpus:g} CPUs, {caps.memory_gib:.1f} GiB memory, no swap (backend {caps.per_service['backend']['mem']}, db {caps.per_service['db']['mem']})",
             f"  Host              : {host['arch']}, {host['docker_cores']} cores and {host['docker_ram_gib']} GiB visible to Docker",
             f"  Tiers             : {tier_text}",
-            f"  Dataset           : breadth {self.options.breadth}, link density {self.options.density}, seed {self.options.seed}, policy {self.options.policy}",
+            f"  Dataset           : breadth {self.options.breadth}, link density {self.options.density}, seed {self.options.seed}, policy {self.options.policy}, limit on large operations {self.options.work_limit or 'none'}",
             f"  Scenarios         : {', '.join(self.scenario_names())} x {self.repeats()} repeat(s)",
             f"  Disk              : about {resources.estimate_disk_gib(largest):.1f} GiB (images, database, snapshot in {self.options.cache_dir})",
             f"  Results           : {self.options.out / self.options.label}/<date>-<commit>/",
@@ -1137,7 +1148,7 @@ class ProfileRun:
 
         self.work = Path(tempfile.mkdtemp(prefix=f"{compose.PROJECT}-"))
         self.work.chmod(0o700)
-        self.env = stack_environment(caps=caps, workers=caps.workers, backend_image=backend_image, loadgen_image="reqtrack-perf-loadgen:build", generate=self._generate, profiling=options.profiling, db_pool=(options.db_pool_size, options.db_max_overflow), pg=(options.pg_shared_buffers, options.pg_work_mem), memory=(options.malloc_arena_max, options.limit_max_requests))
+        self.env = stack_environment(caps=caps, workers=caps.workers, backend_image=backend_image, loadgen_image="reqtrack-perf-loadgen:build", generate=self._generate, profiling=options.profiling, db_pool=(options.db_pool_size, options.db_max_overflow), pg=(options.pg_shared_buffers, options.pg_work_mem), memory=(options.malloc_arena_max, options.limit_max_requests), work_limit=options.work_limit)
         env_file = self.work / "perf.env"
         with os.fdopen(os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
             handle.write(render_env_file(self.env))
@@ -1236,7 +1247,7 @@ class ProfileRun:
         run_doc = {
             "schema_version": bundle.RUN_SCHEMA_VERSION, "host_label": self.options.label, "commit": git["commit"],
             "date": started.strftime("%Y-%m-%d"), "mode": self.options.mode, "tiers": tiers, "breadth": self.options.breadth,
-            "density": self.options.density, "seed": self.options.seed, "policy": self.options.policy, "profiles_version": self.summary["version"], "scenarios": names,
+            "density": self.options.density, "seed": self.options.seed, "policy": self.options.policy, "work_limit": self.options.work_limit, "profiles_version": self.summary["version"], "scenarios": names,
             "repeats": self.repeats(), "workers": caps.workers, "workers_auto": caps.workers_auto, "image_source": image_source, "caps": caps.as_dict(),
             "shared_host": not self.options.dedicated, "non_publishable": bool(reasons), "non_publishable_reasons": reasons,
             "aborted": self.aborted, "snapshot_used": [d["snapshot_used"] for d in details],

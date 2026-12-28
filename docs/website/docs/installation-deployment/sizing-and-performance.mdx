@@ -71,7 +71,7 @@ flowchart TD
     C --> E["Active people at once →<br/>workers from the capacity table"]
     D --> E
     E --> F["Host RAM = backend + database + storage limits<br/>+ 1 GiB for the system"]
-    F --> G["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 2)<br/>must stay under max_connections"]
+    F --> G["Workers × (DB_POOL_SIZE + DB_MAX_OVERFLOW + 4) + 3<br/>must stay under max_connections"]
 ```
 
 Throughput is **CPU-bound**: a worker is about one core of Python. On a 16-core Linux server giving the stack six cores for the API and three for the database, with projects of up to 1,000 requirements:

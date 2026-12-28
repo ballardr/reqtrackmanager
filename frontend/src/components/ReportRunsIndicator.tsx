@@ -2,7 +2,7 @@
  * Module: components/ReportRunsIndicator
  *
  * A clock with a count beside the notification bell in the top bar, shown while the person has background reports
- * waiting or being prepared. Its popover lists them (name, format, state, when asked) and nothing else: no download,
+ * or exports waiting or being prepared. Its popover lists them (name, format, state, when asked) and nothing else: no download,
  * no delete and no history. A finished report is announced by a notification, which opens it (`ReportRunDialog`).
  *
  * Design decisions: it is the live count of the person's own in-progress runs, not a pinned notification, so it needs

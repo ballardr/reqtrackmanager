@@ -10,14 +10,14 @@ Responsibilities:
 - `apply`: imports that file through the preview and apply routes the screens use.
 
 Design decisions:
-- The rules are the ones of `seed_policy.product_policy_file`, so what is measured is the policy people see demonstrated.
+- The rules are the ones of `product_policy.product_policy_file`, so what is measured is the policy people see demonstrated.
 - The generated rules ask for a link between two record types, cycling through the types so every governed type carries more
   rules. Their level is Warning or Informational and they refuse no link, so the writes that succeed without them succeed
   with them. One in ten also blocks the approval of an Architecture decision and asks for a link the drawn policy asks for
   too, so a status change is checked against more rules and not refused for another reason.
 - A refusal stops the run: figures taken with half a policy would be read as the whole policy's.
 
-Dependencies: `seed_policy`; `services.perf_dataset.policies` for the API it is given.
+Dependencies: `product_policy`; `services.perf_dataset.policies` for the API it is given.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from app.modules.traceability.seed_policy import PRODUCT, PRODUCT_REQUIREMENT, product_policy_file
+from app.modules.traceability.product_policy import PRODUCT, PRODUCT_REQUIREMENT, product_policy_file
 from app.services.perf_dataset.policies import OrgApi, PolicyError, PolicyRequest
 
 RULES_SECTION = "traceability:traceability_rules"
