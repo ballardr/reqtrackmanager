@@ -104,11 +104,10 @@ def type_coverage(
         with_rules: Whether traceability rules are in effect for the project.
     """
     ids = [s.id for s in record_summaries.list_summaries(db, project.id, artefact_type) if not summary_is_dropped(artefact_type, s)]
+    # The rules read every link of the records they judge, which then also answers which records have none.
+    judged = _rules_coverage(db, project, artefact_type, ids, viewer_id) if with_rules else None
     orphans = len(record_lists.orphans(db, project.id, artefact_type, ids)) if ids else 0
-    return TypeCoverage(
-        artefact_type, len(ids), orphans,
-        _rules_coverage(db, project, artefact_type, ids, viewer_id) if with_rules else None,
-    )
+    return TypeCoverage(artefact_type, len(ids), orphans, judged)
 
 
 def _rules_coverage(

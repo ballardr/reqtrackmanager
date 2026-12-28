@@ -21,6 +21,7 @@ Design decisions:
 - The rule, its level, its scope, its exceptions and the way links are counted are those of the status views and baseline
   checks (`status.record_statuses`), so the answer at link time and the answer at approval cannot differ. The option is only
   an extra switch on whether the answer also blocks the link.
+- A rule whose requirements all lack a maximum is not evaluated: it could not refuse, and the evaluation runs twice per link.
 - Each project judges the ends it holds with its own rules; a link into a related project counts only where the project
   counts links across nesting (`cross_project`), as the status views do.
 - The refusal names the rule and the requirement and carries the records the maximum is counted against; the gate names only
@@ -37,13 +38,14 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 
-from sqlalchemy import or_, select
+from sqlalchemy import cast, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.orm import Session, aliased
 
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import BlockingRecord, LinkGuard, LinkRefusal, ProposedLink
-from app.modules.traceability import rules
+from app.modules.traceability import rule_tree, rules
 from app.modules.traceability.enums import EnforcementPoint, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.status import record_statuses
@@ -67,8 +69,16 @@ class _Snapshot:
 
 
 def _refusing(entry: rules.EffectiveRule) -> bool:
-    """Whether a rule in effect may refuse a link: enabled, not hidden, Blocking and with the option on."""
-    return entry.active and entry.rule.refuse_link and entry.rule.level == RuleLevel.REQUIRED.value
+    """Whether a rule in effect may refuse a link: enabled, not hidden, Blocking, with the option on and with a requirement
+    that has a maximum (a link can only add to a count, so a rule of minimums never refuses one)."""
+    if not (entry.active and entry.rule.refuse_link and entry.rule.level == RuleLevel.REQUIRED.value):
+        return False
+    trees = rules.parsed(entry.rule)
+    return trees is not None and any(leaf.maximum is not None for _path, leaf in rule_tree.leaves(trees[1]))
+
+
+#: Matches a stored requirement tree that holds a requirement with a maximum, at any depth.
+_HAS_MAXIMUM = "$.**.max ? (@ != null)"
 
 
 @registry.lookup_memo
@@ -84,7 +94,8 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
         scope: `link` asks about a link being made; any other scope is answered `True`.
 
     Returns:
-        `False` when no enabled Blocking rule of the organisation has the option on; `True` otherwise.
+        `False` when no enabled Blocking rule of the organisation has the option on and a requirement with a maximum; `True`
+        otherwise.
     """
     if scope != "link":
         return True
@@ -98,6 +109,7 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
             GovernanceTraceabilityRule.refuse_link.is_(True),
             GovernanceTraceabilityRule.enabled.is_(True),
             GovernanceTraceabilityRule.level == RuleLevel.REQUIRED.value,
+            func.jsonb_path_exists(GovernanceTraceabilityRule.requires, cast(_HAS_MAXIMUM, JSONPATH)),
             or_(GovernanceProfile.organization_id == organization_id, owner.organization_id == organization_id),
         )
     )

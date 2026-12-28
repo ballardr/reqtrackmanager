@@ -36,13 +36,22 @@ from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
+from app.modules.registry import scoped_memo
 from app.services import link_review
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.link_types import ensure_org_link_type
-from app.services.relationships import create_link
+from app.services.relationships import BUNDLE_LINK_COLUMNS, create_link
 
 REQUIREMENT_END = "requirement"
+
+
+@scoped_memo
+def _requirement_codes(db: Session, project_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """`{requirement id: code}` of the project, read once for all the modules of one export."""
+    return dict(db.execute(  # query-order-ok: fills a mapping
+        select(Requirement.id, Requirement.unique_code).where(Requirement.project_id == project_id)
+    ).tuples().all())
 
 
 def export_artefact_links(
@@ -70,11 +79,10 @@ def export_artefact_links(
         clauses.append((ArtefactLink.target_type == artefact_type) & (ArtefactLink.target_id.in_(ids)))
     if not clauses:
         return []
-    requirement_codes = {
-        r.id: r.unique_code for r in db.scalars(select(Requirement).where(Requirement.project_id == project.id))
-    }
-    links = db.scalars(
-        select(ArtefactLink).where(or_(*clauses), ArtefactLink.source_project_id.is_(None)).order_by(ArtefactLink.created_at)
+    requirement_codes = _requirement_codes(db, project.id)
+    links = db.execute(
+        select(*BUNDLE_LINK_COLUMNS).where(or_(*clauses), ArtefactLink.source_project_id.is_(None))
+        .order_by(ArtefactLink.created_at, ArtefactLink.id)
     ).all()
     link_types = {
         t.id: t for t in db.scalars(

@@ -17,6 +17,7 @@ Registered contributions:
   review schedule and health figure (`exception_governance`), its dataset generator (`exception_perf`), its requester and
   approver as principal references, its notification types and its bundle entries (`exception_bundle`). It takes no links
   (`not_linkable`).
+- The policy a generated performance dataset is measured under (`perf_policy`).
 - Traceability matrices (`matrices`, `matrix_view`, `matrix_router`), in the `traceability_matrices` part and
   independent of rules: saved and ad hoc matrices generated from the links, with files, coverage (`coverage`), and on
   every record type's lists the link columns and the **Orphans only** filter (`record_lists`:
@@ -79,6 +80,7 @@ from app.modules.registry import (
     ModuleScheduledJob,
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
+    PerfPolicy,
     PrincipalReference,
     RecordCopier,
     SeedHook,
@@ -110,6 +112,7 @@ from app.modules.traceability import (
     link_review_health,
     link_review_policy,
     matrices,
+    perf_policy,
     policy_wording,
     profiles,
     record_lists,
@@ -475,6 +478,7 @@ MODULE_DEFINITION = ModuleDefinition(
     perf_generators={
         EXCEPTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=exception_perf.generate_exceptions, order=140),
     },
+    perf_policy=PerfPolicy(prepare=perf_policy.prepare, apply=perf_policy.apply),
     lifecycles=exception_governance.LIFECYCLES,
     approved_change={"traceability_exception": "in_place"},
     review_adapters=exception_governance.REVIEW_ADAPTERS,

@@ -42,6 +42,7 @@ from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import component_stages, engagement, record_extensions
 from app.services import tags as tag_service
 from app.services.artefact_changes import notify_artefact_changed, requirement_content_changed
+from app.services.current_versions import primed_current_version
 from app.services.custom_fields import validate_custom_field_values
 from app.services.external_reference_surfaces import reference_clause
 from app.services.list_sort import apply_direction, code_order_columns, instant, text_order_column
@@ -65,6 +66,9 @@ LOCKED_STATUSES = {RequirementStatus.APPROVED, RequirementStatus.WITHDRAWN, Requ
 
 def get_current_version(db: Session, requirement_id: UUID) -> RequirementVersion:
     """Returns the current (valid_to IS NULL) version row for a requirement."""
+    primed = primed_current_version(RequirementVersion, requirement_id)
+    if primed is not None:
+        return primed
     version = db.scalar(
         select(RequirementVersion).where(
             RequirementVersion.requirement_id == requirement_id, RequirementVersion.valid_to.is_(None)

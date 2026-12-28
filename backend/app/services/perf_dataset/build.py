@@ -297,6 +297,7 @@ def generate_dataset(
             project_entries.append(
                 {
                     "id": project.id,
+                    "code": project.code,
                     "organization_id": org.id,
                     "parent_id": project.parent_id,
                     "depth": project.depth,

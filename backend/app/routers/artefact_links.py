@@ -184,8 +184,8 @@ def list_artefact_link_types(
         related_project_or_404(db, project, current_user.id, other_project_id)
         if other_project_id is not None and other_project_id != project.id else None
     )
-    ensure_org_seeds(db, project.organization_id)
-    db.commit()
+    if ensure_org_seeds(db, project.organization_id):
+        db.commit()
     options = usable_options(db, project, artefact_type, other_type, other_project)
     creatable = creatable_record_types(db, current_user, project, {t for option in options for t in option.other_types})
     return [

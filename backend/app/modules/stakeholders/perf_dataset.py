@@ -10,7 +10,9 @@ Design decisions:
   sequence counter are written; links the application reads by name (participants, represents, has need)
   use that link type so "last engaged", represented personas and a need's holders have data.
 - Project-scoped records only: an organisation-scoped persona, stakeholder or group belongs to no one
-  project, so a per-project dataset omits it.
+  project, so a per-project dataset omits it. Some engagements cover the personas the organisation owns, or aim at its
+  groups, when what prepared the dataset created any.
+- A share of the engagements are dated years after the generated history, so they are still planned whenever a run is made.
 - Findings are spread over the project's engagements, a few engagements holding many.
 
 Dependencies: `perf_dataset.records`, this module's models and enums, `services.scoring`.
@@ -21,7 +23,10 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import select
+
 from app.modules.stakeholders.engagements import (
+    AUDIENCE_FORWARD,
     COVERS_FORWARD,
     ENGAGEMENT_ARTEFACT_TYPE,
     ENGAGEMENT_CODE_PREFIX,
@@ -82,6 +87,8 @@ from app.services.perf_dataset.records import (
 )
 from app.services.scoring import list_levels
 
+#: The share of engagements still to take place, and how far ahead of the generated history they are dated.
+_PLANNED_SHARE, _PLANNED_DAYS = 0.1, 3650
 _LIFECYCLE_MIX = (("draft", 0.2), ("active", 0.7), ("withdrawn", 0.1))
 
 
@@ -188,7 +195,7 @@ def generate_stakeholders(ctx: PerfProjectContext) -> dict[str, int]:
         ctx, artefact_type=STAKEHOLDER_ARTEFACT_TYPE, prefix=STAKEHOLDER_CODE_PREFIX, identity=Stakeholder,
         version_model=StakeholderVersion, fk="stakeholder_id",
         status_enum=StakeholderStatus, project_scope=True, content=content,
-        partners=[Partner(PERSONA_ARTEFACT_TYPE, 0.5, forward_name=REPRESENTS_FORWARD), ("requirement", 0.5)],
+        partners=[Partner(PERSONA_ARTEFACT_TYPE, 0.4, forward_name=REPRESENTS_FORWARD), ("requirement", 0.3), ("decision", 0.3)],
     )
 
 
@@ -266,7 +273,8 @@ def generate_engagements(ctx: PerfProjectContext) -> dict[str, int]:
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         title = textgen.title(rng)
         record_id = batch.new_id()
-        held = (created + timedelta(days=rng.randint(0, 14))).date()
+        planned = rng.random() < _PLANNED_SHARE
+        held = (created + timedelta(days=rng.randint(0, 14) + (_PLANNED_DAYS if planned else 0))).date()
         batch.add(
             {"id": record_id, "title": title, "channel": rng.choice(list(EngagementChannel)), "engagement_date": held,
              "purpose": textgen.sentences(rng, 1), "summary": textgen.paragraphs(rng, empty_chance=0.2, short_max=3),
@@ -288,7 +296,29 @@ def generate_engagements(ctx: PerfProjectContext) -> dict[str, int]:
         [Partner(STAKEHOLDER_ARTEFACT_TYPE, 0.6, forward_name=PARTICIPANT_FORWARD),
          Partner(PERSONA_ARTEFACT_TYPE, 0.2, forward_name=COVERS_FORWARD), ("requirement", 0.2)],
     )
+    link_to_earlier(ctx, batch, [Partner("decision", 1, record_is_target=True)], degree_scale=0.3)
+    _reach_organisation_people(ctx, batch)
     return _delta(ctx, start)
+
+
+def _reach_organisation_people(ctx: PerfProjectContext, batch: RecordBatch) -> None:
+    """Has a share of the engagements cover the organisation's own personas or aim at its own groups, where it has any, as
+    an organisation that names the people to consult across its projects does."""
+    personas = ctx.db.scalars(
+        select(Persona.id).where(Persona.organization_id == ctx.organization_uuid, Persona.project_id.is_(None)).order_by(Persona.id)
+    ).all()
+    groups = ctx.db.scalars(
+        select(StakeholderGroup.id)
+        .where(StakeholderGroup.organization_id == ctx.organization_uuid, StakeholderGroup.project_id.is_(None))
+        .order_by(StakeholderGroup.id)
+    ).all()
+    partners = [
+        Partner(artefact_type, 0.5, forward_name=forward, targets=tuple(ids), plant_hub=False)
+        for artefact_type, forward, ids in (
+            (PERSONA_ARTEFACT_TYPE, COVERS_FORWARD, personas), (GROUP_ARTEFACT_TYPE, AUDIENCE_FORWARD, groups),
+        ) if ids
+    ]
+    link_to_earlier(ctx, batch, partners, degree_scale=0.1)
 
 
 def generate_findings(ctx: PerfProjectContext) -> dict[str, int]:

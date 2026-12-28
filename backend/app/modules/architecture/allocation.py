@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
 
 from app.models.placement import ArtefactPlacement
@@ -125,15 +125,18 @@ def allocation_link_type(db: Session, project: Project) -> RequirementLinkTypeDe
     return None
 
 
-def _live_elements(db: Session, project: Project, element_ids: set[uuid.UUID] | None = None) -> dict[uuid.UUID, ArchitectureElement]:
-    """The project's own elements that can be allocated to: not archived and not retired."""
-    query = select(ArchitectureElement).where(
+def _live(project: Project) -> tuple[ColumnElement[bool], ...]:
+    """The conditions of an element of the project that can be allocated to: not archived and not retired."""
+    return (
         ArchitectureElement.project_id == project.id, live_flat(ELEMENT_ARTEFACT_TYPE, ArchitectureElement.status),
         ArchitectureElement.status.not_in(INACTIVE_STATUSES),
     )
-    if element_ids is not None:
-        query = query.where(ArchitectureElement.id.in_(element_ids))
-    return {e.id: e for e in db.scalars(query)}
+
+
+def _live_elements(db: Session, project: Project, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, ArchitectureElement]:
+    """Those of the elements that are the project's own and can be allocated to."""
+    # query-order-ok: fills a mapping by id
+    return {e.id: e for e in db.scalars(select(ArchitectureElement).where(*_live(project), ArchitectureElement.id.in_(element_ids)))}
 
 
 def _requirement_refs(db: Session, requirement_ids: set[uuid.UUID]) -> dict[uuid.UUID, RequirementRef]:
@@ -148,10 +151,16 @@ def _requirement_refs(db: Session, requirement_ids: set[uuid.UUID]) -> dict[uuid
     }
 
 
-def _element_ref(element: ArchitectureElement) -> ElementRef:
-    return ElementRef(
-        element.id, element.unique_code, element.name, element.status, element.project_id, element.organization_id,
-    )
+def _element_refs(db: Session, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, ElementRef]:
+    """Element references, from the columns they show only."""
+    if not element_ids:
+        return {}
+    # query-order-ok: fills a mapping by id
+    rows = db.execute(select(
+        ArchitectureElement.id, ArchitectureElement.unique_code, ArchitectureElement.name, ArchitectureElement.status,
+        ArchitectureElement.project_id, ArchitectureElement.organization_id,
+    ).where(ArchitectureElement.id.in_(element_ids))).tuples()
+    return {row[0]: ElementRef(*row) for row in rows}
 
 
 def dismissal_applies(dismissed_at: datetime, placed_at: list[datetime]) -> bool:
@@ -170,19 +179,33 @@ def dismissal_applies(dismissed_at: datetime, placed_at: list[datetime]) -> bool
     return bool(placed_at) and min(placed_at) <= dismissed_at
 
 
-def _placed_in(db: Session, project: Project, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, dict[uuid.UUID, list[datetime]]]:
-    """`{element id: {component id: placement times}}` for the elements, in one statement."""
-    found: dict[uuid.UUID, dict[uuid.UUID, list[datetime]]] = {}
-    if not element_ids:
-        return found
-    # query-order-ok: the placement times of one component are only compared by their minimum
-    for element_id, component_id, created_at in db.execute(
-        select(ArtefactPlacement.artefact_id, ArtefactPlacement.component_id, ArtefactPlacement.created_at).where(
-            ArtefactPlacement.project_id == project.id, ArtefactPlacement.artefact_type == ELEMENT_ARTEFACT_TYPE,
-            ArtefactPlacement.artefact_id.in_(element_ids),
+def _placed_in(
+    db: Session, project: Project, *, requirement_id: uuid.UUID | None = None, element_id: uuid.UUID | None = None,
+) -> dict[uuid.UUID, dict[uuid.UUID, list[datetime]]]:
+    """`{element id: {component id: placement times}}` of the project's elements that can be allocated to, in one statement
+    that reads no element's content.
+
+    Args:
+        db: Active session (read only).
+        project: The project.
+        requirement_id: Only placements in this requirement's component.
+        element_id: Only this element's placements.
+    """
+    query = select(ArtefactPlacement.artefact_id, ArtefactPlacement.component_id, ArtefactPlacement.created_at).join(
+        ArchitectureElement, ArchitectureElement.id == ArtefactPlacement.artefact_id,
+    ).where(
+        ArtefactPlacement.project_id == project.id, ArtefactPlacement.artefact_type == ELEMENT_ARTEFACT_TYPE, *_live(project),
+    )
+    if element_id is not None:
+        query = query.where(ArtefactPlacement.artefact_id == element_id)
+    if requirement_id is not None:
+        query = query.where(
+            ArtefactPlacement.component_id == select(Requirement.component_id).where(Requirement.id == requirement_id).scalar_subquery()
         )
-    ).tuples():
-        found.setdefault(element_id, {}).setdefault(component_id, []).append(created_at)
+    found: dict[uuid.UUID, dict[uuid.UUID, list[datetime]]] = {}
+    # query-order-ok: the placement times of one component are only compared by their minimum
+    for placed_id, component_id, created_at in db.execute(query).tuples():
+        found.setdefault(placed_id, {}).setdefault(component_id, []).append(created_at)
     return found
 
 
@@ -215,8 +238,7 @@ def _candidates(
     Returns the pairs (live elements, requirements not archived) and the placement times they came from. With neither
     argument every pair of the project is returned, which only the coverage count asks for.
     """
-    elements = _live_elements(db, project, {element_id} if element_id else None)
-    placed = _placed_in(db, project, set(elements))
+    placed = _placed_in(db, project, requirement_id=requirement_id, element_id=element_id)
     by_component: dict[uuid.UUID, list[uuid.UUID]] = {}
     for eid, components in placed.items():
         for component_id in components:
@@ -273,10 +295,7 @@ def _pairs_out(
 ) -> list[Pair]:
     """The pairs with their requirement and element named, in requirement then element code order."""
     requirements = _requirement_refs(db, {p[0] for p in pairs})
-    elements = {
-        e.id: _element_ref(e)
-        for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_({p[1] for p in pairs})))
-    } if pairs else {}
+    elements = _element_refs(db, {p[1] for p in pairs})
     out = [
         Pair(requirements[r], elements[e], (links or {}).get((r, e)))
         for r, e in pairs if r in requirements and e in elements
@@ -463,19 +482,18 @@ def coverage_gaps(db: Session, project: Project) -> CoverageGaps:
     requirement_ids = set(db.scalars(select(Requirement.id).where(
         Requirement.project_id == project.id, live_requirement()
     )))
-    elements = _live_elements(db, project)
-    links = _linked(db, requirement_ids, set(elements))
+    element_ids = set(db.scalars(select(ArchitectureElement.id).where(*_live(project))))  # query-order-ok: a set
+    links = _linked(db, requirement_ids, element_ids)
     pairs, placed = _candidates(db, project)
     suggested, _ = _split(db, project, pairs, placed)
     open_requirements = requirement_ids - {r for r, _ in links}
-    allocated_elements = {e for _, e in links}
     refs = _requirement_refs(db, open_requirements)
     return CoverageGaps(
         requirements=len(requirement_ids),
         unallocated_requirements=sorted(refs.values(), key=lambda r: r.unique_code),
-        elements=len(elements),
+        elements=len(element_ids),
         unallocated_elements=sorted(
-            (_element_ref(e) for i, e in elements.items() if i not in allocated_elements), key=lambda e: e.unique_code,
+            _element_refs(db, element_ids - {e for _, e in links}).values(), key=lambda e: e.unique_code,
         ),
         suggestions=_pairs_out(db, project, suggested),
     )

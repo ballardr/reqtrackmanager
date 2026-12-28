@@ -144,8 +144,8 @@ def list_project_link_types(
     organisation locks customisation only the organisation-wide types appear.
     """
     project = _project_or_404(db, project_id)
-    ensure_org_seeds(db, project.organization_id)
-    db.commit()
+    if ensure_org_seeds(db, project.organization_id):
+        db.commit()
     return ProjectLinkTypesOut(
         locked=is_customisation_locked(db, project.organization_id),
         items=[_to_out(db, current_user, project, s) for s in resolve_link_type_scope(db, project)],

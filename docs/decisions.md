@@ -28567,3 +28567,47 @@ The policy the user drew is the governance profile **Product traceability**: ele
   - `seed_e2e_dataset.py` is unchanged: no specification needs the policy.
 - **An existing demonstration organisation is not changed:** the seed script leaves one it finds alone. Seed a new database, or import the file under Organisation administration, to see the profile there.
 - **Security:** no route, permission or stored value was added; the import runs with an organisation administrator's rights.
+
+## Platform review, December 2026 (second review): Phase 21y, performance with the drawn traceability policy in force (2026-12-28)
+
+Every scenario was run with no policy, with the 11-rule Product traceability policy and with that policy grown to 100 rules, before and after the fixes. The figures, with each budget, are in `docs/performance.md` ("A governance policy in force, and two organisations on one server"); findings F39 and F40, open items O29 to O31.
+
+- **User.**
+  - Measured on the developer Mac with the review stack stopped, then on the Linux server for comparison (`perf/run_governance.sh linux-server --dedicated`; not run yet).
+  - The large case is the drawn policy grown to 100 rules.
+  - Both reaches are measured (every project, and three in ten), and two organisations on one server, to show what hosting several would cost.
+- **Agent.**
+  - The policy is imported through the product after a dataset is restored, so runs with and without it read the same records. The rules come from the module through `ModuleDefinition.perf_policy`; core names no module.
+  - A link is refused only by a rule that sets a maximum, so only those rules are weighed when a link is made. A rule with a minimum can only be helped by a link.
+  - A bundle's JSON is written with one record to a line, not indented. It is the same JSON and imports the same way.
+  - Budgets are unchanged. The one new class is the policy file, judged like the other files (30 s); it takes 1.3 s for 100 rules. Results over budget are recorded as open items, not relabelled.
+  - The performance pages of the documentation website are reviewed in Phase 22.
+
+| Result (median) | Before | After | Budget |
+|---|---|---|---|
+| Health with every check, 1,000 / 5,000 requirements, 11 rules | 3.6 s / 24 s | 1.3 s / 8.4 s | 1 s to 1,000: **over** (O30) |
+| Orphan filter, 1,000 / 5,000 requirements, 11 rules | 1.4 s / 5.6 s | 0.24 s / 1.2 s | 1 s to 1,000: met |
+| Statements to make a link under the policy | 104 to 112 | 48 | ceiling 50 |
+| Project export, 1,000 / 5,000 requirements | 30 s / 105 s with failures | 15 s / 66 s, no failure | 30 s: met / **over** (O29) |
+| Other organisation idle / busy / exporting | - | 121 / 189 / 778 ms | none set (O31) |
+
+- **Agreed after the results (User, 2026-12-28), to be built:**
+  - Project and organisation exports are prepared in the background and the person is notified (O29).
+  - Each organisation's heavy work is limited. A server administrator sets the limit while the server runs, as a server default and per organisation, in the way storage limits work (O31).
+- **What the policy costs after the fixes:** 25 to 140 ms on an approval or a status change, nothing measurable on a link or an export, and nothing measurable between 11 and 100 rules.
+- **Tried and not kept:** SQLAlchemy 2.0.58 has no compiled wheel for Python 3.15, so the image runs its pure Python build. A compiled build was tested in the image: the same export took 13.9 s without it and 14.1 s with it, so the Dockerfile is unchanged.
+- **Found on the way and fixed:**
+  - `backend/.dockerignore` left out neither `data/` nor the type-checker and linter caches, so locally built images carried about 170 MB of a developer's files, including uploaded ones. Images built from a clean checkout were not affected.
+  - The existing export guard created records with no links between them, so it could not see F40. The new one exports a linked project at two sizes and was seen to fail without the fix.
+  - Four write ceilings were lowered to what now runs.
+
+### Security review of Phase 21y (identify, verify, remediate; Agent)
+
+| Identified | Verified | Outcome |
+|---|---|---|
+| A link that breaks a rule is let through because fewer rules are weighed | A leaf can only be exceeded by its maximum; a rule with a maximum still refuses, one without never did (`test_traceability_link_refusal.py`) | No control weakened |
+| More kept lookups give a stale permission or project | The kept lookups are dropped on a commit, a row lock and a write to their table, as before; the change only stops a column name being read as a table | Tested in `test_lookup_cache.py` |
+| Reading far ends together exports another project's or organisation's record | The per-record checks (project, module switched on) still run on each record; what the project cannot see is not held | Built this way; bundle round-trip tests pass |
+| One organisation reads another's project under load | Every request for the other organisation's project was refused in run 11 | No change needed |
+| One organisation slows another | Measured: 6.4 times slower beside continuous exports | Open (O31) |
+| Results identify a person or host | `perf/scrub_check.py` passes for every bundle; the results are not committed | No change needed |

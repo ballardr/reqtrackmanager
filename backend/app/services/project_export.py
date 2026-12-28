@@ -364,9 +364,14 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
 
     requirement_reviews = list(db.scalars(select(RequirementReview).where(RequirementReview.requirement_id.in_(req_ids))
         .order_by(RequirementReview.reviewed_at, RequirementReview.id)) if req_ids else [])
-    audit_events = list(
-        db.scalars(select(AuditEvent).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at)).all()
-    )
+    # The history is the longest section: read as plain columns, which costs far less than a
+    # mapped object for each event.
+    audit_events = db.execute(
+        select(
+            AuditEvent.entity_type, AuditEvent.entity_id, AuditEvent.action, AuditEvent.actor_id, AuditEvent.detail,
+            AuditEvent.created_at,
+        ).where(AuditEvent.project_id == project.id).order_by(AuditEvent.created_at, AuditEvent.id)
+    ).all()
 
     # A single deployment-wide user lookup for every *_id field encountered
     # above, rather than N+1 queries per row.

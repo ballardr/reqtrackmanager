@@ -24,6 +24,7 @@ Dependencies: `services.relationships`, `modules.registry`, core `Requirement`.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -31,7 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
-from app.models.requirement import Requirement
+from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import (
@@ -40,6 +41,7 @@ from app.modules.registry import (
     get_artefact_summary,
     has_artefact_summary_provider,
     list_artefact_summaries,
+    prime_artefact_summaries,
     scoped_memo,
 )
 from app.modules.stakeholders.engagements import (
@@ -67,6 +69,7 @@ from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     get_or_create_link_type,
 )
+from app.services.current_versions import prime_current_versions, prime_records
 from app.services.relationships import create_link, delete_link, get_all_links, get_link_between
 from app.services.requirements import get_current_version as get_current_requirement_version
 
@@ -173,6 +176,28 @@ def list_targets(db: Session, project: Project, target_type: str) -> list[Artefa
         ).all()
         return [_requirement_summary(db, r) for r in rows]
     return list_artefact_summaries(db, project.id, target_type)
+
+
+def prime_targets(db: Session, project: Project, holder_type: str, holder_ids: Sequence[uuid.UUID]) -> None:
+    """Reads the records many holders link to, one statement or two per type, for `resolve_target` to answer from.
+
+    Args:
+        db: Active session (read only), inside `memoize_module_state()`; elsewhere this has no lasting effect.
+        project: The project being exported.
+        holder_type: The holders' artefact type; their links are read already (`prime_links`).
+        holder_ids: The holders.
+    """
+    targets: dict[str, set[uuid.UUID]] = {}
+    for holder_id in holder_ids:
+        for link in get_all_links(db, holder_type, holder_id):
+            if link.source_id == holder_id and link.source_type == holder_type:
+                targets.setdefault(link.target_type, set()).add(link.target_id)
+    for target_type, ids in sorted(targets.items()):
+        if target_type == REQUIREMENT_TARGET:
+            prime_records(db, Requirement, ids)
+            prime_current_versions(db, RequirementVersion, "requirement_id", sorted(ids))
+        else:
+            prime_artefact_summaries(db, project, target_type, ids)
 
 
 @scoped_memo

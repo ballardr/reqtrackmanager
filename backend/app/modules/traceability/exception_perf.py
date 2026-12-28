@@ -50,7 +50,11 @@ def _rule(ctx: PerfProjectContext, batch: RecordBatch) -> GovernanceTraceability
         sort_order=0, applies_when=None, requires=requires, schema_version=rule_tree.SCHEMA_VERSION, refuse_link=False,
         created_at=ANCHOR, updated_at=ANCHOR,
     )
-    columns = {c.name: getattr(rule, c.name) for c in GovernanceTraceabilityRule.__table__.columns}
+    # A column with a default that is not set here is left out, so the insert takes the default.
+    columns = {
+        c.name: value for c in GovernanceTraceabilityRule.__table__.columns
+        if (value := getattr(rule, c.name)) is not None or c.nullable
+    }
     ctx.add_count(GovernanceTraceabilityRule.__tablename__, insert_rows(ctx.db, GovernanceTraceabilityRule, [columns]))
     return rule
 

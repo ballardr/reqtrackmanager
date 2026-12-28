@@ -99,6 +99,25 @@ def test_each_part_is_what_its_own_route_answers_and_the_whole_costs_less(client
     assert combined < separate * share, f"{combined} statements together, {separate} apart"
 
 
+def test_a_combined_read_that_creates_nothing_does_not_commit(client, world):
+    """A commit expires everything the parts have loaded, so each later part would read it again."""
+    paths = (_panels(world), "/api/v1/me/page-shell", f"/api/v1/projects/{world['project']}/page-shell")
+    for path in paths:
+        assert client.get(path, headers=world["headers"]).status_code == 200  # the first read may create shipped types
+    commits: list[str] = []
+
+    def committed(_connection) -> None:
+        commits.append(path)
+
+    event.listen(engine, "commit", committed)
+    try:
+        for path in paths:
+            assert client.get(path, headers=world["headers"]).status_code == 200
+    finally:
+        event.remove(engine, "commit", committed)
+    assert commits == []
+
+
 def test_the_project_shell_carries_the_project_and_its_organisation(client, world):
     parts = _parts(client.get(f"/api/v1/projects/{world['project']}/page-shell", headers=world["headers"]))
     assert parts[f"/api/v1/projects/{world['project']}"]["body"]["id"] == world["project"]

@@ -23,6 +23,7 @@ Design decisions:
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, Literal
@@ -64,7 +65,7 @@ from app.modules.stakeholders.models import (
 from app.modules.stakeholders.scoring import INFLUENCE_AXIS_KEY, INTEREST_AXIS_KEY, STAKEHOLDER_SCORING_SCHEME_KEY
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
-from app.services.current_versions import current_versions, primed_current_version
+from app.services.current_versions import current_versions, prime_current_versions, prime_records, primed_current_version
 from app.services.ended_filter import live_versioned
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
@@ -920,6 +921,37 @@ def add_represents_link(
         db, source_type=STAKEHOLDER_ARTEFACT_TYPE, source_id=stakeholder.id, target_type=PERSONA_ARTEFACT_TYPE,
         target_id=persona.id, link_type_id=link_type.id, created_by=actor.id, project_id=project_id,
     )
+
+
+def prime_linked_people(db: Session, artefact_type: str, record_ids: Iterable[uuid.UUID]) -> None:
+    """Reads the Stakeholders and Personas at the far end of the records' links, with their current versions, for the
+    per-record helpers of an export to answer from.
+
+    Args:
+        db: Active session (read only), inside `memoize_module_state()`; elsewhere this has no lasting effect.
+        artefact_type: The records' type; their links are read already (`prime_links`).
+        record_ids: The records.
+    """
+    people: dict[str, set[uuid.UUID]] = {STAKEHOLDER_ARTEFACT_TYPE: set(), PERSONA_ARTEFACT_TYPE: set()}
+    for record_id in record_ids:
+        for link in get_all_links(db, artefact_type, record_id):
+            outgoing = link.source_type == artefact_type and link.source_id == record_id
+            far_type, far_id = (link.target_type, link.target_id) if outgoing else (link.source_type, link.source_id)
+            if far_type in people:
+                people[far_type].add(far_id)
+    prime_people(db, stakeholder_ids=people[STAKEHOLDER_ARTEFACT_TYPE], persona_ids=people[PERSONA_ARTEFACT_TYPE])
+
+
+def prime_people(
+    db: Session, *, stakeholder_ids: Iterable[uuid.UUID] = (), persona_ids: Iterable[uuid.UUID] = (),
+) -> None:
+    """Reads Stakeholders and Personas with their current versions, in at most four statements (`prime_records`)."""
+    for model, version_model, key, ids in (
+        (Stakeholder, StakeholderVersion, "stakeholder_id", stakeholder_ids), (Persona, PersonaVersion, "persona_id", persona_ids),
+    ):
+        wanted = sorted(set(ids))
+        prime_records(db, model, wanted)
+        prime_current_versions(db, version_model, key, [i for i in wanted if primed_current_version(version_model, i) is None])
 
 
 def list_represented_personas(db: Session, stakeholder: Stakeholder, organization_id: uuid.UUID) -> list[tuple[Any, Persona]]:

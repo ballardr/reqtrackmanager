@@ -3,7 +3,7 @@ Module: modules.decisions.perf_dataset
 
 The dataset generator for the `decision` type: decisions (one row each, no
 version table) with an owner, a decision maker once decided, comments, tags,
-links to requirements and risks, audit events and the sequence counter. The
+links to requirements and risks (the types generated later link decisions to theirs), audit events and the sequence counter. The
 decision type is one of the project's type rows (a passthrough of each organisation type, written when the project has none).
 Dependencies: `perf_dataset.records`, this module's models.
 """

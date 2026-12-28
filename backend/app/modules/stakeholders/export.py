@@ -38,6 +38,7 @@ from app.modules.stakeholders.service import (
     PERSONA_TYPES,
     create_persona,
     get_current_persona_version,
+    prime_people,
 )
 from app.services.bundle_common import (
     BundleImportWarnings,
@@ -254,10 +255,16 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
 
     ref_by_id = {p.id: f"PROJECT-PERSONA-{i + 1}" for i, p in enumerate(personas)}
     weights_json = []
-    for w in db.scalars(
+    weights = db.scalars(
         select(ProjectPersonaWeight).where(ProjectPersonaWeight.project_id == project.id)
         .order_by(ProjectPersonaWeight.created_at, ProjectPersonaWeight.id)
-    ):
+    ).all()
+    visibilities = db.scalars(
+        select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)
+        .order_by(ProjectPersonaVisibility.created_at, ProjectPersonaVisibility.id)
+    ).all()
+    prime_people(db, persona_ids=[w.persona_id for w in weights] + [v.persona_id for v in visibilities])
+    for w in weights:
         if w.persona_id in ref_by_id:
             weights_json.append({"persona_ref": ref_by_id[w.persona_id], "weight": w.weight})
         else:
@@ -265,10 +272,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             if target is not None and target.scope == PersonaScope.ORGANIZATION:
                 weights_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "weight": w.weight})
     visibility_json = []
-    for v in db.scalars(
-        select(ProjectPersonaVisibility).where(ProjectPersonaVisibility.project_id == project.id)
-        .order_by(ProjectPersonaVisibility.created_at, ProjectPersonaVisibility.id)
-    ):
+    for v in visibilities:
         target = db.get(Persona, v.persona_id)
         if target is not None and target.scope == PersonaScope.ORGANIZATION:
             visibility_json.append({"org_persona_name": get_current_persona_version(db, target.id).name, "hidden": v.hidden})

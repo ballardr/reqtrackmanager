@@ -32,9 +32,11 @@ from app.modules.stakeholders.service import (
     STAKEHOLDER_ARTEFACT_TYPE,
     get_current_persona_version,
     get_current_stakeholder_version,
+    prime_people,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.codes import label_title
+from app.services.relationships import prime_links
 
 _KEY = "project_stakeholder_relationships"
 
@@ -42,15 +44,18 @@ _KEY = "project_stakeholder_relationships"
 def _visible_holders(db: Session, project: Project) -> list[tuple[str, Stakeholder | Persona, str]]:
     """`(kind, record, name)` for every Stakeholder/Persona the project can see."""
     out: list[tuple[str, Stakeholder | Persona, str]] = []
-    for s in db.scalars(select(Stakeholder).where(
+    stakeholders = db.scalars(select(Stakeholder).where(
         ((Stakeholder.organization_id == project.organization_id) & (Stakeholder.scope == StakeholderScope.ORGANIZATION))
         | ((Stakeholder.project_id == project.id) & (Stakeholder.scope == StakeholderScope.PROJECT))
-    ).order_by(Stakeholder.created_at, Stakeholder.id)):
-        out.append((STAKEHOLDER_ARTEFACT_TYPE, s, get_current_stakeholder_version(db, s.id).name))
-    for p in db.scalars(select(Persona).where(
+    ).order_by(Stakeholder.created_at, Stakeholder.id)).all()
+    personas = db.scalars(select(Persona).where(
         ((Persona.organization_id == project.organization_id) & (Persona.scope == PersonaScope.ORGANIZATION))
         | ((Persona.project_id == project.id) & (Persona.scope == PersonaScope.PROJECT))
-    ).order_by(Persona.created_at, Persona.id)):
+    ).order_by(Persona.created_at, Persona.id)).all()
+    prime_people(db, stakeholder_ids=[s.id for s in stakeholders], persona_ids=[p.id for p in personas])
+    for s in stakeholders:
+        out.append((STAKEHOLDER_ARTEFACT_TYPE, s, get_current_stakeholder_version(db, s.id).name))
+    for p in personas:
         out.append((PERSONA_ARTEFACT_TYPE, p, get_current_persona_version(db, p.id).name))
     return out
 
@@ -58,7 +63,12 @@ def _visible_holders(db: Session, project: Project) -> list[tuple[str, Stakehold
 def export_project_data(db: Session, project: Project) -> dict[str, Any]:
     """The project's stakeholder/persona relationships to its own records."""
     out = []
-    for kind, record, name in _visible_holders(db, project):
+    holders = _visible_holders(db, project)
+    for holder_type in (STAKEHOLDER_ARTEFACT_TYPE, PERSONA_ARTEFACT_TYPE):
+        ids = [record.id for kind, record, _ in holders if kind == holder_type]
+        prime_links(db, holder_type, ids)
+        rel.prime_targets(db, project, holder_type, ids)
+    for kind, record, name in holders:
         for link, relationship, summary in rel.list_relationships(db, project, kind, record.id):
             link_target_type = link.target_type
             if link_target_type == rel.REQUIREMENT_TARGET:

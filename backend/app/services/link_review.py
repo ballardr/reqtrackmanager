@@ -40,8 +40,9 @@ import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import Select, and_, or_, select, update
+from sqlalchemy import Row, Select, and_, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -247,8 +248,9 @@ def clear_marks_of(db: Session, artefact_type: str, record_id: uuid.UUID) -> int
     return cleared
 
 
-def mark_to_bundle(link: ArtefactLink) -> dict[str, str] | None:
-    """The link's review mark as a bundle entry (the end, the kind, the state and when), `None` for an unmarked link."""
+def mark_to_bundle(link: ArtefactLink | Row[Any]) -> dict[str, str] | None:
+    """The review mark of a link, or of a row with its review columns, as a bundle entry (the end, the kind, the state and
+    when); `None` for an unmarked link."""
     if link.review_end is None or link.review_kind is None or link.review_marked_at is None:
         return None
     return {

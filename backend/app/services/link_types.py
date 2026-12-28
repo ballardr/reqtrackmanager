@@ -154,13 +154,17 @@ def ensure_org_link_type(
     return link_type
 
 
-def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
+def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> bool:
     """Creates every module-seeded link type the organisation lacks, for the
     modules enabled in it, so the pickers can offer them before first use.
 
     Types an admin deleted are recreated here, as they already were on first
     use by the module that needs them; restrict a type rather than deleting it
     to keep it out of the pickers.
+
+    Returns:
+        Whether a type was created, which the caller commits. A read that created nothing leaves its transaction open: a
+        commit expires what the request has loaded, so everything after it is read again.
     """
     enabled: dict[str, bool] = {}
     present = set(db.scalars(
@@ -179,16 +183,17 @@ def ensure_org_seeds(db: Session, organization_id: uuid.UUID) -> None:
         if any(enabled[key] for key in owners):
             wanted.append(forward_name)
     if not wanted:
-        return
+        return False
     # Holds the organisation against deletion until the commit (the lock the inserts' foreign key takes anyway), so a
     # request that outlives its organisation seeds nothing.
     held = db.scalar(
         select(Organization.id).where(Organization.id == organization_id).with_for_update(read=True, key_share=True)
     )
     if held is None:
-        return
+        return False
     for forward_name in wanted:
         ensure_org_link_type(db, organization_id, forward_name)
+    return True
 
 
 def list_org_artefact_types(db: Session, organization_id: uuid.UUID) -> list[str]:

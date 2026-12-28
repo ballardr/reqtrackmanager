@@ -3049,6 +3049,24 @@ class PerfDatasetGenerator:
 
 
 @dataclass(frozen=True)
+class PerfPolicy:
+    """The governance rules a module can put in force over a generated dataset, so the performance tooling (`perf/`)
+    measures the same records with and without them.
+
+    Attributes:
+        prepare: Called once per generated organisation, before any project or record exists, with a
+            `services.perf_dataset.policies.OrgApi`; creates what the rules name (record types, named records), so the
+            generated records can use them.
+        apply: Called once per organisation of a restored dataset with the `OrgApi` and a
+            `services.perf_dataset.policies.PolicyRequest`; puts the rules in force through the module's own API and
+            returns how many are.
+    """
+
+    prepare: Callable[[Any], None]
+    apply: Callable[[Any, Any], int]
+
+
+@dataclass(frozen=True)
 class SeedHook:
     """One step a module contributes to a seed script (`scripts/seed_demo_data.py`, `scripts/seed_e2e_dataset.py`).
 
@@ -3963,6 +3981,7 @@ class ModuleDefinition:
             search), so a template project's read-only guard (`services.template_guard`) lets them through.
         perf_generators / no_perf_generator: `PerfDatasetGenerator`s scaling a
             type's records in the performance tiers, or the reason there is none.
+        perf_policy: The `PerfPolicy` this module puts in force over a generated dataset, when it governs records.
         no_screen / interface_gaps: `{"METHOD /path/glob": reason}` tables the interface coverage report
             (`scripts/interface_coverage.py`, `services.interface_inventory`) reads. `no_screen` names operations
             of this module that people never reach through a screen, each with its reason (an operation that
@@ -4199,6 +4218,7 @@ class ModuleDefinition:
     seed_hooks: tuple[SeedHook, ...] = ()
     no_seed: str = ""
     perf_generators: dict[str, PerfDatasetGenerator] = field(default_factory=dict)
+    perf_policy: PerfPolicy | None = None
     scaling_probes: dict[str, ScalingProbe] = field(default_factory=dict)
     lifecycles: dict[str, LifecycleDefinition] = field(default_factory=dict)
     approved_change: dict[str, str] = field(default_factory=dict)
@@ -5966,10 +5986,33 @@ def get_artefact_summary(db: Session, artefact_type: str, artefact_id: uuid.UUID
     if found is None:
         return None
     definition, provider = found
-    summary = provider.get(db, artefact_id)
+    memo = _module_state_memo.get()
+    summary = None if memo is None else memo.get(("primed_summaries", artefact_type), {}).get(artefact_id)
+    if summary is None:
+        summary = provider.get(db, artefact_id)
     if summary is None or not is_module_enabled_for_project(db, summary.project_id, definition.key):
         return None
     return summary
+
+
+def prime_artefact_summaries(db: Session, project: Project, artefact_type: str, ids: Collection[uuid.UUID]) -> None:
+    """Reads the summaries of many records of one type together, for `get_artefact_summary` to answer from.
+
+    It only has an effect inside a `memoize_module_state()` block (an export asks for the far end of each link one at a
+    time). A record `project` cannot see is not kept, so asking for it reads it as usual.
+
+    Args:
+        db: Active session (read only).
+        project: The project the records are expected to belong to.
+        artefact_type: A registered artefact type; one no module provides is ignored.
+        ids: The records about to be asked for.
+    """
+    memo = _module_state_memo.get()
+    if memo is None:
+        return
+    known = memo.setdefault(("primed_summaries", artefact_type), {})
+    missing = [i for i in ids if i not in known]
+    known.update({s.id: s for s in read_artefact_summaries_for_bundle(db, project, artefact_type, missing)})
 
 
 def get_organization_artefact_summary(
@@ -6446,6 +6489,11 @@ def get_perf_generators() -> dict[str, PerfDatasetGenerator]:
     return merged
 
 
+def get_perf_policies() -> list[PerfPolicy]:
+    """Every registered module's `PerfPolicy`, in registry order."""
+    return [definition.perf_policy for definition in get_module_registry().values() if definition.perf_policy is not None]
+
+
 def get_no_perf_generator_types() -> dict[str, str]:
     """`{artefact type: reason}` for every type a module declared not generated for the performance tooling."""
     reasons: dict[str, str] = {}
@@ -6557,6 +6605,12 @@ def summary_is_dropped(artefact_type: str, summary: ArtefactSummary) -> bool:
     """Whether a record's summary says it was dropped (Withdrawn or Abandoned), so a count, a coverage measure or a link
     picker leaves it out."""
     return summary.status is not None and summary.status in dropped_states(artefact_type)
+
+
+def without_dropped(artefact_type: str, summaries: Iterable[ArtefactSummary]) -> list[ArtefactSummary]:
+    """The summaries that `summary_is_dropped` does not leave out, with the type's lifecycle read once for all of them."""
+    dropped = dropped_states(artefact_type)
+    return [s for s in summaries if s.status not in dropped]
 
 
 def state_kind(artefact_type: str, state: str) -> str | None:

@@ -59,7 +59,8 @@ from app.config import get_settings
 #: Execution options for a lock that guards no marked table (a sequence counter), so taking it keeps the cache.
 KEEPS_LOOKUPS: dict[str, Any] = {"keeps_lookups": True}
 
-_WORD = re.compile(r"[a-z_][a-z0-9_]*")
+#: A name that can be a table: one after a dot is a column of the table before it, and a column may share a table's name.
+_WORD = re.compile(r"(?<![a-z0-9_.])[a-z_][a-z0-9_]*")
 _LOCK = re.compile(r"\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b|\bpg_(?:try_)?advisory", re.IGNORECASE)
 _DML = re.compile(r"\b(?:INSERT|UPDATE|DELETE|MERGE|TRUNCATE)\b", re.IGNORECASE)
 

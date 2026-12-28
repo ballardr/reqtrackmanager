@@ -40,11 +40,12 @@ from app.modules.stakeholders.service import (
     get_current_stakeholder_version,
     list_need_holders,
     list_need_requirement_links,
+    prime_linked_people,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
 from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
-from app.services.current_versions import prime_current_versions
+from app.services.current_versions import prime_current_versions, prime_records
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -100,6 +101,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     ids = [n.id for n in needs]
     prime_current_versions(db, StakeholderNeedVersion, "need_id", ids)
     prime_links(db, NEED_ARTEFACT_TYPE, ids)
+    prime_linked_people(db, NEED_ARTEFACT_TYPE, ids)
+    prime_records(db, Requirement, {
+        link.target_id for need in needs for link in list_need_requirement_links(db, need, project.organization_id)
+    })
     prime_record_tag_names(db, NEED_ARTEFACT_TYPE, ids)
     prime_record_placements(db, NEED_ARTEFACT_TYPE, ids)
     prime_record_references(db, NEED_ARTEFACT_TYPE, ids)

@@ -219,6 +219,17 @@ end lists each outcome. On a server that also serves production, set `PROD_HEALT
 PROD_HEALTH_URL=https://prod.example/health perf/run_other_types.sh linux-server
 ```
 
+### What a policy and a second organisation cost, in one command
+
+`perf/run_governance.sh <host-label>` measures the same records with no governance policy, with the product traceability policy
+(11 rules) and with that policy grown to 100 rules; the exports, imports and bundles with and without it; ten projects of which a
+policy reaches three; a parent over its descendants; and two organisations on one server. The short form takes several hours;
+`MODE=full` uses more simulated users and three repeats, and `ONLY="1 2"` picks runs by number.
+
+```sh
+perf/run_governance.sh linux-server --dedicated
+```
+
 ### How throughput scales with workers
 
 `capacity` steps simulated connections up at T2 (see above) and reports the usable level. Run it at 2, 4 and 6 workers on one
@@ -299,9 +310,31 @@ minute.
 | T3 | 5,000 | Very large; where O(n²) and memory spikes show |
 | T4 | 20,000 | Stress ceiling (a host that cannot finish T4 records that) |
 
-`--breadth` varies shape instead: `projects-10/50/200` (many projects per organisation, the priority), `orgs-5/25`,
+`--breadth` varies shape instead: `projects-10/50/200` (many projects per organisation, the priority), `orgs-2/5/25`,
 `nested-3x5`. `--density sparse|typical|dense` sets the mean links per requirement (1, 3, 8) with a heavy tail: a
 few hub requirements hold hundreds. Link density is a stated synthetic assumption; no populated instance was used.
+
+### A governance policy in force
+
+`--policy <name>` puts a policy of `datasets/profiles.yaml` (`policies`) in force after the dataset is restored, through the
+application's own policy import. It is not part of the dataset, so a run with a policy and a run without one read the same
+records; the generated records are linked so that every rule is met by some and not by others.
+
+| Policy | What is in force |
+|--------|------------------|
+| `none` | nothing (the default) |
+| `product` | the product traceability policy, 11 rules, on every project |
+| `product-100` | the same policy with 89 generated rules added |
+| `product-share` | the product policy on three projects in ten |
+
+```mermaid
+flowchart LR
+    S["dataset snapshot<br/>(records and links)"] --> R["restore"]
+    R -->|"--policy none"| M["scenarios"]
+    R -->|"--policy product"| A["apply_policy.py<br/>(policy file import)"] --> M
+```
+
+The rules belong to the module that governs records (`ModuleDefinition.perf_policy`), not to this directory.
 
 ## Scenarios
 
@@ -311,8 +344,8 @@ heavy ones are opt-in on a shared host with `--allow-heavy`). Login is done once
 clock starts, so the numbers measure the API, not bcrypt. `scenarios` are defined in `loadgen/scenarios.py` and
 listed with their parameters in `lib/catalog.py`.
 
-`write_steps` takes records through their write steps one request at a time: a decision created, tagged, proposed,
-submitted and approved; a requirement created, edited, tagged, approved and completed; a change request created,
+`write_steps` takes records through their write steps one request at a time: a decision created, tagged, proposed for
+review and approved; a requirement created, edited, tagged, approved and completed; a change request created,
 submitted and decided. Run it with `edit` at T2 and T3 after a change to a write path, and add a step here when a type
 gains one a client repeats many times.
 
@@ -348,6 +381,23 @@ project.
 | `governance_health_checks` | on-demand health with every baseline check enabled |
 | `governance_health_snapshot` | a stored snapshot read, and a refresh |
 | `traceability_cross_project` | a parent's statuses, matrix, coverage and columns over its descendants (needs a nested `--breadth`) |
+
+| `policy_moves` | an Architecture decision approved once it names a Product Requirement and an engagement that covers the people the policy names, one a rule refuses, and an open question completed by a decision |
+| `policy_reads` | the rules in force and the editor's options, from which the diagram is drawn; the governance overview; each governed type's page statuses, link columns and record results |
+| `policy_files` | a whole policy exported as a file, previewed unchanged and imported as a new profile (heavy; needs `--policy`) |
+| `page_reads` | the combined reads a page makes when it opens: the shell, a project's shell and a record's panels |
+
+### Two organisations on one server
+
+These need two organisations (`--breadth orgs-2`). Each measures the first organisation's people doing the `capacity_mixed` work,
+so its latency compares directly between the three; the second organisation's requests are reported with `(neighbour)` after the
+name. Each also asks for a project of the other organisation, and any answer but a refusal is counted as a failure.
+
+| Scenario | The second organisation |
+|----------|-------------------------|
+| `tenant_alone` | idle |
+| `tenant_beside_busy` | as many people doing the same work |
+| `tenant_beside_heavy` | as many people exporting lists and bundles without pause (heavy) |
 
 Compliance types other than evidence are not addressed one at a time (an assessment per requirement is produced by
 assigning a standard), so they appear only through the link graph and the organisation bundle.
@@ -424,7 +474,7 @@ DEDICATED=1 perf/run_baseline.sh dell-workstation-wsl2
 `perf/compare.py <bundle>` diffs a bundle against the newest earlier comparable bundle of the same host label (or
 `--against <bundle>`), prints what is slower beyond the run's own noise band, which routes issue more statements, which service peaks higher, whether
 the usable capacity fell and what is newly over budget, and exits 1 on a regression (2 when nothing comparable exists). Two
-bundles are comparable only if workers, pool, PostgreSQL settings, caps, seed, dataset version, density and breadth match; otherwise it
+bundles are comparable only if workers, pool, PostgreSQL settings, caps, seed, dataset version, density, breadth and policy match; otherwise it
 says which input differs and refuses. A quick run (one repeat) has no spread to measure, so it flags only large moves.
 
 ```mermaid

@@ -49,7 +49,6 @@ from dataclasses import dataclass, field, replace
 from sqlalchemy.orm import Session
 
 from app.modules import registry
-from app.modules.registry import summary_is_dropped
 from app.modules.seams import BlockingRecord
 from app.modules.traceability import rule_references, rule_tree
 from app.modules.traceability.cross_project import CrossProjectView
@@ -177,8 +176,9 @@ class _Far:
     organisation_owned: bool
 
 
-class _OtherEnds:
-    """The summaries, sub-types and states of records at the far end of links, read once per record type and project.
+class OtherEnds:
+    """The summaries, sub-types and states of records at the far end of links, read once per record type and project. One
+    instance serves every rule evaluated in the same read, so rules that count the same records read them once.
 
     Args:
         db: Active session (read only).
@@ -188,7 +188,8 @@ class _OtherEnds:
 
     def __init__(self, db: Session, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None) -> None:
         self._db = db
-        self._assumed = assume_approved or {}
+        # Sets: `approved` asks about every link, and the ids may come as a list of the whole project.
+        self._assumed = {artefact_type: frozenset(ids) for artefact_type, ids in (assume_approved or {}).items()}
         self._summaries: dict[tuple[str, uuid.UUID], dict[uuid.UUID, _Far]] = {}
         self._asked: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
         self._typed: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
@@ -313,7 +314,7 @@ class _Found:
 
 
 def _leaf_counts(
-    db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: _OtherEnds,
+    db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: OtherEnds,
     *, cross_project: CrossProjectView | None, names: rule_references.Names,
 ) -> dict[uuid.UUID, _Found]:
     """For each source record and one leaf: the distinct matching records at the other end of its links, how many of
@@ -480,6 +481,7 @@ def evaluate_rule(
     db: Session, project_id: uuid.UUID, *, source_type: str, source_subtype: str | None, applies_when: Node | None, requires: Node,
     cross_project: CrossProjectView | None = None, record_ids: Collection[uuid.UUID] | None = None,
     assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None, assume_status: str | None = None,
+    ends: OtherEnds | None = None,
 ) -> RuleEvaluation:
     """Evaluates a rule for the records of a project.
 
@@ -496,6 +498,8 @@ def evaluate_rule(
             approval or a baseline is approving); `None` for none.
         assume_status: The state every evaluated record counts as holding wherever `applies_when` asks for its status (the
             state a move is taking it to); `None` for the state it holds.
+        ends: The far-end records already read for other rules of the same read, created with the same `assume_approved`;
+            `None` reads them for this rule alone.
 
     Returns:
         The evaluation: every in-scope record with a result per leaf, or `problems` when the rule names something that is not
@@ -509,7 +513,7 @@ def evaluate_rule(
         record_summaries.list_summaries(db, project_id, source_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project_id, source_type, sorted(record_ids)).values())
     )
-    ids = sorted(s.id for s in summaries if not summary_is_dropped(source_type, s))
+    ids = sorted(s.id for s in registry.without_dropped(source_type, summaries))
     if source_subtype is not None and ids:
         names = registry.resolve_record_subtypes(db, project_id, source_type, ids)
         ids = [i for i in ids if (names.get(i) or "").casefold() == source_subtype.casefold()]
@@ -527,7 +531,7 @@ def evaluate_rule(
     in_scope = [i for i in ids if in_scope_of(i)]
     if not in_scope:
         return RuleEvaluation(source_total=total)
-    ends = _OtherEnds(db, assume_approved)
+    ends = ends or OtherEnds(db, assume_approved)
     leaves = rule_tree.leaves(requires)
     reference_names = rule_references.names_of(db, rule_references.references_in(requires))
     per_leaf = {

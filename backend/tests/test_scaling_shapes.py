@@ -12,6 +12,9 @@ is strict both ways: a growing check not listed fails, and a listed check that d
 
 from __future__ import annotations
 
+import re
+from collections import Counter
+
 import pytest
 from sqlalchemy import event
 
@@ -25,7 +28,9 @@ from app.modules.registry import (
     get_record_comment_providers,
     get_scaling_probes,
 )
-from tests.conftest import auth_headers, create_org_admin_in, create_project
+from tests.conftest import auth_headers, create_org_admin_in, create_project, login
+from tests.perf_dataset_world import SMALL as SMALL_DATASET
+from tests.perf_dataset_world import generate_small, reset_database
 
 # One of the slowest files of the suite; a quick local run leaves it out with `-m "not slow"` (CI runs everything).
 pytestmark = pytest.mark.slow
@@ -292,3 +297,51 @@ def test_organisation_export_statements_do_not_grow_with_the_records_of_its_proj
     for t in types:
         probes[t].create(api, project_id, SMALL, LARGE - SMALL)
     assert measure() == small
+
+
+def _linked_project_exports(client, requirements: int) -> dict[str, Counter[str]]:
+    """The statements of every export of a generated project whose records of every type are linked to one another.
+
+    Args:
+        client: The test client.
+        requirements: The project's requirements; the other types follow in proportion.
+
+    Returns:
+        `{export: how often each statement ran}` for the project bundle and for each type's own CSV export.
+    """
+    # Enough references and places that every type has some at either size: a type with none runs fewer statements.
+    ratios = {**SMALL_DATASET["ratios"], "references_per_record": 4.0, "placements_per_record": 3.0, "tags_per_requirement": 3.0}
+    manifest = generate_small(client, "single", profiles={**SMALL_DATASET, "ratios": ratios, "tiers": {"T0": requirements}})
+    headers = auth_headers(login(client, manifest["organisations"][0]["admin_email"], "Password123!"))
+    project = f"/api/v1/projects/{manifest['projects'][0]['id']}"
+    types = [t for t, entry in sorted(manifest["record_types"].items()) if entry["importable"]]
+    found: dict[str, Counter[str]] = {}
+    for path in ["export", *(f"records/{t}/export" for t in types)]:
+        assert client.get(f"{project}/{path}", headers=headers).status_code == 200, path
+        ran: Counter[str] = Counter()
+
+        def count(_conn, _cursor, statement, _parameters, _context, _many, ran=ran) -> None:
+            # A list of ids is written out in full, so its length is taken out of the text.
+            ran[re.sub(r"IN \((?:[^()]|\([^()]*\))*\)", "IN (...)", statement)] += 1
+
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            assert client.get(f"{project}/{path}", headers=headers).status_code == 200, path
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        found[path] = ran
+    return found
+
+
+def test_exports_of_linked_records_do_not_grow_with_the_records(client):
+    """The probes create records with no links between them; an export also names the far end of every link, which is a
+    lookup per link unless the export reads those records together."""
+    small = _linked_project_exports(client, 60)
+    reset_database()
+    large = _linked_project_exports(client, 150)
+    # A few statements depend on which types and levels the records happen to use, so a small difference is not growth.
+    grown = {
+        path: {statement[:160]: (small[path][statement], times) for statement, times in ran.items() if times > small[path][statement] + 5}
+        for path, ran in large.items()
+    }
+    assert not [f"{path}: {counts} {statement}" for path, statements in grown.items() for statement, counts in statements.items()]

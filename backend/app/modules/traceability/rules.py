@@ -606,12 +606,12 @@ def needs_cross_project(rule: GovernanceTraceabilityRule) -> bool:
 def evaluate(
     db: Session, project: Project, rule: GovernanceTraceabilityRule, *, view: CrossProjectView | None,
     record_ids: Collection[uuid.UUID] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
-    assume_status: str | None = None,
+    assume_status: str | None = None, ends: rule_evaluation.OtherEnds | None = None,
 ) -> rule_evaluation.RuleEvaluation:
     """Evaluates one rule for the project's records, or only `record_ids` (`rule_evaluation.evaluate_rule`), counting links
     into other projects through `view`, the records of `assume_approved` as approved and every record as holding
-    `assume_status` when it is given; a stored rule that no longer
-    parses is reported as a problem."""
+    `assume_status` when it is given; `ends` carries the linked records already read for other rules. A stored rule that no
+    longer parses is reported as a problem."""
     trees = parsed(rule)
     if trees is None:
         return rule_evaluation.RuleEvaluation(source_total=0, problems=("The rule's definition can no longer be read.",))
@@ -619,7 +619,7 @@ def evaluate(
     return rule_evaluation.evaluate_rule(
         db, project.id, source_type=rule.source_type, source_subtype=rule.source_subtype, applies_when=scope,
         requires=requirement, record_ids=record_ids, cross_project=view, assume_approved=assume_approved,
-        assume_status=assume_status,
+        assume_status=assume_status, ends=ends,
     )
 
 

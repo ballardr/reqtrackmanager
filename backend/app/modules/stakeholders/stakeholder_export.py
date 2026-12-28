@@ -59,6 +59,8 @@ from app.modules.stakeholders.service import (
     get_current_persona_version,
     get_current_stakeholder_version,
     list_represented_personas,
+    prime_linked_people,
+    prime_people,
 )
 from app.services.bundle_common import (
     BundleImportWarnings,
@@ -419,6 +421,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     versions = prime_current_versions(db, StakeholderVersion, "stakeholder_id", ids)
     STAKEHOLDER_TYPES.prime_display_names(db, [(v.org_type_id, v.project_type_id) for v in versions.values()])
     prime_links(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
+    prime_linked_people(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_tag_names(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
     prime_record_references(db, STAKEHOLDER_ARTEFACT_TYPE, ids)
@@ -446,10 +449,12 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "display_order_override": row.display_order_override, "is_enabled": row.is_enabled,
         })
     visibility_json = []
-    for visibility_row in db.scalars(
+    visibility_rows = db.scalars(
         select(ProjectStakeholderVisibility).where(ProjectStakeholderVisibility.project_id == project.id)
         .order_by(ProjectStakeholderVisibility.created_at, ProjectStakeholderVisibility.id)
-    ):
+    ).all()
+    prime_people(db, stakeholder_ids=[row.stakeholder_id for row in visibility_rows])
+    for visibility_row in visibility_rows:
         target = db.get(Stakeholder, visibility_row.stakeholder_id)
         if target is not None and target.scope == StakeholderScope.ORGANIZATION:
             visibility_json.append({

@@ -64,7 +64,7 @@ SCALING_PROBES = {
             WriteStep("start-revision", 81, _quoting()),
             WriteStep("", 66, _quoting(title=f"{_RENAMED} again"), method="PUT"),
             WriteStep("discard-revision", 83, _quoting()),
-            WriteStep("transition", 115, _quoting(to="archived")),
+            WriteStep("transition", 111, _quoting(to="archived")),
         )),
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(

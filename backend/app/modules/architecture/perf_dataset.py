@@ -501,6 +501,7 @@ def generate_diagrams(ctx: PerfProjectContext) -> dict[str, int]:
     add_tags(ctx, batch)
     _add_record_comments(ctx, batch, DIAGRAM_ARTEFACT_TYPE)
     link_to_earlier(ctx, batch, [("requirement", 0.2)])
+    link_to_earlier(ctx, batch, [("decision", 1)], degree_scale=0.2)
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}
 
 
@@ -537,6 +538,7 @@ def generate_state_machines(ctx: PerfProjectContext) -> dict[str, int]:
     add_tags(ctx, batch)
     _add_record_comments(ctx, batch, STATE_MACHINE_ARTEFACT_TYPE)
     link_to_earlier(ctx, batch, [("requirement", 0.3), ("risk", 0.05)])
+    link_to_earlier(ctx, batch, [("architecture_diagram", 1)], degree_scale=0.2)
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}
 
 

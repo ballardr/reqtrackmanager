@@ -87,6 +87,24 @@ def test_a_repeated_lookup_is_read_once(world, db):
     assert cache.hits == 1
 
 
+def test_a_row_read_by_its_key_is_read_once_when_nothing_holds_it(world, db):
+    with lookup_cache.reuse_lookups(), _counting() as count:
+        for _ in range(3):
+            assert db.get(Project, world["project_id"]).name == "Lookup Project"
+    assert count.reading("projects") == 1
+
+
+def test_a_column_named_like_a_table_does_not_stop_a_marked_table_being_reused():
+    """Every marked table read as a whole row is recognised as reading that table and other marked tables only."""
+    marked = lookup_cache._table_names()[0]
+    unmarked = {
+        mapper.class_.__name__: sorted(found)
+        for mapper in Base.registry.mappers if issubclass(mapper.class_, lookup_cache.RequestCached)
+        if (found := lookup_cache._classify(str(select(mapper.class_).compile(engine))).tables - marked)
+    }
+    assert unmarked == {}
+
+
 def test_a_different_value_is_a_different_lookup(world, db):
     with lookup_cache.reuse_lookups(), _counting() as count:
         assert _name(db, world["project_id"]) == "Lookup Project"

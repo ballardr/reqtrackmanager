@@ -234,8 +234,8 @@ def list_link_types(
     from `GET /projects/{id}/link-types`. Module-seeded link types
     the organisation lacks are created first (`services.link_types.ensure_org_seeds`),
     so the list is complete before anything has used them."""
-    ensure_org_seeds(db, organization_id)
-    db.commit()
+    if ensure_org_seeds(db, organization_id):
+        db.commit()
     return db.scalars(
         select(RequirementLinkTypeDefinition).where(
             RequirementLinkTypeDefinition.organization_id == organization_id,

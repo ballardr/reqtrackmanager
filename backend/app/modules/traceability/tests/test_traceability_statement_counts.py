@@ -7,6 +7,7 @@ from __future__ import annotations
 from sqlalchemy import event
 
 from app.database import engine
+from app.modules.traceability import rule_evaluation
 from app.modules.traceability.tests.test_governance_baseline_policy import _set_project, _settings
 from tests.conftest import auth_headers
 from tests.link_world import REQ, World
@@ -51,7 +52,7 @@ def _measure(client, token, paths: dict[str, str]) -> dict[str, int]:
     return counts
 
 
-def test_traceability_reads_do_not_grow_with_records_or_links(client, admin_token):
+def test_traceability_reads_do_not_grow_with_records_or_links(client, admin_token, monkeypatch):
     world = World(client, admin_token, "Trace Statement Counts")
     token, org_id = world.token, world.org["id"]
     resp = client.put(f"/api/v1/orgs/{org_id}/modules/traceability", json={"enabled": True}, headers=auth_headers(token))
@@ -102,3 +103,15 @@ def test_traceability_reads_do_not_grow_with_records_or_links(client, admin_toke
     assert not grown, f"statement counts grew with the records: {grown}"
     over = {name: count for name, count in second.items() if count > CEILINGS[name]}
     assert not over, f"statement counts over their ceiling: {over}"
+
+    # Health judges the same records as a stage baseline, a manual baseline and an approval: one evaluation serves all.
+    evaluated: list[str] = []
+    evaluate = rule_evaluation.evaluate_rule
+
+    def counted(*args, **kwargs):
+        evaluated.append(kwargs["source_type"])
+        return evaluate(*args, **kwargs)
+
+    monkeypatch.setattr(rule_evaluation, "evaluate_rule", counted)
+    _measure(client, token, {"health": f"{trace}/health"})
+    assert evaluated == [REQ]

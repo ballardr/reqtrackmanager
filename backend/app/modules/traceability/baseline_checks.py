@@ -112,14 +112,13 @@ def check_required_fields(
         if provider is None or not ids:
             continue
         columns = {c.key: c for c in provider.columns(db, project)}
-        records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
+        records, prepared = _prepared_records(db, context, provider, project, actor, artefact_type, ids)
         if not records:
             continue
         subtypes = (
             registry.resolve_record_subtypes(db, project.id, artefact_type, [provider.id_of(r) for r in records])
             if any(sub is not None for sub in by_subtype) else {}
         )
-        prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
         for record in sorted(records, key=provider.code_of):
             keys = {*by_subtype.get(None, ()), *by_subtype.get(subtypes.get(provider.id_of(record)), ())}
             for column in (columns[k] for k in sorted(keys) if k in columns):
@@ -129,6 +128,26 @@ def check_required_fields(
                         message=f"The field {column.label} is required and is blank.", code=provider.code_of(record),
                     ))
     return failures
+
+
+def _prepared_records(
+    db: Session, context: BaselineCheckContext, provider: registry.RecordTableProvider, project: Project, actor: User | None,
+    artefact_type: str, ids: set[uuid.UUID],
+) -> tuple[list[Any], Any]:
+    """`_records_to_judge` with what the type's columns read beside them (`RecordTableProvider.prepare`).
+
+    Inside `memoize_module_state()` the records the person can list are kept, so governance health, which judges the same
+    records as each kind of baseline and approval, reads them once.
+    """
+    memo = registry.module_state_memo()
+    key = ("required_field_records", project.id, artefact_type, context.actor_id, frozenset(ids))
+    if memo is not None and context.kind != "move" and key in memo:
+        return memo[key]
+    records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
+    prepared = provider.prepare(db, project, records) if records and provider.prepare is not None else None
+    if memo is not None and context.kind in ("stage", "manual"):
+        memo[key] = (records, prepared)
+    return records, prepared
 
 
 def _records_to_judge(

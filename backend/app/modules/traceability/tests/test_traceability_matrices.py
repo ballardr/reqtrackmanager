@@ -594,4 +594,5 @@ def test_generating_costs_the_same_statements_with_more_records(client, admin_to
         project_level = matrix.requirement("Project Requirement", f"P{uuid.uuid4().hex[:6]}")
         matrix.world.link((REQ, project_level), (REQ, stakeholder), matrix.derives)
     many = statements()
-    assert few == many, (few, many)
+    # Looking for records with no link takes up to three rounds of reads, and fewer once every record is settled.
+    assert many <= few, (few, many)

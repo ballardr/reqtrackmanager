@@ -22,10 +22,11 @@ from app.models.project import Project
 from app.models.requirement import Requirement
 from app.modules.registry import get_all_registered_artefact_types, get_no_perf_generator_types, get_perf_generators
 from app.services.perf_dataset import textgen
-from app.services.perf_dataset.build import RefusedToRun, check_integrity, generate_dataset, require_perf_stack
+from app.services.perf_dataset.build import RefusedToRun, check_integrity, require_perf_stack
 from app.services.perf_dataset.context import insert_rows, uuid_from
 from app.services.perf_dataset.spec import ProfileError, build_spec
 from tests.conftest import auth_headers, create_component_and_category, create_project
+from tests.perf_dataset_world import SMALL, generate_small, reset_database
 
 # One of the slowest files of the suite; a quick local run leaves it out with `-m "not slow"` (CI runs everything).
 pytestmark = pytest.mark.slow
@@ -35,35 +36,6 @@ _PROFILES_FILE = Path(__file__).resolve().parents[2] / "perf" / "datasets" / "pr
 #: Registered artefact types whose generator is still to be written. Shrinks only: a type that gains a generator
 #: (or a reason) must be removed from this set, and a new type must ship with one of the three.
 TRACKED_GAPS: frozenset[str] = frozenset()
-
-SMALL = {
-    "version": 1,
-    "tiers": {"T0": 30, "T1": 100},
-    "ratios": {
-        "actions": 0.3, "comments": 1.5, "tags_per_requirement": 1.2, "versions_per_requirement": 2.0, "tag_vocabulary": 8,
-        "placements_per_record": 1.0, "references_per_record": 1.0,
-        "records": {
-            "change_request": 0.3, "risk": 0.4, "decision": 0.3, "pain_point": 0.4, "strategy": 0.4,
-            "guiding_principle": 0.2, "open_question": 0.2, "persona": 0.2, "stakeholder": 0.3, "stakeholder_need": 0.3,
-            "stakeholder_group": 0.2, "engagement": 0.3, "research_finding": 0.4, "compliance_evidence": 0.2,
-            "enhancement_request": 0.3, "architecture_element": 0.3, "architecture_connection": 0.4,
-            "architecture_diagram": 0.3, "architecture_state_machine_diagram": 0.3, "architecture_state": 0.9,
-            "traceability_exception": 0.1, "workflow": 0.1, "workflow_step": 0.4,
-        },
-    },
-    "compliance": {"standards_per_org": 2, "requirements_per_standard": 6, "required_action_fraction": 0.5, "standards_per_project": 1},
-    "link_density": {"sparse": {"mean_degree": 1}, "typical": {"mean_degree": 3}},
-    "hub_exponent": 0.6,
-    "cross_level_link_fraction": 0.1,
-    "dormant_link_fraction": 0.2,
-    "hub_max_degree": 10,
-    "users_per_org": 3,
-    "breadth": {
-        "single": {"organisations": 1, "projects_per_org": 1},
-        "two": {"organisations": 1, "projects_per_org": 2},
-        "nested": {"organisations": 1, "nesting": {"depth": 2, "fanout": 2}},
-    },
-}
 
 
 needs_profiles = pytest.mark.skipif(not _PROFILES_FILE.is_file(), reason="perf/ is not available in this environment")
@@ -159,41 +131,8 @@ def test_generator_refuses_outside_the_performance_stack(monkeypatch):
 # --- generating a dataset --------------------------------------------------------------------------------
 
 
-def _reset(client) -> None:
-    """Empties the database and recreates the server administrator: a dataset is generated once per database."""
-    from app.database import Base
-    from app.database import engine as app_engine
-    from app.services.bootstrap import run_bootstrap
-
-    with app_engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE " + ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables) + " CASCADE"))
-    db = SessionLocal()
-    try:
-        run_bootstrap(db)
-    finally:
-        db.close()
-
-
-def _generate(client, breadth: str, *, density: str = "typical", seed: int = 1) -> dict:
-    spec = build_spec(SMALL, tier="T0", breadth=breadth, density=density, seed=seed)
-    db = SessionLocal()
-    try:
-        return generate_dataset(
-            db,
-            client,
-            spec,
-            admin_email="admin@example.com",
-            admin_password="ChangeMe123!",
-            user_password="Password123!",
-            say=lambda _line: None,
-            enforce_guard=False,
-        )
-    finally:
-        db.close()
-
-
 def test_generated_dataset_is_consistent_and_sized(client):
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     assert manifest["spec"]["total_requirements"] == 60
     rows = manifest["rows"]
@@ -218,7 +157,7 @@ def test_generated_dataset_is_consistent_and_sized(client):
 def test_every_generated_type_is_written_and_every_link_end_exists(client):
     """Each type with a ratio produces records, its counter is past its codes (the manifest reports none otherwise),
     and every link in the dataset joins two records that exist."""
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     rows = manifest["rows"]
     written = {
@@ -240,7 +179,7 @@ def test_every_generated_type_is_written_and_every_link_end_exists(client):
 
 
 def test_the_generated_people_can_sign_in_and_read_what_was_generated(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     org = manifest["organisations"][0]
     token = client.post("/api/v1/auth/login", json={"email": org["member_emails"][0], "password": "Password123!"}).json()["access_token"]
     project_id = manifest["projects"][0]["id"]
@@ -264,7 +203,7 @@ def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client)
     sampled ids for each type it holds, so a scenario can address a record of any type without listing first."""
     from app.modules.registry import get_scaling_probes
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     assert set(manifest["record_types"]) == set(get_scaling_probes())
     assert manifest["record_types"]["risk"] == {
         "list_path": "modules/risk_management/risks", "has_detail": True, "has_comments": True, "importable": True,
@@ -281,7 +220,7 @@ def test_the_manifest_tells_the_load_generator_how_to_address_every_type(client)
 def test_generated_placements_stay_inside_their_own_project_tree(client):
     """Every placement names a component (and a category under it) of the project that owns the record, for a type
     that has placements at all, and none is written for a requirement, which keeps its own component."""
-    manifest = _generate(client, "two")
+    manifest = generate_small(client, "two")
     assert manifest["integrity_problems"] == []
     assert manifest["rows"]["artefact_placements"] > 0
     db = SessionLocal()
@@ -306,7 +245,7 @@ def test_the_application_reads_every_generated_type(client):
     comments and its link graph answer 200 for an ordinary member, and the list holds the generated records."""
     from app.modules.registry import get_not_linkable_types, get_scaling_probes
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     org = manifest["organisations"][0]
     token = client.post("/api/v1/auth/login", json={"email": org["admin_email"], "password": "Password123!"}).json()["access_token"]
     headers = auth_headers(token)
@@ -350,7 +289,7 @@ def test_links_have_planted_hubs_pair_statistics_dormant_links_and_a_part_one_vi
     largest hub per type pair and the most-linked records per type, sibling-project links are written (dormant: the
     application never shows them), and in a nested profile one member holds no role on the deepest projects, so the
     graph from a parent omits and counts what that member cannot open."""
-    manifest = _generate(client, "nested")
+    manifest = generate_small(client, "nested")
     assert manifest["integrity_problems"] == []
     pairs = manifest["link_pairs"]
     assert pairs["requirement>requirement"]["max_partner_degree"] >= 5
@@ -389,7 +328,7 @@ def test_links_have_planted_hubs_pair_statistics_dormant_links_and_a_part_one_vi
 
 
 def test_nested_profile_links_a_child_to_its_parent(client):
-    manifest = _generate(client, "nested")
+    manifest = generate_small(client, "nested")
     assert len(manifest["projects"]) == 3
     assert manifest["integrity_problems"] == []
     assert manifest["link_degree_histogram"].get("cross_level_links", 0) > 0
@@ -405,36 +344,26 @@ def test_nested_profile_links_a_child_to_its_parent(client):
 
 def test_many_cross_level_links_never_repeat_a_link(client):
     """A large nested tier draws the same child, parent and link type more than once; each link is written once."""
-    spec = build_spec(
-        {**SMALL, "cross_level_link_fraction": 40}, tier="T0", breadth="nested", density="typical", seed=3,
-    )
-    db = SessionLocal()
-    try:
-        manifest = generate_dataset(
-            db, client, spec, admin_email="admin@example.com", admin_password="ChangeMe123!", user_password="Password123!",
-            say=lambda _line: None, enforce_guard=False,
-        )
-    finally:
-        db.close()
+    manifest = generate_small(client, "nested", seed=3, profiles={**SMALL, "cross_level_link_fraction": 40})
     assert manifest["integrity_problems"] == []
     assert manifest["link_degree_histogram"]["cross_level_links"] > 0
 
 
 def test_same_spec_produces_the_same_shape(client):
-    first = _generate(client, "single", seed=7)
-    _reset(client)
-    second = _generate(client, "single", seed=7)
+    first = generate_small(client, "single", seed=7)
+    reset_database()
+    second = generate_small(client, "single", seed=7)
     assert first["rows"] == second["rows"]
     assert first["link_degree_histogram"] == second["link_degree_histogram"]
-    _reset(client)
-    different = _generate(client, "single", seed=8)
+    reset_database()
+    different = generate_small(client, "single", seed=8)
     assert different["rows"] != first["rows"] or different["link_degree_histogram"] != first["link_degree_histogram"]
 
 
 def test_density_scales_the_number_of_links(client):
-    sparse = _generate(client, "single", density="sparse")["link_degree_histogram"]["links"]
-    _reset(client)
-    typical = _generate(client, "single", density="typical")["link_degree_histogram"]["links"]
+    sparse = generate_small(client, "single", density="sparse")["link_degree_histogram"]["links"]
+    reset_database()
+    typical = generate_small(client, "single", density="typical")["link_degree_histogram"]["links"]
     assert typical > sparse * 2
 
 
@@ -457,7 +386,7 @@ def test_link_degree_has_a_heavy_tail():
 
 
 def test_check_integrity_flags_a_broken_dataset(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     project_id = uuid.UUID(manifest["projects"][0]["id"])
     db = SessionLocal()
     try:
@@ -479,7 +408,7 @@ def test_check_integrity_flags_a_broken_dataset(client):
 
 
 def test_insert_rows_chunks_and_counts(client):
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     db = SessionLocal()
     try:
         from app.models.tag import Tag
@@ -554,7 +483,7 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
         == 201
     )
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     generated = manifest["projects"][0]["id"]
     db = SessionLocal()
     try:
@@ -689,7 +618,7 @@ def test_every_generated_type_populates_the_columns_its_api_create_path_populate
         before = _row_ids(db)
     finally:
         db.close()
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     db = SessionLocal()
     try:
         from app.database import Base
@@ -746,7 +675,7 @@ def test_the_dataset_entry_the_runner_writes_passes_the_bundle_check(client, tmp
     from perf import run_profile
     from perf.lib import bundle
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     entry = run_profile.dataset_entry("T0", manifest, 12345, 1.5)
     assert entry["link_pairs"] and entry["rows"]
     written = bundle.write_bundle(
@@ -762,7 +691,7 @@ def test_every_overview_count_equals_the_rows_of_the_types_default_list(client, 
     from app.models.user import User
     from app.modules.registry import RecordFilters, get_record_table_providers
 
-    manifest = _generate(client, "single")
+    manifest = generate_small(client, "single")
     project_id = uuid.UUID(manifest["projects"][0]["id"])
     org = manifest["organisations"][0]
     db = SessionLocal()

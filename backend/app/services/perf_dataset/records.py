@@ -40,7 +40,7 @@ from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.sequence import ProjectSequenceCounter
 from app.models.tag import ArtefactTag
-from app.services.link_types import get_org_link_type
+from app.services.link_types import ensure_org_link_type
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import ANCHOR, CHUNK, PerfProjectContext, insert_rows, uuid_from
 from app.services.perf_dataset.context import poisson as _poisson
@@ -319,6 +319,9 @@ class Partner:
             for a relationship the application reads by name (a participant, a represented persona).
         record_is_target: The partner record is the link's source and the batch's record its target.
         untyped: Write the links without a link type (as the application does for evidence links).
+        targets: The partner records, when they are not the project's own (records the organisation owns). They are left out
+            of `ctx.degrees`, whose records are addressed through the project.
+        plant_hub: Whether the most-weighted partner record gets the planted hub's links.
     """
 
     artefact_type: str
@@ -326,6 +329,8 @@ class Partner:
     forward_name: str | None = None
     record_is_target: bool = False
     untyped: bool = False
+    targets: tuple[uuid.UUID, ...] = ()
+    plant_hub: bool = True
 
 
 def link_to_earlier(
@@ -340,8 +345,8 @@ def link_to_earlier(
     Each record draws a number of outgoing links with mean `mean_degree * degree_scale` split across `partners` by
     weight; the partner record is chosen with a Zipf weight, so a few partner records become hubs. On top of that the
     most-weighted partner record of each type is planted with up to `hub_max_degree` links (fewer where the batch has
-    fewer records), so a hub of hundreds to a thousand links exists at the larger tiers. In a nested project a share
-    (`cross_level_link_fraction`) of the links go to the parent project's records of the partner type, and a share
+    fewer records, and at most `hub_max_share` of them), so a hub of hundreds to a thousand links exists at the larger tiers. In a
+    nested project a share (`cross_level_link_fraction`) of the links go to the parent project's records of the partner type, and a share
     (`dormant_link_fraction`) to a sibling project's, which is outside the project's ancestry and so dormant; both need
     a link type with the ancestor scope for the pair.
 
@@ -361,7 +366,7 @@ def link_to_earlier(
     if not batch.ids or ratios.mean_degree <= 0:
         return 0
     normalised = [p if isinstance(p, Partner) else Partner(p[0], p[1]) for p in partners]
-    available = [p for p in normalised if ctx.shared.get(p.artefact_type)]
+    available = [p for p in normalised if p.targets or ctx.shared.get(p.artefact_type)]
     if not available:
         return 0
     total_weight = sum(p.weight for p in available)
@@ -374,7 +379,7 @@ def link_to_earlier(
     for partner in available:
         partner_type = partner.artefact_type
         source_type, target_type = (partner_type, batch.artefact_type) if partner.record_is_target else (batch.artefact_type, partner_type)
-        targets = ctx.shared[partner_type]
+        targets = partner.targets or ctx.shared[partner_type]
         n = len(targets)
         mean = ratios.mean_degree * degree_scale * partner.weight / total_weight
         order = list(range(n))
@@ -383,11 +388,12 @@ def link_to_earlier(
         if partner.untyped:
             types = []
         elif partner.forward_name:
-            named = get_org_link_type(ctx.db, ctx.organization_uuid, partner.forward_name)
-            types = [named] if named is not None else []
+            types = [ensure_org_link_type(ctx.db, ctx.organization_uuid, partner.forward_name)]
         else:
             types = link_types_between(ctx, source_type, target_type)
-        cross_types = [t for t in types if getattr(t.nesting_scope, "value", str(t.nesting_scope)) == "ancestor_either_way"]
+        cross_types = [
+            t for t in types if getattr(t.nesting_scope, "value", str(t.nesting_scope)) == "ancestor_either_way" and not partner.targets
+        ]
         parent_targets = (ctx.parent_shared or {}).get(partner_type) if parent_id and cross_types else None
         sibling_targets = [(pid, shared[partner_type]) for pid, shared in ctx.siblings if shared.get(partner_type)] if cross_types else []
         pair = f"{source_type}>{target_type}"
@@ -396,7 +402,7 @@ def link_to_earlier(
         def emit(record_index: int, partner_id: uuid.UUID, link_type: Any, project_pair: tuple[Any, Any],
                  partner_type: str = partner_type, partner_record_is_target: bool = partner.record_is_target,
                  source_type: str = source_type, target_type: str = target_type, pair: str = pair,
-                 partner_degree: dict[uuid.UUID, int] = partner_degree) -> None:
+                 partner_degree: dict[uuid.UUID, int] = partner_degree, own_partner: bool = not partner.targets) -> None:
             record_id = batch.ids[record_index]
             at = at_between(rng, batch.created[record_index])
             author, link_id = rng.choice(ctx.user_ids), uuid_from(rng)
@@ -413,6 +419,8 @@ def link_to_earlier(
             )
             partner_degree[partner_id] = partner_degree.get(partner_id, 0) + 1
             for end_type, end_id in ((source_type, end_a), (target_type, end_b)):
+                if end_id == partner_id and not own_partner:
+                    continue
                 counts = ctx.degrees.setdefault(end_type, {})
                 counts[end_id] = counts.get(end_id, 0) + 1
 
@@ -442,9 +450,9 @@ def link_to_earlier(
                 dormant += is_dormant  # counted only once written: a repeated pair is skipped above
 
         # Plant the hub: the highest-weighted partner record gets links from as many of the batch's records as the cap allows.
-        if ratios.hub_max_degree > 0:
+        if ratios.hub_max_degree > 0 and partner.plant_hub:
             hub = targets[order[0]]
-            wanted = min(ratios.hub_max_degree, len(batch.ids)) - partner_degree.get(hub, 0)
+            wanted = min(ratios.hub_max_degree, max(1, int(len(batch.ids) * ratios.hub_max_share))) - partner_degree.get(hub, 0)
             candidates = [i for i in range(len(batch.ids)) if (batch.ids[i], partner_type, hub) not in seen]
             for index in rng.sample(candidates, max(0, min(wanted, len(candidates)))):
                 seen.add((batch.ids[index], partner_type, hub))

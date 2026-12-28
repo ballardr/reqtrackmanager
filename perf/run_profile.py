@@ -75,6 +75,7 @@ SOURCE_PATH_REPLACEMENTS = (
     (re.compile(r"/app/"), ""),
 )
 """Shortens source paths in a flamegraph; the interpreter's minor version is matched, so a base-image bump needs no edit here."""
+NO_POLICY = "none"
 PROFILES_FILE = REPO_ROOT / "perf" / "datasets" / "profiles.yaml"
 RESULTS_ROOT = REPO_ROOT / "perf" / "results"
 DEFAULT_CACHE = Path.home() / ".cache" / "reqtrack-perf"
@@ -147,6 +148,8 @@ class Options:
             the default (1.5, or `DEDICATED_MAX_LOAD_PER_CORE` on a dedicated host).
         scenarios: Explicit scenario names, or None for the mode's set.
         profiling: `none`, `cpu` (py-spy flamegraphs) or `heap` (one worker under memray; one tier).
+        policy: The governance policy put in force over the restored dataset (`policies` in `datasets/profiles.yaml`); `none`
+            leaves the records ungoverned.
     """
 
     label: str
@@ -183,6 +186,7 @@ class Options:
     worker_sweep: Optional[tuple] = None
     scenarios: Optional[list] = None
     profiling: str = "none"
+    policy: str = NO_POLICY
 
 
 # --- pure helpers ----------------------------------------------------------------------------------------
@@ -191,7 +195,7 @@ class Options:
 def read_profiles_summary(text: str) -> dict:
     """Reads what the runner needs from `profiles.yaml` without a YAML library.
 
-    Only the flat `version`, `tiers` and `breadth` entries are read (the generator validates the whole file with
+    Only the flat `version`, `tiers`, `breadth` and `policies` entries are read (the generator validates the whole file with
     PyYAML inside the stack); a file that does not match this shape fails here, before anything starts.
 
     Args:
@@ -199,14 +203,22 @@ def read_profiles_summary(text: str) -> dict:
 
     Returns:
         `{"version": int, "tiers": {name: requirements}, "projects": {breadth: projects per organisation},
-        "organisations": {breadth: organisations}}`.
+        "organisations": {breadth: organisations}, "policies": [policy name]}`.
 
     Raises:
         RunError: If the tiers or breadth blocks are missing.
     """
     version = re.search(r"^version:\s*(\d+)", text, re.M)
     tiers = {m.group(1): int(m.group(2)) for m in re.finditer(r"^  (T\d+):\s*(\d+)", text, re.M)}
-    block = text.split("\nbreadth:", 1)[1] if "\nbreadth:" in text else ""
+
+
+    def section(name: str) -> str:
+        """The lines of a top-level section, up to the next one."""
+        found = re.search(rf"^{name}:\n((?:[ #].*\n?|\n)*)", text, re.M)
+        return found.group(1) if found else ""
+
+    block = section("breadth")
+    policies = re.findall(r"^  ([\w-]+):\s*\{.*\}\s*$", section("policies"), re.M)
     projects: dict = {}
     organisations: dict = {}
     for match in re.finditer(r"^  ([\w-]+):\s*\{(.*)\}\s*$", block, re.M):
@@ -222,7 +234,7 @@ def read_profiles_summary(text: str) -> dict:
             projects[name] = int(flat.group(1))
     if not version or not tiers or not projects:
         raise RunError("datasets/profiles.yaml does not have the expected version, tiers and breadth entries", EX_USAGE)
-    return {"version": int(version.group(1)), "tiers": tiers, "projects": projects, "organisations": organisations}
+    return {"version": int(version.group(1)), "tiers": tiers, "projects": projects, "organisations": organisations, "policies": policies}
 
 
 def parse_args(argv: list) -> Options:
@@ -233,6 +245,11 @@ def parse_args(argv: list) -> Options:
     parser.add_argument("--full", action="store_true", help="all tiers, repeats and the soak")
     parser.add_argument("--tiers", help="comma-separated tiers (default: the mode's)")
     parser.add_argument("--breadth", default="single")
+    parser.add_argument(
+        "--policy", default=NO_POLICY,
+        help="governance policy put in force over the restored dataset (`policies` in datasets/profiles.yaml; default none), so the same "
+             "records are measured with and without one",
+    )
     parser.add_argument("--density", default="typical", choices=["sparse", "typical", "dense"])
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--repeats", type=int)
@@ -333,7 +350,7 @@ def parse_args(argv: list) -> Options:
         breadth=args.breadth, density=args.density, seed=args.seed, repeats=args.repeats, workers=1 if args.profiling == "heap" else (None if args.workers == "auto" else int(args.workers)), max_cpus=args.max_cpus,
         max_mem=args.max_mem, dedicated=args.dedicated, allow_heavy=args.allow_heavy or args.dedicated, soak_minutes=args.soak_minutes,
         plan=args.plan, cleanup=args.cleanup, images=args.images, storage=args.storage, keep=args.keep, out=args.out,
-        cache_dir=args.cache_dir, archive=args.archive, watch_url=args.watch_url, max_load_per_core=args.max_load_per_core, capacity_users=capacity_users, capacity_tier=args.capacity_tier, pg_shared_buffers=args.pg_shared_buffers, pg_work_mem=args.pg_work_mem, malloc_arena_max=args.malloc_arena_max, limit_max_requests=args.limit_max_requests, db_pool_size=args.db_pool_size, db_max_overflow=args.db_max_overflow, worker_sweep=worker_sweep, scenarios=args.scenarios.split(",") if args.scenarios else None, profiling=args.profiling,
+        cache_dir=args.cache_dir, archive=args.archive, watch_url=args.watch_url, max_load_per_core=args.max_load_per_core, capacity_users=capacity_users, capacity_tier=args.capacity_tier, pg_shared_buffers=args.pg_shared_buffers, pg_work_mem=args.pg_work_mem, malloc_arena_max=args.malloc_arena_max, limit_max_requests=args.limit_max_requests, db_pool_size=args.db_pool_size, db_max_overflow=args.db_max_overflow, worker_sweep=worker_sweep, scenarios=args.scenarios.split(",") if args.scenarios else None, profiling=args.profiling, policy=args.policy,
     )
 
 
@@ -475,6 +492,8 @@ class ProfileRun:
         unknown = [t for t in chosen if t not in self.summary["tiers"]]
         if unknown:
             raise RunError(f"unknown tier {unknown[0]!r}; defined: {', '.join(sorted(self.summary['tiers']))}", EX_USAGE)
+        if self.options.policy not in self.summary["policies"]:
+            raise RunError(f"unknown policy {self.options.policy!r}; defined: {', '.join(self.summary['policies'])}", EX_USAGE)
         if self.options.breadth not in self.summary["projects"]:
             raise RunError(f"unknown breadth profile {self.options.breadth!r}; defined: {', '.join(sorted(self.summary['projects']))}", EX_USAGE)
         return sorted(chosen, key=catalog.TIER_ORDER.index)
@@ -485,15 +504,28 @@ class ProfileRun:
         return self.summary["tiers"][tier] * self.summary["projects"][breadth] * self.summary["organisations"][breadth]
 
     def scenario_names(self) -> list:
-        """The scenarios to run."""
+        """The scenarios to run.
+
+        Raises:
+            RunError: If a named scenario does not exist, or needs a policy or organisations this run does not have.
+        """
+        tenants = self.summary["organisations"].get(self.options.breadth, 1) > 1
         if self.options.scenarios:
             unknown = [s for s in self.options.scenarios if s not in catalog.CATALOG]
             if unknown:
                 raise RunError(f"unknown scenario {unknown[0]!r}; defined: {', '.join(catalog.CATALOG)}", EX_USAGE)
+            for name in self.options.scenarios:
+                if catalog.CATALOG[name].needs_policy and self.options.policy == NO_POLICY:
+                    raise RunError(f"{name} needs a governance policy in force: add --policy", EX_USAGE)
+                if catalog.CATALOG[name].needs_tenants and not tenants:
+                    raise RunError(f"{name} needs two organisations: add --breadth orgs-2", EX_USAGE)
             return list(self.options.scenarios)
         nested = "nested" in self.options.breadth
         soak = self.options.mode == "full" and (self.options.soak_minutes is None or self.options.soak_minutes > 0)
-        return catalog.scenarios_for(self.options.mode, allow_heavy=self.options.allow_heavy, nested=nested, soak=soak)
+        return catalog.scenarios_for(
+            self.options.mode, allow_heavy=self.options.allow_heavy, nested=nested, soak=soak, policy=self.options.policy != NO_POLICY,
+            tenants=tenants,
+        )
 
     def repeats(self) -> int:
         """Repeats per scenario run (3 in full mode, 1 in quick, unless overridden)."""
@@ -516,7 +548,7 @@ class ProfileRun:
             f"  Caps              : {caps.cpus:g} CPUs, {caps.memory_gib:.1f} GiB memory, no swap (backend {caps.per_service['backend']['mem']}, db {caps.per_service['db']['mem']})",
             f"  Host              : {host['arch']}, {host['docker_cores']} cores and {host['docker_ram_gib']} GiB visible to Docker",
             f"  Tiers             : {tier_text}",
-            f"  Dataset           : breadth {self.options.breadth}, link density {self.options.density}, seed {self.options.seed}",
+            f"  Dataset           : breadth {self.options.breadth}, link density {self.options.density}, seed {self.options.seed}, policy {self.options.policy}",
             f"  Scenarios         : {', '.join(self.scenario_names())} x {self.repeats()} repeat(s)",
             f"  Disk              : about {resources.estimate_disk_gib(largest):.1f} GiB (images, database, snapshot in {self.options.cache_dir})",
             f"  Results           : {self.options.out / self.options.label}/<date>-<commit>/",
@@ -657,8 +689,23 @@ class ProfileRun:
             manifest_path.write_text(json.dumps(manifest))
             used = False
         self._require(self._backend_python("prepare_run.py", timeout=900), "setting this run's passwords")
+        if self.options.policy != NO_POLICY:
+            manifest = self.apply_policy(manifest)
         self.pg_prepare()
         return manifest, {"snapshot_used": used, "generation_seconds": round(generation, 1), "startup_seconds": round(startup, 1)}
+
+    def apply_policy(self, manifest: dict) -> dict:
+        """Puts the run's governance policy in force and marks the projects it reaches in the manifest.
+
+        Returns:
+            The manifest with `governed` on every project.
+        """
+        done = self._backend_python("apply_policy.py", "--policy", self.options.policy, timeout=1800, show_stderr=True)
+        self._require(done, f"putting the {self.options.policy} policy in force")
+        result = json.loads(done.out)
+        reached = set(result["project_ids"])
+        self.say(f"  policy {self.options.policy}: {result['rules']} rules over {len(reached)} of {len(manifest['projects'])} projects ({result['seconds']}s)")
+        return {**manifest, "projects": [{**p, "governed": p["id"] in reached} for p in manifest["projects"]]}
 
     def database_bytes(self) -> int:
         """The database's size in bytes."""
@@ -1189,7 +1236,7 @@ class ProfileRun:
         run_doc = {
             "schema_version": bundle.RUN_SCHEMA_VERSION, "host_label": self.options.label, "commit": git["commit"],
             "date": started.strftime("%Y-%m-%d"), "mode": self.options.mode, "tiers": tiers, "breadth": self.options.breadth,
-            "density": self.options.density, "seed": self.options.seed, "profiles_version": self.summary["version"], "scenarios": names,
+            "density": self.options.density, "seed": self.options.seed, "policy": self.options.policy, "profiles_version": self.summary["version"], "scenarios": names,
             "repeats": self.repeats(), "workers": caps.workers, "workers_auto": caps.workers_auto, "image_source": image_source, "caps": caps.as_dict(),
             "shared_host": not self.options.dedicated, "non_publishable": bool(reasons), "non_publishable_reasons": reasons,
             "aborted": self.aborted, "snapshot_used": [d["snapshot_used"] for d in details],

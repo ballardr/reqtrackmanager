@@ -103,6 +103,21 @@ def test_a_link_past_a_required_maximum_is_refused_and_leaves_nothing_behind(cli
     assert _links_from(p1) == 2
 
 
+def test_a_rule_with_no_maximum_is_never_asked_about_a_link(client, admin_token):
+    minimum = _body("At least two", subtype=PROJECT_REQUIREMENT, level="required", requires=_leaf(subtype=STAKEHOLDER_REQUIREMENT, min=2))
+    s, rule, p1, s1, _s2 = _scenario(client, admin_token, "Refuse Minimum Org", minimum)
+    assert rule["refuse_link"] is True
+    with SessionLocal() as db:
+        assert link_guard.may_apply(db, uuid.UUID(s.project["id"]), "link") is False
+    _post_link(s, p1, s1, s.derives)
+    nested = _body("Nested limit", subtype=PROJECT_REQUIREMENT, level="required", requires=_group(
+        "any", _leaf(subtype=STAKEHOLDER_REQUIREMENT, min=2), _leaf(subtype=STAKEHOLDER_REQUIREMENT, **{"min": 0, "max": 1}),
+    ))
+    _add_rule(client, s.world.token, s.project["id"], nested)
+    with SessionLocal() as db:
+        assert link_guard.may_apply(db, uuid.UUID(s.project["id"]), "link") is True
+
+
 def test_the_option_and_the_level_decide_whether_a_link_is_refused(client, admin_token):
     s, rule, p1, s1, s2 = _scenario(client, admin_token, "Refuse Option Org")
     _post_link(s, p1, s1, s.derives)

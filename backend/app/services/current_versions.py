@@ -6,6 +6,8 @@ Loads the current version of many versioned records in one statement.
 Responsibilities:
 - `current_versions`: `{record id: current version row}` for a list of record ids, so a list endpoint reads the
   versions of all the records it returns together instead of one `get_current_*_version` call per record.
+- `prime_current_versions` and `prime_records`: the versions and the records an export asks for one at a time, read
+  together first.
 
 Design decisions:
 - Generic over the version table (any model with a record foreign key and `valid_to`), so every module's versioned
@@ -19,7 +21,7 @@ Dependencies: SQLAlchemy; `modules.registry` (the export block's cache, for the 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -77,3 +79,26 @@ def primed_current_version(version_model: Any, record_id: uuid.UUID) -> Any | No
 
     memo = module_state_memo()
     return None if memo is None else memo.get(("current_version", version_model.__name__, record_id))
+
+
+def prime_records(db: Session, model: Any, record_ids: Collection[uuid.UUID]) -> None:
+    """Reads many records in one statement, for `db.get` to answer from for the rest of the read.
+
+    The session holds a row only while something refers to it, so a record named by many others is otherwise read again
+    for each of them. The rows are kept in the `memoize_module_state()` block, which is a read that changes no record;
+    outside one this does nothing.
+
+    Args:
+        db: Active session (read only).
+        model: The records' ORM class, with an `id` primary key.
+        record_ids: The records about to be asked for; one already held is not read again.
+    """
+    from app.modules.registry import module_state_memo
+
+    memo = module_state_memo()
+    if memo is None:
+        return
+    held = memo.setdefault(("held_records", model.__name__), {})
+    missing = [i for i in record_ids if i not in held]
+    if missing:
+        held.update({row.id: row for row in db.scalars(select(model).where(model.id.in_(missing)).order_by(model.id))})

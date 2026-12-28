@@ -32,14 +32,13 @@ Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `cross_project`, `s
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.modules import registry
-from app.modules.registry import summary_is_dropped
 from app.modules.traceability import cross_project, exception_cover, rule_evaluation, rules
 from app.modules.traceability._shared import BASELINE_POLICIES, TRACEABILITY_MODULE_KEY
 from app.modules.traceability.enums import (
@@ -175,6 +174,19 @@ class TypeStatus:
     unevaluated: tuple[str, ...] = ()
 
 
+def _kept_evaluations(
+    project_id: uuid.UUID, ids: Sequence[uuid.UUID], viewer_id: uuid.UUID | None,
+    assume_approved: Mapping[str, Collection[uuid.UUID]] | None, assume_status: str | None,
+) -> dict[uuid.UUID, rule_evaluation.RuleEvaluation]:
+    """`{rule id: evaluation}` of these records under these assumptions, shared by the rest of a `memoize_module_state()`
+    block (governance health asks the same rules once per kind of baseline and approval); a fresh dictionary outside one."""
+    memo = registry.module_state_memo()
+    if memo is None:
+        return {}
+    assumed = None if assume_approved is None else frozenset((t, frozenset(i)) for t, i in assume_approved.items())
+    return memo.setdefault(("rule_evaluations", project_id, frozenset(ids), viewer_id, assumed, assume_status), {})
+
+
 def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
     viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
@@ -208,7 +220,7 @@ def record_statuses(
         record_summaries.list_summaries(db, project.id, artefact_type) if record_ids is None
         else list(record_summaries.read_summaries(db, project.id, artefact_type, sorted(record_ids)).values())
     )
-    live = {s.id: s for s in summaries if not summary_is_dropped(artefact_type, s)}
+    live = {s.id: s for s in registry.without_dropped(artefact_type, summaries)}
     ids = sorted(live)
     found: dict[uuid.UUID, list[RuleStatus]] = {i: [] for i in ids}
     unevaluated: list[str] = []
@@ -222,8 +234,15 @@ def record_statuses(
         }
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
         view = cross_project.view_for(db, project, viewer_id) if applying else None
+        ends = rule_evaluation.OtherEnds(db, assume_approved)
+        kept = _kept_evaluations(project.id, ids, viewer_id, assume_approved, assume_status)
         for rule_id, entry in applying.items():
-            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved, assume_status=assume_status)
+            result = kept.get(rule_id)
+            if result is None:
+                result = kept[rule_id] = rules.evaluate(
+                    db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved,
+                    assume_status=assume_status, ends=ends,
+                )
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue

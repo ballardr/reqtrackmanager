@@ -68,7 +68,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `frontend/src/components/Layout.stories.tsx` | compliance, context_strategy, decisions |
 | `frontend/src/testing/lazyContributions.stories.tsx` | architecture, compliance |
 | `frontend/src/testing/navGroupFixtures.ts` | context_strategy, decisions |
-| `perf/loadgen/scenarios.py` | decisions, traceability |
+| `perf/loadgen/scenarios.py` | context_strategy, decisions, stakeholders, traceability |
 | `scripts/check_every_column_sortable.py` | traceability, workflow_capture |
 | `scripts/check_headed_section.py` | compliance, context_strategy, stakeholders |
 | `scripts/check_optional_columns.py` | product_feedback, workflow_capture |

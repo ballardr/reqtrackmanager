@@ -4513,6 +4513,8 @@ known and tracked is listed in that test's `KNOWN_GROWING`, strict both ways, so
 
 **Perf generator.** Each type also registers a `PerfDatasetGenerator` in `ModuleDefinition.perf_generators` (or a `no_perf_generator` reason), so the performance tooling's dataset tiers scale it. Build it from `services/perf_dataset/records.py` (`RecordBatch`, `add_record_comments`, `add_tags`, `link_to_earlier`) and add its ratio to `perf/datasets/profiles.yaml`; `backend/tests/test_perf_dataset.py` fails for a type with none, and its parity test compares the generated rows with an API-created one.
 
+**Perf policy.** A module that governs records registers a `PerfPolicy` in `ModuleDefinition.perf_policy`, so runs are measured with its rules in force as well as without. `prepare(api)` creates what the rules name (types, named records) in each generated organisation before its projects exist; `apply(api, request)` puts the rules in force through the module's own API after a snapshot is restored, for the number of rules and the projects asked for. Both get an `OrgApi` (`services/perf_dataset/policies.py`). Traceability's is `modules/traceability/perf_policy.py`; its test fails when a rule finds no record that meets it or none that does not, so a change to the rules changes the generators with it.
+
 **Reports.** If your module reports on its records, declare `ReportDefinition`s
 (§4g) rather than building routes, PDF/CSV code or a catalogue of your own. Name each
 record through the context's code and tag helpers and list its type in `record_types`.

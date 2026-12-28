@@ -51,6 +51,7 @@ from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext, uuid_from
 from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
+    Partner,
     RecordBatch,
     add_record_comments,
     add_tags,
@@ -133,11 +134,11 @@ def _versioned(
     return _delta(ctx, start)
 
 
-def _strategy_content_factory(type_id: uuid.UUID | None):
-    """The content of one Strategy version, in the project's default type (`type_id`, a project Strategy type row)."""
+def _strategy_content_factory(type_ids: list[uuid.UUID]):
+    """The content of one Strategy version, in one of the project's Strategy types."""
 
     def content(rng, number):
-        return _strategy_content(rng, number, type_id)
+        return _strategy_content(rng, number, rng.choice(type_ids) if type_ids else None)
 
     return content
 
@@ -160,13 +161,13 @@ def _strategy_content(rng, number, type_id: uuid.UUID | None):
 
 
 def generate_strategies(ctx: PerfProjectContext) -> dict[str, int]:
-    """Writes the project's strategies (see the module docstring), each in the project's default Strategy type."""
+    """Writes the project's strategies (see the module docstring), each in one of the project's Strategy types."""
     type_ids = project_type_ids(ctx, ProjectStrategyType, StrategyTypeDefinition)
     return _versioned(
         ctx, artefact_type=STRATEGY, prefix=STRATEGY_CODE_PREFIX, identity=Strategy, version_model=StrategyVersion,
         fk="strategy_id", scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
-        status_enum=StrategyStatus, content=_strategy_content_factory(type_ids[0] if type_ids else None),
-        partners=[("decision", 0.4), ("risk", 0.3), (PAIN_POINT, 0.3)],
+        status_enum=StrategyStatus, content=_strategy_content_factory(type_ids),
+        partners=[("decision", 0.3), Partner("decision", 0.2, record_is_target=True), ("risk", 0.2), (PAIN_POINT, 0.3)],
     )
 
 
@@ -241,6 +242,7 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
     add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement", 0.5), ("persona", 0.2), ("stakeholder_need", 0.2), ("risk", 0.1)])
+    link_to_earlier(ctx, batch, [Partner("persona", 1, record_is_target=True)], degree_scale=0.3)
     return _delta(ctx, start)
 
 
@@ -270,5 +272,6 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
     add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("decision", 0.5), ("requirement", 0.3), ("risk", 0.2)])
+    link_to_earlier(ctx, batch, [Partner("decision", 1, forward_name="Resolves", record_is_target=True)], degree_scale=0.2)
     return _delta(ctx, start)
 

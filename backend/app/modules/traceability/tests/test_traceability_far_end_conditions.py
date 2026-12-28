@@ -101,6 +101,24 @@ def test_an_approval_condition_counts_only_the_records_that_have_passed_approval
     assert (count("any"), count("approved"), count("not_approved")) == (2, 1, 1)
 
 
+class _Unscanned(list):
+    """Ids that fail when searched one at a time: a scan per link makes a whole-project check quadratic."""
+
+    def __contains__(self, item: object) -> bool:
+        raise AssertionError("the ids that count as approved were scanned")
+
+
+def test_the_records_that_count_as_approved_are_looked_up_and_never_scanned(client, admin_token):
+    scenario = _scenario(client, admin_token)
+    source, other = scenario.requirement("Project Requirement", "Source"), scenario.requirement("Stakeholder Requirement", "Draft")
+    scenario.world.link((REQ, source), (REQ, other), scenario.derives)
+    rule = _add_rule(client, scenario.world.token, scenario.project["id"], _body(
+        "Approved", subtype="Project Requirement", requires=_targets({"artefact_type": REQ, "approval": "approved"}),
+    ))
+
+    assert _leaf_counts(_evaluate(scenario, rule, assume_approved={REQ: _Unscanned([source, other])}))[source] == 1
+
+
 def test_every_linked_record_approved_is_a_not_approved_leaf_with_a_maximum_of_zero(client, admin_token):
     scenario = _scenario(client, admin_token)
     token, pid = scenario.world.token, scenario.project["id"]
