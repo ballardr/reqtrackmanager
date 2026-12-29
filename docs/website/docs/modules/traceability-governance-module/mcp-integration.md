@@ -41,6 +41,7 @@ The approval policy tools can name roles and groups, can set **Only these may ap
 | "What would importing this policy file change?" | `preview_governance_policy_import` |
 | "Export our whole governance setup." | `export_governance_setup_file` |
 | "What would importing this setup file change, and what would it remove?" | `preview_governance_setup_import` |
+| "What does this project expect of a Requirement, or what does this one still lack?" | `get_record_expectations` (an MCP server tool, not one of the module's) |
 | "Which requirements have no links, and which fail a rule?" | `get_traceability_coverage` |
 | "Show business requirements against the project requirements derived from them." | `generate_traceability_matrix` |
 

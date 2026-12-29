@@ -3,8 +3,9 @@ Module: database
 
 Provides the SQLAlchemy engine, session factory, and declarative base used
 throughout the application. This module has no knowledge of any specific
-domain model; it only wires up connectivity, DB statement metrics and the
-request lookup cache (`lookup_cache`).
+domain model; it only wires up connectivity, DB statement metrics, the
+request lookup cache (`lookup_cache`) and the session whose commits can be
+held while one request does the work of several (`hold_commits`).
 
 External dependencies: SQLAlchemy, PostgreSQL (via psycopg2).
 """
@@ -37,7 +38,46 @@ engine = create_engine(
 instrument_engine(engine)
 if settings.profile_mode:
     profiling.instrument_engine(engine)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+
+_HOLD_COMMITS = "hold_commits"
+
+
+class HoldableSession(Session):
+    """The application's session: a `Session` whose commits `hold_commits` can turn into flushes."""
+
+    def commit(self) -> None:
+        """Commits, or, inside `hold_commits`, only writes the pending changes to the open transaction. Loaded records are
+        expired either way, so what is read next is what the database holds."""
+        if self.info.get(_HOLD_COMMITS):
+            self.flush()
+            self.expire_all()
+            return
+        super().commit()
+
+
+@contextmanager
+def hold_commits(db: Session) -> Iterator[None]:
+    """Keeps everything committed through `db` inside the block in one open transaction, for a request that runs a route of
+    its own and adds to what the route stored (`services.record_create`). The caller commits or rolls back after the block.
+
+    A rollback inside the block discards everything written since the transaction began, held commits included.
+
+    Args:
+        db: A session of `SessionLocal`.
+
+    Raises:
+        TypeError: The session cannot hold its commits.
+    """
+    if not isinstance(db, HoldableSession):
+        raise TypeError("Only a session of SessionLocal can hold its commits.")
+    db.info[_HOLD_COMMITS] = True
+    try:
+        yield
+    finally:
+        db.info.pop(_HOLD_COMMITS, None)
+
+
+SessionLocal = sessionmaker(bind=engine, class_=HoldableSession, autoflush=False, autocommit=False, future=True)
 
 
 class Base(DeclarativeBase):

@@ -34,6 +34,7 @@ Read tools, always available:
 | `list_link_candidate_projects` | The projects a link from this project may reach: itself, its parent projects and its child projects you can open |
 | `search_artefact_link_candidates` | Finds the record to link to (the `other_id` for `create_artefact_link`): a short search across every record type a usable link type reaches (two characters or more), or within one type, optionally narrowed by browse choices |
 | `list_artefact_link_browse` | The next browse level of a record type (a compliance clause: standard, then version, then requirement; a requirement: component, then category; most types: a status or type), to narrow the search step by step |
+| `get_record_expectations` | The links and fields a project expects of a record type, or what one record still lacks |
 | `list_components` / `list_categories` / `list_stages` | The project's components, categories (optionally one component's) and stages in display order, with the ids that `create_requirement` and `list_requirements` take; an empty `list_components` means the project has no structure yet |
 | `list_requirement_types` | The requirement types a project offers, with each type's `id` (what `create_requirement` and `update_requirement` take as `type_id`), name, order and whether it can be chosen |
 | `list_tags` | The project's tag vocabulary with usage counts, and whether new tags are free or limited to the list |
@@ -57,7 +58,7 @@ Plus these write tools, only when write mode is enabled. A requirement's `owner`
 
 | Tool | Purpose |
 | --- | --- |
-| `create_requirement` | Creates a new requirement (always starts in "draft") |
+| `create_requirement` | Creates a new requirement (always starts in "draft"), with its links if given |
 | `update_requirement` | Edits an unlocked requirement's content — a partial update; cannot touch `status` |
 | `create_component` / `update_component` / `move_component` / `delete_component` | Structures a project: adds, renames or re-prefixes, reorders (`up` or `down`) and deletes a component. Delete only when it has no categories and no placed records. Needs the project manager role; the prefix is unique and forms the requirement code, and may be left out on create (it is then suggested from the name) |
 | `create_category` / `update_category` / `move_category` / `move_category_to_component` / `delete_category` | The same for a category under one component; `move_category_to_component` moves a category with its requirements under another component, leaving their existing codes unchanged. `delete_category` succeeds only when no requirement and no placed record is in the category (otherwise it is refused with the counts), so move requirements first with `update_requirement` |
@@ -101,18 +102,18 @@ A **preset** names the toolsets for one kind of work. Choose one with the `X-Req
 
 | Preset | Selects | Tools |
 | --- | --- | --- |
-| `requirements` | Requirements, change requests, stages and actions | 97 |
-| `reporting` | Requirements and reports | 96 |
-| `governance` | Traceability, decisions and access | 54 |
-| `compliance` | Compliance | 93 |
-| `strategy` | Strategy and decisions | 35 |
-| `risk` | Risk management and decisions | 32 |
-| `stakeholders` | Stakeholders | 40 |
-| `feedback` | Product feedback and requirements | 97 |
-| `architecture` | Architecture | 46 |
-| `workflows` | Workflow capture | 46 |
+| `requirements` | Requirements, change requests, stages and actions | 91 |
+| `reporting` | Requirements and reports | 102 |
+| `governance` | Traceability, decisions and access | 56 |
+| `compliance` | Compliance | 95 |
+| `strategy` | Strategy and decisions | 37 |
+| `risk` | Risk management and decisions | 34 |
+| `stakeholders` | Stakeholders | 42 |
+| `feedback` | Product feedback and requirements | 104 |
+| `architecture` | Architecture | 48 |
+| `workflows` | Workflow capture | 48 |
 
-A client that stops at a tool count can declare its cap with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A list longer than the cap is refused with an error that names the cap, the count and the presets, so tools never disappear without a message. The complete list is about 280 tools (about 68,000 tokens of definitions), which is why a preset is the right start for any client with a cap.
+A client that stops at a tool count can declare its cap with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A list longer than the cap is refused with an error that names the cap, the count and the presets, so tools never disappear without a message. The complete list is about 280 tools (about 69,000 tokens of definitions), which is why a preset is the right start for any client with a cap.
 
 ## Generic record tools
 
@@ -123,11 +124,29 @@ Nine tools in the `records` toolset reach the records of every module, each taki
 | `list_record_types` | The record types the project's modules offer, what each is, its operations and moves; a module that is off for the project is left out |
 | `describe_record_type` | One type's fields for each operation and move, as JSON Schema (names, types, required, allowed values) |
 | `list_records`, `get_record` | List a type's records and read one |
-| `create_record`, `update_record` | Create a record; edit one (a field left out keeps its value). Write mode only |
+| `create_record`, `update_record` | Create a record, with its links if given; edit one (a field left out keeps its value). Write mode only |
 | `transition_record` | Make one of the type's moves, for example `propose`, `activate` or `retire`. Write mode only |
 | `list_record_comments`, `add_record_comment` | Read and add comments |
 
 Each call runs the same operation the module's own tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark in the history are unchanged; a move into an approved state needs the same project and organisation opt-in. A field the type does not take, or a move it does not offer, is refused with the names it does. Requirements, change requests and actions keep their own tools.
+
+## Links and fields a project expects
+
+Where a project uses [Traceability & Governance](../../modules/traceability-governance-module/overview.md), its rules and baseline policy ask for links and fields on a record. An assistant is told what they are while it creates the record, so that the record and its links are made in one session.
+
+```mermaid
+flowchart LR
+    A["get_record_expectations<br/>(record_type)"] -->|"expected links<br/>and fields"| C["create_record with links"]
+    C --> O["Result: created_links<br/>and outstanding"]
+    O -->|"a suitable record exists"| L["create_artefact_link"]
+    L --> O
+    O -->|"none exists"| R["Report the gap<br/>to the person"]
+```
+
+- **Before:** `get_record_expectations` lists what the record type is asked for, each with its level (Blocking, Warning or Note), what is refused while it is unmet, and the link types that satisfy it.
+- **During:** `create_record` and `create_requirement` accept `links`. The record and every link are stored together, or nothing is stored and the refusal names the link and the reason.
+- **After:** the result carries `outstanding`, the most important expectations the new record does not meet yet, and the next step to take. It is a reminder: the record has been created.
+- **The assistant is instructed to search first.** When it finds no suitable record, it reports the gap and does not link an unrelated one. Review the links an assistant makes as you would review its text.
 
 ## Parts, settings, vocabularies and reports
 

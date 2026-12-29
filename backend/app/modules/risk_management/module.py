@@ -73,8 +73,8 @@ from app.modules.risk_management.treatment import (
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
-# "Design" and "System Element" are listed so the link types accept them
-# the day those modules register; until then they are simply not offered.
+# `design` is a reserved name, listed so the link type accepts it once a module registers it; until then it is not
+# offered.
 LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     LinkTypeSeed(
         TREATED_BY_FORWARD, TREATED_BY_REVERSE, LinkFlow.NONE,
@@ -82,7 +82,7 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     ),
     LinkTypeSeed(
         IMPACTS_FORWARD, IMPACTS_REVERSE, LinkFlow.NONE,
-        allowed_source_types=(RISK_ARTEFACT_TYPE,), allowed_target_types=("requirement", "design", "system_element"),
+        allowed_source_types=(RISK_ARTEFACT_TYPE,), allowed_target_types=("requirement", "design", "architecture_element"),
     ),
     # Merges into Decision Management's "Addresses" (decision -> pain point): a Decision may address a Risk.
     LinkTypeSeed(

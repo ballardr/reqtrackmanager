@@ -24,6 +24,8 @@ Stale records: a draft or a record under review with no activity (an edit, new v
 
 Records of any module: `list_record_types` names the record types the project's modules offer, with what each can do, and `describe_record_type` gives one type's fields (as JSON Schema) and its moves. Then `list_records`, `get_record`, `create_record`, `update_record` (an omitted field keeps its value) and `transition_record` (a move the type offers, for example `propose` or `retire`) work for the type, each taking `record_type`. Read the type's description first, so a field value is one the type accepts; the route refuses anything else with its reason. A move into an approved state follows the record type's approval rules and, for an AI client, the project's AI-approval opt-in. `list_record_comments` and `add_record_comment` read and write a record's comments; `get_record_by_code` finds a record from its code (`RSK-003`), `copy_record` copies one, and `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` end or resume it. Requirements, change requests and actions keep their own tools.
 
+What a project expects of a record: its rules can ask for links (a requirement derived from another, a decision that resolves a question) and for fields. `get_record_expectations` says what for a record type, before you create one, and for one record what it still lacks. Find the records the new one relates to while you have the context, and pass them as `links` to `create_record` or `create_requirement`, which store the record and its links together or not at all. A create, a copy and a new link return `outstanding` when something is still expected. Link only to a record that truly relates to this one, and confirm it with the person or say which links you made. When a search finds none, leave the gap and report it: a link made only to satisfy a rule makes coverage read as complete when it is not.
+
 ### Tool list
 
 Reached through the generic tools instead of a typed tool (see SKILL.md):
@@ -53,6 +55,14 @@ Reads how a project is configured: its effective settings, as they apply after i
 Toolset: `projects`
 
 Parameters: `project_id*` (uuid, in path), `sections` (string, in query)
+
+#### `get_record_expectations` (read)
+
+Says what the project expects of a record: the links and fields its traceability rules and baseline policy ask for. Read it before you create a record of a type (without `record_id`), and with `record_id` to see what one record still lacks. Each entry has a `level` (`blocking`, `warning` or `note`), `enforced_at` (what is refused until it is satisfied), and `needs`: a `field` to fill, a `link` (the `records` that satisfy it, each with its sub-type and conditions, and the `link_types` that make it: pass the `link_type_id` and `direction` when you create the link), or a `group` of these where `all` or `any` must be met. `applies_when` and `subtype` limit the records it is asked of. A link with a `maximum` of 0 must not be made; another link with no `link_types` is made by the record type's own tool. Then look for records that satisfy each link: read the titles with `list_records` of its types, or use `search_records` with one distinctive word at a time. Link only to one that truly relates to this record, and report the gap when you find none. Empty when the project expects nothing.
+
+Toolset: `projects`
+
+Parameters: `project_id*` (uuid, in path), `record_type*` (string, in path), `record_id` (uuid, in query)
 
 #### `list_organization_resources` (read)
 

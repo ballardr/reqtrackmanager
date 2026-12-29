@@ -188,7 +188,8 @@ _HAND_WRITTEN_BY_TOOLSET: dict[str, tuple[str, ...]] = {
         "get_artefact_link_graph", "list_artefact_link_types", "search_artefact_link_candidates",
         "list_artefact_link_browse", "list_link_candidate_projects", "create_artefact_link", "delete_artefact_link",
         "confirm_artefact_link", "replace_artefact_link", "request_artefact_link_change",
-        "search_records", "get_record_by_code", "copy_record", "get_record_end_state", "list_lifecycle_parts", "withdraw_record", "abandon_record", "archive_record",
+        "search_records", "get_record_by_code", "copy_record", "get_record_end_state",
+        "list_lifecycle_parts", "withdraw_record", "abandon_record", "archive_record",
         "reinstate_record", "restart_record", "reopen_record", "list_notifications", "list_my_reviews_due", "list_project_reviews_due",
     ),
     "reports": (

@@ -6,6 +6,8 @@ Links on any artefact of a project (all under `.../{type}/{id}/`):
   link-type settings; `link-types`: the link types usable from it.
 - `link-candidates`: records a link could point at (bounded search over every linkable type, or within one
   type narrowed by browse levels); `link-browse`: the next browse level of a type given the choices so far.
+- `GET {type}/expectations`: the links and fields the project asks of a record type, or what one record still lacks.
+- `POST {type}`: creates a record and its links together (`services.record_create`).
 - `activity`: the record's timeline (audit events, versions, link events).
 - `POST links/bulk`: several links in one all-or-nothing call (create forms' quick-link field);
   `POST links` and `DELETE links/{link_id}`: generic link authoring from either end.
@@ -17,9 +19,10 @@ artefact's type for writes), so a hidden record is counted but never revealed or
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -44,6 +47,8 @@ from app.schemas.artefact_links import (
 )
 from app.schemas.changes import RecordActivityOut
 from app.schemas.link_graph import LinkGraphDirection, LinkGraphOut
+from app.schemas.record_create import RecordWithLinksCreate, RecordWithLinksOut
+from app.schemas.record_expectations import RecordExpectationsOut, expectation_out
 from app.services.link_authoring import (
     CreatedLink,
     confirm_link_for_artefact,
@@ -60,10 +65,14 @@ from app.services.link_requests import request_link_change
 from app.services.link_types import ensure_org_seeds
 from app.services.rbac import memoize_user_lookups, require_project_view
 from app.services.record_activity import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, get_record_activity
+from app.services.record_create import RouteRefusal, create_with_links
+from app.services.record_expectations import expectations_of
 from app.services.record_tables import creatable_record_types
 from app.services.refusal_detail import prefixed
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/artefacts", tags=["artefact-links"])
+
+_RecordType = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_]*$", max_length=64)]
 
 
 @router.get("/{artefact_type}/{artefact_id}/link-graph", response_model=LinkGraphOut)
@@ -287,6 +296,58 @@ def get_artefact_link_browse_step(
         key=step.key, label=step.label, truncated=step.truncated,
         options=[ArtefactLinkBrowseOption(id=option_id, label=label) for option_id, label in step.options],
     )
+
+
+@router.get("/{record_type}/expectations", response_model=RecordExpectationsOut)
+def get_record_expectations(
+    project_id: UUID,
+    record_type: _RecordType,
+    record_id: UUID | None = Query(None, description="A record: only what it still lacks is returned."),
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> RecordExpectationsOut:
+    """The links and fields the project's rules and policies ask of records of a type, or what one record still lacks.
+
+    Each entry has its level, what is refused until it is satisfied and, for a link, the link types and directions that make
+    it. The answer informs: nothing is refused here. It is empty when no module that asks anything is on.
+
+    Raises:
+        HTTPException: 404 the project does not have the type, or the caller cannot open the record; 403 the caller may not
+            read records of the type.
+    """
+    found = expectations_of(db, _project_or_404(db, project_id), record_type, record_id, current_user)
+    return RecordExpectationsOut(
+        record_type=record_type, record_id=record_id, entries=[expectation_out(e) for e in found.entries],
+        unevaluated=list(found.unevaluated),
+    )
+
+
+@router.post("/{record_type}", response_model=RecordWithLinksOut, status_code=status.HTTP_201_CREATED)
+async def create_record_with_links(
+    request: Request,
+    project_id: UUID,
+    record_type: _RecordType,
+    payload: RecordWithLinksCreate,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> RecordWithLinksOut | Response:
+    """Creates a record and links it to other records in one transaction: everything is stored, or nothing is.
+
+    `fields` is the body of the type's own create route, which decides who may create it and what it accepts. Each link
+    passes the checks of a link made on its own and has its own audit event.
+
+    Raises:
+        HTTPException: 404 a type with no create route in a project; whatever the type's create refuses; for a link, as
+            `create_artefact_link` with the link's position, 422 when the other record is not found.
+    """
+    try:
+        created = await create_with_links(
+            request, db, project_id=project_id, user_id=current_user.id, artefact_type=record_type, fields=payload.fields,
+            links=payload.links,
+        )
+    except RouteRefusal as refusal:
+        return Response(refusal.answer.body, refusal.answer.status, media_type="application/json")
+    return RecordWithLinksOut(record=created.record, links=[_link_out(link) for link in created.links])
 
 
 @router.post("/{artefact_type}/{artefact_id}/links", response_model=ArtefactLinkOut, status_code=status.HTTP_201_CREATED)

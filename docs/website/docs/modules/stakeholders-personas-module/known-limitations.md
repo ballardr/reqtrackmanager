@@ -9,7 +9,7 @@ sidebar_position: 29
 - **No organisation-wide reports.** The five [reports](./reports.md) cover one project, or a project and its sub-projects with **Include child projects**. An organisation-wide version would need its own organisation role.
 - **Group filtering is on S1 and S4 only.** The Persona validation, Need coverage and Engagement & research yield reports have no Stakeholder group filter.
 - **No automatic disposal.** An Engagement's **Retain until** date only flags it as review due. Someone must delete it.
-- **No Design or System Element relationships.** See [Relationships → Reserved](./relationships.md#reserved-design-and-system-element).
+- **No Design relationships.** See [Relationships → Reserved](./relationships.md#reserved-design).
 
 ## By design
 

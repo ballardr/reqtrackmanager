@@ -38,6 +38,7 @@ Twenty-two read tools, always available:
 | `list_link_candidate_projects` | The projects a link from this project may reach: itself, parent projects and child projects the caller can open (siblings and unrelated projects never appear) |
 | `search_artefact_link_candidates` | Finds the record to link to (the `other_id` for `create_artefact_link`): a short search across every record type a usable link type reaches (two characters or more), or within one type, optionally narrowed by browse choices |
 | `list_artefact_link_browse` | The next browse level of a record type (a compliance clause: standard, then version, then requirement; a requirement: component, then category; most types: a status or type), to narrow the search step by step |
+| `get_record_expectations` | The links and fields a project expects of a record type, or what one record still lacks ([below](#what-a-project-expects-of-a-record)) |
 | `list_components` / `list_categories` / `list_stages` | The project's components, categories (optionally one component's) and stages in display order, with the ids that `create_requirement` and `list_requirements` take; an empty `list_components` means the project has no structure yet |
 | `list_tags` | The project's tag vocabulary with usage counts, and whether new tags are free or limited to the list |
 | `get_artefact_tags` | The tags on one record of any type, whether the caller may change them, and the tags to choose from |
@@ -60,7 +61,7 @@ Plus these write tools, only when [write mode](#write-mode) is enabled:
 
 | Tool | Purpose |
 | --- | --- |
-| `create_requirement` | Creates a new requirement (always starts in "draft"); `additional_places` also places it in further components, each with an alias code |
+| `create_requirement` | Creates a new requirement (always starts in "draft"), with its `links` if given; `additional_places` also places it in further components, each with an alias code |
 | `update_requirement` | Edits an unlocked requirement's content — a partial update; cannot touch `status`; `additional_places` replaces its further places when given |
 | `remove_requirement_alias` / `promote_requirement_alias` / `make_requirement_alias_independent` | Act on one further place of a requirement: retire its code (never reused, still resolves), swap it with the own place, or turn it into a new draft requirement that takes the alias code |
 | `create_component` / `update_component` / `move_component` / `delete_component` | Structures a project: adds, renames or re-prefixes, reorders (`up` or `down`) and deletes a component. Delete only when it has no categories and no placed records (409 otherwise). Needs the project manager role; the prefix is unique and forms the requirement code, and is optional on create (the server suggests one from the name, as the screen does) |
@@ -147,16 +148,16 @@ A **preset** names the toolsets for one kind of work, chosen with the `X-Reqtrac
 
 | Preset | Selects | Tools | Tokens (estimate) |
 | --- | --- | --- | --- |
-| `requirements` | `requirements`, `changes`, `stages`, `actions` | 97 | 24,073 |
-| `reporting` | `requirements`, `reports` | 96 | 26,618 |
-| `governance` | `traceability`, `decisions`, `access` | 54 | 12,951 |
-| `compliance` | `compliance` | 93 | 20,989 |
-| `strategy` | `context_strategy`, `decisions` | 35 | 9,006 |
-| `risk` | `risk_management`, `decisions` | 32 | 8,333 |
-| `stakeholders` | `stakeholders` | 40 | 9,589 |
-| `feedback` | `product_feedback`, `requirements` | 97 | 26,337 |
-| `architecture` | `architecture` | 46 | 11,330 |
-| `workflows` | `workflow_capture` | 46 | 11,168 |
+| `requirements` | `requirements`, `changes`, `stages`, `actions` | 91 | 24,095 |
+| `reporting` | `requirements`, `reports` | 102 | 29,299 |
+| `governance` | `traceability`, `decisions`, `access` | 56 | 14,238 |
+| `compliance` | `compliance` | 95 | 22,076 |
+| `strategy` | `context_strategy`, `decisions` | 37 | 10,092 |
+| `risk` | `risk_management`, `decisions` | 34 | 9,419 |
+| `stakeholders` | `stakeholders` | 42 | 10,681 |
+| `feedback` | `product_feedback`, `requirements` | 104 | 29,690 |
+| `architecture` | `architecture` | 48 | 12,432 |
+| `workflows` | `workflow_capture` | 48 | 12,254 |
 
 A client that stops at a tool count can **declare its cap** with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A tool list longer than the cap is refused with an error that names the cap, the count and the presets, instead of the client dropping tools without saying which. A value that is not a positive whole number is ignored.
 
@@ -171,7 +172,7 @@ flowchart LR
 
 ### Measured tool counts
 
-`mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-24 on this branch.
+`mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-29 on this branch.
 
 | Toolset | Tools | Tokens (estimate) | Tools a family covers | Tokens of those |
 | --- | --- | --- | --- | --- |
@@ -182,33 +183,33 @@ flowchart LR
 | `compliance` | 61 | 12,657 | 0 | 0 |
 | `context_strategy` | 3 | 673 | 0 | 0 |
 | `module_reports` | 2 | 425 | 0 | 0 |
-| `module_settings` | 8 | 2,465 | 0 | 0 |
+| `module_settings` | 8 | 2,474 | 0 | 0 |
 | `product_feedback` | 8 | 2,385 | 0 | 0 |
-| `projects` | 8 | 1,467 | 0 | 0 |
+| `projects` | 9 | 1,891 | 0 | 0 |
 | `record_parts` | 5 | 1,673 | 0 | 0 |
-| `records` | 10 | 2,680 | 0 | 0 |
+| `records` | 10 | 2,956 | 0 | 0 |
 | `reports` | 31 | 9,522 | 0 | 0 |
-| `requirements` | 62 | 17,700 | 0 | 0 |
+| `requirements` | 62 | 17,886 | 0 | 0 |
 | `stages` | 10 | 2,266 | 0 | 0 |
-| `stakeholders` | 8 | 1,256 | 0 | 0 |
-| `traceability` | 19 | 4,148 | 0 | 0 |
+| `stakeholders` | 8 | 1,262 | 0 | 0 |
+| `traceability` | 19 | 4,216 | 0 | 0 |
 | `workflow_capture` | 14 | 2,835 | 0 | 0 |
-| **All toolsets** | 276 | 67,820 | 0 | 0 |
+| **All toolsets** | 277 | 68,789 | 0 | 0 |
 
-The typed tools that a generic family replaces (record, part, setting, vocabulary and report tools, including the stage and stage workflow tools) are retired: **the full list is 276 tools (about 68,000 tokens)**, down from 644 as first built. The list stays above 128 because module tools and hand-written tools stay typed, each for a stated reason, so a client with a cap still uses a preset. Every preset is within the cap, between 33 and 103 tools:
+The typed tools that a generic family replaces (record, part, setting, vocabulary and report tools, including the stage and stage workflow tools) are retired: **the full list is 277 tools (about 69,000 tokens)**, down from 644 as first built. The list stays above 128 because module tools and hand-written tools stay typed, each for a stated reason, so a client with a cap still uses a preset. Every preset is within the cap, between 34 and 104 tools:
 
 | Preset | Tools listed | Tokens (estimate) |
 | --- | --- | --- |
-| `requirements` | 90 | 23,485 |
-| `reporting` | 101 | 28,689 |
-| `governance` | 55 | 13,461 |
-| `compliance` | 94 | 21,367 |
-| `strategy` | 36 | 9,383 |
-| `risk` | 33 | 8,710 |
-| `stakeholders` | 41 | 9,966 |
-| `feedback` | 103 | 28,795 |
-| `architecture` | 47 | 11,723 |
-| `workflows` | 47 | 11,545 |
+| `requirements` | 91 | 24,095 |
+| `reporting` | 102 | 29,299 |
+| `governance` | 56 | 14,238 |
+| `compliance` | 95 | 22,076 |
+| `strategy` | 37 | 10,092 |
+| `risk` | 34 | 9,419 |
+| `stakeholders` | 42 | 10,681 |
+| `feedback` | 104 | 29,690 |
+| `architecture` | 48 | 12,432 |
+| `workflows` | 48 | 12,254 |
 
 `backend/tests/test_mcp_families.py` and `mcp-server/tests/test_toolsets.py` pin the classification: every tool is served by a family or is kept typed with a reason, and the count with every family retired is asserted.
 
@@ -221,7 +222,7 @@ Nine tools in the `records` toolset reach the records of every module, each taki
 | `list_record_types` | The record types the project's modules offer, what each is, its operations and its moves. A module that is off for the project is left out |
 | `describe_record_type` | One type's fields for each operation and move, as JSON Schema (names, types, required, allowed values) |
 | `list_records`, `get_record` | List a type's records (with the type's own filters) and read one |
-| `create_record`, `update_record` | Create a record; edit one (a field left out keeps its value, `null` clears a field that accepts it). Write mode only |
+| `create_record`, `update_record` | Create a record, with its links if given ([below](#what-a-project-expects-of-a-record)); edit one (a field left out keeps its value, `null` clears a field that accepts it). Write mode only |
 | `transition_record` | Make one of the type's moves (`propose`, `activate`, `retire`, or `transition` with a target status). Write mode only |
 | `list_record_comments`, `add_record_comment` | Read and add comments, through the type's own comment tool when it declares one, else the shared comment thread. A type whose comments are a module route declares the pair with `services.mcp_comment_tools.comment_tools` |
 
@@ -237,6 +238,29 @@ flowchart LR
 - **Errors say what is accepted.** A field the operation does not take is refused with the names it does take, a move the type does not offer with the moves it offers, and a type that is not reachable with the types that are. Requirements, change requests and actions keep their own tools.
 - **Retiring the typed tools.** `McpRecordType.retire_typed_tools` leaves a type's typed tools out of the published list (the generic tools still call them). It is set for every module type and the core action type, after fresh AI sessions completed create, edit, list, comment and move tasks with the generic tools alone.
 - **Files** are not a generic tool: uploading is a multipart request that no MCP tool shape carries, and a module's file listing stays with the module.
+
+## What a project expects of a record
+
+A project's traceability rules and baseline policy ask for links and fields. The tools report them while the record is being written, when the source of the links is at hand.
+
+```mermaid
+flowchart LR
+    A["get_record_expectations<br/>(record_type)"] -->|"expected links<br/>and fields"| C["create_record with links"]
+    C --> O["Result: created_links<br/>and outstanding"]
+    O -->|"a suitable record exists"| L["create_artefact_link"]
+    L --> O
+    O -->|"none exists"| R["Report the gap<br/>to the person"]
+```
+
+| Part | Behaviour |
+| --- | --- |
+| `get_record_expectations` | Without `record_id`: every link and field the record type may be asked for in the project. With it: only what that record still lacks. Each entry has its source (`rule` or `policy`), level (`blocking`, `warning`, `note`), what is refused while it is unmet, the record types that satisfy it and, for a link, the `link_type_id` and `direction` that `create_artefact_link` takes |
+| `links` on `create_record` and `create_requirement` | Up to 25 links stored with the record in one transaction: the record and every link, or nothing. A refusal names the link and the reason. The result lists them as `created_links` |
+| `outstanding` | Added to the result of `create_record`, `create_requirement`, `copy_record` and `create_artefact_link`: `next_step` (the calls that read the records to link, and the fields to fill in), then `total` and up to five unmet entries, Blocking first, with a pointer to `get_record_expectations` for the rest. Left out when nothing is outstanding. When it cannot be read, a note says that the record was stored; it never makes a create fail |
+
+- **A reminder, never a refusal.** What a rule refuses (a status change, an approval, a baseline) is refused by the backend where it always was.
+- **No invented links.** The server instructions, the tool descriptions, `outstanding` and the agent skill all tell the assistant to search for the related records first, to link only a record that relates, and to report a gap when the search finds none. A link made to satisfy a rule makes coverage read as complete when it is not.
+- **Nothing is widened.** Each link passes the checks of a link made on its own (`edit` rights, link type restrictions, nesting scope, limits, tenant) and records its own audit event.
 
 ## Generic family tools
 

@@ -55,6 +55,7 @@ from app.modules.seams import (
     ProjectConfigurationSetting,
     ProjectDefinitionKind,
     RecordColumnContributor,
+    RecordExpectationProvider,
     RecordListFilter,
     RecordSubtypeResolver,
     ReviewAdapter,
@@ -4121,6 +4122,8 @@ class ModuleDefinition:
             A test fails for a module with neither.
         health_providers: `HealthProvider`s: how each of the module's record types reports its progress to the
             governance health view (`get_health_providers`; core registers the Requirement's and the Change Request's).
+        record_expectation_providers: `RecordExpectationProvider`s: the links and fields the module asks of a project's
+            records, told to whoever creates one (`get_record_expectation_providers`, `services.record_expectations`).
         rule_condition_fields: `RuleConditionField`s: record properties a traceability rule's "applies when" condition may
             test (`get_rule_condition_fields`); a module adds its own (a status, a classification) with no edit to the
             rule code.
@@ -4275,6 +4278,7 @@ class ModuleDefinition:
     profile_contributors: tuple[ProfileContributor, ...] = field(default=())
     profile_tables_not_in_file: Mapping[str, str] = field(default_factory=dict, compare=False)
     health_providers: tuple[HealthProvider, ...] = field(default=())
+    record_expectation_providers: tuple[RecordExpectationProvider, ...] = field(default=())
     rule_condition_fields: tuple[RuleConditionField, ...] = field(default=())
     rule_target_conditions: tuple[RuleTargetCondition, ...] = field(default=())
     shell_reads: tuple[PageRead, ...] = field(default=())
@@ -4318,6 +4322,7 @@ class ModuleDefinition:
         named += [(c.sub_component, f"baseline check {c.key!r}") for c in self.baseline_check_providers]
         named += [(c.sub_component, f"profile contributor {c.key!r}") for c in self.profile_contributors]
         named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
+        named += [(e.sub_component, f"record expectation provider {e.key!r}") for e in self.record_expectation_providers]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
         named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
         named += [(c.sub_component, f"configuration setting {c.key!r}") for c in self.configuration_settings]
@@ -4336,6 +4341,9 @@ class ModuleDefinition:
         health_keys = [h.key for h in self.health_providers]
         if len(set(health_keys)) != len(health_keys):
             raise ValueError(f"Module {self.key!r}: duplicate health provider key.")
+        expectation_keys = [e.key for e in self.record_expectation_providers]
+        if len(set(expectation_keys)) != len(expectation_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate record expectation provider key.")
         field_keys = [f.key for f in self.rule_condition_fields]
         if len(set(field_keys)) != len(field_keys):
             raise ValueError(f"Module {self.key!r}: duplicate rule condition field key.")
@@ -7206,6 +7214,11 @@ def get_health_providers() -> list[tuple[str, HealthProvider]]:
     providers: list[tuple[str, HealthProvider]] = [("", p) for p in CORE_HEALTH_PROVIDERS]
     providers.extend((key, p) for key, definition in get_module_registry().items() for p in definition.health_providers)
     return providers
+
+
+def get_record_expectation_providers() -> list[tuple[str, RecordExpectationProvider]]:
+    """Every module's `record_expectation_providers` as `(module_key, provider)`, in registry order."""
+    return [(key, p) for key, definition in get_module_registry().items() for p in definition.record_expectation_providers]
 
 
 def get_rule_condition_fields() -> dict[str, tuple[str, RuleConditionField]]:

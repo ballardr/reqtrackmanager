@@ -18,6 +18,7 @@ ReqTrackManager tracks requirements, change requests and module artefacts per or
 - **You can only do what the caller's own account can.** A 403 or 404 means no access or not found. Do not look for a way around it.
 - **Confirm before writing.** State what you will create or change and in which project, then write. Do not batch many writes without the user agreeing to the batch.
 - **Long text is Markdown.** Descriptions, rationale, notes, comments and the other free-text fields hold Markdown source (lists, tables, code; a fenced `mermaid` block is a diagram, and a requirement's description, reasoning and clarification also hold equations written `\( x \)` and `$$ x $$`). Write Markdown when you create or change them, quote or summarise what you read and do not rewrite its marks. Titles, names and a version's one-line change note are plain text. A write over a field's size limit (50,000 characters, 20,000 for a comment or note) is refused with 422.
+- **Never invent a link.** Link a record only to one that truly relates to it, and confirm it with the user or say which links you made. When a rule expects a link, search for the record first; report the gap only when the search finds none, and do not link to, or create, a record only to satisfy the rule.
 - **Quote identifiers exactly.** IDs are UUIDs from earlier tool output, never guessed. Requirement codes (for example `SW-PERF-014`) are found with `list_requirements` using `search`.
 
 ## Finding your scope
@@ -46,6 +47,16 @@ The records of the modules (decisions, risks, strategies, stakeholders, architec
 4. `list_record_comments` and `add_record_comment` read and write the discussion of any record; `get_record_by_code`, `copy_record`, `list_lifecycle_parts`, `withdraw_record`, `abandon_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` work for any record type too.
 
 Each generic call runs the same route the module's typed tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark are unchanged. A `fields` name the operation does not take is refused with the names it does; a move the type does not offer is refused with the moves it offers. Some modules also keep typed tools for a record type (named `<module_key>_<tool>`); either way works, and a typed tool for something that is not a plain list, read, create, edit or move (a report, a matrix, a rule evaluation, an import, a score) stays the way to do that.
+
+## What a project expects of a record
+
+A project's rules can expect a record to be linked to others (a requirement to the Stakeholder Need it derives from, an Open Question to the Decision that resolves it) and its baseline policy can require fields. The person adding records may not mention either.
+
+1. **Before creating**, call `get_record_expectations` (`project_id`, `record_type`) once per type. Each entry has a `level` (`blocking`, `warning`, `note`), `enforced_at` (what is refused until it is met) and `needs`: a field, a link with the record types that satisfy it and the `link_types` to use, or a group where `all` or `any` must be met.
+2. **Search for the related records** with `list_records` of each type in `needs` (read the titles), or `search_records` with one distinctive word at a time (every word of a query must match), for every new record, while the context (the source text, the discussion) is at hand.
+3. **Create with `links`** (`create_record`, `create_requirement`): each is `{link_type_id, direction, other_type, other_id}`, with `other_project_id` for a parent or child project. The record and every link are stored, or nothing is, and a refusal names the link.
+4. **Read `outstanding`** in the result of a create, `copy_record` or `create_artefact_link`: what is still missing, strongest level first. Do what its `next_step` says before the work is reported as finished. It is absent when nothing is. `get_record_expectations` with `record_id` reads the full list.
+5. **Report what you could not link**, with the reason. A visible gap is better than a link that is not true.
 
 ## Finding a tool
 

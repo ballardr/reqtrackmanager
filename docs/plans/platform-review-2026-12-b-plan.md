@@ -1,16 +1,18 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21y are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21aq are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-87 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21am built; 21ao, 21ap and 21aq recorded, not started; 21an is the separate query engine plan). Next: Phase 22 (documentation), when the user ends the review.
+90 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21aq built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-29):**
 
-- **Phases 21aj, 21ak, 21al and 21am** are built and in the working tree, not committed.
+- **Phases 21ao, 21ap and 21aq** are built and in the working tree, not committed. A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
+- **Open from 21ap with no phase:** action types can be listed through MCP but not created, renamed or removed.
+- **Phases 21aj, 21ak, 21al and 21am** are committed (`92fe8778`).
 - **Phases 21ag, 21ah and 21ai** are committed (`6d71b614`).
 - **Phases 21ac to 21af** are committed (`41c13df8`). A local database needs migration 0258, and the review stack's images need a rebuild to show them.
 - **Waiting for the user:** the two-organisation and export measurements of 21z and 21aa on the Mac, which need the review stack stopped (`ONLY=11 perf/run_governance.sh <label>`, and with `--work-limit 1` and `--work-limit 2`; `ONLY=4 perf/run_governance.sh <label>`). Question 3 of 21z is answered: a stored export counts in the storage figure and is refused at the limit.
@@ -110,9 +112,9 @@
 | 21al | Review finding 36: the Rules card of the Coverage tab and the Hierarchy tab show the same rules in effect, so they become one Rules tab with a table, a tree and a diagram view | R36 | [x] |
 | 21am | Review finding 37: the rules diagram flows left to right with its arrows pointing right; context starts on the left, so it flows right to left and the arrows point left | R37 | [x] |
 | 21an | Review finding 38: a query engine (saved queries, multiple queries joined and transformed) is recorded as its own plan, [query-engine-plan.md](query-engine-plan.md); nothing is built in this plan | R38 | [x] |
-| 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [ ] |
-| 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [ ] |
-| 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [ ] |
+| 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [x] |
+| 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [x] |
+| 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -1207,6 +1209,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Decisions:** (1) `outstanding` includes Blocking, Warning and Note rules, each with its level, Blocking first (**Decided by: User**, 2026-12-29); (2) the create tools accept `links`, as point 6 (**Decided by: User**, 2026-12-29).
 - **Open question:** whether the screens show the same after a create (the record page already has the Traceability card; recommended: no change here).
 - **Verification to run:** backend tests of the provider and route (each level, an and/or rule, a sub-type, a rule with a status condition, an approved exception, a rule that cannot be evaluated, module off, a caller who may not view the type, another organisation's project); MCP server tests that `outstanding` appears, is limited, is omitted when empty and never fails a create; statement counts for the route; a create with `links` (all stored, one refused link stores nothing, no link permission, a link to another organisation's record, a cross-project link, the audit events, the write ceiling with and without links); the tool count against the presets' limit; the skill and references regenerated. The use by an AI is proved in Phase 21ap.
+- **Done (2026-12-29).** As proposed, with `next_step` first in `outstanding`: the first builds of the reminder were read and not acted on (Phase 21ap). The open question took the recommendation: the screens are unchanged (**Decided by: Agent**). Decisions: `docs/decisions.md`.
 
 ### Phase 21ap. Review finding 40: second MCP verification with a fresh AI session (R40)
 
@@ -1221,6 +1224,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Method:** as Phase 20: a throwaway database with the demo data, a temporary token revoked afterwards, a fresh session with no repository context; each failure is fixed and the run repeated; the result per tool (tool, task, result) and the tool and token counts are recorded in `docs/decisions.md`.
 - **Order:** after every other lettered phase of this review and before Phase 22, so the documentation describes verified tools and Phase 23 reviews the final set. The query engine plan verifies its own tools.
 - **Open question:** whether the general pass (point 3) covers one task per family or every tool (recommended: one per family, and every changed tool; the full set was about 276 tools on 2026-12-24).
+- **Done (2026-12-29).** All 46 changed tools and one task per family (the recommended scope, **Decided by: Agent**). Six defects corrected, one gap left open (above). The task without a hint failed on the build before 21ao and on the first wording of the guidance, and passed three times out of three on the final one. Results per tool: `docs/decisions.md`.
 
 ### Phase 21aq. Review finding 41: Risk "Impacts" and Stakeholder "Uses" cannot link to an architecture element (R41)
 
@@ -1235,6 +1239,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
   5. The Stakeholders relationship panel offers an element as a target, and the "reserved" wording for System Element is removed from the Stakeholders and Risk pages of the docs website.
 - **Verification to run:** create each link through the API and the Links panel, from both ends; System Architecture off (not offered, no error); an element owned by the organisation, read with and without access; migration up and down with a stored link type; import of a bundle with the old name; the existing assertions on `system_element` in `test_relationship_api.py` updated; Playwright for one link of each kind.
 - **Order:** any time before 21ap, which then covers these links through MCP.
+- **Done (2026-12-29).** As proposed, with migration 0259. Decisions: `docs/decisions.md`.
 
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 

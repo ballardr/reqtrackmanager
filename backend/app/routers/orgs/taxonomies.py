@@ -295,6 +295,7 @@ def rename_link_type(
         source_types, target_types = validated_restrictions(
             payload.allowed_source_types if "allowed_source_types" in payload.model_fields_set else link_type.allowed_source_types,
             payload.allowed_target_types if "allowed_target_types" in payload.model_fields_set else link_type.allowed_target_types,
+            link_type,
         )
         link_type.allowed_source_types = source_types
         link_type.allowed_target_types = target_types

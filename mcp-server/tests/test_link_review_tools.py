@@ -48,12 +48,14 @@ _SCRIPT = textwrap.dedent(
         answers = [
             await t["confirm_artefact_link"](P, artefact_type="decision", artefact_id=R, link_id=L),
             await t["replace_artefact_link"](P, artefact_type="requirement", artefact_id=R, link_id=L, other_type="decision", other_id=O),
-            await t["request_artefact_link_change"](P, artefact_type="requirement", artefact_id=R, link_id=L, action="confirm", reason=" Still needed "),
+            await t["request_artefact_link_change"](
+                P, artefact_type="requirement", artefact_id=R, link_id=L, action="confirm", reason=" Still needed "),
         ]
         errors = []
         for label, call in (
             ("bad link", t["confirm_artefact_link"](P, artefact_type="decision", artefact_id=R, link_id="nope")),
-            ("bad other", t["replace_artefact_link"](P, artefact_type="requirement", artefact_id=R, link_id=L, other_type="decision", other_id="nope")),
+            ("bad other", t["replace_artefact_link"](
+                P, artefact_type="requirement", artefact_id=R, link_id=L, other_type="decision", other_id="nope")),
             ("bad action", t["request_artefact_link_change"](P, artefact_type="requirement", artefact_id=R, link_id=L, action="drop", reason="x")),
             ("no reason", t["request_artefact_link_change"](P, artefact_type="requirement", artefact_id=R, link_id=L, action="remove", reason="  ")),
         ):

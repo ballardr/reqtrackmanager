@@ -217,8 +217,9 @@ async def test_create_record_sends_the_fields_as_the_typed_tools_body():
     _load(retire=True)
     with patch.object(srv, "_call_backend", new=AsyncMock(return_value=_Response({"id": THING}))) as call:
         await _call("create_record", project_id=PROJECT, record_type="thing", fields={"title": "T", "detail": "D"})
-    assert call.call_args.args[:2] == ("POST", f"/api/v1/projects/{PROJECT}/modules/fixture/things")
-    assert call.call_args.kwargs["json"] == {"title": "T", "detail": "D"}
+    created = call.call_args_list[0]
+    assert created.args[:2] == ("POST", f"/api/v1/projects/{PROJECT}/modules/fixture/things")
+    assert created.kwargs["json"] == {"title": "T", "detail": "D"}
 
 
 @pytest.mark.asyncio
@@ -254,6 +255,16 @@ async def test_transition_record_calls_the_move_route_and_refuses_an_unknown_mov
     assert call.call_args.kwargs["json"] == {"comment": "Fine."}
     with pytest.raises(ValueError, match="move 'ship'.*The moves are: approve"):
         await _call("transition_record", project_id=PROJECT, record_type="thing", record_id=THING, move="ship")
+
+
+@pytest.mark.asyncio
+async def test_a_move_with_no_fields_sends_an_empty_body_where_the_route_takes_one():
+    _load()
+    record = {"project_id": PROJECT, "record_type": "thing", "record_id": THING}
+    for tool, extra, body in (("transition_record", {"move": "approve"}, {}), ("get_record", {}, None)):
+        with patch.object(srv, "_call_backend", AsyncMock(return_value=_Response({"id": THING}))) as call:
+            await _call(tool, **record, **extra)
+        assert call.call_args.kwargs["json"] == body
 
 
 @pytest.mark.asyncio

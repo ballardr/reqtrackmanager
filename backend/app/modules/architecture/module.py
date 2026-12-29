@@ -126,6 +126,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
     RecordCopier,
+    RetiredArtefactType,
     SeedHook,
     with_mcp_parts,
 )
@@ -224,6 +225,8 @@ MODULE_DEFINITION = ModuleDefinition(
         "architecture_domain": "structure",
     },
     artefact_types=_ALL,
+    # The name other modules' link types reserved for an element; a link type, rule or file may still carry it.
+    retired_artefact_types={"system_element": RetiredArtefactType(into=ELEMENT_ARTEFACT_TYPE)},
     lifecycles=LIFECYCLES,
     lifecycle_parts=LIFECYCLE_PARTS,
     approved_change={

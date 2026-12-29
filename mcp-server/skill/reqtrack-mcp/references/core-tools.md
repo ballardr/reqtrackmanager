@@ -143,7 +143,7 @@ Creates a record of any record type, usually as a draft.
 
 Toolset: `records`
 
-Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `fields*` (object)
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `fields*` (object), `links` (list[object])
 
 ## `create_record_part` (write)
 
@@ -167,7 +167,7 @@ Creates a new requirement. Always starts in "draft" status — there is no way t
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string)
+Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string), `links` (list[object])
 
 ## `create_vocabulary_entry` (write)
 

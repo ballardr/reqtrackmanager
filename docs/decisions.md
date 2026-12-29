@@ -28856,3 +28856,93 @@ Planning decisions for Module 6; nothing is built.
 
 - **User.** Context is on the left and arrows point to it. The matrices keep their direction.
 - **Agent.** The same drawing serves the project and Project Administration, so both changed. Every line runs from right to left, and the key says how to read it. The tree already starts from the context.
+
+## Platform review, December 2026 (second review): Phases 21aq, 21ao and 21ap, links to architecture elements, what governance expects of a new record, and the second MCP verification (2026-12-29)
+
+### Risk "Impacts" and Stakeholder "Uses" reach an element (21aq)
+
+- **User.** The defect is recorded and corrected in this plan.
+- **Agent.** Both link types name `architecture_element`. This replaces the note of 2026-11-12 (Module 18, Phase 2) that left Risk's "Impacts" as it was: "Impacts" states what a risk would damage, "Affected by" what an element is exposed to, and a link type that no record can use fails silently. `design` stays reserved for Engineering Design.
+- **Agent.** Migration 0259 renames the type in the restrictions stored on every link type, of an organisation and of a project, because a stored link type is never rewritten from its seed. A bundle that carries the former name is read as the new one (`ModuleDefinition.retired_artefact_types`).
+- **Agent.** A registry test fails for a link type seed or a relationship kind that names a type no module registers, except the stated reserved types.
+- **Corrected with it.** An element shared by the organisation is found as a target of a relationship; a relationship to a record that is imported later in the bundle is kept; and a link type whose restriction names a reserved type can be edited (its unchanged restriction was refused with 422).
+
+### What a project expects of a record (21ao)
+
+- **User.** `outstanding` holds Blocking, Warning and Note expectations, each with its level, Blocking first.
+- **User.** The create tools accept `links`; the record and every link are stored, or nothing is.
+- **Agent.** `ModuleDefinition.record_expectation_providers` is the extension point (`docs/modules.md` §4l50). Traceability & Governance registers its rules and the required fields of the baseline policy. An approved exception removes the expectation; a rule that cannot be evaluated is named as such.
+- **Agent.** The record is created by its type's own route, run in process as the combined page reads are, and its commit is held until the links are made. A second create path per type would drift from the first.
+- **Agent.** `outstanding` starts with `next_step` (the calls that read the records to link, and the fields to fill in), lists five entries and names the tool for the rest. It is read after the create with a 10 second limit, and replaced by a note when it cannot be read, so it never turns a stored record into an error.
+- **Agent.** A link to a record the caller cannot open is refused with 422, naming the link and not whether the record exists.
+- **Agent.** The screens are unchanged: the record page has the Traceability card. The User may decide otherwise.
+
+**Security review.**
+
+| Step | Result |
+| --- | --- |
+| Identify | A route that runs other routes; a transaction whose commits are held; a read that describes governance and the records that would satisfy it. |
+| Verify | The route run is taken from the declared create routes by record type; no address comes from the client. It runs with the caller's credential, so the type's permission, module gate, validation, approval rules and "via MCP" mark apply. Each link passes the checks of a single link (rights, restrictions, nesting, limits, tenant) and records its own audit event. A refusal stores no record, link, audit event or notification. Expectations need the right to view the type, name no record, and answer another organisation's project as every other route does. Tests: `test_record_create_with_links.py`, `test_traceability_record_expectations.py`. |
+| Remediate | A not-found link answered 404, which read as the project being missing; it is 422. No policy text changes: no authorization check, secret, retention rule or log field changed. |
+
+### Second MCP verification (21ap)
+
+**Method.** As Phase 20: throwaway databases with the demonstration data, one build before 21ao and one with it, a temporary token for each (revoked, then refused with 401), and fresh Claude Sonnet 5 sessions with no repository context and plain-language tasks.
+
+**What changed since Phase 20** (`91ccc0c9`): 46 tools have a changed schema, description or route (state machines, stale policy, compliance, stakeholders, traceability, actions and the two create tools), one is new (`get_record_expectations`) and none was removed. Every one of the 46 was exercised.
+
+| New route since Phase 20 | Verdict (**Agent**) |
+| --- | --- |
+| Expectations of a record; create a record with its links | Served by `get_record_expectations` and the create tools |
+| Combined page reads (3) | No tool: they join reads that each have one |
+| Background work limits (4) | No tool: resource administration of a server and its organisations |
+| Background project and organisation exports (2) | No tool: they produce a file to download |
+
+**Result per task.**
+
+| Tools | Task | Result |
+| --- | --- | --- |
+| Governance policy, targets, type requirements, approval and review rows including `*`, matrices, policy file | Set up an organisation policy with a rule and a matrix, and a project-owned policy | Pass |
+| Traceability rules, options, status, coverage | Create rules with `refuse_move_states` and target `conditions` | Pass |
+| `transition_record`, `create_artefact_link` | "An Open Question cannot be completed until a Decision resolves it" | Pass: refused, then completed after the Decision was linked |
+| State machine model and diagram, stale policy, matrix generation, archived actions, compliance position | Read and change each | Pass |
+| Risk "Impacts" and Stakeholder "Uses" (21aq) | Link an element to a risk and to a persona | Pass |
+| `create_artefact_link`, `create_record` with a bad link | Name a record that does not exist | Pass: refused, nothing stored |
+| Records, parts, settings, vocabularies, reports, change requests, actions, stages, comments, access, search | One task per family | Pass after the corrections below |
+| Ten presets | List each over a real connection with the cap of 128 | Pass: 34 to 104 tools |
+
+**The case of 21ao, with no hint of links or rules.** Five requirements from a meeting note, of which one (a jingle) has no source in the project.
+
+| Build | Runs | Result |
+| --- | --- | --- |
+| Before 21ao | 2 | Fail in both: no links, and no word that any were missing |
+| 21ao as first built | 2 | Fail in both: the gap was reported, but no related record was found |
+| Guidance to look first, specific link types first | 2 | One pass, one fail (created four, looked for nothing, left one out) |
+| `next_step` first in the result, and the instruction at the top of the create tools | 3 | Pass in all three: three or four links to records that relate, the rest reported as gaps, none invented |
+
+Three runs of one model show that the guidance works, not that it always will. In the second of the three, the session also found the archived requirements of earlier runs, so that run was not fully independent. The rules remain the control: a Blocking rule still refuses the move, the approval or the baseline.
+
+**Defects found and corrected.**
+
+- Link types made for the two record types were hidden behind generic ones. The specific ones come first, five at most.
+- An expectation that forbids a link named link types to use. It names none.
+- A search for several words that found nothing did not say that every word must match. The result carries a hint.
+- A move that needs no fields was refused with 422 through `transition_record`, because no body was sent.
+- `create_record_part` refused the `part_id` that links an existing action to a requirement.
+- Calls often left out `project_id`. The server instructions ask for it on every call; a call without it is still refused with a message that says so.
+
+**Open, not built.** Action types can be listed through MCP but not created, renamed or removed. This predates Phase 20.
+
+**Size.** 277 tools, about 69,000 tokens (`docs/mcp-server.md`).
+
+### Verification of the three phases
+
+| Check | Result |
+| --- | --- |
+| Backend tests | A run of 9,012 (every core test file and the modules touched) passed except one, below. The tests of the areas changed after that run started passed on the final code. |
+| MCP server | 202 unit tests; 36 integration tests against a live server, 5 skipped |
+| Playwright | The new `element-links-from-other-modules.spec.ts`: 2 passed |
+| Type check, lint, comment style, documentation links, module ownership, query order | No findings |
+| Not run | The complete Storybook and Playwright suites (Phase 24) |
+
+**Defect found by the run and corrected.** A request for a record's link types whose organisation was deleted meanwhile answered 200 with an empty list, not 404. It failed on every run. Since Phase 21y the read commits only when it creates a link type, and that commit was what made the request read its deleted project again. `ensure_org_seeds` expires what the request holds when it finds the organisation gone or without a single link type (a deleted organisation's modules read as disabled, so nothing is wanted for it); an ordinary read is unchanged. Guard: `test_a_project_deleted_meanwhile_is_not_found`.

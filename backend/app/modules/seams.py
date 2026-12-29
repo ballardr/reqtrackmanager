@@ -10,7 +10,8 @@ Responsibilities:
 - Define the frozen dataclasses `ModuleDefinition` carries (`administrative_permissions`, `record_subtypes`,
   `review_adapters`, `baseline_check_providers`, `policy_resolvers`, `profile_contributors`, `health_providers`,
   `rule_condition_fields`, `rule_target_conditions`, `record_list_filters`, `record_column_contributors`,
-  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`, `job_kinds`);
+  `managed_group_providers`, `definition_kinds`, `shell_reads`, `record_page_reads`, `job_kinds`,
+  `record_expectation_providers`);
   `registry.py` merges them
   and `services.governance_seams` resolves them for a project.
 
@@ -966,6 +967,144 @@ class HealthProvider:
     measure: Callable[[Session, uuid.UUID], HealthMeasure | None]
     sub_component: str | None = None
     open_to_members: bool = False
+
+
+class ExpectationLevel(str, Enum):
+    """How strongly a project asks something of a record, strongest first."""
+
+    BLOCKING = "blocking"
+    WARNING = "warning"
+    NOTE = "note"
+
+
+@dataclass(frozen=True)
+class ExpectedLinkType:
+    """One way to make an expected link, in the terms a link is created with.
+
+    Attributes:
+        link_type_id: The link type.
+        direction: `outgoing` when the record is the link's source, `incoming` when it is the target.
+        phrase: How the link reads from the record.
+        other_types: The record types it reaches that the expectation accepts.
+    """
+
+    link_type_id: uuid.UUID
+    direction: Literal["outgoing", "incoming"]
+    phrase: str
+    other_types: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ExpectedRecord:
+    """A kind of record that satisfies an expected link.
+
+    Attributes:
+        artefact_type: Its record type.
+        subtype: The sub-type it must have, `None` for any.
+        conditions: What else must hold of it, each a phrase (`approved`, `owned by the organisation`).
+    """
+
+    artefact_type: str
+    subtype: str | None = None
+    conditions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ExpectedLink:
+    """Links a record is expected to have.
+
+    Attributes:
+        label: What is asked, as a status view names it.
+        link_types: The ways to make the link; empty when none can be made as a general link from the record.
+        records: The records that satisfy it, any of them.
+        minimum: The fewest records at the other end.
+        maximum: The most, `None` for no limit.
+        found: How many the record has, `None` when no record was asked about.
+        projects: Where the other record may be (`this_project`, `parent_project`, `child_project`); empty for no limit.
+        more_link_types: How many further ways `link_types` leaves out.
+    """
+
+    label: str
+    link_types: tuple[ExpectedLinkType, ...]
+    records: tuple[ExpectedRecord, ...]
+    minimum: int = 1
+    maximum: int | None = None
+    found: int | None = None
+    projects: tuple[str, ...] = ()
+    more_link_types: int = 0
+
+
+@dataclass(frozen=True)
+class ExpectedField:
+    """A field a record is expected to have filled: its column key and its label."""
+
+    key: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ExpectationGroup:
+    """Several needs together: every one of them (`all`) or any one of them (`any`)."""
+
+    match: Literal["all", "any"]
+    items: tuple[ExpectationNeed, ...]
+
+
+ExpectationNeed = ExpectationGroup | ExpectedLink | ExpectedField
+
+
+@dataclass(frozen=True)
+class RecordExpectation:
+    """One thing a project asks of a record.
+
+    Attributes:
+        source: What asks: a `rule` or a `policy`.
+        name: Its name.
+        level: How strongly it asks.
+        needs: What would satisfy it.
+        subtype: The sub-type of the record it is asked of, `None` for every record of the type.
+        applies_when: The condition under which it is asked, as a phrase; empty when it always is.
+        enforced_at: What is refused while it is not satisfied, as phrases; empty when nothing is.
+    """
+
+    source: Literal["rule", "policy"]
+    name: str
+    level: ExpectationLevel
+    needs: ExpectationNeed
+    subtype: str | None = None
+    applies_when: str = ""
+    enforced_at: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RecordExpectations:
+    """What one provider answers.
+
+    Attributes:
+        entries: The expectations: every one the record type may meet, or for one record those it does not satisfy.
+        unevaluated: The names of those that could not be judged.
+    """
+
+    entries: tuple[RecordExpectation, ...] = ()
+    unevaluated: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RecordExpectationProvider:
+    """What a module asks of a project's records, read before a record is created and again to see what it still lacks
+    (`services.record_expectations`).
+
+    Attributes:
+        key: Stable identifier, unique within its module.
+        expectations: `expectations(db, project, artefact_type, record_id, viewer)`. Without a record it returns everything
+            the type may be asked; with one, only what that record does not satisfy. The caller has checked that the
+            viewer may read the type and the record. It only reads, and never names a record the viewer may not open.
+        sub_component: As `PolicyResolver.sub_component`.
+    """
+
+    key: str
+    expectations: Callable[[Session, Project, str, uuid.UUID | None, User], RecordExpectations]
+    sub_component: str | None = None
 
 
 @dataclass(frozen=True)

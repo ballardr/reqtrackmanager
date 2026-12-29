@@ -53,13 +53,19 @@ def assert_not_locked(db: Session, project: Project) -> None:
 
 
 def validated_restrictions(
-    source_types: Collection[str] | None, target_types: Collection[str] | None
+    source_types: Collection[str] | None, target_types: Collection[str] | None,
+    link_type: RequirementLinkTypeDefinition | None = None,
 ) -> tuple[list[str] | None, list[str] | None]:
-    """Normalises a link type's source/target restrictions, or raises 422 naming the unknown type."""
+    """Normalises a link type's source/target restrictions, or raises 422 naming the unknown type.
+
+    Args:
+        source_types / target_types: The restrictions; `None` or empty for any type.
+        link_type: The type being edited, whose stored names are accepted (`normalise_artefact_types`); `None` for a new one.
+    """
     try:
         return (
-            normalise_artefact_types(source_types, field_name="allowed_source_types"),
-            normalise_artefact_types(target_types, field_name="allowed_target_types"),
+            normalise_artefact_types(source_types, field_name="allowed_source_types", stored=link_type.allowed_source_types if link_type else None),
+            normalise_artefact_types(target_types, field_name="allowed_target_types", stored=link_type.allowed_target_types if link_type else None),
         )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
@@ -206,6 +212,7 @@ def update_project_link_type(
         sources, targets = validated_restrictions(
             restrictions["allowed_source_types"] if "allowed_source_types" in restrictions else link_type.allowed_source_types,
             restrictions["allowed_target_types"] if "allowed_target_types" in restrictions else link_type.allowed_target_types,
+            link_type,
         )
         link_type.allowed_source_types = sources
         link_type.allowed_target_types = targets

@@ -10,8 +10,7 @@ Design decisions:
 - Cross-references use portable keys: the holder's name and scope, a Requirement's unique code, and for
   any other target the label its owning module's summary provider gives it. A label matching no record,
   or more than one, is skipped with a warning.
-- Runs last among this module's import steps, after Stakeholders, Personas, Requirements and the other
-  modules' hooks have created their records.
+- Imported by the module's `import_late` hook, once every module has created its records.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.user import User
+from app.modules.registry import resolve_retired_type_name
 from app.modules.stakeholders import relationships as rel
 from app.modules.stakeholders.enums import PersonaScope, StakeholderScope
 from app.modules.stakeholders.models import Persona, Stakeholder
@@ -104,7 +104,7 @@ def import_project_data(
         if holder_id is None or kind is None:
             warnings.add(f"{context}: holder or relationship kind not found — skipped.")
             continue
-        target_type = entry["target_type"]
+        target_type = resolve_retired_type_name(entry["target_type"])
         if target_type == rel.REQUIREMENT_TARGET:
             target = rel.resolve_target(db, project, target_type, requirement_ids[entry["target_ref"]]) \
                 if entry["target_ref"] in requirement_ids else None

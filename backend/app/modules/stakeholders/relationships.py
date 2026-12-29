@@ -7,8 +7,8 @@ table of `RelationshipKind`s over the platform's polymorphic `ArtefactLink`.
 Responsibilities:
 - Declare each kind: its org link-type names, the holder kinds that may use it and its target artefact types.
 - Resolve a target without importing the owning module: `requirement` is core, every other type goes
-  through `registry.get_artefact_summary`.
-- Create, list and delete links, enforcing that a target belongs to the request's project.
+  through `registry.get_artefact_summaries_in_project`.
+- Create, list and delete links, enforcing that the request's project may see the target.
 
 Design decisions:
 - A kind whose target types no installed module provides is declared but unavailable: listed with
@@ -38,10 +38,9 @@ from app.models.user import User
 from app.modules.registry import (
     ArtefactSummary,
     LinkTypeSeed,
-    get_artefact_summary,
+    get_artefact_summaries_in_project,
     has_artefact_summary_provider,
     list_artefact_summaries,
-    prime_artefact_summaries,
     scoped_memo,
 )
 from app.modules.stakeholders.engagements import (
@@ -77,7 +76,7 @@ REQUIREMENT_TARGET = "requirement"
 PAIN_POINT_TARGET = "pain_point"
 DECISION_TARGET = "decision"
 DESIGN_TARGET = "design"
-SYSTEM_ELEMENT_TARGET = "system_element"
+ELEMENT_TARGET = "architecture_element"
 
 _BOTH = (STAKEHOLDER_ARTEFACT_TYPE, PERSONA_ARTEFACT_TYPE)
 _STAKEHOLDER_ONLY = (STAKEHOLDER_ARTEFACT_TYPE,)
@@ -113,8 +112,8 @@ RELATIONSHIP_KINDS: tuple[RelationshipKind, ...] = (
     RelationshipKind("consulted_on_decision", "Consulted on", "Consulted", _STAKEHOLDER_ONLY, (DECISION_TARGET,)),
     RelationshipKind("approves", "Approves", "Is approved by", _STAKEHOLDER_ONLY, (REQUIREMENT_TARGET, DECISION_TARGET)),
     RelationshipKind("reviews", "Reviews", "Is reviewed by", _STAKEHOLDER_ONLY, (REQUIREMENT_TARGET, DECISION_TARGET)),
-    # Reserved: no installed module provides these targets yet.
-    RelationshipKind("uses_design_element", "Uses", "Is used by", _BOTH, (DESIGN_TARGET, SYSTEM_ELEMENT_TARGET)),
+    # `design` is a reserved name: no installed module registers it.
+    RelationshipKind("uses_design_element", "Uses", "Is used by", _BOTH, (DESIGN_TARGET, ELEMENT_TARGET)),
 )
 
 _KIND_BY_KEY = {kind.key: kind for kind in RELATIONSHIP_KINDS}
@@ -154,18 +153,17 @@ def _requirement_summary(db: Session, requirement: Requirement) -> ArtefactSumma
 
 
 def resolve_target(db: Session, project: Project, target_type: str, target_id: uuid.UUID) -> ArtefactSummary | None:
-    """The summary of the target, or `None` unless it exists, belongs to
-    `project` and (for a module's artefact) its module is enabled there — so a
-    caller can answer "another project's id" and "not found" identically."""
+    """The summary of the target, or `None` unless it exists, `project` may see it
+    (its own record, or one its owner shares with it) and, for a module's artefact, its
+    module is enabled there — so a caller can answer "another project's id" and "not
+    found" identically. The visibility rule is the owning module's, as in `list_targets`,
+    so every target a picker offers can be linked."""
     if target_type == REQUIREMENT_TARGET:
         requirement = db.get(Requirement, target_id)
         if requirement is None or requirement.project_id != project.id:
             return None
         return _requirement_summary(db, requirement)
-    summary = get_artefact_summary(db, target_type, target_id)
-    if summary is None or summary.project_id != project.id:
-        return None
-    return summary
+    return (get_artefact_summaries_in_project(db, project.id, target_type, [target_id]) or {}).get(target_id)
 
 
 def list_targets(db: Session, project: Project, target_type: str) -> list[ArtefactSummary]:
@@ -197,7 +195,7 @@ def prime_targets(db: Session, project: Project, holder_type: str, holder_ids: S
             prime_records(db, Requirement, ids)
             prime_current_versions(db, RequirementVersion, "requirement_id", sorted(ids))
         else:
-            prime_artefact_summaries(db, project, target_type, ids)
+            get_artefact_summaries_in_project(db, project.id, target_type, sorted(ids))
 
 
 @scoped_memo

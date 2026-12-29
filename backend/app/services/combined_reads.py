@@ -19,7 +19,7 @@ Design decisions:
 - The parts run one after another on one session, inside the request's lookup reuse, so the person, the project, the roles
   and the module state are read once rather than once per part.
 
-Dependencies: Starlette routing, `database.share_session`, `modules.registry`.
+Dependencies: `services.route_call`, `database.share_session`, `modules.registry`.
 """
 
 from __future__ import annotations
@@ -27,18 +27,16 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
 
 from fastapi import Request
-from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
-from starlette.types import Message, Scope
 
 from app.database import share_session
 from app.modules.registry import memoize_module_state
 from app.modules.seams import PageRead
 from app.services.rbac import memoize_user_lookups
+from app.services.route_call import call_route, find_route
 
 logger = logging.getLogger(__name__)
 
@@ -98,70 +96,6 @@ RECORD_PAGE_READS: tuple[PageRead, ...] = (
 )
 
 
-@dataclass
-class _Answer:
-    """What one part's route sent.
-
-    Attributes:
-        status: The HTTP status.
-        headers: Its `X-` headers (list totals), which the client reads.
-        body: The body as sent.
-    """
-
-    status: int = 0
-    headers: dict[str, str] = field(default_factory=dict)
-    body: bytes = b""
-
-
-def find_route(request: Request, path: str) -> APIRoute | None:
-    """The application's GET route registered with exactly `path`, or `None`."""
-    index: dict[str, APIRoute] | None = getattr(request.app.state, "get_routes_by_path", None)
-    if index is None:
-        index = {}
-        for route in request.app.routes:
-            if isinstance(route, APIRoute) and "GET" in route.methods:
-                index.setdefault(route.path, route)
-        request.app.state.get_routes_by_path = index
-    return index.get(path)
-
-
-async def _call(request: Request, route: APIRoute, path: str, query: str, params: Mapping[str, str]) -> _Answer:
-    """Runs one route as a request of the same caller.
-
-    Args:
-        request: The request being answered; the part has its headers and credential.
-        route: The part's route.
-        path: The part's address.
-        query: Its query string.
-        params: The values of the route's path parameters.
-
-    Returns:
-        What the route sent.
-    """
-    answer = _Answer()
-
-    async def receive() -> Message:
-        return {"type": "http.request", "body": b"", "more_body": False}
-
-    async def send(message: Message) -> None:
-        if message["type"] == "http.response.start":
-            answer.status = message["status"]
-            answer.headers = {
-                name.decode("latin-1").lower(): value.decode("latin-1")
-                for name, value in message.get("headers", []) if name.lower().startswith(b"x-")
-            }
-        elif message["type"] == "http.response.body":
-            answer.body += message.get("body", b"")
-
-    scope: Scope = {
-        **request.scope,
-        "path": path, "raw_path": path.encode(), "query_string": query.encode(), "path_params": dict(params),
-        "route": route, "endpoint": route.endpoint, "state": dict(request.scope.get("state", {})),
-    }
-    await route.handle(scope, receive, send)
-    return answer
-
-
 async def run(request: Request, db: Session, reads: Iterable[tuple[PageRead, Mapping[str, str]]]) -> bytes:
     """Answers `reads` one after another and returns the response body.
 
@@ -188,7 +122,7 @@ async def run(request: Request, db: Session, reads: Iterable[tuple[PageRead, Map
                 continue
             params = {name: values[name] for name in route.param_convertors}
             try:
-                answer = await _call(request, route, path, query, params)
+                answer = await call_route(request, route, path, params, query=query)
             except Exception:
                 # The client asks again on its own and meets the failure there; the session must be usable by the next part.
                 logger.exception("A part of a combined read failed: %s", read.path)

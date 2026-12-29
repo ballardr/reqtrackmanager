@@ -52,7 +52,7 @@ and `services.approval_separation` (who may approve), `status` (rule results), `
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -128,6 +128,41 @@ def check_required_fields(
                         message=f"The field {column.label} is required and is blank.", code=provider.code_of(record),
                     ))
     return failures
+
+
+def blank_fields(
+    db: Session, project: Project, actor: User, artefact_type: str, record_id: uuid.UUID,
+    fields: Collection[tuple[str, str | None]],
+) -> set[tuple[str, str | None]]:
+    """Which required fields one record leaves blank, by the reading `check_required_fields` makes.
+
+    Args:
+        db: Active session (read only).
+        project: The record's project.
+        actor: The person asking, who may open the record.
+        artefact_type: Its record type.
+        record_id: The record.
+        fields: The required fields as `(column key, sub-type or None)`.
+
+    Returns:
+        Those that apply to the record and are blank; empty for a type with no record table.
+    """
+    provider = registry.get_record_table_providers().get(artefact_type)
+    if provider is None:
+        return set()
+    context = BaselineCheckContext(project_id=project.id, kind="approval", actor_id=actor.id)
+    records, prepared = _prepared_records(db, context, provider, project, actor, artefact_type, {record_id})
+    if not records:
+        return set()
+    columns = {c.key: c for c in provider.columns(db, project)}
+    subtype = (
+        registry.resolve_record_subtypes(db, project.id, artefact_type, [record_id]).get(record_id)
+        if any(wanted is not None for _, wanted in fields) else None
+    )
+    return {
+        (key, wanted) for key, wanted in fields
+        if key in columns and (wanted is None or wanted == subtype) and not columns[key].get(prepared, records[0]).strip()
+    }
 
 
 def _prepared_records(

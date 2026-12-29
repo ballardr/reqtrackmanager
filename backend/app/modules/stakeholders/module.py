@@ -261,14 +261,18 @@ def _reset_for_template(data: dict) -> None:
 
 def _import_project(db, project, data, file_bytes_by_ref, current_user, users, warnings) -> None:
     """Project bundle import: Personas, then Stakeholders (which link to them),
-    then Needs (which link to both), then the §10.5 relationships (which need
-    all of those plus other modules' Pain Points and Decisions), then Engagements
+    then Needs (which link to both), then Engagements
     (which link to Stakeholders, Personas, groups, Needs and other modules' Pain Points)."""
     persona_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     stakeholder_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     need_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
-    relationship_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
     engagement_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+
+
+def _import_late_project(db, project, data, file_bytes_by_ref, current_user, users, warnings) -> None:
+    """`ModuleProjectBundleHooks.import_late`: the §10.5 relationships, whose targets are other modules' records
+    (Pain Points, Decisions, architecture elements), so every module's records exist first."""
+    relationship_export.import_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
 
 
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
@@ -391,7 +395,7 @@ def _build_link_mcp_tools() -> tuple[McpToolDefinition, ...]:
     link_id = _path("link_id", "The relationship's link id (from the list tool).")
     kind_body = [
         _body("kind", "string", "A relationship kind key (see list_relationship_kinds).", required=True),
-        _body("target_type", "string", "The target's artefact type, e.g. pain_point, requirement, decision.", required=True),
+        _body("target_type", "string", "The target's artefact type, e.g. pain_point, requirement, decision, architecture_element.", required=True),
         _body("target_id", "uuid", "The target record's id (it must belong to this project).", required=True),
     ]
     tools: list[McpToolDefinition] = [
@@ -403,7 +407,7 @@ def _build_link_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="list_relationship_targets", method="GET", path_template=f"{prefix}/relationship-targets",
             description="Lists the project's records of one target type a relationship can point at.",
-            params=[_PROJECT_ID_PARAM, _query("target_type", "string", "e.g. pain_point, requirement, decision.")],
+            params=[_PROJECT_ID_PARAM, _query("target_type", "string", "e.g. pain_point, requirement, decision, architecture_element.")],
         ),
         McpToolDefinition(
             name="list_incoming_relationships", method="GET", path_template=f"{prefix}/relationships/incoming",
@@ -1027,7 +1031,7 @@ MODULE_DEFINITION = ModuleDefinition(
         export=_export_org, import_=_import_org, export_files=_export_org_files, import_records=_import_org_records,
     ),
     project_bundle_hooks=ModuleProjectBundleHooks(
-        export=_export_project, import_=_import_project,
+        export=_export_project, import_=_import_project, import_late=_import_late_project,
         template_configuration_keys=frozenset({
             "project_persona_types", "project_persona_hidden_org_types", "project_persona_visibility",
             "project_stakeholder_types", "project_stakeholder_hidden_org_types", "project_stakeholder_visibility",

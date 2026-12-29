@@ -256,6 +256,21 @@ async def test_a_part_is_added_edited_with_the_current_values_kept_and_removed_t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("given", [{"part_id": PART}, {"fields": {"part_id": PART}}])
+async def test_a_part_that_links_an_existing_record_takes_its_id_as_the_part_or_as_a_field(monkeypatch, given):
+    _load()
+    attach = _tool("attach_part", "POST", f"{_BASE}/things/{{thing_id}}/attached", [
+        _PROJECT, _THING, _param("part_id", "body", required=True, kind="uuid"),
+    ])
+    monkeypatch.setitem(srv._hidden_module_tools, "fixture_add_part", srv._parse_module_tool_manifest([attach])[0])
+    monkeypatch.delitem(srv._registered_module_tools, "fixture_add_part", raising=False)
+    with _backend({"id": PART}) as call:
+        await _call("create_record_part", project_id=PROJECT, record_type="thing", part="item", record_id=THING, **given)
+    assert call.call_args.args[:2] == ("POST", f"/api/v1/projects/{PROJECT}/modules/fixture/things/{THING}/attached")
+    assert call.call_args.kwargs["json"] == {"part_id": PART}
+
+
+@pytest.mark.asyncio
 async def test_a_part_that_does_not_exist_is_refused_with_the_parts_of_the_type_and_an_operation_it_lacks_with_the_ones_it_has():
     _load()
     with pytest.raises(ValueError, match="Its parts are: item"):

@@ -110,6 +110,32 @@ CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
         ],
     ),
     McpToolDefinition(
+        name="get_record_expectations",
+        description=(
+            "Says what the project expects of a record: the links and fields its traceability rules and baseline policy ask for. "
+            "Read it before you create a record of a type (without `record_id`), and with `record_id` to see what one record "
+            "still lacks. Each entry has a `level` (`blocking`, `warning` or `note`), `enforced_at` (what is refused until it is "
+            "satisfied), and `needs`: a `field` to fill, a `link` (the `records` that satisfy it, each with its sub-type and "
+            "conditions, and the `link_types` that make it: pass the `link_type_id` and `direction` when you create the link), or "
+            "a `group` of these where `all` or `any` must be met. `applies_when` and `subtype` limit the records it is asked of. A "
+            "link with a `maximum` of 0 must not be made; another link with no `link_types` is made by the record type's own tool. "
+            "Then look for records that satisfy each link: read the titles with `list_records` of its types, or use "
+            "`search_records` with one distinctive word at a time. Link only to one that truly relates to this record, and "
+            "report the gap when you find none. Empty "
+            "when the project expects nothing."
+        ),
+        toolset="projects",
+        method="GET",
+        path_template="/api/v1/projects/{project_id}/artefacts/{record_type}/expectations",
+        params=[
+            _PROJECT,
+            {"name": "record_type", "type": "string", "required": True, "in": "path",
+             "description": "The record type, for example `requirement`, or a type from `list_record_types`."},
+            {"name": "record_id", "type": "uuid", "required": False, "in": "query",
+             "description": "A record's UUID, to read only what it still lacks. Find it with `get_record_by_code` or `list_records`."},
+        ],
+    ),
+    McpToolDefinition(
         name="list_organization_resources",
         description="Lists an organisation's shared resource files, the files a record can link to (for example as evidence).",
         toolset="requirements",
@@ -259,6 +285,9 @@ CORE_MCP_FAMILIES = CoreMcpFamilies(
         "listed so no task needs a family first.": (
             "get_current_user", "get_project_configuration", "find_assignees", "list_project_members",
             "list_organization_resources",
+        ),
+        "What a project expects of a record of any type: one read that names the type, needed before and after every create.": (
+            "get_record_expectations",
         ),
         "A confirmation that a record is still needed, with the rights check of its own.": ("confirm_still_needed",),
         "A requirement's move between components and categories, with its own validation of both.": ("move_requirement",),

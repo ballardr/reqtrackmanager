@@ -1600,6 +1600,7 @@ flowchart LR
 | `rule_condition_fields` | `RuleConditionField(key, label, value_kind, values(db, project_id, type, ids) -> {id: [values]}, options, options_per_type, artefact_types, sub_component)`: a record property a traceability rule's "applies when" condition may test (§4l17); `values` reads in bulk; `options(db, project_id or None, type)` returns the closed set the editor offers, each choice a string or a `RuleConditionChoice(value, label)` (the rule stores the value, the editor shows the label), and `options_per_type` has it read once per record type (the status states, from the type's lifecycle), served as `options_by_type` | `registry.get_rule_condition_fields` (a key claimed twice keeps the first); the module registers sub-type, requirement type rank, component, category, tag and status (`modules/traceability/rule_fields.py`), and another module adds its own with no edit to the rule code |
 | `shell_reads`, `record_page_reads` | `PageRead(path, query, live, artefact_types)`: a GET route the module's part of the navigation, or of every record page, always requests (§4l48). It is answered inside the page's combined read, under its own permission check | `registry.get_shell_reads`, `get_record_page_reads` (`services/combined_reads.py`) |
 | `rule_target_conditions` | `RuleTargetCondition(key, label, help, phrase, unmet, artefact_types, matches, references, names_principals)`: a condition a traceability rule may put on the record at the other end of a link (§4l17), such as an Engagement that covers a persona. `matches` reads in bulk and returns the ids that meet it. What a condition names is stored by id: records through `references` (`RuleReferenceSource(artefact_type, offered, named)`, which lists what an owner may name and resolves names), or users and groups with `names_principals`. The engine names no record type | `registry.get_rule_target_conditions`; a key repeated within a module is an error |
+| `record_expectation_providers` | `RecordExpectationProvider(key, expectations(db, project, type, record id or None, viewer) -> RecordExpectations, sub_component)`: the links and fields the module asks of a project's records, every one the type may meet or, for one record, those it does not satisfy (§4l50) | `services.record_expectations.expectations_of`; a key repeated within a module, or an unknown sub-component, is an error |
 | `administrative_permissions` | `ModuleAdministrativePermission(key, label, org_roles, project_roles)` | `get_all_permissions` (vocabulary) and `get_effective_permissions` (holders) |
 
 - **A registration applies to a project only while its module is on and, when it names a `sub_component`, that one is in effect** (`governance_seams.registration_active`), so switching a part off removes its contribution. `ModuleDefinition` rejects a registration that names a sub-component the module does not declare, and a duplicate check or atom key.
@@ -5151,6 +5152,26 @@ flowchart TD
   server default, read when the work starts.
 
 ---
+
+### 4l50. What a project expects of a record, and creating a record with its links
+
+Two core routes serve every record type, so a type adds no code for either.
+
+```mermaid
+flowchart LR
+    E["GET .../artefacts/{type}/expectations"] --> S["services/record_expectations"]
+    S --> P["ModuleDefinition.record_expectation_providers<br/>of each module in effect"]
+    C["POST .../artefacts/{type}<br/>{fields, links}"] --> R["services/record_create"]
+    R --> T["The type's own create route"]
+    R --> L["services/link_authoring,<br/>once per link"]
+    T --> X["One commit, or none"]
+    L --> X
+```
+
+- **Expectations** are merged Blocking first. The caller needs `view` on the type and must be able to read the record. A provider only reads, and never names a record the viewer may not open. Traceability & Governance registers two: its rules, and the baseline policy's required fields (`modules/traceability/record_expectations.py`).
+- **Creating with links** runs the type's own create route through `services/route_call.py` with the caller's credential, then makes each link through `services/link_authoring.py`, the path of a link made on its own. Both run inside `database.hold_commits`: a commit becomes a flush, and one commit stores the record and every link. A refusal rolls everything back, names the link and its reason, and drops the notifications queued for the commit.
+- **The route is never chosen by the client.** `create_routes()` is built from the declared create tools; an unknown type is 404. Permission checks, gates, validation and audit events are those of the separate requests.
+- A create route must therefore open no session of its own and must send outbound work through `services.after_commit.defer`.
 
 ## Where to go next
 
