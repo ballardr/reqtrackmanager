@@ -1008,6 +1008,34 @@ def port_out(port: ArchitecturePort, connection_type_names: dict[uuid.UUID, str]
     )
 
 
+def element_connection_counts(
+    db: Session, elements: Sequence[ArchitectureElement], *, viewer_project_id: uuid.UUID | None = None,
+) -> dict[uuid.UUID, int]:
+    """How many current connections each element has, in two statements (an element with none is absent).
+
+    Args:
+        db: Active session (read only).
+        elements: The elements.
+        viewer_project_id: The project the elements are shown in: an element it does not own counts only the viewer's own
+            connections, so another owner's are not disclosed. `None` counts all.
+    """
+    ids = [e.id for e in elements]
+    counts: dict[uuid.UUID, int] = defaultdict(int)
+    if not ids:
+        return counts
+    live = live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status)
+    shared_ids = {e.id for e in elements if viewer_project_id is not None and e.project_id != viewer_project_id}
+    for column in (ArchitectureConnection.source_element_id, ArchitectureConnection.target_element_id):
+        # query-order-ok: sums counts into a dict keyed by element id
+        for element_id, project_id, count in db.execute(
+            select(column, ArchitectureConnection.project_id, func.count()).where(column.in_(ids), live)
+            .group_by(column, ArchitectureConnection.project_id)
+        ).tuples():
+            if element_id not in shared_ids or project_id == viewer_project_id:
+                counts[element_id] += count
+    return counts
+
+
 def element_outs(
     db: Session, elements: Sequence[ArchitectureElement], *, viewer_project_id: uuid.UUID | None = None,
 ) -> list[ElementOut]:
@@ -1025,7 +1053,7 @@ def element_outs(
         db, ArchitectureConnectionType, (p.connection_type_id for ps in ports.values() for p in ps if p.connection_type_id),
     )
     child_counts: dict[uuid.UUID, int] = {}
-    connection_counts: dict[uuid.UUID, int] = defaultdict(int)
+    connection_counts = element_connection_counts(db, elements, viewer_project_id=viewer_project_id)
     if ids:
         child_counts = {
             parent_id: count for parent_id, count in db.execute(
@@ -1033,16 +1061,6 @@ def element_outs(
                 .group_by(ArchitectureElement.parent_id)
             ).tuples() if parent_id is not None
         }
-        live = live_flat(CONNECTION_ARTEFACT_TYPE, ArchitectureConnection.status)
-        shared_ids = {e.id for e in elements if viewer_project_id is not None and e.project_id != viewer_project_id}
-        for column in (ArchitectureConnection.source_element_id, ArchitectureConnection.target_element_id):
-            # query-order-ok: sums counts into a dict keyed by element id
-            for element_id, project_id, count in db.execute(
-                select(column, ArchitectureConnection.project_id, func.count()).where(column.in_(ids), live)
-                .group_by(column, ArchitectureConnection.project_id)
-            ).tuples():
-                if element_id not in shared_ids or project_id == viewer_project_id:
-                    connection_counts[element_id] += count
     labels = principal_labels(db, [principal_ref(e.owner_type, e.owner_id) for e in elements])
     paths = folder_paths(db, (e.folder_id for e in elements))
     return [

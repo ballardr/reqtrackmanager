@@ -6,7 +6,8 @@
  *
  * Two views over the same filtered set, switched with `Tabs`:
  * - *Register*: a `DirectoryTable` (code opens the detail page) with inherent and residual rating, status, owner and
- *   next-review columns (each but code, title and status can be hidden with the column chooser), plus a `FilterPanel` (search, status, type, "review overdue", "no effective treatment yet",
+ *   next-review columns (each but code, title and status can be hidden with the column chooser, which also offers one combined
+ *   Rating column and Components, both off by default), plus a `FilterPanel` (search, status, type, "review overdue", "no effective treatment yet",
  *   archived).
  * - *Matrix*: the configured Likelihood x Consequence grid with the risks plotted by inherent or residual rating
  *   (`RiskMatrix`). Clicking a cell narrows the register to that cell and returns to it.
@@ -18,6 +19,8 @@
  * Status and type render through their label maps; the backend derives the rating. The project, organisation users,
  * types, scheme and risks are fetched here (no `ProjectContext` provider, as `ProjectDecisionsPage`).
  */
+import { ArrowRight } from "lucide-react";
+
 import { RecordCode } from "../../components/RecordCode";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -65,6 +68,7 @@ import { useTagFilter } from "../../hooks/useTagFilter";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { TagFilterField } from "../../components/TagFilterField";
 import { useStrings } from "../../context/TerminologyContext";
+import { RISK_HELP } from "./help";
 import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 import { showsEnded } from "../../utils/endedFilter";
@@ -104,7 +108,7 @@ function inCell(risk: Risk, cell: CellFilter): boolean {
   return likelihood === cell.likelihoodLevelId && consequence === cell.consequenceLevelId;
 }
 
-const RISK_SORT_KEYS = ["code", "title", "type", "inherent", "residual", "status", "owner", "review", ...TIME_SORT_KEYS] as const;
+const RISK_SORT_KEYS = ["code", "title", "type", "inherent", "residual", "rating", "status", "owner", "review", ...TIME_SORT_KEYS] as const;
 
 /** Sortable value of each sortable column; a rating sorts by its normalised score, so the order follows severity. */
 const RISK_SORT_VALUES: Record<string, (risk: Risk) => SortValue> = {
@@ -114,6 +118,7 @@ const RISK_SORT_VALUES: Record<string, (risk: Risk) => SortValue> = {
   type: (r) => r.risk_type_name,
   inherent: (r) => r.inherent_rating?.normalised ?? null,
   residual: (r) => r.residual_rating?.normalised ?? null,
+  rating: (r) => r.residual_rating?.normalised ?? r.inherent_rating?.normalised ?? null,
   status: (r) => RISK_STATUS_LABEL[r.status],
   owner: (r) => r.owner?.label ?? null,
   review: (r) => r.review_date,
@@ -230,6 +235,16 @@ export function ProjectRisksPage() {
     { key: "inherent", label: "Inherent", sortable: true, optional: true, render: (r) => <RiskRatingBadge rating={r.inherent_rating} /> },
     { key: "residual", label: "Residual", sortable: true, optional: true, render: (r) => <RiskRatingBadge rating={r.residual_rating} /> },
     {
+      key: "rating", label: "Rating", sortable: true, optional: true, defaultHidden: true, help: RISK_HELP.riskRating,
+      render: (r) => (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-1)" }}>
+          <RiskRatingBadge rating={r.inherent_rating} />
+          <ArrowRight size={14} role="img" aria-label="after treatment" />
+          <RiskRatingBadge rating={r.residual_rating} />
+        </span>
+      ),
+    },
+    {
       key: "status", label: "Status", sortable: true,
       render: (r) => (
         <FilterBadge
@@ -244,12 +259,12 @@ export function ProjectRisksPage() {
     {
       key: "review", label: "Next review", sortable: true, optional: true,
       render: (r) => r.review_date
-        ? <span>{r.review_date}{r.is_review_overdue && <> <Badge tone="danger">Overdue</Badge></>}</span>
+        ? <span><span className="directory-table-date">{r.review_date}</span>{r.is_review_overdue && <> <Badge tone="danger">Overdue</Badge></>}</span>
         : "—",
     },
   ];
 
-  const shown = useOptionalColumns("risks", columns, { empty: usePageListEmpty(risks), records: { projectId, artefactType: "risk", rows: risks, rowId: (r) => r.id } });
+  const shown = useOptionalColumns("risks", columns, { empty: usePageListEmpty(risks), records: { projectId, artefactType: "risk", rows: risks, rowId: (r) => r.id, componentsOptional: true } });
 
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
@@ -325,7 +340,7 @@ export function ProjectRisksPage() {
                 sort={listSort.sort}
                 onSort={listSort.onHeaderSort}
                 rowKey={(r) => r.id}
-                placements={{ projectId, artefactType: "risk", rowId: (r) => r.id }}
+                placements={{ projectId, artefactType: "risk", rowId: (r) => r.id, showComponents: shown.componentsShown }}
                 rowHref={(r) => `/projects/${rowProjectId(r, projectId)}/modules/risk_management/risks/${r.id}`}
                 emptyState={
                   <p className="text-muted">

@@ -3,7 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { expectHeaderSorts } from "../testing/sortHelpers";
-import { withToast } from "../testing/storybook-helpers";
+import { withRouter, withToast } from "../testing/storybook-helpers";
 import { buildAdminApi, buildTag, buildUsage, buildVocabulary } from "../testing/tagsFixtures";
 import { TagAdminPanel } from "./TagAdminPanel";
 
@@ -14,7 +14,7 @@ import { TagAdminPanel } from "./TagAdminPanel";
 const meta: Meta<typeof TagAdminPanel> = {
   title: "Components/TagAdminPanel",
   component: TagAdminPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
   args: { scope: "project" },
 };
 export default meta;
@@ -341,5 +341,17 @@ export const UsedOnHeaderSortsTheVocabulary: Story = {
   play: async ({ canvasElement }) => {
     const table = await within(canvasElement).findByRole("table", { name: "Tags" });
     await expectHeaderSorts(table, "Used on", ["1 record", "3 records"]);
+  },
+};
+
+/** A vocabulary longer than a screenful has a search; a short one has none. */
+export const ALongVocabularyIsSearched: Story = {
+  args: { api: buildAdminApi(buildVocabulary({ tags: Array.from({ length: 11 }, (_, n) => buildTag(`Release ${n + 1}`, { usage_count: 0 })) })) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Search tags" }), "release 11");
+    await waitFor(() => expect(within(canvas.getByRole("table", { name: "Tags" })).getAllByRole("row")).toHaveLength(2));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search tags" }), "x");
+    await expect(await canvas.findByText("No tags match the search.")).toBeInTheDocument();
   },
 };

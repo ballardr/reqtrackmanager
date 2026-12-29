@@ -10,6 +10,7 @@ import { ProjectRisksPage } from "./ProjectRisksPage";
 import type { Risk } from "./types";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const RISKS: Risk[] = [
   buildRisk(),
@@ -293,5 +294,34 @@ export const TitleHeaderSortsTheRisks: Story = {
   play: async ({ canvasElement }) => {
     const table = await within(canvasElement).findByRole("table", { name: "Risks" });
     await expectHeaderOrdersText(table, "Title");
+  },
+};
+
+/** On a desktop window the title column keeps its floor width, so a long one is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Risks" }), "Title");
+  },
+};
+
+/** The combined Rating column and Components are offered in the column chooser and start off. */
+export const RatingAndComponentsAreOffered: Story = {
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Risks" });
+    await expect(within(table).queryByRole("columnheader", { name: "Rating" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
+    const dialog = await screen.findByRole("dialog", { name: "Columns" });
+    await expect(within(dialog).getByRole("checkbox", { name: "Components" })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Rating" }));
+    await expect(within(table).getByRole("columnheader", { name: "Rating" })).toBeInTheDocument();
+    const row = within(within(table).getByRole("link", { name: "RSK-002" }).closest("tr")!);
+    const pair = row.getByRole("img", { name: "after treatment" }).parentElement!;
+    await expect(pair).toHaveTextContent("HighLow");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
+    await expect(within(table).queryByRole("columnheader", { name: "Rating" })).not.toBeInTheDocument();
   },
 };

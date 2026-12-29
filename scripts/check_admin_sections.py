@@ -13,8 +13,9 @@ or the line above it:
   or `RecordSectionCard` where the section also shows an opened record. Marker: `card-heading-ok: <reason>`.
 - A table's controls are in its heading row: no right-aligned `row` in a settings panel or a Governance screen. Use
   `HeadingToolbar`. Marker: `toolbar-row-ok: <reason>`.
-- A Governance table that can grow has a search: each `<DirectoryTable` in `modules/traceability` stands inside
-  `FilteredRows`, `FilteredList` or `ListPageLayout`. Marker: `filter-not-needed: <reason>`.
+- A list that can grow has a search: each `<DirectoryTable` and `<RecordList` stands inside `FilteredRows`, `FilteredList` or
+  `ListPageLayout`, or in a file that draws its own `FilterPanel` (a panel of the Resources page, a list view shared by several
+  pages). In `modules/traceability` the `FilterPanel` alone is not enough. Marker: `filter-not-needed: <reason>`.
 """
 
 import re
@@ -29,12 +30,14 @@ BARE_CARD = re.compile(r"className(?:=|:\s*)\"card(?: [\w-]+)*\"")
 HEADING = re.compile(r"<h[1-6]\b")
 TOOLBAR_ROW = re.compile(r"className=\"row\"[^>]*justifyContent: \"flex-end\"")
 TOOLBAR_FILE = re.compile(r"(?:Panel|Tab|Section|Table)\.tsx$")
-TABLE = re.compile(r"<DirectoryTable\b")
+TABLE = re.compile(r"<(?:DirectoryTable|RecordList)\b")
+# The shared list itself, whose callers are the ones checked.
+LIST_COMPONENTS = {"components/RecordList.tsx"}
 FILTERED = ("FilteredRows", "FilteredList", "ListPageLayout")
 RULES = {
     "card-heading-ok": "a settings section needs a heading: use CollapsibleSection or RecordSectionCard",
     "toolbar-row-ok": "a table's controls belong in its heading row: use HeadingToolbar",
-    "filter-not-needed": "a Governance table that can grow has a search: use FilteredRows",
+    "filter-not-needed": "a list that can grow has a search: use FilteredRows",
 }
 
 
@@ -82,6 +85,7 @@ def file_violations(relative: str, source: str) -> list[tuple[int, str]]:
     lines = source.splitlines()
     governance = relative.startswith("modules/traceability/")
     registration = bool(re.fullmatch(r"modules/\w+/module\.tsx?", relative))
+    lists = relative not in LIST_COMPONENTS and (governance or "<FilterPanel" not in source)
     found = []
     for index, line in enumerate(lines):
         if line.lstrip().startswith(("//", "*", "/*")):
@@ -91,7 +95,7 @@ def file_violations(relative: str, source: str) -> list[tuple[int, str]]:
             broken.append("card-heading-ok")
         if TOOLBAR_FILE.search(relative) and TOOLBAR_ROW.search(line):
             broken.append("toolbar-row-ok")
-        if governance and TABLE.search(line) and not _inside_filter(lines, index):
+        if lists and TABLE.search(line) and not _inside_filter(lines, index):
             broken.append("filter-not-needed")
         found += [(index + 1, marker) for marker in broken if not _excused(lines, index, marker)]
     return found

@@ -189,6 +189,7 @@ function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSo
   return (
     <div className="stack">
       <HeadingToolbar>{add}{menu}{chooser}</HeadingToolbar>
+      {/* filter-not-needed: one row for each record type of the installed modules */}
       <DirectoryTable
         ariaLabel={ariaLabel}
         columns={columns}

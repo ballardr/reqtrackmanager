@@ -262,3 +262,16 @@ export const EveryOrganisationAtOnce: Story = {
     await expect(canvas.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   },
 };
+
+/** A search keeps the items that name the text, in every kind of outstanding work. */
+export const SearchNarrowsEveryKind: Story = {
+  ...WithOutstandingItems,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Non-compliant requirements (1)");
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search outstanding items" }), "identity");
+    await expect(await canvas.findByText("Non-compliant requirements (0)")).toBeInTheDocument();
+    await expect(canvas.getByText("Pending approval (1)")).toBeInTheDocument();
+    await expect(canvas.getByText(/Identity management/)).toBeInTheDocument();
+  },
+};

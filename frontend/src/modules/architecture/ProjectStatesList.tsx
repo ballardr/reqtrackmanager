@@ -1,15 +1,16 @@
 /**
  * Module: modules/architecture/ProjectStatesList
  *
- * The States view of the Diagrams tab (`?tab=diagrams&view=states`): one flat list of the states (and markers) of every state
- * machine diagram in the project, with its code, name, state machine diagram, kind and element. A state is a registered record
+ * The States tab of `SystemArchitecturePage` (`?tab=states`; `chrome` is the page's tab strip): one flat list of the states
+ * (and markers) of every state machine diagram in the project. The columns read from the whole to the part: the state's code,
+ * its state machine diagram (a link to it), the element, then the state's name and kind. A state is a registered record
  * type, so the list filters (search, kind, tags, project scope), sorts on a header click (the sort in the URL), exports from the
  * shared list actions and keeps its place like every record list; its code opens the state machine diagram with the state
- * selected. A state is created and edited inside its diagram's editor, so the view has no New button and no import (a state is
+ * selected. A state is created and edited inside its diagram's editor, so the tab has no New button and no import (a state is
  * meaningful only with its transitions).
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 
 import { rowProjectId } from "../../api/projectScope";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
@@ -33,18 +34,15 @@ import { labelOptions } from "../../utils/labelOptions";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { sortRows } from "../../utils/sortRows";
 import { STATE_SORT_KEYS, STATE_SORT_VALUES } from "./architectureSort";
-import { ARCHITECTURE_PAGE_TITLE, type ArchitectureListChrome } from "./architectureTabs";
+import { ARCHITECTURE_PAGE_TITLE, diagramEditorPath, type ArchitectureListChrome } from "./architectureTabs";
 import { projectStateApi } from "./api";
 import { ARCHITECTURE_HELP } from "./help";
 import { STATE_KIND_LABEL, type ArchitectureState, type StateKind } from "./types";
 
 const KINDS = Object.keys(STATE_KIND_LABEL) as StateKind[];
 
-/**
- * @param chrome The page's tab strip and layout props.
- * @param viewTabs The Diagrams / States switch, shown above the table.
- */
-export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; viewTabs: ReactNode }) {
+/** @param chrome The page's tab strip and layout props. */
+export function ProjectStatesList({ chrome }: { chrome?: ArchitectureListChrome }) {
   const { projectId = "" } = useParams<{ projectId: string }>();
   const [search, setSearch] = useUrlText("q");
   const [kindFilter, setKindFilter] = useUrlChoice("kind", KINDS);
@@ -74,10 +72,17 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
 
   const columns: DirectoryColumn<ArchitectureState>[] = [
     { key: "code", label: "Code", sortable: true, render: (s) => <RecordCode code={s.unique_code} ownerProjectCode={s.from_project_code} /> },
-    { key: "name", label: "Name", sortable: true, render: (s) => <>{s.name}<ProjectScopeLabel row={s} /></> },
-    { key: "diagram", label: "State machine diagram", sortable: true, optional: true, render: (s) => `${s.state_machine_diagram_code} ${s.state_machine_diagram_name}` },
-    { key: "kind", label: "Kind", sortable: true, optional: true, render: (s) => STATE_KIND_LABEL[s.kind] },
+    {
+      key: "diagram", label: "State machine diagram", sortable: true, optional: true,
+      render: (s) => (
+        <Link to={diagramEditorPath(rowProjectId(s, projectId), "state_machine", s.state_machine_diagram_id)}>
+          {s.state_machine_diagram_code} {s.state_machine_diagram_name}
+        </Link>
+      ),
+    },
     { key: "element", label: "Element", sortable: true, optional: true, render: (s) => `${s.element_code ?? ""} ${s.element_name ?? ""}`.trim() || "—" },
+    { key: "name", label: "Name", sortable: true, render: (s) => <>{s.name}<ProjectScopeLabel row={s} /></> },
+    { key: "kind", label: "Kind", sortable: true, optional: true, render: (s) => STATE_KIND_LABEL[s.kind] },
   ];
 
   const shown = useOptionalColumns("architecture_states", columns, { empty: usePageListEmpty(states), records: { projectId, artefactType: "architecture_state", rows: states, rowId: (s) => s.id } });
@@ -116,11 +121,10 @@ export function ProjectStatesList({ chrome, viewTabs }: { chrome?: ArchitectureL
           </FilterPanel>
         }
       >
-        {viewTabs}
         <DirectoryTable
           ariaLabel="States" columns={shown.columns} rows={sorted} rowKey={(s) => s.id}
           sort={listSort.sort} onSort={listSort.onHeaderSort}
-          rowHref={(s) => `/projects/${rowProjectId(s, projectId)}/modules/architecture/state-machine-diagrams/${s.state_machine_diagram_id}?state=${s.id}`}
+          rowHref={(s) => `${diagramEditorPath(rowProjectId(s, projectId), "state_machine", s.state_machine_diagram_id)}?state=${s.id}`}
           emptyState={<p className="text-muted">{states.length === 0 ? "No states drawn for this project yet." : "No states match these filters."}</p>}
         />
       </ListPageLayout>

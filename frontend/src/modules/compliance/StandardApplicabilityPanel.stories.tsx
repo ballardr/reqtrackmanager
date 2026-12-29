@@ -5,7 +5,7 @@ import type { OrgUser } from "../../api/types";
 import { api } from "../../api/client";
 import { expectHeaderSorts } from "../../testing/sortHelpers";
 import { buildProjectListItem } from "../../testing/storybook-helpers";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { StandardApplicabilityPanel } from "./StandardApplicabilityPanel";
 import type { ComplianceStandard, ComplianceStandardDefaultExclusion } from "./types";
 
@@ -81,7 +81,7 @@ function mockApis(options: { exclusions?: ComplianceStandardDefaultExclusion[] }
 const meta: Meta<typeof StandardApplicabilityPanel> = {
   title: "Modules/Compliance/StandardApplicabilityPanel",
   component: StandardApplicabilityPanel,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
 };
 export default meta;
 

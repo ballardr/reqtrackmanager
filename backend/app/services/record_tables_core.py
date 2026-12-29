@@ -52,6 +52,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.schemas.principal import PrincipalRef
 from app.services import action_results
@@ -64,6 +65,7 @@ from app.services.audit import log_event
 from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.custom_fields import validate_custom_field_values
 from app.services.ended_filter import live_flat, shows_ended
+from app.services.external_reference_surfaces import REFERENCES_COLUMN_KEY
 from app.services.labels import CHANGE_REQUEST_STATUS_TONE, REQUIREMENT_STATUS_TONE
 from app.services.lifecycles_core import ACTION_TYPE
 from app.services.placements import PlacementCells, PlacementPair
@@ -568,7 +570,14 @@ def count_rows(db: Session, model: Any, project_id: uuid.UUID, *, live: ColumnEl
     return int(db.scalar(query) or 0)
 
 
+def _requirement_sort(key: str) -> Callable[[SortRequest], dict[uuid.UUID, Any]]:
+    """A sort of the requirements list whose value the database orders by (`requirements.requirement_sort_values`)."""
+    return lambda request: requirement_service.requirement_sort_values(request.db, [r.id for r in request.records], key)
+
+
 REQUIREMENT_TABLE = RecordTableProvider(
+    sort_aliases={"references": REFERENCES_COLUMN_KEY},
+    sort_lookups={key: _requirement_sort(key) for key in ("component", *requirement_service.ROW_ORDER_COLUMNS)},
     title_column="name",
     label="Requirements",
     columns=_requirement_columns,
@@ -670,7 +679,16 @@ def _find_action(db: Session, project: Project, code: str) -> RequirementAction 
     return db.scalar(select(RequirementAction).where(RequirementAction.project_id == project.id, RequirementAction.unique_code == code.upper()))
 
 
+def _outcome_text(t: _ActionTable, action: RequirementAction) -> str:
+    """The outcome the actions list shows, from the results recorded: any Failed, else all passed, else not recorded."""
+    summary = action_results.summarise(t.uses.get(action.id, []), t.results.get(action.id, []))
+    if summary.failed:
+        return "Has a failed result"
+    return "All passed" if summary.passed >= summary.uses else "Not recorded"
+
+
 ACTION_TABLE = RecordTableProvider(
+    sort_keys={"outcome_status": _outcome_text},
     label="Actions",
     columns=_action_columns,
     list_records=_list_actions,
@@ -821,7 +839,23 @@ def _may_submit_change_request(db: Session, user: User, project_id: uuid.UUID) -
     return project is not None and change_request_service.may_submit_change_request(db, user, project)
 
 
+def _change_request_sort(key: str) -> Callable[[SortRequest], dict[uuid.UUID, Any]]:
+    """A sort of the change request list whose value is in no column of the request (`lookup_sort_values`)."""
+
+    def values(request: SortRequest) -> dict[uuid.UUID, Any]:
+        table: _ChangeRequestTable = request.prepared
+        return change_request_service.lookup_sort_values(request.db, [
+            change_request_service.SortedChangeRequest(
+                cr.id, cr.requirement_id, table.version(cr).proposed_target_stage_id, table.version(cr).proposed_level,
+            ) for cr in request.records
+        ], key)
+
+    return values
+
+
 CHANGE_REQUEST_TABLE = RecordTableProvider(
+    sort_keys={"proposed_name": lambda t, cr: t.version(cr).proposed_name},
+    sort_lookups={key: _change_request_sort(key) for key in change_request_service.LOOKUP_SORTS},
     label="Change requests",
     columns=_change_request_columns,
     list_records=_list_change_requests,

@@ -1,0 +1,405 @@
+# Options comparison (MCA) in Decision Management — Plan
+
+**Status:** planned 2026-12-29, nothing is built. The next work after the branch in progress. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+
+**Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
+
+It extends the Decision Management module ([Module 4](module-04-decision-management-plan.md)). See [../modules.md](../modules.md) for the registration contract. Related plans: [Gap analysis](module-20-gap-analysis-plan.md) reuses the shared parts built here, [participants-only access](record-level-access-plan.md) adds per-record access later, and [Investigations](module-19-investigations-plan.md) supplies evidence through links. None of them is needed first.
+
+## Status / Resume Here
+
+1 / 17 phases complete. Phase 1 is next.
+
+| # | Phase | Status |
+|---|-------|--------|
+| 0 | Sign-off (section 6) | [x] Complete (2026-12-29) |
+| 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [ ] |
+| 2 | Skeleton and data model: sub-components, shared assessment parts in core, tables, migration | [ ] |
+| 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [ ] |
+| 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [ ] |
+| 5 | Independent scoring: evaluators, sealed scores, moderation, agreed scores | [ ] |
+| 6 | AI-assisted judging: basis of each value, proposals and confirmation, judging questions | [ ] |
+| 7 | Conclusion and approval: recommended options, optional approval, creating and linking the Decision, starting from other records | [ ] |
+| 8 | Type templates | [ ] |
+| 9 | Frontend: list, record page, forms, types and settings | [ ] |
+| 10 | Frontend: matrix, weighting, judging, ranking, sensitivity, moderation | [ ] |
+| 11 | Project and organisation bundles, reports, notifications | [ ] |
+| 12 | MCP tools and agent skill | [ ] |
+| 13 | Seeds, performance and docs website | [ ] |
+| 14 | MCP verification with a fresh AI session | [ ] |
+| 15 | Security review | [ ] |
+| 16 | Local CI test review, run before the pull request | [ ] |
+
+Phase 1 depends on nothing else here and can be released first.
+
+## 1. What it is
+
+A record that compares options against criteria, shows which ranks first and how certain that is, and gives a Decision its evidence.
+
+```mermaid
+flowchart LR
+    GAP["Gap analysis<br/>where are we short?"] -. "gaps become criteria" .-> MCA["Options comparison<br/>MCA-nnn"]
+    INV["Investigation"] -. "evidence for scores" .-> MCA
+    REQ["Requirements, Decisions,<br/>Risks, ..."] -. "sources of criteria" .-> MCA
+    MCA -- "informs" --> DEC["Decision<br/>DEC-nnn<br/>(its own approval)"]
+```
+
+| Record | Role | Relationship to an options comparison |
+|--------|------|---------------------------------------|
+| Decision | Commits to a choice | Cites comparisons; never approved by one |
+| Investigation | Finds out what is not known | Linked as evidence for a score |
+| Gap analysis | Shows where something falls short and what matters most | Its gaps can become criteria |
+| Alternative Designs ([Module 6](module-06-engineering-design-plan.md) Phase 2) | Ordinary Designs, with a marker showing which is active | Can be compared here like any other record; Module 6 has no matrix, and a comparison never changes which Design is active |
+
+## 2. Challenges to the request (read first)
+
+- **Placement.** It is a second record type of the Decisions module and not a section of a Decision, because comparing usually starts before a Decision is written, and a comparison may be issued as a report in its own right. **Decided by: User.**
+- **A weighted total can hide a failed must-have.** Criteria are **mandatory** (pass or fail) or **weighted**, and a failed mandatory criterion rules the option out of the ranking visibly. **Decided by: User.**
+- **One criterion per requirement does not work.** Overlapping requirements count twice and the matrix becomes unreadable. One criterion cites as many records as it rests on. **Decided by: User.**
+- **Weights can be adjusted until a preferred option wins, and totals suggest a precision they do not have.** Weight changes after scoring starts are audited and shown, a missing score is "Incomplete" and never zero, and the screen states how far each weight must move before the first-ranked option changes. **Decided by: User.**
+- **A ranking can be mistaken for the decision.** It informs the recommendation and never sets it; the Decision makes the choice under its own gate. **Decided by: User.**
+- **An approved comparison can be mistaken for an approved Decision.** Approval says that the comparison was carried out properly and its result is accepted as evidence. It commits to nothing, never changes a Decision's status, and the screen and report say "Comparison approved". **Decided by: Agent** (approval itself: **Decided by: User**).
+- **Independent scores are independent only if the server withholds them.** Hiding them on screen is not enough. **Decided by: Agent.**
+- **Gap analysis needs the same calculations from another module.** Modules cannot import each other, so the shared parts are built in core from the start (section 3.7), not copied later. **Decided by: Agent.**
+
+## 3. Design
+
+### 3.1 The record and its lifecycle
+
+| Field | Notes |
+|-------|-------|
+| `unique_code` | `MCA-001`, from `generate_unique_code`. |
+| `title`, `question` | What has to be chosen. `question` is Markdown. |
+| `comparison_type` | Organisation vocabulary with templates: Solution selection, Architecture, Product selection, Tender evaluation, Prioritisation (fresh-install seeds). |
+| `owner` | A user or a group. |
+| `due_date` | A calendar date, compared with `effective_today()`. |
+| `status` | See the diagram. |
+| Conclusion | `summary`, `recommendation`, recommended options, the reason where they are not the highest ranked, `concluded_at` (UTC). |
+| Approval | Who approved it, when (UTC) and an optional comment, through the core approval mechanism. |
+| tags, places, links, comments, attachments | Core mechanisms. |
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft
+    draft --> in_progress: started
+    in_progress --> concluded: concluded
+    concluded --> approved: approver accepts (optional state)
+    concluded --> in_progress: returned or reopened with a reason
+    approved --> in_progress: reopened with a reason
+    draft --> abandoned: with a reason
+    in_progress --> abandoned: with a reason
+    abandoned --> in_progress: reopened with a reason
+```
+
+- **Done once.** A comparison is normally concluded, locked and kept as the evidence behind a Decision (**Decided by: User**). It is reopened, with a reason, only when something changed.
+- **Approval is available and not compulsory** (**Decided by: User**). A concluded comparison can be used as it is, or approved, for example before it is issued as a report. How it works (**Decided by: Agent**):
+  - `approved` is an optional state of the `LifecycleDefinition`: a project may turn it off, and an organisation may require it, through the existing lifecycle settings.
+  - Approving calls `approval_policy.require_approver` and `approval_separation.enforce_approval`, so a policy can name the approvers and the person who created the comparison is separated from its approval as for other types. Over MCP it needs the organisation and project AI approval settings.
+  - Approval is refused while scores are sealed. Incomplete, stale or unconfirmed values are listed to the approver as a warning.
+  - An approver may return the comparison with a reason.
+- **Versions.** Concluding stores a numbered version of the whole result. Reopening a concluded or approved comparison keeps that version, with its approval, readable and reportable; the new work needs its own conclusion and approval. **Decided by: Agent.**
+- **No Save and activate,** because the type has an approval step (`CLAUDE.md`, "Save and Activate"). **Decided by: Agent.**
+- **Screen name:** "Options comparison (MCA)", so that people who know the abbreviation find it. **Decided by: Agent.**
+- **Switches.** Decisions gains two sub-components: Decisions (on by default, so nothing changes) and Options comparisons, also **on by default** (**Decided by: User**). An organisation that already uses Decisions therefore sees it after the upgrade, which the release notes state; one without Decisions sees nothing new. Either can be switched off and used alone.
+- **Its own permissions, which can follow Decisions** (**Decided by: User**). Two module roles of its own, with the matching fine-grained permissions so that custom roles can use them (names and mapping: **Decided by: Agent**):
+
+| Role | May | Linked Decision role |
+|------|-----|----------------------|
+| `comparison_lead` | Create, edit, conclude, abandon and reopen any comparison | `decision_owner` |
+| `comparison_approver` | Approve or return a concluded comparison | `decision_approver` |
+
+- **Linking.** The setting "Decision roles also apply to options comparisons" gives holders of a Decision role the linked comparison role as well. It is on by default, set by the organisation with a project override, and shown on both roles' member lists as "Through Decision roles". It works in that direction only: a comparison role never gives a right on Decisions. Switching it off leaves only the comparison roles that were granted directly. The mechanism is a generic one (a module names, by key, a role of another module that may also carry its role; one step, never a chain), because [Gap analysis](module-20-gap-analysis-plan.md) links to the comparison roles in the same way. Changes are audited, and rights are resolved on each request, so nothing is copied that could go stale. **Decided by: User** (that they can be linked; default, direction and mechanism: Agent).
+- **Owner.** A comparison's owner, user or group, may edit, conclude and reopen it without holding either role. Ownership gives no right to approve. **Decided by: Agent.**
+
+### 3.2 Options, criteria and scores
+
+```mermaid
+flowchart LR
+    EXT["Outside the product<br/>off-the-shelf product, tender,<br/>supplier, approach, ..."] -- "described on" --> OPT["Options"]
+    REC["Any record (optional)<br/>requirement, Pain Point,<br/>element, Design, ..."] -. "is evaluated by" .-> OPT
+    SRC["Requirement, Decision,<br/>Risk, ..."] -. "is the source of" .-> CRI["Evaluation criteria<br/>mandatory or weighted"]
+    OPT --> CELL["Score per option and criterion<br/>with rationale"]
+    CRI --> CELL
+    FND["Evidence<br/>investigation, Finding, ..."] -. "supports" .-> CELL
+    CELL --> RANK["Ranking and sensitivity<br/>(derived, not stored)"]
+    RANK -- "informs" --> RECO["Recommended options<br/>(set by a person)"]
+    RECO --> DEC["Decision"]
+```
+
+| Part | Fields |
+|------|--------|
+| Comparison settings | `scale_min`, `scale_max` (default 1 to 5), `weighting_method` (`direct` / `ranked` / `pairwise`), `scoring_mode` (`agreed` / `independent`). |
+| Option | `label`, `description` (Markdown), `position`. All optional: `supplier`, `external_reference` (a product, quotation or tender number), `url` (`http`/`https`, stored and never fetched by the server), files, and a record reference to any registered record type. |
+| Pairwise judgements | One per pair, for the criteria weights and for each criterion scored pairwise: the two items, the judgement, the person and UTC time. See section 3.4. |
+| Evaluation criterion | `score_method` (`scale` / `pairwise`), `label`, `description` (Markdown), `kind` (`mandatory` / `weighted`), `weight`, `position`, scoring guidance (what the lowest and highest scores mean), any number of source record references. |
+| Score | One per option and criterion: `score` (weighted) or `result` (`pass` / `fail` / `not_assessed`, mandatory), `rationale` (Markdown), scorer, UTC time, any number of linked records that support it (an investigation, a Finding, a test result). |
+
+- **An option stands on its own.** Only its label is required. It may be something the organisation does not own or record anywhere, such as an off-the-shelf product, a tender, a supplier, a process or "make no change", and one comparison may mix these with options that name records. No screen, API, report or template assumes that an option is a Design or any other record, and the comparison works in full with every other module unavailable. **Decided by: User** (option fields: Agent).
+- **Requirements and Pain Points can be the items compared**, as well as the source of criteria (**Decided by: User**): ranking Pain Points by which to solve first, or requirements by which to deliver first, is the same matrix. What this use needs beyond choosing one solution (**Decided by: Agent**):
+  - **Adding many at once** from the record picker with its filters (component, tag, status), each becoming an option labelled by its code and title.
+  - **Several recommended options**, since the answer is often "these five" (see Concluding).
+  - **Existing ratings beside the option, read-only.** A Pain Point's own score comes through the existing record-rating hook. It is context and never enters the total, because it was made on other criteria.
+  - **Nothing is written back.** A requirement's priority or a Pain Point's score does not change as a result; those follow their own edit and approval rules. The record shows the comparison through its link.
+  - **The same record as option and criterion source** is allowed and shows a notice, since an item scored against itself always does well.
+- **No kind field on an option.** What is being compared is said by the comparison's type, which an organisation defines, so a new use (a grant application, a site) needs no change to the product. **Decided by: Agent.**
+- **Commercial information.** Tender prices and supplier documents are readable by everyone who can read the comparison, and the create form says so. Until [participants-only access](record-level-access-plan.md) is built, a sensitive tender belongs in a project with restricted membership. The seeded Tender evaluation type suggests independent scoring and never forces it. **Decided by: Agent.**
+- **Mandatory by default for binding sources.** A criterion created from an approved requirement or an approved decision defaults to `mandatory`; the person may change it. **Decided by: User** (default; which states count as binding: Agent).
+- **Weights** are entered directly, as any non-negative numbers shown as percentages of their total, or derived from the order of the criteria. A ranked order of *n* criteria uses rank-order centroid weights, `w(i) = (1/n) × Σ(k=i..n) 1/k`; tied criteria share the mean of their places. A third method derives them from pairwise judgements (section 3.4). Switching to direct keeps the derived weights as the starting values. **Decided by: User** (all three methods; formula: Agent).
+- **A higher score is always better.** For cost or effort the scoring guidance states it ("5 = lowest cost"), so no criterion is inverted. A measured value goes in the rationale. **Decided by: Agent.**
+- **Calculation.** The weighted sum is `services.scoring.compute_score` with a `ScoringModelDefinition` built in memory (`combination="weighted_sum"`, one axis per weighted criterion). A core scoring scheme is not used, because its axes belong to an organisation or project and these belong to one comparison. Totals and ranks are derived on read and never stored. **Decided by: Agent.**
+- **Option states:** `ranked`; `incomplete` (a score is missing or a mandatory criterion is not assessed; no rank and the missing cells are named); `ruled_out` (a mandatory criterion failed; no rank, the criterion is named). Equal totals share a rank. A comparison with only mandatory criteria shows which options pass and gives no rank. **Decided by: Agent.**
+- **Sensitivity.** For each weighted criterion: the smallest change to its weight, the others keeping their proportions, that changes the first-ranked option, or "No change alters the first-ranked option". When several options are recommended, the same is stated for the recommended set. The browser recalculates while weights are edited; the server calculates the same for reports and MCP; both are tested against one shared fixture. A trial change to weights is not saved until the person saves it. **Decided by: Agent.**
+- **Weight changes after scoring starts** (a weight, kind or method changed, or a criterion added or removed, once any score exists) are allowed, audited with the old and new values, and shown as "Weights changed after scoring started" with who and when. **Decided by: User** (audit and visibility; presentation: Agent).
+- **Agreed score.** The ranking uses one agreed score per cell. In the default `agreed` scoring mode a person enters it directly; in `independent` mode it is set in moderation (section 3.3). The score table has a nullable `evaluator` principal in its unique key (null = the agreed score, with nulls treated as equal). **Decided by: Agent.**
+- **References are visible from the other end.** Naming a record as an option or a criterion source also creates the ordinary link (section 3.6), so a requirement shows which comparisons used it. Removing the last reference removes a link the comparison created, never one a person made. A referenced record that the viewer may not read is shown as the Links panel shows it. **Decided by: Agent.**
+- **Stale scores.** When a referenced record changes after a cell was scored, `on_artefact_changed` marks the affected cells "Needs reassessment"; the scores still count and the comparison says so. Confirming or changing a score clears the mark. Concluded comparisons are marked too, because a Decision may rest on them. **Decided by: Agent.**
+- **Concluding.** Recommended options are optional, and there may be one or several. Recommending *n* options that are not the first *n* in the ranking, including an incomplete or ruled-out one, requires a reason, stored, shown and audited; options that share a rank at the boundary are interchangeable. Incomplete or stale cells give a warning and concluding proceeds. **Decided by: User** (reason; several options and warning only: Agent).
+- **Who:** anyone who may edit the comparison, except that independent scores are entered only by their evaluator. Audit events carry labels, scores and weights, never rationale text.
+- **Size.** There is no product rule on how many options or criteria a comparison has. A server setting holds a safety ceiling, by default 1,500 options and 100 criteria, which a server administrator can raise; it exists so that one request or import cannot exhaust the server, and its message names the setting's value. **Decided by: User** (1,500 or configurable; ceiling as a server setting and the criteria figure: Agent).
+- **Reading a large comparison.** Options are read a page at a time with their rationale and references. Totals, ranks and sensitivity are calculated on the server over every option, so a page always shows true ranks. While weights are edited the browser reads the scores alone in a compact form, without text. The number of statements does not depend on the size. **Decided by: Agent.**
+- **Not included:** scoring formulas and probability distributions; a completed analysis can be attached. **Decided by: Agent.**
+
+### 3.3 Independent scoring
+
+With `scoring_mode = independent`, several evaluators score separately before a result is agreed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> scoring: evaluators assigned
+    scoring --> moderation: every evaluator submitted, or opened early with a reason
+    moderation --> agreed: every cell has an agreed score
+    moderation --> scoring: reopened with a reason
+    agreed --> moderation: an agreed score reopened
+```
+
+- **Evaluators** are users or groups. Adding a group asks for "One score for the group" (the group is one evaluator and any effective member enters it) or "A score from each member" (its current members are added as individual evaluators; later membership changes add nobody). **Decided by: Agent.**
+- **Criteria per evaluator.** An evaluator scores every criterion, or only those assigned, so technical and commercial criteria can have different evaluators. **Decided by: Agent.**
+- **Sealed until opened.** During `scoring` an evaluator reads only their own scores and rationale. Everyone else, the owner and administrators included, sees only who has submitted. The rule is in the one function that reads scores, used by the API, reports, bundles, MCP and copy; audit events for sealed scores say that a score was entered and not its value. No ranking is shown while scores are sealed.
+- **Submitting** requires a score for each assigned cell and locks them; an evaluator may withdraw a submission until scoring is opened.
+- **Moderator:** the comparison's owner by default, or another named user or group. The moderator opens the scores and records the agreed ones; a moderator who is also an evaluator sees only their own scores until then. Opening before everyone has submitted needs a reason and names who is outstanding.
+- **Moderation** shows each cell's scores, lowest, highest and mean, and marks a **spread** at or above a threshold (default 2 points, set on the comparison). The mean is offered as the agreed score and never applied automatically; a mandatory criterion offers a result only when unanimous. An agreed score needs a rationale when the spread is marked or the score is outside the evaluators' range. Until every cell is agreed the ranking uses the means where no agreed score exists and is labelled "Provisional".
+- **Reopened scoring** is marked "Rescored after opening", because those scores are no longer independent.
+- **An evaluator who leaves** can be withdrawn with a reason: their submitted scores stay readable and are left out of the mean and the spread.
+- **Changing mode:** agreed to independent keeps existing scores as agreed ones and asks for confirmation; independent to agreed is allowed once scoring has been opened, and keeps the evaluators' scores as history.
+- **Concluding** before every score is agreed is a warning, as for incomplete cells (section 3.2); sealed scores must be opened first, since a conclusion cannot rest on scores nobody has read.
+- **Not included:** weighting one evaluator above another, conflict-of-interest declarations and staged disclosure of prices. **Decided by: User.**
+
+All rules in this section are **Decided by: Agent** unless marked; the feature is **Decided by: User**.
+
+### 3.4 Pairwise comparison (AHP)
+
+The Analytic Hierarchy Process asks "which of these two matters more, and by how much?" for every pair and calculates weights from the answers (**Decided by: User**, 2026-12-29). It is always a choice beside the existing methods and never the default.
+
+```mermaid
+flowchart LR
+    J["Judgements<br/>one per pair"] --> E["Core pairwise engine<br/>weights and consistency"]
+    E --> W["Criteria weights"]
+    E --> S["Scores of the options<br/>under one criterion"]
+    W --> C["Options comparison"]
+    S --> C
+    W --> M["Scoring models<br/>Pain Points,<br/>Enhancement Requests"]
+    E --> G["Gap analysis<br/>(its own module)"]
+```
+
+| Where | What is compared in pairs | Result |
+|-------|---------------------------|--------|
+| Options comparison | The evaluation criteria | Their weights |
+| Options comparison, per criterion | The options | Their scores under that criterion |
+| Gap analysis ([Module 20](module-20-gap-analysis-plan.md)), per measure | The items, such as Pain Points | Their positions on that axis of the priority map |
+| Scoring models of Pain Points and Enhancement Requests | The criteria of a weighted-sum model | Its importance percentages |
+| Lists of Pain Points, Findings and Enhancement Requests | The selected records | An options comparison started from the list |
+
+- **Core engine.** `services/pairwise.py` (pure: judgements in, weights and consistency out) and one shared `PairwiseJudgements` component. It belongs to core because four modules use it (Decisions, Context & Strategy, Product Feedback and Gap analysis) and none may import another.
+- **Judgements** use the standard nine-point scale with words ("Equal", "Moderately more", "Strongly more", "Very strongly more", "Extremely more", and the steps between). Weights are the logarithmic least-squares solution, which equals the normalised geometric means of the rows when every pair is judged and also works on a partial set.
+- **Consistency.** The judgements that conflict most with the result are named, with a suggestion to review them. A complete set of up to 15 items also shows the consistency ratio, with 0.10 as the usual limit; the published reference values stop there, so larger and partial sets show the conflicts only. It never blocks saving, since a person may have a reason.
+- **Not every pair needs judging.** A result is given once the judgements connect every item (at least *n* − 1 of them), labelled "Estimated from 24 of 105 pairs". Fewer judgements mean a less certain order, so neighbours whose order could change with one more answer are marked "Close". Until the items are connected there are no weights and the screen says which items are missing.
+- **Judging questions.** The engine chooses the next most useful pair: first those that connect the items, neighbours in the provisional order before distant ones, then the pairs marked "Close" or in conflict. A person answers in the browser, or an AI client asks them (section 3.5), and may stop at any time after the items are connected.
+- **Size:** a server safety ceiling as in section 3.2, by default 200 items in one pairwise set, because the calculation grows with the cube of the number of items.
+- **Options scored pairwise.** Each option's derived value is divided by the best one's, so the best option under that criterion gets the full score and the result combines with criteria scored on the scale in the same weighted sum. The two kinds may be mixed in one comparison. An added option needs only enough judgements to connect it.
+- **Independent scoring:** for a criterion scored pairwise each evaluator judges the pairs, the judgements are sealed like scores, and moderation compares the derived scores. The criteria weights are one agreed set.
+- **Changes** to judgements after scoring starts follow the rule for weight changes (section 3.2): audited and shown.
+- **Pain Points and Enhancement Requests.** The scoring model form offers "Pairwise comparison" for the importance of a weighted-sum model's criteria. The judgements are stored in the model's definition with the percentages they produced, so scoring itself is unchanged and existing models are unaffected. Changing the percentages manually discards the judgements after a confirmation. It is available to whoever may edit the model today, with Decisions on or off, and to any later scheme that allows custom criteria.
+- **Findings** have no scoring scheme, so they gain no weights of their own; they are compared through the list action below.
+- **Compare from a list.** The record list of every registered type gains "Compare selected" through a generic list-action extension point: it creates an options comparison of the selected records, or adds them to an open one, and Gap analysis adds its own entry later. It appears only when options comparisons are enabled and the person may create one. Only a record's code and title become the option's label, because a Finding's text can quote participants.
+- **Nothing is written back** to the records compared (section 3.2).
+
+All rules in this section are **Decided by: Agent** unless marked. Reading "add to Pain Points, Engagement Findings and Enhancement Requests" as both criteria weights and comparing the records themselves is also the Agent's reading.
+
+### 3.5 AI-assisted judging
+
+The working method this supports (**Decided by: User**): an AI drafts the analysis from the project's records, then asks people questions and uses the answers as the judgements.
+
+```mermaid
+sequenceDiagram
+    participant H as Person
+    participant AI as AI client
+    participant R as ReqTrackManager (MCP)
+    AI->>R: read Requirements, Decisions, Pain Points
+    AI->>R: propose options, criteria and draft scores, each with rationale and sources
+    loop until the order is settled or the person stops
+        AI->>R: next judging question
+        R-->>AI: the pair, wording and progress
+        AI->>H: Which matters more, and by how much?
+        H-->>AI: answer and reason
+        AI->>R: record the answer
+    end
+    H->>R: review, confirm proposals, conclude
+```
+
+- **The product calls no AI model.** The person's own AI client works through the MCP tools with that person's rights; the same questions can be answered in the browser with no AI. Seeing them needs nothing new from a vendor or the server.
+- **Proposed or answered.** Every score, weight and judgement recorded through MCP states its basis: `proposed` (the AI's own view) or `answered` (a person's answer that the AI relayed). They are shown as "Proposed by AI" and "Answered through AI", with the token's owner and time. The server knows that a call came through MCP and sets `proposed` when the basis is missing; it cannot verify that a person gave the answer, and the help text says so.
+- **Proposals are provisional.** They count in a result labelled "Provisional: 14 values proposed by AI", and a person confirms, changes or removes them in the browser, singly or together. Concluding with unconfirmed proposals is a warning.
+- **A proposal needs a rationale**, and names the records it rests on where there are any.
+- **Questions do not reveal the AI's proposal** or the present order, since either would steer the answer. The difference is shown afterwards.
+- **Several people:** an AI interviewing a group records the agreed answer. For independent scores each evaluator uses their own token, and a proposal never counts as an evaluator's score until that evaluator confirms it.
+- **Conclusion:** an AI may draft it; the existing audit "via MCP" mark applies.
+
+Rules in this section are **Decided by: Agent** unless marked.
+
+### 3.6 Links and hand-over
+
+| Forward | Reverse | Source → target |
+|---------|---------|-----------------|
+| Supports | Is supported by | Comparison → Decision (existing link type where one fits) |
+| Evaluates | Is evaluated by | Comparison → any record named as an option |
+| Uses as a criterion | Is a criterion for | Comparison → any record named as a criterion source |
+
+- **To a Decision:** concluding offers to create or link a Decision. A new one is a draft filled in with the options considered, the recommendation and its reasons, as text the person can edit; it is not updated afterwards.
+- **From other records:** a comparison is created from a Decision, Investigation, Requirement or any other record through the Links panel's create-new mechanism (`linkedRecordCreators`), so no module names another. The comparison's status and recommendation show on the linked record.
+- **From a gap analysis:** a generic hand-over (label, weight, record reference) that the comparison accepts as criteria. It is built with the Gap analysis module, its first user.
+- **Decision approval:** approving a Decision whose linked comparison is not concluded, or not approved where approval is required, shows an advisory and never blocks. It uses the generic `approval_advisories` hook that [Module 19](module-19-investigations-plan.md) section 3.4 describes; whichever plan is built first builds the hook. **Decided by: Agent.**
+
+### 3.7 Shared parts built in core
+
+| Part | Used by |
+|------|---------|
+| `services/pairwise.py`: weights, consistency, next question | Comparisons, scoring models, gap analysis |
+| Assessment service: weighted totals, ranking, means and spread, the sealed-score read rule, basis and confirmation | Comparisons, gap analysis |
+| Column mixins for criteria, scores, judgements and evaluators; each module keeps its own tables | Comparisons, gap analysis |
+| Role linking: a role that another module's role can also carry, with its setting and member-list label | Comparisons, gap analysis |
+| Shared components: `PairwiseJudgements`, one-question judging view, proposal marks, moderation view | Comparisons, gap analysis |
+
+Core names no module. Gap analysis is the second user, so the shape is checked against [its plan](module-20-gap-analysis-plan.md) in Phase 2. **Decided by: Agent.**
+
+### 3.8 Type templates
+
+A comparison type can carry the scale, weighting method, scoring mode and evaluation criteria (label, description, kind, weight, scoring guidance), copied on create and never linked afterwards. Never options, scores, people or record references. Templates follow the type's own rules: organisation defaults, project override, hide and restore, nearest-ancestor fallback with root-only seeding (**Decided by: Agent**, as Decision Types do), and travel with the type in the bundles.
+
+### 3.9 Cross-cutting obligations (all through `ModuleDefinition`)
+
+- Code, summary, search provider and comments; `RecordTableProvider` with `count` (import creates drafts and never a status, a score or an approval); placements; tags; `HealthProvider`; `BaselineSnapshotProvider`; `LifecycleDefinition` through `check_move`; `due_date` reminders through a `ReviewAdapter` or a stated reason for another mechanism.
+- `RecordCopier`: copies options, criteria, weights and references; never scores, judgements, evaluators, the conclusion, versions or approval.
+- Bundles at both levels with every key classified for project templates; long text declared; `scaling_probes` with `WriteCeilings`; `perf_generators`; `mcp_tools`, `mcp_families` and guidance.
+- Users and groups on parity for owner, evaluator and moderator.
+
+## 4. Phase specs
+
+### Phase 0 — Sign-off
+- **Why:** the record's shape was settled in discussion but some rules are the Agent's. **Risk:** rework after the tables exist. **Outcome:** the Agent decisions of section 6 confirmed or changed. **Tests:** none.
+
+### Phase 1 — Pairwise comparison (core and scoring models)
+- **Why:** people find it hard to say "cost is 40%" and easier to say which of two criteria matters more; the reasoning behind a weight is then on record. **Risk:** a second set of weights that disagrees with the first; three modules each building their own; rounding that breaks the total of 100. **Outcome:** `services/pairwise.py`, the `PairwiseJudgements` component, the choice of the next judging question, the option in the scoring model form for schemes with custom criteria, judgements in `ScoringCustomModel.definition` and so in the organisation and project bundles, the API and MCP guidance of both modules, and their docs website pages. It needs nothing from options comparisons and can be released alone.
+- **Tests:** published worked examples for weights and consistency ratio; one, two, 15 and 200 items, and the ceiling refused; least squares equal to the geometric mean on a complete set; partial sets from a known order recover it; unconnected set gives no weights and names the missing items; the next question connects the items in *n* − 1 answers and never repeats a pair; perfectly consistent and contradictory judgements; percentages total exactly 100 after rounding; an existing model scores the same before and after; manual change discards judgements; bundle round trip; a criterion hidden or deleted later; Python and TypeScript results against one shared fixture; Storybook stories including keyboard use and long labels; Playwright setting a Pain Point model's and an Enhancement Request model's weights.
+
+### Phase 2 — Skeleton and data model
+- **Why:** everything else needs the tables, and the shared parts must fit a second module. **Risk:** Decisions behaviour changing for existing organisations; shared parts shaped for comparisons only. **Outcome:** the two sub-components, the two roles with their permissions and the linking setting; the second artefact type `options_comparison`; core mixins and assessment service; tables for the comparison, types and their templates, options, criteria, scores, judgements, evaluators with assigned criteria, and references; one migration, numbered at build time from the maximum across the core and module directories (0258 on 2026-12-29).
+- **Tests:** existing Decisions behave as before; an organisation with Decisions gets Options comparisons switched on and one without sees nothing; each sub-component used alone; registry tests; migration up and down; core imports nothing from a module.
+
+### Phase 3 — Comparison record API
+- **Why:** the record must exist before its parts. **Risk:** a second type in Decisions drifting from the first. **Outcome:** create, edit with version lock, lifecycle, types, owner as principal, list through `ProjectScope`, search, record table, copy, placements, audit, health.
+- **Tests:** transition table, with the approved state on, off and required; permission matrix for each role, a custom role, user and group owners, and Decision roles with linking on, off and overridden by a project; a comparison role gives nothing on Decisions; switching linking off takes effect on the next request; cross-project isolation; type fallback, hide and restore; due date at 23:00 UTC-8 and 09:00 UTC+10; scaling probe flat.
+
+### Phase 4 — Options, criteria, scores and ranking
+- **Why:** choosing between architectures, designs or products is a common reason for a Decision, and without structure the reasoning ends up in a spreadsheet the Decision cannot cite. **Risk:** a failed must-have hidden by a total; weights changed unseen; per-cell queries; a reference exposing a record the viewer may not read. **Outcome:** endpoints for the comparison, options, criteria, scores and references (a bulk score write for the matrix); all three weighting methods; criteria scored on the scale or pairwise; ranking, option states and sensitivity through one pure module over `compute_score`; the links kept in step; the reassessment mark through `on_artefact_changed`.
+- **Tests:** pairwise and scale criteria mixed in one total; an option added to a pairwise criterion needs only its own connection; Pain Points, Findings, Enhancement Requests and requirements as options, added in bulk, their own score and priority unchanged afterwards; an existing rating shown and absent from the total; a record used as both option and criterion source; a comparison of 1,500 options by 50 criteria ranked correctly across pages, in the same number of statements as a small one; the ceiling enforced on the API, bulk add and import, and following the setting when it is changed; a comparison whose options name no record, and one mixing external and record options, each with every optional module off; a `url` with another scheme refused; an option's file refused to another project's user; a worked example with known totals; direct and ranked weights, including ties and the switch; equal totals share a rank; missing score is incomplete, never zero; failed mandatory criterion ruled out despite the highest total; only mandatory criteria; zero total weight refused; sensitivity against the shared fixture, including the case where nothing alters the result; score outside the scale refused, and a scale change that would strand a score refused with the cells named; weight change before and after the first score; link created, kept while another reference uses it, a person's own link kept; reassessment set and cleared, also when concluded; locked when concluded; another project's user refused; an unreadable referenced record not disclosed; audit events without rationale; statement count equal at two matrix sizes.
+
+### Phase 5 — Independent scoring
+- **Why:** when evaluators see each other's scores first, the later ones follow the earlier ones, and formal tender evaluation expects separate scores and a recorded moderation. **Risk:** a sealed score leaking through a total, a count, an audit event or an export; a comparison stuck on an absent evaluator. **Outcome:** evaluators with assigned criteria, submission, opening, moderation, agreed scores, spread and the state rules of section 3.3, all reading scores through one function.
+- **Tests:** while sealed, another evaluator, the owner, the moderator and an administrator obtain no score, mean, rank or rationale from any route, export, report, audit event or MCP tool; both ways of adding a group; assigned criteria only; submit refused with a gap; early opening needs a reason; spread at, below and above the threshold; agreed score outside the range needs a rationale; mandatory result offered only when unanimous; pairwise judgements sealed like scores; withdrawn evaluator left out of the mean; rescored mark; both mode changes; two people saving at once.
+
+### Phase 6 — AI-assisted judging
+- **Why:** the User's team worked this way: an AI drafted, then asked. **Risk:** an AI's view read as a person's judgement; answers steered by the question. **Outcome:** basis (`proposed` / `answered` / entered in the browser) on every score, weight and judgement; confirmation; the next question and the recording of its answer.
+- **Tests:** missing basis over MCP stored as proposed; a proposal without a rationale refused; provisional label and count; confirm singly and together; a proposal never counted as an evaluator's score; a question response contains neither the proposal nor the present order.
+
+### Phase 7 — Conclusion, approval and Decision
+- **Why:** the comparison exists to support a choice. **Risk:** a ranking read as a decision; an approval bypassed; an approved result changed afterwards. **Outcome:** conclude endpoint with recommended options and reason; approve and return; numbered versions; warnings for incomplete, stale, unconfirmed and unagreed values; create or link a Decision; the advisory.
+- **Tests:** the first *n* of a ranking need no reason, a set that skips one does, and either of two tied at the boundary is accepted; no recommended option accepted; the new Decision is a draft and not updated afterwards; concluding or approving a comparison changes no Decision; approval refused for a person without the right, for the creator where separation applies, over MCP without the AI approval settings, and while scores are sealed; a returned comparison needs its reason; an approved version unchanged after reopening; imports and copies carry no approval; sealed scores must be opened first; advisory shown, never blocking.
+
+### Phase 8 — Type templates
+- **Why:** a standard tender or product selection should not be typed again. **Risk:** a template change altering past comparisons. **Outcome:** template tables, editing and apply on create.
+- **Tests:** copied values are independent afterwards; hidden and inherited types; MCP create with and without the template.
+
+### Phase 9 — Frontend: record
+- **Why:** reachable and readable. **Risk:** two lists in Decisions that behave differently. **Outcome:** Options comparisons beside Decisions in the navigation, list, record page, create and edit forms with `QuickLinkField` and `TagField`, type administration with templates, settings with the linking switch, the conclude, approve and return dialogs, versions, and the Decision's view of its comparisons. Follows the `frontend-ui` skill.
+- **Tests:** Storybook for each component; Playwright for create, start, conclude, approve by a second person, return, create the Decision, reopen with the earlier version still readable, and each sub-component switched off.
+
+### Phase 10 — Frontend: matrix and judging
+- **Why:** the matrix is where the comparison is done and read; an editor that is slower than a spreadsheet will not be used. **Risk:** a wide table that breaks on long labels or a phone; colour as the only signal. **Outcome:** the matrix with options as columns and criteria as rows, or turned so that options are rows (the default above eight options, and remembered per person), a fixed first column, drawing only the visible part of a large matrix, keyboard entry, and rationale and evidence opened from a cell; adding an option by typing its name as the first action, with supplier, reference, address, files and record as optional details; adding an option or criterion from a record through the shared record picker, including several requirements at once into one criterion and many requirements or Pain Points at once as options, with an existing rating shown beside each; weight entry, ordering with `RowReorder` and pairwise judgement of criteria or options; the "Compare selected" list action through its generic extension point; ranking, ruled-out and incomplete options with their reasons; sensitivity; the notices for changed weights and reassessment; the recommended options in the conclude dialog; for independent scoring, the evaluator list with progress, an evaluator's own scoring view, and the moderation view with spread and agreed scores. Follows the `frontend-ui` skill; any new pattern goes into the style guide.
+- **Tests:** Storybook stories for each component and state, with the long-text stress story; Playwright covering a comparison of an off-the-shelf product, a tender and a linked element against three criteria, one failed mandatory criterion, ranked weights, a trial weight change discarded, concluding with an option not ranked first, and creating the Decision; selecting Pain Points, Findings and Enhancement Requests in their lists and starting or extending a comparison from them; criteria weighted by pairwise comparison with an inconsistent set shown; prioritising several Pain Points added at once and recommending the first three; and two evaluators scoring separately, neither seeing the other's scores, followed by moderation to a ranking; the browser calculation against the shared fixture.
+
+### Phase 11 — Bundles, reports, notifications
+- **Why:** a comparison must survive a move and be readable outside the product. **Risk:** sealed scores exported; references lost. **Outcome:** options, criteria, weights, judgements with their basis, scores, conclusion, versions, types with templates and hidden defaults; record references by portable key in `import_late`; files through the bundle mechanism; sealed scores left out, which the export states. Reports: **Options comparison** (matrix, weights with method and consistency, ranking, ruled-out options, sensitivity, spread once opened, unconfirmed proposals, recommendation, and the version with its status, approver and date, so that it can be issued on its own) and **Comparison register**. Notifications: added as an evaluator, all evaluators submitted, due soon, overdue, concluded (to those who may approve, where approval is on), approved, returned, needs reassessment.
+- **Tests:** round trip at both levels; an unresolved reference keeps its label; one test per report; recipients with access only.
+
+### Phase 12 — MCP tools and skill
+- **Why:** AI-assisted judging happens through these tools. **Risk:** an assistant that reveals its proposal while asking. **Outcome:** list, get, create, edit, add options and criteria, set weights by each method, score in bulk, next question, record an answer, evaluators and moderation, conclude, approve and return, create the Decision; guidance describing section 3.5 step by step; both reference generators run.
+- **Tests:** `test_mcp_skill_reference.py` passes unchanged.
+
+### Phase 13 — Seeds, performance and docs
+- **Why:** the feature must be demonstrable and measured. **Risk:** a slow large matrix found by a user. **Outcome:** demo and e2e seeds (architecture elements with a ruled-out option and a Decision; off-the-shelf products with no linked records; a prioritisation weighted in pairs; a tender in moderation with three evaluators; one approved); perf generator with one comparison of 1,500 options and its budget; docs website pages with Mermaid diagrams, README, `docs/modules.md`, `docs/solution-architecture.md`, glossary, SOC 2 policy check.
+- **Tests:** seed scripts run; `test_perf_dataset.py`; docs build and link check.
+
+### Phase 14 — MCP verification with a fresh AI session
+- **Why:** tool tests can pass while a client cannot work out how to call a tool. **Risk:** unusable tools released. **Outcome:** a fresh AI session with no repository context, local seeded data and a temporary token (revoked afterwards) completes plain-language tasks over every tool, including "compare these two products against these requirements, ask me what you need, and tell me how certain the result is". Failures fixed and run again; result per tool in `docs/decisions.md`.
+
+### Phase 15 — Security review
+- **Why:** a new approval, linked roles, sealed scores, commercial files and cross-record references. **Risk:** a right gained through linking that nobody intended; a sealed score or an unreadable record disclosed. **Outcome:** the access control policy describes the roles and the linking; identify, verify and remediate review; Dependabot, CodeQL, `pip-audit`, `npm audit`, Bandit, Semgrep, Gitleaks and image scan findings fixed; outcome in `docs/decisions.md`.
+
+### Phase 16 — Local CI test review
+- **Why:** the pipeline is expected to pass on its first run. **Risk:** a red pipeline left for the next session. **Outcome:** every runnable job in `.github/workflows/` passes locally before the pull request, each failure fixed at its cause, each skipped job listed with its reason.
+
+## 5. Standing checklist per phase
+
+- One `pytest` run at a time; tests independent of each other.
+- No import between modules; core names no module; no plan reference in source.
+- Formal wording through label maps; style guide checklist; long text never breaks a layout.
+- Users and groups on parity; nested-projects decision recorded for each vocabulary.
+- `mypy`, lint, comment-style and doc-link checks at zero.
+
+## 6. Decisions
+
+| # | Question | Decision | Decided by |
+|---|----------|----------|------------|
+| M1 | Where MCAs live | An extension of the Decisions module | User |
+| M2 | Own record or part of a Decision | Own record type with its own switch, on by default | User |
+| M3 | Name and code | "Options comparison (MCA)", `MCA-nnn` | User |
+| M4 | Lifecycle and approval | Draft, In progress, Concluded, optionally Approved, or Abandoned; reopen with a reason; versions kept | User (approval available; states and versions: Agent) |
+| M5 | Permissions | Its own roles, `comparison_lead` and `comparison_approver`, which Decision roles can also carry through a setting | User (names, mapping, default on: Agent) |
+| M6 | Criteria and weights | Mandatory or weighted; weights direct, ranked or pairwise; one criterion may cite several records | User |
+| M7 | What an option can be | Anything, inside or outside the product, including requirements and Pain Points; nothing written back | User (no write-back: Agent) |
+| M8 | Scores | One agreed score per cell, optionally reached through independent, sealed scoring and moderation | User (rules: Agent) |
+| M9 | Ranking and recommendation | Informs and never sets; a reason when not the highest ranked | User |
+| M10 | Size | No product limit; a configurable server ceiling, 1,500 options by default | User (100 criteria: Agent) |
+| M11 | Pairwise comparison | Core engine; partial sets allowed; also weights Pain Point and Enhancement Request models | User (rules: Agent) |
+| M12 | AI-assisted judging | Through MCP; proposals marked and provisional until confirmed | User (marking: Agent) |
+| M13 | Left out | Conflict-of-interest declarations, evaluator weighting, staged price disclosure | User |
+| M14 | Alternatives in Module 6 | Ordinary Designs with an Active marker, which a comparison can name like any record; no second matrix; the connection is optional | User |
+
+## 7. Risks
+
+| Risk | Mitigation |
+|------|------------|
+| A total hides a failed must-have | Mandatory criteria rule an option out |
+| An approved comparison read as an approved Decision | Wording, no effect on the Decision, separate approval |
+| Linking gives more rights than intended | One direction, shown on the member list, audited, can be switched off |
+| Weights adjusted to favour an option | Changes audited and shown; sensitivity; report |
+| Out of date as requirements change | Needs reassessment mark and notification |
+| Sealed scores disclosed early | One read function; tests per path and role in Phase 5 |
+| Scoring waits on an absent evaluator | Early opening or withdrawal with a reason |
+| An AI's view read as people's judgement | Basis on every value, provisional label, confirmation |
+| Partial judgements give a false order | Count shown, "Close" neighbours marked, conflicts named |
+| A comparison discloses a record the reader may not open | Same resolution as the Links panel; Phase 15 |
+| Sensitive tenders visible to the whole project | Stated on the create form; restricted project until participants-only access exists |
+| Shared parts do not fit gap analysis | Checked against that plan in Phase 2 |
+
+When the table reads 17/17: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see `CLAUDE.md` "Plan Lifecycle").

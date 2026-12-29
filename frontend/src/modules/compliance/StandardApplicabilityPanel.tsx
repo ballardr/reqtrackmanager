@@ -15,7 +15,9 @@ import { useState } from "react";
 
 import type { OrgUser, ProjectListItem } from "../../api/types";
 import { api } from "../../api/client";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
 import { ToggleSwitch } from "../../components/ToggleSwitch";
@@ -28,6 +30,7 @@ import { FormActions } from "../../components/FormActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useTableSort } from "../../hooks/useTableSort";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import { useStrings } from "../../context/TerminologyContext";
 import { markdownPlainText } from "../../utils/markdownPlain";
 
@@ -46,6 +49,7 @@ export function StandardApplicabilityPanel({
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
   const [toggling, setToggling] = useState(false);
   const [excluding, setExcluding] = useState(false);
+  const [search, setSearch] = useUrlText("excluded_search");
 
   const appliesToAll = standard.applicability_default === "applies_to_all_projects";
 
@@ -140,15 +144,22 @@ export function StandardApplicabilityPanel({
           {exclusions === null ? (
             <Spinner />
           ) : (
-            <DirectoryTable
-              ariaLabel="Projects excluded from this standard's default"
-              columns={columns}
-              rows={table.rows}
-              sort={table.sort}
-              onSort={table.onSort}
-              rowKey={(row) => row.id}
-              emptyState={<p className="text-muted">No projects are excluded — every project in this organisation is in scope.</p>}
-            />
+            <FilteredRows
+              sectionKey="compliance.standardExclusions" rows={table.rows} noun="excluded projects" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder="Search by project or reason" searchText={(row) => [projectName(row.project_id), markdownPlainText(row.reason)]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel="Projects excluded from this standard's default"
+                  columns={columns}
+                  rows={matching}
+                  sort={table.sort}
+                  onSort={table.onSort}
+                  rowKey={(row) => row.id}
+                  emptyState={<p className="text-muted">No projects are excluded — every project in this organisation is in scope.</p>}
+                />
+              )}
+            </FilteredRows>
           )}
         </div>
       )}

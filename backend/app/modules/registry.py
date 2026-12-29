@@ -2859,6 +2859,25 @@ class OrganizationRecordTable:
 
 
 @dataclass(frozen=True)
+class SortRequest:
+    """What a `RecordTableProvider.sort_lookups` entry reads its values from.
+
+    Attributes:
+        db: Active session (read only).
+        owner: The `Project` or `Organization` whose list is ordered.
+        records: The list's records, filtered and not yet ordered.
+        prepared: The provider's `prepare` result for those records.
+        filters: The list's filters (a page sends the scoring model it shows as one).
+    """
+
+    db: Session
+    owner: Any
+    records: Sequence[Any]
+    prepared: Any
+    filters: RecordFilters
+
+
+@dataclass(frozen=True)
 class RecordTableProvider:
     """How a record type offers its list as a table that leaves as CSV (PDF and Word through the
     record-list report) and, for an authored type, comes back as an import that creates and updates.
@@ -2920,6 +2939,12 @@ class RecordTableProvider:
             give. The defaults are the code (`code_of`), the record's `created_at` and `updated_at`, and any column
             by its cell text; a type whose rows are not plain records (a row assembled from several tables) supplies
             `created` and `modified` here.
+        sort_aliases: `{list key: column key}`: a sort key the screen names differently from the column that holds the
+            value (`"retention"` for `retain_until`). The key is ordered as that column is, so a column the
+            personal-data policy leaves out cannot be sorted by under its other name.
+        sort_lookups: `{key: (SortRequest) -> {record id: value}}`: a sort whose value is in no column (a count, a score
+            under the model the page shows). It runs once for the whole list, only when the list is ordered by that key;
+            a record it does not name has no value. A lookup never returns a value the policy may withhold.
     """
 
     label: str
@@ -2944,6 +2969,8 @@ class RecordTableProvider:
     in_overview: bool = True
     title_column: str = "title"
     sort_keys: Mapping[str, Callable[[Any, Any], Any]] = field(default_factory=dict, compare=False)
+    sort_aliases: Mapping[str, str] = field(default_factory=dict, compare=False)
+    sort_lookups: Mapping[str, Callable[[SortRequest], Mapping[Any, Any]]] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)

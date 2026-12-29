@@ -17,10 +17,13 @@ import { useStrings } from "../context/TerminologyContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useMutation } from "../hooks/useMutation";
 import { useTableSort } from "../hooks/useTableSort";
+import { useUrlText } from "../hooks/useUrlFilter";
 import type { SortValue } from "../utils/sortRows";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { DEFAULT_LIST_CAP } from "./CappedList";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { FilteredRows } from "./FilteredRows";
 import { TextField } from "./FormFields";
 import { HeadedSection } from "./HeadedSection";
 import { SettingsForm } from "./SettingsForm";
@@ -41,6 +44,7 @@ export function ImportedPeoplePanel({ orgId }: { orgId: string }) {
   const strings = useStrings();
   const text = strings.importPeople;
   const run = useMutation();
+  const [search, setSearch] = useUrlText("person_search");
   const [list, setList] = useState<ImportedPeopleList | null>(null);
   /** The unsaved retention age; `null` while it is the stored one. */
   const [retentionDraft, setRetentionDraft] = useState<string | null>(null);
@@ -113,11 +117,18 @@ export function ImportedPeoplePanel({ orgId }: { orgId: string }) {
           />
         </SettingsForm>
       </HeadedSection>
-      <DirectoryTable
-        ariaLabel={text.tableLabel} columns={columns} rows={table.rows} rowKey={(p) => p.id}
-        sort={table.sort} onSort={table.onSort}
-        emptyState={list === null ? "" : text.panelEmpty}
-      />
+      <FilteredRows
+        sectionKey="importedPeople" rows={table.rows} noun="imported people" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder={text.searchLabel} searchText={(p) => [p.display_name]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={text.tableLabel} columns={columns} rows={matching} rowKey={(p) => p.id}
+            sort={table.sort} onSort={table.onSort}
+            emptyState={list === null ? "" : text.panelEmpty}
+          />
+        )}
+      </FilteredRows>
       {confirm && (
         <ConfirmDialog
           title={confirm.kind === "anonymise" ? text.anonymiseTitle(confirm.person.display_name) : text.removeTitle(confirm.person.display_name)}

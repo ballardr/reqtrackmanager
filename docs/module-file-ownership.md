@@ -51,6 +51,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `backend/tests/test_governed_records.py` | architecture, stakeholders |
 | `backend/tests/test_lifecycles.py` | context_strategy, decisions |
 | `backend/tests/test_link_nesting.py` | architecture, compliance, decisions, product_feedback, risk_management, stakeholders, traceability, workflow_capture |
+| `backend/tests/test_list_sort.py` | architecture, compliance, context_strategy, decisions, product_feedback, risk_management, stakeholders, traceability, workflow_capture |
 | `backend/tests/test_org_bundle_attachments.py` | context_strategy, product_feedback, stakeholders |
 | `backend/tests/test_org_record_tables.py` | context_strategy, stakeholders |
 | `backend/tests/test_perf_dataset.py` | compliance, risk_management |

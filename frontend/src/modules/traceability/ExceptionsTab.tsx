@@ -130,7 +130,7 @@ export function ExceptionsTab({
     },
     { key: "expires_on", label: "Expiry date", sortable: true, optional: true, render: (e) => e.expires_on ?? "—" },
     { key: "review_date", label: "Review date", sortable: true, optional: true, defaultHidden: true, render: (e) => e.review_date ?? "—" },
-    { key: "requester", label: "Requester", sortable: true, optional: true, render: (e) => <PrincipalBadge principal={e.requester} /> },
+    { key: "requester", label: "Requester", sortable: true, optional: true, defaultHidden: true, render: (e) => <PrincipalBadge principal={e.requester} /> },
   ];
 
   const shown = useOptionalColumns("traceability_exceptions_list", columns, { empty: usePageListEmpty(exceptions) });

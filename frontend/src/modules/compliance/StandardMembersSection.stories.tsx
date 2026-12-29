@@ -3,8 +3,9 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import type { OrgGroup, OrgUser } from "../../api/types";
 import { api } from "../../api/client";
+import { expectSearchNarrows } from "../../testing/listSearch";
 import { expectHeaderOrdersText, expectHeaderSorts } from "../../testing/sortHelpers";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { expectTooltip, reasonTarget } from "../../testing/tooltips";
 import { StandardMembersSection } from "./StandardMembersSection";
 import type { ComplianceStandard, ComplianceStandardMembers } from "./types";
@@ -126,7 +127,7 @@ const meta: Meta<typeof StandardMembersSection> = {
   title: "Modules/Compliance/StandardMembersSection",
   component: StandardMembersSection,
   args: { orgId: ORG_ID, standard: STANDARD, orgUsers: ORG_USERS, orgGroups: ORG_GROUPS },
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
 };
 export default meta;
 
@@ -313,4 +314,16 @@ export const EmailAndRolesHeadersSortMembers: Story = {
     await expectHeaderSorts(table, "Roles", ["Standards Contributor", "Standards Manager", "Standards Manager, Standards Contributor", "No roles"]);
     await expect(within(table).getByRole("columnheader", { name: "Roles" })).toHaveAttribute("aria-sort", "descending");
   },
+};
+
+/** A long list of members is searched by name or email. */
+export const SearchNarrowsALongList: Story = {
+  beforeEach: () => mockMembersApi({
+    members: Array.from({ length: 14 }, (_, index) => ({
+      user_id: `user-${index + 10}`, display_name: `Member ${index + 1}`, email: `m${index + 1}@example.com`, role_keys: ["standards_contributor" as const],
+    })),
+    group_members: [],
+    manager_floor_covered_by_fallback: false,
+  }),
+  play: async ({ canvasElement }) => expectSearchNarrows(canvasElement, "Search by name or email", /^Members of/, "m14@", ["Member 14"]),
 };

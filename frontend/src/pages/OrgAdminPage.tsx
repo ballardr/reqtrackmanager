@@ -74,7 +74,9 @@ import type { DirectoryColumn } from "../components/DirectoryTable";
 import { DuplicateGroupNamesNotice } from "../components/DuplicateGroupNamesNotice";
 import { HandleSettingsPanel } from "../components/HandleSettingsPanel";
 import { ImportedPeoplePanel } from "../components/ImportedPeoplePanel";
+import { DEFAULT_LIST_CAP } from "../components/CappedList";
 import { DirectoryTable } from "../components/DirectoryTable";
+import { FilteredRows } from "../components/FilteredRows";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { BackLink } from "../components/BackLink";
 import { FilterCheckbox } from "../components/FilterPanel";
@@ -271,14 +273,27 @@ const PAT_SORT_VALUES: Record<string, (token: OrgPersonalAccessToken) => SortVal
  *
  * @param rows The rows in their default order.
  * @param values The sortable value of a row for each sortable column key.
+ * @param noun What a row is, plural and lower case, for the no-match line.
+ * @param searchPlaceholder What the search looks in; the search appears once the list outgrows a screenful.
+ * @param searchText The texts of a row the search looks in.
  * @param table The remaining `DirectoryTable` props (columns, labels, empty state).
- * @returns The table, ordered by the chosen column.
+ * @returns The table, ordered by the chosen column, with its search.
  */
 function SortedDirectoryTable<Row>({
-  rows, values, ...table
-}: { rows: Row[]; values: Record<string, (row: Row) => SortValue> } & Omit<ComponentProps<typeof DirectoryTable<Row>>, "rows" | "sort" | "onSort">) {
+  rows, values, noun, searchPlaceholder, searchText, ...table
+}: {
+  rows: Row[]; values: Record<string, (row: Row) => SortValue>; noun: string; searchPlaceholder: string; searchText: (row: Row) => string[];
+} & Omit<ComponentProps<typeof DirectoryTable<Row>>, "rows" | "sort" | "onSort">) {
   const sorted = useTableSort(rows, values);
-  return <DirectoryTable {...table} rows={sorted.rows} sort={sorted.sort} onSort={sorted.onSort} />;
+  const [search, setSearch] = useState("");
+  return (
+    <FilteredRows
+      sectionKey={`orgAdmin.${noun}`} rows={sorted.rows} noun={noun} search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+      searchPlaceholder={searchPlaceholder} searchText={searchText}
+    >
+      {(matching) => <DirectoryTable {...table} rows={matching} sort={sorted.sort} onSort={sorted.onSort} />}
+    </FilteredRows>
+  );
 }
 
 /**
@@ -2006,6 +2021,7 @@ export function OrgAdminPage() {
                       ariaLabel={strings.orgAdmin.outsideDomainUsers(orgLabel)}
                       rows={outsideDomainUsers}
                       values={OUTSIDE_DOMAIN_SORT_VALUES}
+                      noun="users" searchPlaceholder={strings.orgAdmin.searchByNameOrEmail} searchText={(u) => [u.email, u.display_name]}
                       rowKey={(u) => u.user_id}
                       columns={[
                         { key: "email", label: strings.orgAdmin.email, sortable: true, render: (u) => u.email },
@@ -2805,6 +2821,7 @@ export function OrgAdminPage() {
                     ariaLabel={strings.orgAdmin.pats}
                     rows={orgPats}
                     values={PAT_SORT_VALUES}
+                    noun="tokens" searchPlaceholder={strings.orgAdmin.searchTokens} searchText={(p) => [p.user_display_name, p.name]}
                     rowKey={(p) => p.id}
                     columns={[
                       {
@@ -2988,6 +3005,7 @@ export function OrgAdminPage() {
                 </button>
                 <SortedDirectoryTable
                   ariaLabel={strings.orgAdmin.customRolesTitle}
+                  noun="roles" searchPlaceholder={strings.orgAdmin.searchByNameOrDescription} searchText={(r) => [r.name, r.description ?? ""]}
                   values={{
                     name: (r) => r.name,
                     description: (r) => r.description || null,

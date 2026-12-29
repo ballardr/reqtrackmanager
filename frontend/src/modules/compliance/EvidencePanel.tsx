@@ -2,8 +2,8 @@
  * Module: modules/compliance/EvidencePanel
  *
  * The project's supporting-evidence library (§13-§15), project-scoped rather than nested under one standard assignment, since
- * one piece of evidence may support requirements across several assignments. A `DirectoryTable` + `FilterPanel` list (style
- * guide "Pattern: directories at scale") with a `Modal` create flow. A row links to `EvidenceDetailPage` (files, links,
+ * one piece of evidence may support requirements across several assignments. A `ListPageLayout` list (a table or tiles, its
+ * search and filters in the address) with a `Modal` create flow; the page gives it the title and tab strip (`frame`). A row links to `EvidenceDetailPage` (files, links,
  * revalidation, archive): evidence carries attachments and a Links panel, so it is a page, not a `SidePanel`. Linking evidence
  * to a requirement is done from `RequirementAssessmentPanel` ("Link existing evidence", "Upload new evidence" reusing
  * `EvidenceFormModal`); this panel is the canonical list and create surface, not a second place to manage linkage.
@@ -11,9 +11,11 @@
 import { useState } from "react";
 
 import { RecordCode } from "../../components/RecordCode";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import type { DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
-import { ListActions } from "../../components/ListActions";
+import { ListPageLayout } from "../../components/ListPageLayout";
+import { RecordList } from "../../components/RecordList";
+import { useViewMode } from "../../components/ViewToggle";
 import { TagFilterField } from "../../components/TagFilterField";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -25,12 +27,15 @@ import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { usePageListEmpty } from "../../hooks/usePageListEmpty";
 import { useTagFilter } from "../../hooks/useTagFilter";
+import { useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { SortField } from "../../components/SortField";
 import { sortRows, TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows";
 import { evidencePath } from "./paths";
+import type { ProjectComplianceFrame } from "./projectPageFrame";
 
 const NO_EVIDENCE: ComplianceEvidence[] = [];
 
@@ -50,18 +55,20 @@ const EVIDENCE_SORT_VALUES: Record<string, (e: ComplianceEvidence) => SortValue>
  * The evidence list for one project, with search, a "Show ended" filter, the tag and component filters and the Add evidence dialog.
  *
  * @param projectId The project whose evidence is listed.
+ * @param frame The page's title and tab strip.
  */
-export function EvidencePanel({ projectId }: { projectId: string }) {
+export function EvidencePanel({ projectId, frame }: { projectId: string; frame: ProjectComplianceFrame }) {
   const { showToast } = useToast();
   const commitQuickLinks = useCommitQuickLinks(projectId, "compliance_evidence");
   const commitTags = useCommitTags(projectId, "compliance_evidence");
   const announceCreated = useCreatedToast(projectId, "compliance_evidence");
   const [evidence, setEvidence] = useState<ComplianceEvidence[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [includeArchived, setIncludeArchived] = useState(false);
+  const [search, setSearch] = useUrlText("q");
+  const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [creating, setCreating] = useState(false);
   const tagFilter = useTagFilter();
+  const viewMode = useViewMode("compliance.evidence", "list");
 
   async function reload() {
     try {
@@ -83,7 +90,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
     return addSortParams(params, listSort.sort);
   }
 
-  const listSort = useListSort("compliance_evidence", EVIDENCE_SORT_KEYS, "code", true);
+  const listSort = useListSort("compliance_evidence", EVIDENCE_SORT_KEYS, "code");
   const sortedRows = sortRows(evidence ?? NO_EVIDENCE, listSort.sort, EVIDENCE_SORT_VALUES);
   const columns: DirectoryColumn<ComplianceEvidence>[] = [
     { key: "title", label: "Title", sortable: true, render: (e) => e.title },
@@ -95,7 +102,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
   ];
 
   const shown = useOptionalColumns("compliance_evidence", columns, {
-    empty: evidence?.length === 0 && !tagFilter.query,
+    empty: usePageListEmpty(evidence),
     records: { projectId, artefactType: "compliance_evidence", rows: evidence, rowId: (e) => e.id },
   });
 
@@ -108,15 +115,24 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
 
   return (
     <div className="stack">
-      <div className="row" style={{ gap: "var(--space-3)", alignSelf: "flex-start" }}>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}>
-          Add evidence
-        </button>
-        <ListActions projectId={projectId} recordType="compliance_evidence" filters={filterParams().toString()} onImported={reload} />
-        {shown.chooser}
-      </div>
-      <div className="side-grid">
-        <DirectoryTable
+      <ListPageLayout
+        {...frame}
+        columnChooser={shown.chooser}
+        records={{ projectId, recordType: "compliance_evidence", filters: filterParams().toString(), onImported: reload }}
+        actions={<button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>Add evidence</button>}
+        filter={
+          <FilterPanel
+            sectionKey="compliance.evidence" total={evidence.length} matching={filtered.length}
+            search={search} onSearchChange={setSearch} searchPlaceholder="Search evidence…" searchAriaLabel="Search evidence"
+          >
+            <SortField list={listSort} columns={columns} titleKey="title" />
+            <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
+            <TagFilterField projectId={projectId} artefactType="compliance_evidence" filter={tagFilter} />
+          </FilterPanel>
+        }
+      >
+        <RecordList
+          view={viewMode} tile={{ name: (e) => e.title }}
           ariaLabel="Compliance evidence"
           columns={shown.columns}
           rows={filtered}
@@ -125,17 +141,13 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
           rowKey={(e) => e.id}
           placements={{ projectId, artefactType: "compliance_evidence", rowId: (e) => e.id }}
           rowHref={(e) => evidencePath(projectId, e.id)}
-          emptyState={<p className="text-muted">No evidence recorded for this project yet.</p>}
+          emptyState={
+            <p className="text-muted">
+              {evidence.length === 0 && !tagFilter.query ? "No evidence recorded for this project yet." : "No evidence matches these filters."}
+            </p>
+          }
         />
-        <FilterPanel
-          sectionKey="compliance.evidence" total={evidence.length} matching={filtered.length}
-          search={search} onSearchChange={setSearch} searchPlaceholder="Search evidence…" searchAriaLabel="Search evidence"
-        >
-          <SortField list={listSort} columns={columns} titleKey="title" />
-          <FilterCheckbox label="Show ended" checked={includeArchived} onChange={setIncludeArchived} />
-          <TagFilterField projectId={projectId} artefactType="compliance_evidence" filter={tagFilter} />
-        </FilterPanel>
-      </div>
+      </ListPageLayout>
 
       {creating && (
         <EvidenceFormModal

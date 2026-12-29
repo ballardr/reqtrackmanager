@@ -77,6 +77,7 @@ function StepTypeTable({
   ];
   return (
     <div style={{ maxWidth: TABLE_WIDTH }}>
+      {/* filter-not-needed: a fixed set of step types */}
       <DirectoryTable ariaLabel={TITLE} columns={columns} rows={ROWS as TypeRow[]} rowKey={(row) => row.type} groupHeading={(row) => row.group} emptyState={null} />
     </div>
   );

@@ -25,7 +25,9 @@ import { Pencil, Trash2 } from "lucide-react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
@@ -33,6 +35,7 @@ import { DecisionTemplateFormModal } from "./DecisionTemplateFormModal";
 import type { DecisionTemplate } from "./types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useTableSort } from "../../hooks/useTableSort";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import type { SortValue } from "../../utils/sortRows";
 
 export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
@@ -40,6 +43,7 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
   const [templates, setTemplates] = useState<DecisionTemplate[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useUrlText("template_search");
   const [editing, setEditing] = useState<DecisionTemplate | null>(null);
   const [deleting, setDeleting] = useState<DecisionTemplate | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -85,16 +89,23 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
       <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
         New decision template
       </button>
-      <DirectoryTable
-        ariaLabel="Decision templates"
-        columns={columns}
-        rows={table.rows}
-        sort={table.sort}
-        onSort={table.onSort}
-        rowKey={(t) => t.id}
-        onRowClick={setEditing}
-        emptyState={<p className="text-muted">No Decision templates yet.</p>}
-      />
+      <FilteredRows
+        sectionKey="decisions.templates" rows={table.rows} noun="decision templates" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by name or description" searchText={(t) => [t.name, t.description ?? ""]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel="Decision templates"
+            columns={columns}
+            rows={matching}
+            sort={table.sort}
+            onSort={table.onSort}
+            rowKey={(t) => t.id}
+            onRowClick={setEditing}
+            emptyState={<p className="text-muted">No Decision templates yet.</p>}
+          />
+        )}
+      </FilteredRows>
       {creating && (
         <DecisionTemplateFormModal
           error={formError}

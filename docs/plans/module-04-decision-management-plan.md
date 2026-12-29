@@ -54,6 +54,8 @@ improvised).
 
 ## Status / Resume Here
 
+**Extension planned:** scored comparison of options (MCA) is a second record type of this module, in its own plan: [options-comparison-mca-plan.md](options-comparison-mca-plan.md).
+
 10 / 11 phases complete. Phase 10 (group owners and decision makers) shipped 2026-10-12. Phase 7 is blocked on Module 1/Module 6. Phase 8
 unblocked and completed 2026-09-27, once [Fine-Grained Access Control
 (core)](completed/core-fine-grained-access-control-plan.md) reached its own Phase 7
@@ -870,7 +872,7 @@ amended by this phase) before Phase 1 begins.
    [engineering-design-vs-decisions.md](engineering-design-vs-decisions.md)
    (the supplementary source Module 6 now builds from) settles this
    directly: substantial, evaluated, repeatable design alternatives belong
-   on a `Design` record's own `DesignOption` sub-record (Module 6 Phase 2),
+   on the Design side, as alternative `Design` records (Module 6 Phase 2),
    linked back to the Decision that selects one — not duplicated as
    structure inside Decision itself. Decisions that have no associated
    Design (§6 of that doc — "Decisions Can Exist Without Designs," e.g. a

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
@@ -83,7 +84,7 @@ const meta: Meta<typeof EvidencePanel> = {
   title: "Modules/Compliance/EvidencePanel",
   component: EvidencePanel,
   decorators: [withStatefulAuth(buildUser({ id: "user-1" })), withToast(), withRouter("/")],
-  args: { projectId: PROJECT_ID },
+  args: { projectId: PROJECT_ID, frame: { title: "Compliance" } },
 };
 export default meta;
 
@@ -232,4 +233,9 @@ export const TitleHeaderSortsTheEvidence: Story = {
     const table = await within(canvasElement).findByRole("table", { name: "Compliance evidence" });
     await expectHeaderOrdersText(table, "Title");
   },
+};
+
+export const TilesShowTheEvidence: Story = {
+  beforeEach: () => mockApis([evidence(), evidence({ id: "ev-2", unique_code: "EVD-002", title: "Annual penetration test" })]),
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, "Compliance evidence"),
 };

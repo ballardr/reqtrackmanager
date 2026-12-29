@@ -166,6 +166,8 @@ test.describe("Custom report background run", () => {
     await page.route(/\/api\/v1\/report-runs\?active=true/, (route) => route.fulfill({ json: active }));
 
     await page.goto(`/projects/${project.id}`);
+    // The top bar must be drawn before its indicator can hear the event below, and its absence only means something then.
+    await expect(page.getByRole("button", { name: "Notifications" })).toBeVisible();
     await expect(page.getByRole("button", { name: /being prepared/ })).toHaveCount(0);
 
     active = [{

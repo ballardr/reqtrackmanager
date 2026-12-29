@@ -9,13 +9,17 @@
  * - Standard, Standard version and Sub-section filters match `OrgComplianceOutstandingPanel` without a Project filter (the
  *   page is project-scoped), so a project with several standards need not show everything in one flat set; that panel's notes
  *   explain how Evidence and the Sub-section filter are scoped.
- * - Export (`ReportExportButton`) passes the current filters to `complianceApi.downloadProjectComplianceReport`.
+ * - The filters and the search are in the address; the search matches the standard, the requirement and the action or review
+ *   (`outstandingSearch`).
+ * - Export (`ReportExportButton`) passes the Standard, version and Sub-section filters to
+ *   `complianceApi.downloadProjectComplianceReport`; the report has no text search.
  */
 import { useEffect, useMemo, useState } from "react";
 
 import { FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { ListActions } from "../../components/ListActions";
+import { ListPageLayout } from "../../components/ListPageLayout";
 import { ReportExportButton } from "../../components/ReportExportButton";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -32,18 +36,27 @@ import {
 } from "./types";
 import { Badge } from "../../components/Badge";
 import { useResetOnChange } from "../../hooks/useResetOnChange";
+import { useUrlText } from "../../hooks/useUrlFilter";
 import { COMPLIANCE_FILTER_LABEL } from "./filterLabels";
+import { matchesOutstandingSearch } from "./outstandingSearch";
+import type { ProjectComplianceFrame } from "./projectPageFrame";
 import { markdownPlainText } from "../../utils/markdownPlain";
 
-export function OutstandingPanel({ projectId, orgId }: { projectId: string; orgId: string }) {
+/**
+ * @param projectId The project whose outstanding items are listed.
+ * @param orgId The project's organisation, which owns the standards.
+ * @param frame The page's title and tab strip.
+ */
+export function OutstandingPanel({ projectId, orgId, frame }: { projectId: string; orgId: string; frame: ProjectComplianceFrame }) {
   const { showToast } = useToast();
   const [nonCompliant, setNonCompliant] = useState<NonCompliantRequirement[] | null>(null);
   const [pending, setPending] = useState<PendingApproval[] | null>(null);
   const [outstandingActions, setOutstandingActions] = useState<OutstandingRequiredAction[] | null>(null);
   const [reviewsDue, setReviewsDue] = useState<ComplianceReview[] | null>(null);
-  const [standardFilter, setStandardFilter] = useState("");
-  const [versionFilter, setVersionFilter] = useState("");
-  const [subSectionFilter, setSubSectionFilter] = useState("");
+  const [search, setSearch] = useUrlText("q");
+  const [standardFilter, setStandardFilter] = useUrlText("standard");
+  const [versionFilter, setVersionFilter] = useUrlText("version");
+  const [subSectionFilter, setSubSectionFilter] = useUrlText("section");
   const [requirementsById, setRequirementsById] = useState<Map<string, ComplianceRequirement>>(new Map());
 
   useEffect(() => {
@@ -136,6 +149,7 @@ export function OutstandingPanel({ projectId, orgId }: { projectId: string; orgI
     if (standardFilter) params.set("standard", standardFilter);
     if (versionFilter) params.set("version", versionFilter);
     if (subSectionFilter) params.set("section", subSectionFilter);
+    if (search) params.set("search", search);
     return params;
   }
 
@@ -154,125 +168,142 @@ export function OutstandingPanel({ projectId, orgId }: { projectId: string; orgI
     }
   }
 
-  if (nonCompliant === null || pending === null || outstandingActions === null || reviewsDue === null) return <Spinner />;
+  if (nonCompliant === null || pending === null || outstandingActions === null || reviewsDue === null) {
+    return (
+      <ListPageLayout {...frame} ready={false} filter={<FilterPanel sectionKey="projectCompliance.outstanding">{null}</FilterPanel>}>
+        <Spinner />
+      </ListPageLayout>
+    );
+  }
 
   const filteredNonCompliant = nonCompliant.filter(
-    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id) && matchesOutstandingSearch(search, row)
   );
   const filteredPending = pending.filter(
-    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id) && matchesOutstandingSearch(search, row)
   );
   const filteredActions = outstandingActions.filter(
-    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id) && matchesOutstandingSearch(search, row)
   );
-  const filteredReviewsDue = reviewsDue.filter((row) => matchesStandardVersion(row.standard_id, row.standard_version_id));
+  const filteredReviewsDue = reviewsDue.filter(
+    (row) => matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesOutstandingSearch(search, row)
+  );
+
+  const shownCount = filteredNonCompliant.length + filteredPending.length + filteredActions.length + filteredReviewsDue.length;
+  const totalCount = nonCompliant.length + pending.length + outstandingActions.length + reviewsDue.length;
 
   return (
-    <div className="side-grid">
-      <div className="stack">
-        {/* toolbar-row-ok: acts on every list of the page, none of which it belongs to */}
-        <div className="row" style={{ justifyContent: "flex-end", gap: "var(--space-3)" }}>
+    <ListPageLayout
+      {...frame}
+      actions={
+        <>
           <ListActions
             projectId={projectId} recordType="compliance_required_action_assessment" kindLabel="outstanding required actions"
             filters={actionFilterParams().toString()}
           />
           <ReportExportButton onDownload={downloadReport} kinds={complianceApi.COMPLIANCE_REPORT_KINDS} />
-        </div>
-        <section className="card stack">
-          <h3 style={{ margin: 0 }}>Non-compliant requirements ({filteredNonCompliant.length})</h3>
-          {filteredNonCompliant.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>None.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {filteredNonCompliant.map((row) => (
-                <li key={row.project_compliance_requirement_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
-                  <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name}
-                  {row.justification && <span className="text-muted"> — {markdownPlainText(row.justification)}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="card stack">
-          <h3 style={{ margin: 0 }}>Pending approval ({filteredPending.length})</h3>
-          {filteredPending.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>None.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {filteredPending.map((row) => (
-                <li key={row.project_compliance_requirement_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
-                  <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name}
-                  <span className="text-muted"> ({COMPLIANCE_STATUS_LABEL[row.compliance_status]})</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="card stack">
-          <h3 style={{ margin: 0 }}>Outstanding required actions ({filteredActions.length})</h3>
-          {filteredActions.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>None.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {filteredActions.map((row) => (
-                <li key={row.required_action_assessment_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
-                  <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name} — {row.required_action_name}
-                  {row.due_date && <span className="text-muted"> (due {row.due_date})</span>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="card stack">
-          <h3 style={{ margin: 0 }}>Reviews due or overdue ({filteredReviewsDue.length})</h3>
-          {filteredReviewsDue.length === 0 ? (
-            <p className="text-muted" style={{ margin: 0 }}>None.</p>
-          ) : (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-              {filteredReviewsDue.map((review) => (
-                <li key={review.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
-                  {review.frequency_label} — due {review.next_due_date}
-                  {review.schedule_state && <Badge className="badge-after">{COMPLIANCE_REVIEW_SCHEDULE_STATE_LABEL[review.schedule_state]}</Badge>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      <FilterPanel sectionKey="projectCompliance.outstanding">
-        <FilterSelect
-          label={COMPLIANCE_FILTER_LABEL.standard}
-          value={standardFilter}
-          onChange={(v) => {
-              setStandardFilter(v);
-              setVersionFilter("");
-              setSubSectionFilter("");
-            }}
-          allLabel="All standards"
-          options={standards.map((s) => ({ value: s.id, label: `${s.reference} — ${s.name}` }))}
-        />
-        <FilterSelect
-          label={COMPLIANCE_FILTER_LABEL.standardVersion}
-          value={versionFilter}
-          onChange={setVersionFilter}
-          allLabel="All versions"
-          options={versions.map((v) => ({ value: v.id, label: v.label }))}
-          disabled={!standardFilter}
-        />
-        {standardFilter && (
+        </>
+      }
+      filter={
+        <FilterPanel
+          sectionKey="projectCompliance.outstanding" total={totalCount} matching={shownCount}
+          search={search} onSearchChange={setSearch}
+          searchPlaceholder={COMPLIANCE_FILTER_LABEL.outstandingSearch} searchAriaLabel="Search outstanding items"
+        >
           <FilterSelect
-            label={COMPLIANCE_FILTER_LABEL.subSection}
-            value={subSectionFilter}
-            onChange={setSubSectionFilter}
-            allLabel="All sub-sections"
-            options={subSections.map((s) => ({ value: s.id, label: s.reference ? `${s.reference} — ${s.name}` : s.name }))}
+            label={COMPLIANCE_FILTER_LABEL.standard}
+            value={standardFilter}
+            onChange={(v) => {
+                setStandardFilter(v);
+                setVersionFilter("");
+                setSubSectionFilter("");
+              }}
+            allLabel="All standards"
+            options={standards.map((s) => ({ value: s.id, label: `${s.reference} — ${s.name}` }))}
           />
+          <FilterSelect
+            label={COMPLIANCE_FILTER_LABEL.standardVersion}
+            value={versionFilter}
+            onChange={setVersionFilter}
+            allLabel="All versions"
+            options={versions.map((v) => ({ value: v.id, label: v.label }))}
+            disabled={!standardFilter}
+          />
+          {standardFilter && (
+            <FilterSelect
+              label={COMPLIANCE_FILTER_LABEL.subSection}
+              value={subSectionFilter}
+              onChange={setSubSectionFilter}
+              allLabel="All sub-sections"
+              options={subSections.map((s) => ({ value: s.id, label: s.reference ? `${s.reference} — ${s.name}` : s.name }))}
+            />
+          )}
+        </FilterPanel>
+      }
+    >
+      <section className="card stack">
+        <h3 style={{ margin: 0 }}>Non-compliant requirements ({filteredNonCompliant.length})</h3>
+        {filteredNonCompliant.length === 0 ? (
+          <p className="text-muted" style={{ margin: 0 }}>None.</p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {filteredNonCompliant.map((row) => (
+              <li key={row.project_compliance_requirement_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
+                <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name}
+                {row.justification && <span className="text-muted"> — {markdownPlainText(row.justification)}</span>}
+              </li>
+            ))}
+          </ul>
         )}
-      </FilterPanel>
-    </div>
+      </section>
+
+      <section className="card stack">
+        <h3 style={{ margin: 0 }}>Pending approval ({filteredPending.length})</h3>
+        {filteredPending.length === 0 ? (
+          <p className="text-muted" style={{ margin: 0 }}>None.</p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {filteredPending.map((row) => (
+              <li key={row.project_compliance_requirement_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
+                <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name}
+                <span className="text-muted"> ({COMPLIANCE_STATUS_LABEL[row.compliance_status]})</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card stack">
+        <h3 style={{ margin: 0 }}>Outstanding required actions ({filteredActions.length})</h3>
+        {filteredActions.length === 0 ? (
+          <p className="text-muted" style={{ margin: 0 }}>None.</p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {filteredActions.map((row) => (
+              <li key={row.required_action_assessment_id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
+                <strong>{row.standard_reference}</strong> — {row.requirement_reference ? `${row.requirement_reference} — ` : ""}{row.requirement_name} — {row.required_action_name}
+                {row.due_date && <span className="text-muted"> (due {row.due_date})</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="card stack">
+        <h3 style={{ margin: 0 }}>Reviews due or overdue ({filteredReviewsDue.length})</h3>
+        {filteredReviewsDue.length === 0 ? (
+          <p className="text-muted" style={{ margin: 0 }}>None.</p>
+        ) : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+            {filteredReviewsDue.map((review) => (
+              <li key={review.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "0.3rem 0" }}>
+                {review.frequency_label} — due {review.next_due_date}
+                {review.schedule_state && <Badge className="badge-after">{COMPLIANCE_REVIEW_SCHEDULE_STATE_LABEL[review.schedule_state]}</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </ListPageLayout>
   );
 }

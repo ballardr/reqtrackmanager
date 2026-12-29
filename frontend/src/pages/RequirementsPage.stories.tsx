@@ -14,6 +14,7 @@ import { buildRecordColumns } from "../testing/recordTablesFixtures";
 import { buildVocabulary } from "../testing/tagsFixtures";
 import { RequirementsPage } from "./RequirementsPage";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../testing/listTitle";
 
 const PROJECT_ID = "project-1";
 
@@ -882,5 +883,17 @@ export const CreateRequirementSendsTheChosenType: Story = {
         `/api/v1/projects/${PROJECT_ID}/requirements`, expect.objectContaining({ type_id: "requirement-type-2" }),
       )
     );
+  },
+};
+
+/** On a desktop window the Name column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockRequirementsListApis("manager"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    await expectNameReadable(await within(canvasElement).findByRole("table"), "Name");
   },
 };

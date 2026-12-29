@@ -304,8 +304,23 @@ def _find(db: Session, project: Project, code: str) -> Risk | None:
     return db.scalar(select(Risk).where(Risk.project_id == project.id, Risk.unique_code == code.upper()))
 
 
+def _rating_value(*basis: int) -> Any:
+    """A sort reader for the first of the ratings at `basis` (0 inherent, 1 residual) a risk has, by its strength."""
+
+    def read(t: _Prepared, r: Any) -> float | None:
+        found = next((rating for index in basis if (rating := t.ratings[r.id][index]) is not None), None)
+        return float(found.normalised) if found is not None else None
+
+    return read
+
+
 RISK_TABLE = RecordTableProvider(
     label="Risks",
+    sort_keys={
+        "inherent": _rating_value(0), "inherent_rating": _rating_value(0), "residual": _rating_value(1),
+        "residual_rating": _rating_value(1), "rating": _rating_value(1, 0),
+    },
+    sort_aliases={"review": "review_date"},
     columns=_risk_columns,
     list_records=_list_risks,
     find=_find,

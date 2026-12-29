@@ -316,6 +316,7 @@ export function PoliciesPanel({ scope }: { scope: PolicyScope }) {
         <button className="btn btn-primary" onClick={() => { setSaveError(null); setEditing({ kind: "new" }); }}>{text.newPolicy}</button>
         {chosen.chooser}
       </HeadingToolbar>
+      {/* filter-not-needed: a scope has a few policies */}
       <DirectoryTable
         ariaLabel={text.heading}
         columns={chosen.columns}

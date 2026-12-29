@@ -373,6 +373,16 @@ class ProjectComplianceOut(BaseModel):
     updated_at: datetime
 
 
+class ProjectComplianceListOut(ProjectComplianceOut):
+    """An assignment in the project's list, with the standard and version it names. An archived assignment has no entry in
+    the project's status, so its row is identified by these fields alone."""
+
+    standard_id: UUID
+    standard_reference: str
+    standard_name: str
+    version_label: str
+
+
 class ProjectComplianceApplicabilityUpdate(BaseModel):
     """Payload for `PATCH .../requirements/{id}/applicability` (§9).
     `justification` is required by the router (400, not a schema-level

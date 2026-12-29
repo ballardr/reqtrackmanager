@@ -9,6 +9,7 @@ import { buildRequest, buildRequestScheme, buildUnscoredRequest, ORG_USERS, PROJ
 import { ProjectRequestsPage } from "./ProjectRequestsPage";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import type { EnhancementRequest, FeedbackAccess } from "./types";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const REQUESTS: EnhancementRequest[] = [
   buildRequest(),
@@ -286,5 +287,14 @@ export const CodeHeaderSortsTheRequests: Story = {
     const ascending = [...codes].sort();
     await expect(codes).toEqual(ascending);
     await expectHeaderSorts(table, "Code", [...ascending].reverse(), ascending);
+  },
+};
+
+/** On a desktop window the Title column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Enhancement requests" }), "Title");
   },
 };

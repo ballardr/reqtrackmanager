@@ -6,6 +6,7 @@ import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "..
 import { buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { expectTilesShowTheRows } from "../../testing/tileView";
 import { ProjectElementsPage } from "./ProjectElementsPage";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const ELEMENTS = [
   buildElement(),
@@ -232,5 +233,14 @@ export const ParentAndConnectionsAreOptionalAndOffByDefault: Story = {
     await expect(within(table).getByRole("columnheader", { name: "Parent" })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Parent" })).not.toBeInTheDocument();
+  },
+};
+
+/** On a desktop window the Name column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [withEveryColumn, (Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Elements" }), "Name");
   },
 };

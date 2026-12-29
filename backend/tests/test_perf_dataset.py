@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import func, select, text
+from sqlalchemy import event, func, select, text
 
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.modules.registry import get_all_registered_artefact_types, get_no_perf_generator_types, get_perf_generators
@@ -728,3 +728,54 @@ def test_every_overview_type_has_a_count_hook(client):
 
     missing = [t for t, p in get_record_table_providers().items() if p.in_overview and p.count is None]
     assert not missing, f"record types counted by building their whole list: {sorted(missing)}"
+
+
+#: Sorts that give no generated record a value: the column is the same for every record of the type, or the generator makes
+#: nothing for it to show (no record is hidden from a project, no list is grouped by a stakeholder group, and a generated
+#: workflow has no pool, stage or call).
+_NO_VALUE_GENERATED = {"kind", "visibility", "group-by", "pool", "stage", "calls"}
+
+
+def test_every_sort_of_a_list_reads_a_value_in_a_fixed_number_of_statements(client):
+    """Each key a type's list sorts by is read for the records the generator wrote: it raises nothing, finds a value for
+    at least one record, and runs as many statements for half the records as for all of them."""
+    from app.models.user import User
+    from app.modules.registry import RecordFilters, SortRequest, get_record_table_providers
+    from app.services.record_tables import sort_value_reader
+    from tests.test_list_sort import SCREENS, SHARED_COLUMNS, screen_keys
+
+    manifest = generate_small(client, "single")
+    statements: list[str] = []
+
+    def record_statement(_conn, _cursor, statement, _params, _context, _many) -> None:
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record_statement)
+    db = SessionLocal()
+    try:
+        project = db.get(Project, uuid.UUID(manifest["projects"][0]["id"]))
+        user = db.scalar(select(User).where(User.id == uuid.UUID(manifest["organisations"][0]["user_ids"][0])))
+        assert project is not None and user is not None
+        problems = []
+        for artefact_type, screens in SCREENS.items():
+            provider = get_record_table_providers()[artefact_type]
+            records = provider.list_records(db, user, project.id, RecordFilters())
+            prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
+            columns = provider.columns(db, project)
+            for key in sorted({k for screen in screens for k in screen_keys(screen)}):
+                if provider.sort_aliases.get(key, key) in SHARED_COLUMNS:
+                    continue  # added by the engine, not by the provider
+                counts = []
+                for held in (records[: len(records) // 2], records):
+                    statements.clear()
+                    reader = sort_value_reader(provider, columns, key, SortRequest(db, project, held, prepared, RecordFilters()))
+                    values = [reader(prepared, record) for record in held] if reader is not None else []
+                    counts.append(len(statements))
+                if len(records) > 3 and counts[1] > counts[0]:
+                    problems.append(f"{artefact_type}.{key}: {counts[0]} statements for half the records, {counts[1]} for all")
+                if records and key in provider.sort_lookups and key not in _NO_VALUE_GENERATED and not any(v not in (None, "") for v in values):
+                    problems.append(f"{artefact_type}.{key}: no record has a value")
+        assert not problems, problems
+    finally:
+        db.close()
+        event.remove(engine, "before_cursor_execute", record_statement)

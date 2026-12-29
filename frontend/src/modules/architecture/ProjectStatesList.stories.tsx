@@ -8,10 +8,9 @@ import { ProjectStatesList } from "./ProjectStatesList";
 const meta: Meta<typeof ProjectStatesList> = {
   title: "Modules/Architecture/ProjectStatesList",
   component: ProjectStatesList,
-  args: { viewTabs: null },
   decorators: [
     withAuth(buildUser({ id: "user-1" })),
-    withRouter(`/projects/${PROJECT_ID}/modules/architecture/diagrams?view=states`, "/projects/:projectId/modules/architecture/diagrams"),
+    withRouter(`/projects/${PROJECT_ID}/modules/architecture?tab=states`, "/projects/:projectId/modules/architecture"),
     withToast(),
   ],
 };
@@ -32,7 +31,8 @@ export const ListsEveryStateWithItsDiagram: Story = {
     const table = await canvas.findByRole("table", { name: "States" });
     const row = within(within(table).getByRole("link", { name: "STE-001" }).closest("tr")!);
     await expect(row.getByText("Idle")).toBeInTheDocument();
-    await expect(row.getByText("SMD-001 Gateway modes")).toBeInTheDocument();
+    await expect(row.getByRole("link", { name: "SMD-001 Gateway modes" })).toHaveAttribute("href", expect.stringMatching(/\/state-machine-diagrams\/smd-1$/));
+    await expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual(["Code", "State machine diagram", "Element", "Name", "Kind"]);
     await expect(row.getByText("ELM-001 Gateway")).toBeInTheDocument();
     await expect(within(table).getByRole("link", { name: "STE-001" })).toHaveAttribute(
       "href", expect.stringContaining("/state-machine-diagrams/smd-1?state=ste-1"),
@@ -50,7 +50,7 @@ export const NameHeaderSortsTheList: Story = {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "States" });
     await userEvent.click(within(table).getByRole("button", { name: "Name" }));
-    await waitFor(() => expect(within(table).getAllByRole("link").map((link) => link.textContent)).toEqual(["STE-001", "STE-000"]));
+    await waitFor(() => expect(within(table).getAllByRole("link", { name: /^STE-/ }).map((link) => link.textContent)).toEqual(["STE-001", "STE-000"]));
     await expect(within(table).getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
   },
 };

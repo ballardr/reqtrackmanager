@@ -87,6 +87,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.schemas.principal import PrincipalRef
 from app.services import tags as tag_service
@@ -221,6 +222,37 @@ def _enum(key: str, label: str, attr: str, enum_class: Any, labels: Mapping[str,
     return RecordColumn(
         key, label, get, enum_parser(enum_class, label, blank=default), kind="enum", editable=True, choices=tuple(labels.values()),
     )
+
+
+#: The order of a priority: High sorts after Medium after Low, which its label does not.
+_PRIORITY_RANK = {"low": 0, "medium": 1, "high": 2}
+
+#: The sorts of a versioned type whose value is on the current version but in no cell as such.
+_VERSION_SORT_KEYS: dict[str, Callable[[Any, Any], Any]] = {
+    "priority": lambda t, r: _PRIORITY_RANK[t.versions[r.id].priority.value],
+    "version": lambda t, r: t.versions[r.id].version_number,
+}
+
+
+def _pain_point_score_values(request: SortRequest) -> dict[uuid.UUID, float]:
+    """Each Pain Point's normalised score under the model and roll-up the page shows (its `model_key` and `rollup`)."""
+    scoring = load_scoring_context(request.db, request.owner)
+    summaries = build_pain_point_scoring(
+        request.db, scoring, list(request.records), resolve_model(scoring, request.filters.one("model_key")), _rollup(request.filters),
+    )
+    return {s.pain_point_id: float(s.score.normalised) for s in summaries if s.score is not None}
+
+
+def _rollup(filters: RecordFilters) -> RollupMethod:
+    """The roll-up method the filters name, the weighted average when they name none.
+
+    Raises:
+        HTTPException: 422 for an unknown method.
+    """
+    try:
+        return RollupMethod(filters.one("rollup") or RollupMethod.WEIGHTED_AVERAGE.value)
+    except ValueError:
+        raise HTTPException(422, "rollup is not a known roll-up method.") from None
 
 
 def _updates(values: Mapping[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
@@ -406,6 +438,7 @@ def _all_org_members_may_create(db: Session, user: User, organization_id: uuid.U
 
 STRATEGY_TABLE = RecordTableProvider(
     label="Strategies",
+    sort_keys=_VERSION_SORT_KEYS,
     columns=_strategy_columns,
     list_records=_list_strategies,
     find=_find_strategy,
@@ -530,6 +563,7 @@ def _update_org_guiding_principle(ctx: RecordImportContext, guiding_principle: G
 GUIDING_PRINCIPLE_TABLE = RecordTableProvider(
     title_column="name",
     label="Guiding principles",
+    sort_keys=_VERSION_SORT_KEYS,
     columns=_guiding_principle_columns,
     list_records=_list_guiding_principles,
     find=_find_guiding_principle,
@@ -660,10 +694,7 @@ def _list_pain_points(db: Session, user: User, project_id: uuid.UUID, filters: R
         raise HTTPException(422, "scored must be yes or no.")
     if not (blockers_only or scored) or not records:
         return records
-    try:
-        method = RollupMethod(filters.one("rollup") or RollupMethod.WEIGHTED_AVERAGE.value)
-    except ValueError:
-        raise HTTPException(422, "rollup is not a known roll-up method.") from None
+    method = _rollup(filters)
     project = project_or_404(db, project_id)
     scoring = load_scoring_context(db, project)
     summaries = {s.pain_point_id: s for s in build_pain_point_scoring(db, scoring, records, resolve_model(scoring, filters.one("model_key")), method)}
@@ -774,6 +805,8 @@ def _find_pain_point(db: Session, project: Project, code: str) -> PainPoint | No
 
 PAIN_POINT_TABLE = RecordTableProvider(
     label="Pain points",
+    sort_keys={"priority": lambda _prepared, r: _PRIORITY_RANK[r.priority.value]},
+    sort_lookups={"score": _pain_point_score_values},
     columns=_pain_point_columns,
     list_records=_list_pain_points,
     find=_find_pain_point,
@@ -863,6 +896,7 @@ def _find_open_question(db: Session, project: Project, code: str) -> OpenQuestio
 OPEN_QUESTION_TABLE = RecordTableProvider(
     title_column="question",
     label="Open questions",
+    sort_keys={"priority": lambda _prepared, r: _PRIORITY_RANK[r.priority.value]},
     columns=_open_question_columns,
     list_records=_list_open_questions,
     find=_find_open_question,

@@ -143,6 +143,7 @@ export function StagePlanTable({
     <>
       <HeadingToolbar>{chosen.chooser}</HeadingToolbar>
       {phaseMove.progress}
+      {/* filter-not-needed: one row for each stage of the project */}
       <DirectoryTable
         ariaLabel={t.stagesTable} columns={chosen.columns} rows={table.rows} rowKey={(stage) => stage.id}
         sort={table.sort} onSort={table.onSort}

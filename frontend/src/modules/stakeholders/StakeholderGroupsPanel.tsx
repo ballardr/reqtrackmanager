@@ -28,7 +28,9 @@ import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { FolderTreeList, type FolderTreeColumn } from "../../components/FolderTreeList";
 import { ListActions } from "../../components/ListActions";
 import { LabeledSelect } from "../../components/LabeledSelect";
@@ -40,11 +42,11 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
 import { useCommitTags } from "../../hooks/useCommitTags";
 import { useOpenFolders } from "../../hooks/useOpenFolders";
-import { useUrlSort } from "../../hooks/useUrlFilter";
+import { useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
 import type { FolderNode } from "../../utils/reportFolders";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 import { orgStakeholderApi, orgStakeholderGroupApi, projectStakeholderApi, projectStakeholderGroupApi } from "./api";
-import { type GroupNode, ancestorsOf, buildGroupTree, groupFolderNodes, parentGroupIds } from "./groupTree";
+import { type GroupNode, ancestorsOf, buildGroupTree, groupFolderNodes, groupsWithParents, parentGroupIds } from "./groupTree";
 import { GroupsFromTextModal } from "./GroupsFromTextModal";
 import { StakeholderGroupFormModal } from "./StakeholderGroupFormModal";
 import type {
@@ -105,6 +107,8 @@ export function StakeholderGroupsPanel({
   // The hook keeps a set of ids per list; here it holds the collapsed groups, so a new group under a parent is visible.
   const [collapsed, setCollapsed] = useOpenFolders(`stakeholder-groups-collapsed-${tier}-${scopeId}`);
   const [memberSort, setMemberSort] = useUrlSort(MEMBER_SORT_KEYS);
+  const [memberSearch, setMemberSearch] = useUrlText("member_search");
+  const [search, setSearch] = useUrlText("group_search");
   const opened = useRef(false);
 
   useEffect(() => {
@@ -305,36 +309,53 @@ export function StakeholderGroupsPanel({
         {organizationId && <ListActions organizationId={organizationId} recordType="stakeholder_group" onImported={reload} />}
       </div>
 
-      <FolderTreeList<GroupNode>
-        nodes={nodes}
-        order="given"
-        label="Stakeholder groups"
-        expanded={expanded}
-        onToggle={(id, open) => setCollapsed(id, !open)}
-        folderIcon={() => <Users aria-hidden="true" />}
-        itemView={() => ({ icon: <Users aria-hidden="true" />, iconLabel: "Stakeholder group" })}
-        onOpenItem={(g) => setSelectedId(g.id)}
-        isSelected={(g) => g.id === selectedId}
-        columns={columns}
-        emptyText="No Stakeholder groups yet. Groups classify stakeholders — for example by client or business group — and can be nested."
-        renderItemActions={actionsFor}
-        renderFolderActions={(node) => (node.item ? actionsFor(node.item) : null)}
-      />
+      <FilteredRows
+        sectionKey="stakeholders.groups" rows={groups} noun="groups" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by name or code" searchText={(g) => [g.name, g.unique_code]}
+      >
+        {(matching) => {
+          const shown = search.trim() ? groupsWithParents(groups, matching) : { nodes, expanded };
+          return (
+            <FolderTreeList<GroupNode>
+              nodes={shown.nodes}
+              order="given"
+              label="Stakeholder groups"
+              expanded={shown.expanded}
+              onToggle={(id, open) => setCollapsed(id, !open)}
+              folderIcon={() => <Users aria-hidden="true" />}
+              itemView={() => ({ icon: <Users aria-hidden="true" />, iconLabel: "Stakeholder group" })}
+              onOpenItem={(g) => setSelectedId(g.id)}
+              isSelected={(g) => g.id === selectedId}
+              columns={columns}
+              emptyText="No Stakeholder groups yet. Groups classify stakeholders — for example by client or business group — and can be nested."
+              renderItemActions={actionsFor}
+              renderFolderActions={(node) => (node.item ? actionsFor(node.item) : null)}
+            />
+          );
+        }}
+      </FilteredRows>
 
       {selected && (
         <div className="stack" style={{ gap: "var(--space-3)" }} aria-label={`Members of ${selected.name}`} role="region">
           <h2 style={{ margin: 0, fontSize: "1rem" }}>Members of {selected.name}</h2>
           {selected.description && <MarkdownView className="text-muted" text={selected.description} />}
           {members === null ? <Spinner /> : (
-            <DirectoryTable
-              ariaLabel={`Members of ${selected.name}`}
-              columns={memberColumns}
-              rows={shownMembers}
-              rowKey={(m) => m.stakeholder_id}
-              sort={memberSort}
-              onSort={(key) => setMemberSort(cycleSort(memberSort, key as (typeof MEMBER_SORT_KEYS)[number]))}
-              emptyState={<p className="text-muted" style={{ margin: 0 }}>No stakeholders in this group yet.</p>}
-            />
+            <FilteredRows
+              sectionKey="stakeholders.groupMembers" rows={shownMembers} noun="members" search={memberSearch} onSearch={setMemberSearch} searchAbove={DEFAULT_LIST_CAP}
+              searchPlaceholder="Search by name" searchText={(m) => [m.name]}
+            >
+              {(matching) => (
+                <DirectoryTable
+                  ariaLabel={`Members of ${selected.name}`}
+                  columns={memberColumns}
+                  rows={matching}
+                  rowKey={(m) => m.stakeholder_id}
+                  sort={memberSort}
+                  onSort={(key) => setMemberSort(cycleSort(memberSort, key as (typeof MEMBER_SORT_KEYS)[number]))}
+                  emptyState={<p className="text-muted" style={{ margin: 0 }}>No stakeholders in this group yet.</p>}
+                />
+              )}
+            </FilteredRows>
           )}
           {editable(selected) && (
             <div className="row" style={{ gap: "var(--space-3)", alignItems: "flex-end" }}>

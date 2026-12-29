@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildConnection, buildElement, buildFolder, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ProjectConnectionsPage } from "./ProjectConnectionsPage";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const CONNECTIONS = [
   buildConnection(),
@@ -121,5 +122,14 @@ export const FolderAndProtocolAreOptionalAndOffByDefault: Story = {
     await expect(within(table).getByRole("columnheader", { name: "Protocol" })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).queryByRole("columnheader", { name: "Protocol" })).not.toBeInTheDocument();
+  },
+};
+
+/** On a desktop window the Name column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [withEveryColumn, (Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => { mockArchitectureReads({ connections: [CONNECTIONS[0]] }); },
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Connections" }), "Name");
   },
 };

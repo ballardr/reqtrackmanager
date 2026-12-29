@@ -69,6 +69,7 @@ export function SymbolLibraryTable({
     });
   }
   return (
+    // filter-not-needed: the symbol library page holds the search and filters
     <DirectoryTable
       ariaLabel="Symbols" columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSort={onSort}
       selection={selection} emptyState={emptyState} total={total} onLoadMore={onLoadMore}

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
 import { chooseReport } from "./reportPicker";
+import { zipEntryNames } from "./wordXml";
 import { deleteOrgOnCleanup, installCleanupHook, loginAs, openSetupReport, PASSWORD, selectProjectAdminGroup, saveNewVersion } from "./helpers";
 
 const API = "http://localhost:8000/api/v1";
@@ -121,11 +122,8 @@ test.describe("Custom report packs", () => {
       await page.getByRole("button", { name: "Download zip" }).click();
       const download = await pending;
       expect(download.suggestedFilename()).toMatch(/\.zip$/);
-      const names = fs.readFileSync((await download.path())!).toString("latin1");
-      expect(names).toContain("manifest.json");
-      expect(names).toContain("01-chosen.docx");
-      expect(names).toContain(`02-${everything}.html`);
-      expect(names).not.toContain("03-");
+      const names = zipEntryNames(fs.readFileSync((await download.path())!));
+      expect([...names].sort()).toEqual(["01-chosen.docx", `02-${everything}.html`, "manifest.json"]);
     });
   });
 

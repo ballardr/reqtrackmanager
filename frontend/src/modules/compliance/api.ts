@@ -47,6 +47,7 @@ import type {
   OrgReviewDue,
   OutstandingRequiredAction,
   PendingApproval,
+  ListedProjectCompliance,
   ProjectCompliance,
   ProjectComplianceRequirement,
   ProjectComplianceStatus,
@@ -660,7 +661,7 @@ export function unarchiveProjectCompliance(orgId: string, projectId: string, pro
 
 // --- Project compliance assignments (project router, read + status) ---
 
-export function listProjectCompliance(projectId: string): Promise<ProjectCompliance[]> {
+export function listProjectCompliance(projectId: string): Promise<ListedProjectCompliance[]> {
   return api.get(`${projectBase(projectId)}/project-compliance`);
 }
 

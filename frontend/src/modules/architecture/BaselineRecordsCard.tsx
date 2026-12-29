@@ -2,11 +2,15 @@
  * Module: modules/architecture/BaselineRecordsCard
  *
  * The records of one type in a baseline, as a card with a sortable table (code, name, status). A row opens the record's content
- * as it stood (`onOpen`). The sort is local to the card, since the baseline page shows one card per type.
+ * as it stood (`onOpen`). The sort and search are local to the card, since the baseline page shows one card per type.
  */
+import { useState } from "react";
+
 import { Badge } from "../../components/Badge";
 import { DetailCard } from "../../components/DetailCard";
+import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { FilteredRows } from "../../components/FilteredRows";
 import { RecordCode } from "../../components/RecordCode";
 import { useTableSort } from "../../hooks/useTableSort";
 import type { SortValue } from "../../utils/sortRows";
@@ -27,6 +31,7 @@ export function BaselineRecordsCard({
   itemType, records, onOpen,
 }: { itemType: string; records: BaselineRecord[]; onOpen: (record: BaselineRecord) => void }) {
   const label = BASELINE_TYPE_LABEL[itemType] ?? itemType;
+  const [search, setSearch] = useState("");
   const { rows, sort, onSort } = useTableSort(records, SORT_VALUES);
   const columns: DirectoryColumn<BaselineRecord>[] = [
     { key: "code", label: "Code", sortable: true, render: (r) => <RecordCode code={r.code} /> },
@@ -38,10 +43,17 @@ export function BaselineRecordsCard({
   ];
   return (
     <DetailCard heading={`${label} (${records.length})`}>
-      <DirectoryTable
-        ariaLabel={label} columns={columns} rows={rows} rowKey={(r) => r.id} sort={sort} onSort={onSort} onRowClick={onOpen}
-        emptyState={<p className="text-muted">None in this baseline.</p>}
-      />
+      <FilteredRows
+        sectionKey="architecture.baselineRecords" rows={rows} noun="records" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder="Search by code or name" searchText={(r) => [r.code, r.name]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={label} columns={columns} rows={matching} rowKey={(r) => r.id} sort={sort} onSort={onSort} onRowClick={onOpen}
+            emptyState={<p className="text-muted">None in this baseline.</p>}
+          />
+        )}
+      </FilteredRows>
     </DetailCard>
   );
 }

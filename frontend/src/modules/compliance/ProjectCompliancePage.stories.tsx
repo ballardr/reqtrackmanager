@@ -2,11 +2,14 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { localToday } from "../../utils/localDate";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 import { expectHeaderSorts } from "../../testing/sortHelpers";
+import { expectTilesShowTheRows } from "../../testing/tileView";
 import type { OrgUser, Project } from "../../api/types";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectCompliancePage } from "./ProjectCompliancePage";
-import type { ComplianceStandard, ComplianceStandardVersion, ProjectCompliance, ProjectComplianceStatus } from "./types";
+import type { ComplianceStandard, ComplianceStandardVersion, ListedProjectCompliance, ProjectComplianceStatus } from "./types";
 
 const PROJECT_ID = "proj-1";
 const ORG_ID = "org-1";
@@ -15,11 +18,12 @@ function project(): Project {
   return buildProject({ id: PROJECT_ID, organization_id: ORG_ID, name: "Atlas Platform" });
 }
 
-function assignment(overrides: Partial<ProjectCompliance> = {}): ProjectCompliance {
+function assignment(overrides: Partial<ListedProjectCompliance> = {}): ListedProjectCompliance {
   return {
     id: "pc-1", project_id: PROJECT_ID, standard_version_id: "ver-1",
     assigned_at: "2026-01-01T00:00:00Z", assigned_by: "user-1", target_compliance_date: "2026-12-31",
     is_archived: false, archived_at: null, archived_by: null,
+    standard_id: "std-1", standard_reference: "ISO-27001", standard_name: "ISO 27001", version_label: "v1.0",
     created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", ...overrides,
   };
 }
@@ -43,7 +47,7 @@ function status(overrides: Partial<ProjectComplianceStatus> = {}): ProjectCompli
  * `StandardVersionsSection.stories.tsx`.
  */
 function mockApis(overrides: {
-  assignments?: ProjectCompliance[];
+  assignments?: ListedProjectCompliance[];
   statuses?: ProjectComplianceStatus[];
   standards?: ComplianceStandard[];
   versions?: ComplianceStandardVersion[];
@@ -151,10 +155,10 @@ export const AssignStandardFlow: Story = {
     await waitFor(() => expect(canvas.getByText("No compliance standards assigned to this project yet.")).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Assign standard" }));
-    await waitFor(() => expect(body.getByLabelText("Standard")).toBeInTheDocument());
-    await userEvent.selectOptions(body.getByLabelText("Standard"), "std-1");
-    await waitFor(() => expect(body.getByLabelText("Standard version")).toBeInTheDocument());
-    await userEvent.click(body.getByRole("button", { name: "Assign" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Assign compliance standard" }));
+    await userEvent.selectOptions(await dialog.findByLabelText("Standard"), "std-1");
+    await dialog.findByLabelText("Standard version");
+    await userEvent.click(dialog.getByRole("button", { name: "Assign" }));
 
     // The default assignment path is now the project-scoped
     // endpoint (usable by a plain Project Manager), not the org-scoped
@@ -191,7 +195,7 @@ export const DarkTheme: Story = { ...ListsAssignedStandards, globals: { theme: "
 export const HeadersSortTheAssignedStandards: Story = {
   beforeEach: () =>
     mockApis({
-      assignments: [assignment(), assignment({ id: "pc-2" })],
+      assignments: [assignment(), assignment({ id: "pc-2", standard_reference: "SOC-2", standard_name: "SOC 2" })],
       statuses: [
         status(),
         status({ project_compliance_id: "pc-2", standard_reference: "SOC-2", standard_name: "SOC 2", compliance_percentage: 40, applicable_count: 5 }),
@@ -199,7 +203,102 @@ export const HeadersSortTheAssignedStandards: Story = {
     }),
   play: async ({ canvasElement }) => {
     const table = await within(canvasElement).findByRole("table", { name: "Compliance standards assigned to this project" });
-    await expectHeaderSorts(table, "Standard", ["ISO-27001 — ISO 27001", "SOC-2 — SOC 2"]);
     await expectHeaderSorts(table, "Compliance", ["40.0% (5 applicable)", "77.8% (9 applicable)"]);
+    await expectHeaderSorts(table, "Standard", ["ISO-27001 — ISO 27001", "SOC-2 — SOC 2"]);
+  },
+};
+/** A calendar date this many days from the viewer's own today. */
+function dayFromToday(days: number): string {
+  const now = new Date();
+  return localToday(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+}
+
+/** Four standards that differ in state, version and target date, and an archived one the status list does not hold. */
+function mockAssortment() {
+  const row = (id: string, reference: string, version: string, target: string | null, over: Partial<ProjectComplianceStatus>) => ({
+    listed: assignment({ id, standard_id: `std-${id}`, standard_reference: reference, standard_name: `${reference} name`, version_label: version, target_compliance_date: target }),
+    computed: status({ project_compliance_id: id, standard_id: `std-${id}`, standard_reference: reference, standard_name: `${reference} name`, version_label: version, target_compliance_date: target, ...over }),
+  });
+  const active = [
+    row("a", "ALPHA", "2022", dayFromToday(-1), {}),
+    row("b", "BRAVO", "2013", dayFromToday(-1), { overall_compliance_state: "compliant", has_non_compliant: false, compliance_percentage: 100 }),
+    row("c", "CHARLIE", "2022", dayFromToday(30), { overall_compliance_state: "in_progress", has_non_compliant: false, not_yet_assessed: true, compliance_percentage: 0 }),
+    row("d", "DELTA", "2022", null, { overall_compliance_state: "in_progress", has_non_compliant: false, compliance_percentage: 50 }),
+  ];
+  mockApis({
+    assignments: [
+      ...active.map((entry) => entry.listed),
+      assignment({ id: "e", standard_id: "std-e", standard_reference: "ECHO", standard_name: "ECHO name", version_label: "2001", is_archived: true, archived_at: "2026-02-01T00:00:00Z", archived_by: "user-1" }),
+    ],
+    statuses: active.map((entry) => entry.computed),
+  });
+}
+
+const TABLE = "Compliance standards assigned to this project";
+
+/** Asserts the references of the rows shown, in order. */
+async function expectShown(canvasElement: HTMLElement, references: string[]) {
+  await waitFor(() => {
+    const table = within(canvasElement).getByRole("table", { name: TABLE });
+    const names = [...table.querySelectorAll("tbody tr td:first-child")].map((cell) => cell.textContent?.split(" ")[0]);
+    expect(names).toEqual(references);
+  });
+}
+
+/** Each filter narrows the list alone; a compliant standard past its date is not overdue, and today plus 30 days is "soon". */
+export const FiltersNarrowTheStandards: Story = {
+  beforeEach: mockAssortment,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: TABLE });
+    await expectShown(canvasElement, ["ALPHA", "BRAVO", "CHARLIE", "DELTA"]);
+
+    const cases: [string, string, string[]][] = [
+      ["Compliance", "Non-compliant", ["ALPHA"]],
+      ["Compliance", "Not assessed", ["CHARLIE"]],
+      ["Compliance", "In progress", ["DELTA"]],
+      ["Standard version", "2013", ["BRAVO"]],
+      ["Target date", "Overdue", ["ALPHA"]],
+      ["Target date", "Due within 30 days", ["CHARLIE"]],
+      ["Target date", "No target date", ["DELTA"]],
+    ];
+    for (const [filter, choice, expected] of cases) {
+      const field = canvas.getByRole("combobox", { name: filter });
+      await userEvent.selectOptions(field, choice);
+      await expectShown(canvasElement, expected);
+      await userEvent.selectOptions(field, "");
+    }
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search standards" }), "brav");
+    await expectShown(canvasElement, ["BRAVO"]);
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Search standards" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search standards" }), "nothing");
+    await expect(await canvas.findByText("No assigned standards match these filters.")).toBeInTheDocument();
+  },
+};
+
+/** An archived assignment is left out until asked for, and is then named although it has no status. */
+export const ShowArchivedNamesTheArchivedStandard: Story = {
+  beforeEach: mockAssortment,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: TABLE });
+    await expect(canvas.queryByText(/ECHO/)).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Show archived" }));
+    const row = await canvas.findByRole("row", { name: /ECHO — ECHO name/ });
+    await expect(within(row).getByText("Archived")).toBeInTheDocument();
+  },
+};
+
+export const TilesShowTheStandards: Story = {
+  beforeEach: mockAssortment,
+  play: async ({ canvasElement }) => expectTilesShowTheRows(canvasElement, TABLE),
+};
+
+/** On a desktop window the standard's column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: TABLE }), "Standard");
   },
 };

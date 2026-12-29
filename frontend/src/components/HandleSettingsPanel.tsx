@@ -138,6 +138,7 @@ export function HandleSettingsPanel({ organizationId, api = handlesApi }: { orga
         )}
         {!custom && ruleError && <p role="alert" style={{ color: "var(--color-danger)" }}>{ruleError}</p>}
         <h4 style={{ margin: 0 }}>{text.previewHeading}</h4>
+        {/* filter-not-needed: a preview of a few example members */}
         <DirectoryTable
           ariaLabel={text.previewTable} columns={columns} rows={table.rows} rowKey={(r) => r.user_id ?? "example"} emptyState=""
           sort={table.sort} onSort={table.onSort}

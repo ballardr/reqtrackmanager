@@ -31,6 +31,7 @@ export function RecentExports({ state }: { state: BundleExportState }): JSX.Elem
     <>
       {runs.length > 0 && (
         <HeadedSection title={strings.bundleExport.recent} help={strings.bundleExport.recentHelp}>
+          {/* filter-not-needed: exports are deleted after a short time, so the list stays short */}
           <DirectoryTable
             ariaLabel={strings.bundleExport.recent}
             columns={[

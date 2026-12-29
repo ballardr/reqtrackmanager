@@ -310,3 +310,22 @@ export const LoadFailureShowsAMessage: Story = {
     await waitFor(() => expect(within(canvasElement).getByText(/nope|is not enabled/)).toBeInTheDocument());
   },
 };
+
+/** A search keeps the groups that match and the groups above them, opened even when the parent was collapsed. */
+export const SearchKeepsTheParentsOfAMatch: Story = {
+  beforeEach: () => mockReads(ORG_BASE, [
+    ...GROUPS, ...Array.from({ length: 9 }, (_, n) => buildStakeholderGroup({ id: `g${n}`, name: `Division ${n + 1}`, sort_order: n + 2 })),
+  ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Collapse Client" }));
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search by name or code" }), "acme");
+    await expect(await canvas.findByRole("button", { name: "Acme" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Collapse Client" })).toBeInTheDocument();
+    await expect(canvas.queryByText("Operations")).not.toBeInTheDocument();
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Search by name or code" }));
+    await expect(await canvas.findByText("Operations")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Acme" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Expand Client" }));
+  },
+};

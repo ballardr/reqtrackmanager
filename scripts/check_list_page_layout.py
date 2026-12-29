@@ -44,6 +44,7 @@ TABLE_ONLY = {
     "modules/architecture/ProjectBaselinesPage.tsx": "A row is a name with dates and counts to compare; a card adds height without information.",
     "modules/architecture/ProjectStatesList.tsx": "A row is a short state with its machine and counts, read by comparing rows.",
     "modules/traceability/ExceptionsTab.tsx": "A row is an exception to act on, compared by rule, record and expiry.",
+    "modules/compliance/OutstandingPanel.tsx": "Rows are outstanding work in groups, read in order and acted on.",
     "modules/compliance/OrgComplianceOutstandingPanel.tsx": "Rows are outstanding work in groups, read in order and acted on.",
     "pages/ProjectHistoryPage.tsx": "Rows are events in time order.",
     "pages/NotificationsPage.tsx": "Rows are messages in time order.",

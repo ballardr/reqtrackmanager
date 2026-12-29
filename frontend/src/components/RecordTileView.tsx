@@ -64,7 +64,7 @@ export function RecordTileView<Row>({
 }: DirectoryTableProps<Row> & { tile: RecordTile<Row> }) {
   const strings = useStrings();
   const ids = placementIdsByType(rows, placements);
-  const placed = usePagePlacementsByType(placements?.projectId, ids, placements?.api);
+  const placed = usePagePlacementsByType(placements?.showComponents === false ? undefined : placements?.projectId, ids, placements?.api);
   const referenced = usePageReferencesByType(placements?.projectId, ids, placements?.referencesApi);
   if (rows.length === 0) return <>{emptyState}</>;
 

@@ -10,6 +10,7 @@ import { TextStress } from "../../testing/TextStress";
 import { buildException, EXCEPTION_PROJECT_ID } from "./exceptionFixtures";
 import { ExceptionsTab } from "./ExceptionsTab";
 import type { TraceabilityException } from "./types";
+import { DESKTOP_CONTENT_WIDTH, expectNameReadable } from "../../testing/listTitle";
 
 const ROWS: TraceabilityException[] = [
   buildException(),
@@ -133,5 +134,14 @@ export const LongText: Story = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Traceability exceptions" })).toHaveLength(2));
     await expectStressStable(canvasElement);
+  },
+};
+
+/** On a desktop window the Title column keeps its floor width, so a long name is read over a few lines. */
+export const LongNameStaysReadable: Story = {
+  decorators: [(Story) => <div style={{ width: DESKTOP_CONTENT_WIDTH }}><Story /></div>],
+  beforeEach: () => { mockApis(); },
+  play: async ({ canvasElement }) => {
+    await expectNameReadable(await within(canvasElement).findByRole("table", { name: "Traceability exceptions" }), "Title");
   },
 };

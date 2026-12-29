@@ -20,6 +20,7 @@ export interface UsageFigure {
 export function UsageFiguresTable({ rows }: { rows: UsageFigure[] }) {
   const strings = useStrings();
   return (
+    // filter-not-needed: a fixed set of figures
     <DirectoryTable
       ariaLabel={strings.orgAdmin.usage.title}
       columns={[

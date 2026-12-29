@@ -3318,6 +3318,7 @@ td:has(> .disclosure-toggle) {
 /* `DirectoryTable` column options. A column with a floor width (the Name column) never shrinks below it, wraps its text
    beyond it and stays at the left edge when the table scrolls sideways; a `hideBelow` column drops when the table is narrow. */
 .directory-table-floor {
+  min-width: var(--column-floor);
   overflow-wrap: anywhere;
 }
 /* A table column is sized from its content, so a one-line name is capped there or it widens the whole table. */
@@ -3367,8 +3368,24 @@ th.directory-table-floor {
   background: var(--ground);
 }
 /* A record code identifies its row, so it stays on one line; an owner's code has at most ten characters, which bounds the width. */
-.directory-table-code {
+.directory-table-code,
+.directory-table-date {
   white-space: nowrap;
+}
+/* The name column of a list page: at least about 40 characters wide, so the other columns give way first and then the
+   table scrolls sideways under the name, which stays at the left edge. Below 720px the rows are cards. */
+@media (min-width: 721px) {
+  .list-page__content .directory-table-name {
+    position: sticky;
+    left: 0;
+    min-width: max(16rem, var(--column-floor, 0rem));
+    background: var(--ground);
+    overflow-wrap: anywhere;
+  }
+  /* The name of a person or group beside it is cut shorter, since the record's name does not give way to it. */
+  .list-page__content td .principal-badge .cell-text {
+    max-width: 10rem;
+  }
 }
 /* A two-line `DirectoryTable` (`directoryLines`): each record is a `<tbody>` of two rows, with the rule between records
    only, and every field starts in a box one control high so the text of a line sits level with the controls beside it. */

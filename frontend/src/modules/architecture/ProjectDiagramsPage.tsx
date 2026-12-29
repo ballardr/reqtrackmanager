@@ -5,8 +5,7 @@
  * (`/projects/:projectId/modules/architecture?tab=diagrams`; `chrome` is the page's tab strip): a
  * `DirectoryTable` (code opens the editor) listing block diagrams and state machine diagrams together, with a Type column, the
  * element, the contents (elements or states), status and a `FilterPanel` (search, Type, status, "Open only", folder, scope, tags,
- * archived). The list opens on open diagrams (`useOpenOnly`) and keeps its filters in the URL. A second view, **States**
- * (`?view=states`, `ProjectStatesList`), lists the states of every state machine diagram. Create uses `DiagramFormModal`, whose
+ * archived). The list opens on open diagrams (`useOpenOnly`) and keeps its filters in the URL. Create uses `DiagramFormModal`, whose
  * first field is the Type, and opens the new diagram in its own editor.
  *
  * Design decisions:
@@ -36,7 +35,6 @@ import { RecordCode } from "../../components/RecordCode";
 import { Badge } from "../../components/Badge";
 import { Spinner } from "../../components/Spinner";
 import { TagFilterField } from "../../components/TagFilterField";
-import { Tabs } from "../../components/Tabs";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
@@ -56,7 +54,6 @@ import { ARCHITECTURE_PAGE_TITLE, diagramEditorPath, type ArchitectureListChrome
 import { projectDiagramApi, projectElementApi, projectStateMachineApi } from "./api";
 import { DiagramFormModal } from "./DiagramFormModal";
 import { ARCHITECTURE_HELP } from "./help";
-import { ProjectStatesList } from "./ProjectStatesList";
 import { useCreateDiagram } from "./useCreateDiagram";
 import { useFolderListControls } from "./useFolderListControls";
 import {
@@ -68,21 +65,11 @@ import { showsEnded } from "../../utils/endedFilter";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 const KINDS = Object.keys(DIAGRAM_KIND_LABEL) as DiagramKind[];
-const VIEWS = [{ key: "diagrams", label: "Diagram list" }, { key: "states", label: "State list" }] as const;
 
 /** Where a list answered "you may not read this type" rather than failing (the type is then left out, not reported). */
 const isRefused = (err: unknown) => typeof err === "object" && err !== null && "status" in err && [403, 404].includes((err as { status: number }).status);
 
 export function ProjectDiagramsPage({ chrome }: { chrome?: ArchitectureListChrome }) {
-  const [view, setView] = useUrlChoice("view", ["states"] as const);
-  const viewTabs = (
-    <Tabs idPrefix="diagram-views" tabs={[...VIEWS]} active={view || "diagrams"} onChange={(next) => setView(next === "states" ? "states" : "")} />
-  );
-  if (view === "states") return <ProjectStatesList chrome={chrome} viewTabs={viewTabs} />;
-  return <DiagramsList chrome={chrome} viewTabs={viewTabs} />;
-}
-
-function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; viewTabs: React.ReactNode }) {
   const strings = useStrings();
   const navigate = useNavigate();
   const { projectId = "" } = useParams<{ projectId: string }>();
@@ -252,7 +239,6 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
           </FilterPanel>
         }
       >
-        {viewTabs}
         <RecordList
           toolbar={folders.bar}
           view={viewMode} tile={{ name: (r) => r.source.name, extra: (r) => <ProjectScopeLabel row={r.source} /> }}

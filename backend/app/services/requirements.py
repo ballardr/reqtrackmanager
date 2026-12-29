@@ -669,6 +669,30 @@ def list_sort_column(sort: str | None) -> str | None:
     return column if column in LIST_SORT_COLUMNS else None
 
 
+def requirement_sort_values(db: Session, requirement_ids: Sequence[UUID], sort: str) -> dict[UUID, Any]:
+    """The value each requirement is ordered by for a sort whose value is in no column of its table, in one statement.
+
+    Args:
+        db: Active session (read only).
+        requirement_ids: The requirements being ordered.
+        sort: One of `ROW_ORDER_COLUMNS`, or `component` for the project's component, category and manual order.
+
+    Returns:
+        `{requirement id: comparable}`; one with no value (no target stage) is absent.
+    """
+    if not requirement_ids:
+        return {}
+    expression = _row_order_expression(sort)
+    order = [expression] if expression is not None else [
+        ProjectComponent.sort_order, ProjectCategory.sort_order, RequirementVersion.sort_order,
+    ]
+    rows = db.execute(  # query-order-ok: fills a dict keyed by id
+        _with_order_tables(select(Requirement.id, *order), sort).where(Requirement.id.in_(requirement_ids))
+    ).all()
+    # A text value is compared by its characters as the database compares it, so a tuple keeps it out of the natural order.
+    return {row[0]: tuple(row[1:]) for row in rows if row[1] is not None}
+
+
 def list_row_sort_value(row: ListRow, column: str) -> Any:
     """The value a `ListRow` is ordered by for `column` (one of `LIST_SORT_COLUMNS` or `ROW_ORDER_COLUMNS`): the order a
     widened scope applies in Python after joining several projects' rows, the same as the database's order for one project."""
@@ -703,6 +727,24 @@ def _sql_order(sort: str | None, descending: bool) -> list:
         }[column_key]
         keys = apply_direction(columns, descending)
     return [*keys, Requirement.created_at, Requirement.id]
+
+
+def _with_order_tables(query: Any, sort: str | None) -> Any:
+    """`query` over `Requirement` joined to its current version and to the tables the order for `sort` reads."""
+    query = query.outerjoin(RequirementVersion, and_(
+        RequirementVersion.requirement_id == Requirement.id, RequirementVersion.valid_to.is_(None),
+    ))
+    if list_sort_column(sort) is None:
+        query = query.join(ProjectComponent, ProjectComponent.id == Requirement.component_id).join(
+            ProjectCategory, ProjectCategory.id == Requirement.category_id,
+        )
+    if sort == "target":
+        query = query.outerjoin(ProjectStage, ProjectStage.id == RequirementVersion.target_stage_id)
+    if sort == "type":
+        query = query.outerjoin(
+            ProjectRequirementType, ProjectRequirementType.id == RequirementVersion.project_type_id,
+        ).outerjoin(RequirementTypeDefinition, RequirementTypeDefinition.id == ProjectRequirementType.org_type_id)
+    return query
 
 
 def _alias_clause(*where: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -809,22 +851,6 @@ def filter_requirement_rows(
             Subscription.entity_type == "requirement", Subscription.entity_id == Requirement.id,
         ))
 
-    def joined(query):
-        query = query.outerjoin(RequirementVersion, and_(
-            RequirementVersion.requirement_id == Requirement.id, RequirementVersion.valid_to.is_(None),
-        ))
-        if list_sort_column(sort) is None:
-            query = query.join(ProjectComponent, ProjectComponent.id == Requirement.component_id).join(
-                ProjectCategory, ProjectCategory.id == Requirement.category_id,
-            )
-        if sort == "target":
-            query = query.outerjoin(ProjectStage, ProjectStage.id == RequirementVersion.target_stage_id)
-        if sort == "type":
-            query = query.outerjoin(
-                ProjectRequirementType, ProjectRequirementType.id == RequirementVersion.project_type_id,
-            ).outerjoin(RequirementTypeDefinition, RequirementTypeDefinition.id == ProjectRequirementType.org_type_id)
-        return query.where(*conditions)
-
     def matching_count() -> int:
         """How many requirements match, counted from the requirement table alone unless a filter reads the version
         (status, stage, text): the version and the component and category joins only order and label the page."""
@@ -845,7 +871,8 @@ def filter_requirement_rows(
         Requirement.id, Requirement.unique_code, Requirement.created_at, Requirement.updated_at,
         RequirementVersion.name, RequirementVersion.status, RequirementVersion.sort_order,
     ]
-    query = joined(select(*columns, *([row_order] if row_order is not None else []))).order_by(*_sql_order(sort, descending))
+    query = _with_order_tables(select(*columns, *([row_order] if row_order is not None else [])), sort)
+    query = query.where(*conditions).order_by(*_sql_order(sort, descending))
     if paged_in_sql and limit is not None:
         query = query.limit(limit).offset(offset)
     rows = [

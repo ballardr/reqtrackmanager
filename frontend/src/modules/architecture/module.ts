@@ -75,7 +75,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     architecture_connection: (projectId) => architectureTabPath(projectId, "connections"),
     architecture_diagram: (projectId) => architectureTabPath(projectId, "diagrams"),
     architecture_state_machine_diagram: (projectId) => architectureTabPath(projectId, "diagrams"),
-    architecture_state: (projectId) => architectureTabPath(projectId, "diagrams"),
+    architecture_state: (projectId) => architectureTabPath(projectId, "states"),
   },
   artefactStatusLabels: {
     architecture_element: ARCHITECTURE_STATUS_LABEL,

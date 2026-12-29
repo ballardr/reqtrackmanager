@@ -197,6 +197,7 @@ export function AnnouncementsPanel({ scope }: { scope: AnnouncementScope }) {
         {shown.length === 0 ? (
           <div className="text-muted">{search.trim() !== "" ? text.noMatches : view === "previous" ? text.noPrevious : text.noMessages}</div>
         ) : (
+        // filter-not-needed: the field above the list searches it
         <DirectoryTable
           ariaLabel={text.heading}
           columns={chosen.columns}

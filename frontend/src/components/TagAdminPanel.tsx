@@ -24,12 +24,15 @@ import { TAG_NAME_MAX_LENGTH, tagNameProblem } from "../api/tags";
 import { useStrings } from "../context/TerminologyContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useTableSort } from "../hooks/useTableSort";
+import { useUrlText } from "../hooks/useUrlFilter";
 import type { SortValue } from "../utils/sortRows";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { ActionMenu } from "./ActionMenu";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { DEFAULT_LIST_CAP } from "./CappedList";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { FilteredRows } from "./FilteredRows";
 import { FilterField } from "./FilterPanel";
 import { ColorField, TextField } from "./FormFields";
 import { FormActions } from "./FormActions";
@@ -74,6 +77,7 @@ export function TagAdminPanel({ api, scope }: { api: TagAdminApi; scope: "projec
   const [failed, setFailed] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useUrlText("tag_search");
 
   const reload = useCallback(async () => {
     try {
@@ -195,15 +199,22 @@ export function TagAdminPanel({ api, scope }: { api: TagAdminApi; scope: "projec
         <Plus /> {text.addLabel}
       </button>
 
-      <DirectoryTable
-        ariaLabel={text.title}
-        columns={columns}
-        rows={table.rows}
-        sort={table.sort}
-        onSort={table.onSort}
-        rowKey={(tag) => tag.id}
-        emptyState={<p className="text-muted">{strings.tags.filter.none}</p>}
-      />
+      <FilteredRows
+        sectionKey="tags.vocabulary" rows={table.rows} noun="tags" search={search} onSearch={setSearch} searchAbove={DEFAULT_LIST_CAP}
+        searchPlaceholder={text.searchLabel} searchText={(tag) => [tag.name]}
+      >
+        {(matching) => (
+          <DirectoryTable
+            ariaLabel={text.title}
+            columns={columns}
+            rows={matching}
+            sort={table.sort}
+            onSort={table.onSort}
+            rowKey={(tag) => tag.id}
+            emptyState={<p className="text-muted">{strings.tags.filter.none}</p>}
+          />
+        )}
+      </FilteredRows>
 
       {creating && <TagCreateModal onCreate={addTag} onClose={() => setCreating(false)} />}
       {dialog?.kind === "usage" && (

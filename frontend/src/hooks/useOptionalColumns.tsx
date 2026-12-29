@@ -46,12 +46,13 @@ function chooserName<Row>(column: DirectoryColumn<Row>): string {
  * @param options.size `sm` when the chooser sits beside small buttons (a settings group's actions).
  * @returns `columns`, the ones to draw now, and `chooser`, the control to place in the list's actions (null when the
  *   list holds nothing, or offers nothing to choose: fewer than two optional columns and none hidden by default).
+ *   `componentsShown` is whether the table draws its Components column (`records.componentsOptional`).
  */
 export function useOptionalColumns<Row>(
   key: string,
   columns: DirectoryColumn<Row>[],
   { empty, records, size }: { empty: boolean; records?: ListRecords<Row>; size?: "sm" },
-): { columns: DirectoryColumn<Row>[]; chooser: ReactNode } {
+): { columns: DirectoryColumn<Row>[]; chooser: ReactNode; componentsShown: boolean } {
   const optional = columns.filter((c) => c.optional);
   const idsKey = optional.map((c) => c.key).join("\n");
   const defaultsKey = optional.filter((c) => !c.defaultHidden).map((c) => c.key).join("\n");
@@ -79,5 +80,5 @@ export function useOptionalColumns<Row>(
       alwaysOn={columns.filter((c) => !c.optional && !CONTROL_COLUMNS.has(c.key)).map(chooserName)}
     />
   ) : null;
-  return { columns: drawn, chooser };
+  return { columns: drawn, chooser, componentsShown: contributed.componentsShown };
 }

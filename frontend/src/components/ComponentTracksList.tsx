@@ -37,7 +37,8 @@ import { DELIVERY_STATUS_WIDTH, deliveryActionsColumn, deliveryLines } from "./d
 import { DeliveryTimeline } from "./DeliveryTimeline";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { ProgressMeter } from "./ProgressMeter";
-import { CheckboxField } from "./FormFields";
+import { FilterCheckbox } from "./FilterPanel";
+import { FilteredList } from "./FilteredList";
 import { FilterSelect } from "./FilterSelect";
 import { IconAction } from "./IconAction";
 import { PrincipalBadge } from "./PrincipalBadge";
@@ -73,6 +74,7 @@ export function ComponentTracksList({
   const t = strings.componentPhases;
   const [stageFilter, setStageFilter] = useState("");
   const [movableOnly, setMovableOnly] = useState(false);
+  const [search, setSearch] = useState("");
   const phaseMove = usePhaseMove(
     { title: t.completeStage, cascade: t.cascadeToRequirements, cascadeHelp: strings.help.cascadeToRequirementsComponent },
     "save", onChanged,
@@ -82,13 +84,17 @@ export function ComponentTracksList({
   const rows = useMemo(() => {
     const componentOrder = new Map(components.map((c, index) => [c.id, index]));
     const stageOrder = new Map(stages.map((st, index) => [st.id, index]));
+    const wanted = search.trim().toLocaleLowerCase();
+    const textOf = (track: ComponentTrack) => [
+      components[componentOrder.get(track.component_id) ?? -1]?.name, stages[stageOrder.get(track.stage_id) ?? -1]?.name, track.phase_name, track.owner?.label,
+    ].filter(Boolean).join(" ").toLocaleLowerCase();
     return state.tracks
       .filter((track) => componentOrder.has(track.component_id) && stageOrder.has(track.stage_id))
-      .filter((track) => (!stageFilter || track.stage_id === stageFilter) && (!movableOnly || track.can_move))
+      .filter((track) => (!stageFilter || track.stage_id === stageFilter) && (!movableOnly || track.can_move) && (!wanted || textOf(track).includes(wanted)))
       .sort((x, y) =>
         (componentOrder.get(x.component_id) ?? 0) - (componentOrder.get(y.component_id) ?? 0)
         || (stageOrder.get(x.stage_id) ?? 0) - (stageOrder.get(y.stage_id) ?? 0));
-  }, [state.tracks, components, stages, stageFilter, movableOnly]);
+  }, [state.tracks, components, stages, stageFilter, movableOnly, search]);
 
   const planRows = useMemo(() => {
     const byKey = new Map<string, DeliveryRow>();
@@ -163,21 +169,33 @@ export function ComponentTracksList({
 
   const arranged = plans ? deliveryLines(columns) : columns;
   const chosen = useOptionalColumns("component_tracks", arranged, { empty: state.tracks.length === 0 });
+  const noRows = search.trim() ? t.noMatchingTracks : movableOnly ? t.noMovable : t.noTracks;
 
   return (
     <div className="stack">
-      <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-        <FilterSelect
-          label={t.filterStage} help={t.filterStageHelp} value={stageFilter} onChange={setStageFilter} allLabel={t.allStages}
-          options={stages.map((s) => ({ value: s.id, label: s.name }))}
-        />
-        <CheckboxField help={t.movableOnlyHelp} label={t.movableOnly} checked={movableOnly} onChange={setMovableOnly} />
-        {!(plans && view === "timeline") && chosen.chooser}
-      </div>
+      <FilteredList
+        sectionKey="componentTracks" total={state.tracks.length} matching={rows.length}
+        search={search} onSearchChange={setSearch} searchPlaceholder={t.searchTracks}
+        filters={(
+          <>
+            <FilterSelect
+              label={t.filterStage} help={t.filterStageHelp} value={stageFilter} onChange={setStageFilter} allLabel={t.allStages}
+              options={stages.map((s) => ({ value: s.id, label: s.name }))}
+            />
+            <FilterCheckbox help={t.movableOnlyHelp} label={t.movableOnly} checked={movableOnly} onChange={setMovableOnly} />
+          </>
+        )}
+        activeFilters={[
+          ...(stageFilter ? [{ key: "stage", label: `${t.filterStage}: ${nameOf(stages, stageFilter)}`, onRemove: () => setStageFilter("") }] : []),
+          ...(movableOnly ? [{ key: "movable", label: t.movableOnly, onRemove: () => setMovableOnly(false) }] : []),
+        ]}
+        onClearFilters={() => { setStageFilter(""); setMovableOnly(false); }}
+        toolbar={plans && view === "timeline" ? undefined : chosen.chooser}
+      >
       {phaseMove.progress}
       {plans && view === "timeline" ? (
         rows.length === 0 ? (
-          <div className="text-muted">{movableOnly ? t.noMovable : t.noTracks}</div>
+          <div className="text-muted">{noRows}</div>
         ) : (
           <DeliveryTimeline
             items={rows.flatMap((track) => {
@@ -199,9 +217,10 @@ export function ComponentTracksList({
             defaultHelp: strings.deliveryPlan.trackOrderHelp,
           } : undefined}
           rowKey={(track) => `${track.component_id}:${track.stage_id}`}
-          emptyState={<div className="text-muted">{movableOnly ? t.noMovable : t.noTracks}</div>}
+          emptyState={<div className="text-muted">{noRows}</div>}
         />
       )}
+      </FilteredList>
       {phaseMove.dialog}
     </div>
   );

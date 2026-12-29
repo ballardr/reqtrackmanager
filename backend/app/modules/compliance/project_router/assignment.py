@@ -36,6 +36,7 @@ from app.modules.compliance.schemas import (
     OutstandingRequiredActionOut,
     PendingApprovalOut,
     ProjectComplianceCreate,
+    ProjectComplianceListOut,
     ProjectComplianceMigrationRequest,
     ProjectComplianceMigrationResultOut,
     ProjectComplianceOut,
@@ -60,7 +61,7 @@ from app.services.project_scope import ProjectScope
 router = APIRouter(tags=["compliance-project-assignment"])
 
 
-@router.get("/project-compliance", response_model=list[ProjectComplianceOut])
+@router.get("/project-compliance", response_model=list[ProjectComplianceListOut])
 def list_project_compliance(
     project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
@@ -68,12 +69,23 @@ def list_project_compliance(
     standards assigned to the project"), including archived ones — a
     caller wanting only active assignments can filter client-side; unlike
     the org-wide standards listing, this project-scoped list is small enough
-    that a query flag isn't worth adding yet."""
-    return db.scalars(
-        select(ProjectCompliance)
+    that a query flag isn't worth adding yet. Each row names its standard and
+    version."""
+    rows = db.execute(
+        select(ProjectCompliance, ComplianceStandard, ComplianceStandardVersion.version_label)
+        .join(ComplianceStandardVersion, ComplianceStandardVersion.id == ProjectCompliance.standard_version_id)
+        .join(ComplianceStandard, ComplianceStandard.id == ComplianceStandardVersion.standard_id)
         .where(ProjectCompliance.project_id == project_id)
         .order_by(ProjectCompliance.created_at, ProjectCompliance.id)
     ).all()
+    return [
+        ProjectComplianceListOut(
+            **ProjectComplianceOut.model_validate(assignment).model_dump(),
+            standard_id=standard.id, standard_reference=standard.reference, standard_name=standard.name,
+            version_label=version_label,
+        )
+        for assignment, standard, version_label in rows
+    ]
 
 
 @router.get("/project-compliance/{project_compliance_id}", response_model=ProjectComplianceOut)

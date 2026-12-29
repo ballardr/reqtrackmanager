@@ -29,6 +29,7 @@ import { recordExtensionsApi, type ContributedColumnInfo, type RecordExtensionRo
 import type { DirectoryColumn } from "../components/DirectoryTable";
 import { LinkedRecordsCell } from "../components/LinkedRecordsCell";
 import { useAuth } from "../context/AuthContext";
+import { useStrings } from "../context/TerminologyContext";
 import { installedModules } from "../modules/registry";
 import type { RecordListColumnDef } from "../modules/types";
 import { useLatest } from "./useLatest";
@@ -42,7 +43,13 @@ export interface ListRecords<Row> {
   artefactType: string | ((row: Row) => string);
   rows: readonly Row[] | null | undefined;
   rowId: (row: Row) => string;
+  /** Offers the Components column in the chooser, off until the person chooses it, for a list with no room to spare. Such a
+   * list passes the hook's `componentsShown` to its table; any other list draws the column whenever a row has a place. */
+  componentsOptional?: boolean;
 }
+
+/** The Components column's id in the stored choice. */
+const COMPONENTS_ID = "components";
 
 interface Group {
   projectId: string;
@@ -101,9 +108,10 @@ async function loadGroups(groups: Group[], columns: { id: string; def: RecordLis
  * @param key Names the list, as `useOptionalColumns`' key.
  * @param records The list's rows; omit for a list that holds no records.
  * @returns The contributed columns: `all` (id, label), `visible` (shown ids), `columns` (the shown `DirectoryColumn`s),
- *   `toggle`, `reset` and `isDefault`, for a column chooser.
+ *   `toggle`, `reset` and `isDefault`, for a column chooser, and `componentsShown`, whether the table draws its Components column.
  */
 export function useContributedColumns<Row>(key: string, records: ListRecords<Row> | undefined) {
+  const strings = useStrings();
   const { user, setUiPreference } = useAuth();
   const { modules, loaded: modulesLoaded } = useProjectEnabledModules(records?.projectId ?? null);
   const version = useRecordRelationsVersion();
@@ -136,6 +144,7 @@ export function useContributedColumns<Row>(key: string, records: ListRecords<Row
   );
 
   const all = [
+    ...(records?.componentsOptional ? [{ id: COMPONENTS_ID, label: strings.placements.label, shownByDefault: false }] : []),
     ...answer.modules.map((column) => ({ id: column.id, label: column.label, shownByDefault: true })),
     ...answer.links.map((column) => ({ id: `links:${column.key}`, label: column.label, shownByDefault: false })),
   ];
@@ -167,5 +176,6 @@ export function useContributedColumns<Row>(key: string, records: ListRecords<Row
     }
   }
 
-  return { all, visible, columns, toggle, reset, isDefault: all.every((column) => overrides[column.id] === undefined) };
+  const componentsShown = !records?.componentsOptional || visible.includes(COMPONENTS_ID);
+  return { all, visible, columns, componentsShown, toggle, reset, isDefault: all.every((column) => overrides[column.id] === undefined) };
 }

@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { OutstandingPanel } from "./OutstandingPanel";
 import type {
   ComplianceRequirement,
@@ -49,8 +49,8 @@ function mockApis(
 const meta: Meta<typeof OutstandingPanel> = {
   title: "Modules/Compliance/OutstandingPanel",
   component: OutstandingPanel,
-  decorators: [withToast()],
-  args: { projectId: PROJECT_ID, orgId: ORG_ID },
+  decorators: [withToast(), withRouter("/")],
+  args: { projectId: PROJECT_ID, orgId: ORG_ID, frame: { title: "Compliance" } },
 };
 export default meta;
 
@@ -202,3 +202,27 @@ export const NothingOutstanding: Story = {
 
 export const LightTheme: Story = { ...WithOutstandingItems };
 export const DarkTheme: Story = { ...WithOutstandingItems, globals: { theme: "dark" } };
+
+/** The search narrows every group at once, by requirement or standard, and the outstanding actions export carries it. */
+export const SearchNarrowsEveryGroup: Story = {
+  beforeEach: () => {
+    mockApis(NON_COMPLIANT, PENDING, OUTSTANDING_ACTIONS, REVIEWS_DUE);
+    spyOn(api, "getForBlob").mockResolvedValue(new Blob(["code\n"], { type: "text/csv" }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const search = await canvas.findByRole("textbox", { name: "Search outstanding items" });
+    await userEvent.type(search, "identity");
+    await expect(await canvas.findByRole("heading", { name: "Pending approval (1)" })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Non-compliant requirements (0)" })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Reviews due or overdue (0)" })).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "27001");
+    await expect(await canvas.findByRole("heading", { name: "Reviews due or overdue (1)" })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: "Outstanding required actions (1)" })).toBeInTheDocument();
+    await chooseExport(canvas, "CSV", "Outstanding required actions");
+    await waitFor(() => expect(api.getForBlob).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/records/compliance_required_action_assessment/export?outstanding=true&search=27001`
+    ));
+  },
+};

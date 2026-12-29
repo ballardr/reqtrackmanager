@@ -6,11 +6,12 @@
 
 ## Status / Resume Here
 
-79 / 90 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21af built; 21ag to 21am recorded, not started; 21an is the separate query engine plan). Next: Phase 22 (documentation), when the user ends the review.
+83 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21ai built; 21aj to 21am, 21ao, 21ap and 21aq recorded, not started; 21an is the separate query engine plan). Next: Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-29):**
 
-- **Phases 21ac to 21af** are built and in the working tree, not committed. A local database needs migration 0258, and the review stack's images need a rebuild to show them.
+- **Phases 21ag, 21ah and 21ai** are built and in the working tree, not committed.
+- **Phases 21ac to 21af** are committed (`41c13df8`). A local database needs migration 0258, and the review stack's images need a rebuild to show them.
 - **Waiting for the user:** the two-organisation and export measurements of 21z and 21aa on the Mac, which need the review stack stopped (`ONLY=11 perf/run_governance.sh <label>`, and with `--work-limit 1` and `--work-limit 2`; `ONLY=4 perf/run_governance.sh <label>`). Question 3 of 21z is answered: a stored export counts in the storage figure and is refused at the limit.
 - **State of the work:** Phase 21y is committed (`2ed9af31`). The Linux results and Phases 21z, 21aa and 21ab are in the working tree, not committed. The user commits.
 - **Not run for 21y:** the full backend, Storybook and Playwright suites (Phase 24). The affected backend tests, type check, lint and documentation checks pass.
@@ -100,14 +101,17 @@
 | 21ad | Review finding 28: thirteen list pages cap their content at 1200px inside a wide window, leaving empty bands beside the filter and the table, so a code wraps over two lines | R28 | [x] |
 | 21ae | Review finding 29: state machine diagrams get a folder and a checkbox in the Diagrams list, as block diagrams have, so the list is consistent | R29 | [x] |
 | 21af | Review finding 30: a tile view beside the list on the list pages where it helps (eight of 32 have one today), drawn by one shared component from the page's columns | R30 | [x] |
-| 21ag | Review finding 31: the project Compliance page (Standards tab) has no search or filters, and its Outstanding tab has filters but no search; the other lists that grow with data are audited the same way | R31 | [ ] |
-| 21ah | Review finding 32: the Risks register and the Enhancement requests list are wide and mostly blank: about eleven columns share about 900px, the title is squeezed to four or five lines and the badge and date columns take more width than they need; the same table sizing affects other lists | R32 | [ ] |
-| 21ai | Review finding 33: on System Architecture, States are a tab beside Elements and Connections (not a sub-tab of Diagrams), Diagrams is the first tab and the page opens on it, and the State list leads with the diagram and the element | R33 | [ ] |
+| 21ag | Review finding 31: the project Compliance page (Standards tab) has no search or filters, and its Outstanding tab has filters but no search; the other lists that grow with data are audited the same way | R31 |[x] |
+| 21ah | Review finding 32: the Risks register and the Enhancement requests list are wide and mostly blank: about eleven columns share about 900px, the title is squeezed to four or five lines and the badge and date columns take more width than they need; the same table sizing affects other lists | R32 |[x] |
+| 21ai | Review finding 33: on System Architecture, States are a tab beside Elements and Connections (not a sub-tab of Diagrams), Diagrams is the first tab and the page opens on it, and the State list leads with the diagram and the element | R33 |[x] |
 | 21aj | Review finding 34: the Traceability counting notice is a plain coloured line under the tab strip, not a standard pattern; it is permanent explanation that belongs in help, with a visible message only when links are actually withheld | R34 | [ ] |
 | 21ak | Review finding 35: the Coverage tab's Record types table has no search, while its Rules and Matrices tables have one | R35 | [ ] |
 | 21al | Review finding 36: the Rules card of the Coverage tab and the Hierarchy tab show the same rules in effect, so they become one Rules tab with a table, a tree and a diagram view | R36 | [ ] |
 | 21am | Review finding 37: the rules diagram flows left to right with its arrows pointing right; context starts on the left, so it flows right to left and the arrows point left | R37 | [ ] |
 | 21an | Review finding 38: a query engine (saved queries, multiple queries joined and transformed) is recorded as its own plan, [query-engine-plan.md](query-engine-plan.md); nothing is built in this plan | R38 | [x] |
+| 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [ ] |
+| 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [ ] |
+| 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [ ] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -1075,6 +1079,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21ag. Review finding 31: the project Compliance page has no search or filters (R31)
 
+- **Done (2026-12-29).** The Standards, Evidence and Outstanding tabs have a search, filters and a sort kept in the address. Lists elsewhere that grow with data gained a search, and `scripts/check_admin_sections.py` now covers every table. The audit also found that 14 record types, and the outline of a workflow, exported in code order for some of the sorts their page offers; every sort is now honoured. Decisions: `docs/decisions.md`.
+
 - **Finding (Decided by: User, 2026-12-29):** the project Compliance page does not have search or filtering.
 - **Today (read from the code, not run):** `ProjectCompliancePage` has three tabs. **Standards** (the landing tab) is a hand-built row of buttons above a `DirectoryTable`, with no `FilterPanel`, no search and no list actions (Export and Import) as the shared list pages have. **Evidence** has a `FilterPanel` with search. **Outstanding** has a `FilterPanel` with three selects and no search. The requirement list inside one standard (`RequirementTree`) has search, mandatory-only and action type. A project with many assigned standards (or the same standard in several versions) cannot narrow the list.
 - **Why:** this is the same gap as 21f, 21q and 21ad: a list that grows with data and cannot be narrowed, on a page built before the shared list layout. Expected outcome: every tab of the page is searchable and filterable the way the Evidence tab already is, and the Standards tab matches the other project list pages.
@@ -1087,6 +1093,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Verification to run:** a story per changed list with many rows and long standard names (the long-text and stress checks); a Playwright spec that filters the Standards tab by compliance level and by text and keeps the filter on reload; the check script's own test; the compliance pages in the docs website checked in Phase 22.
 
 ### Phase 21ah. Review finding 32: the Risks register is wide, with a squeezed title and blank space (R32)
+
+- **Done (2026-12-29).** The name on every record list page has a floor of 16rem, after which the table scrolls sideways. On Risks, Components is off by default and an optional Rating column shows both ratings; Inherent and Residual stay (**Decided by: User**). On Exceptions, Requester is off by default. Decisions: `docs/decisions.md`.
 
 - **Finding (Decided by: User, 2026-12-29, screenshot of the Risks register on a wide window):** the page is very wide and has a lot of blank space compared with other pages; the user suspected the three columns of badges.
 - **What the screenshot shows (read from the image and the code, not measured):**
@@ -1106,6 +1114,8 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Verification to run:** a story for the Risks register at 1440px with the real column set and long titles asserting the title width and row height (`expectStressStable` and a new geometry check in `frontend/src/testing/`); a Playwright check at 1440 and 1920px; screenshots before and after for the other lists the audit finds; the website pages that show lists in Phase 22.
 
 ### Phase 21ai. Review finding 33: the System Architecture tabs and the State list columns (R33)
+
+- **Done (2026-12-29).** The tabs are Diagrams, Elements, Connections, States and Baselines. The State list shows Code, State machine diagram, Element, Name and Kind: Code stays first, so the style guide needs no exception (**Decided by: User**). The former address redirects. Decisions: `docs/decisions.md`.
 
 - **Finding (Decided by: User, 2026-12-29, screenshot of System Architecture → Diagrams):** (a) States should be at the same level as Elements, Connections and the others, and the State list's columns should be in a useful order, "diagram, then element, then state", because the state as the first column makes no sense; (b) Diagrams should be the first tab, so the page does not open on the third tab.
 - **Today (read from the code):**
@@ -1173,11 +1183,59 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Open questions:** (1) whether the same direction is wanted in the traceability matrices' chain view (columns from the first column's type to the right; today they start with the records judged on the left; recommended: check with the user, since a matrix reads from the records outward); (2) whether the other diagrams of the product that show derivation (the workflow and architecture views) follow a rule of their own (not in this phase).
 - **Verification to run:** the `rulesGraph` and `RulesDiagram` stories and tests with expected positions (the layout is deterministic, so a test asserts the context box is left of the box that asks for it for the drawn policy of 21x); a Playwright check that the diagram's first column holds the types nothing else is required from; screenshots on the website pages that show the diagram in Phase 22.
 
+### Phase 21ao. Review finding 39: creating a record through MCP says what governance expects of it (R39)
+
+- **Finding (Decided by: User, 2026-12-29):** check whether the create tools remind the caller to create links and the rest that the governance rules ask for; without it, a person adding records with an AI has to set up the traceability in a second round.
+- **Today (read from the code): there is no reminder.**
+  - `create_record`, `create_requirement` and the other create tools return the new record only. Neither their descriptions nor the server's instructions mention links or rules.
+  - `describe_record_type` gives fields, not expected links, and takes no project, so it cannot. `get_project_configuration` has sections for the profiles and the approval, review and baseline policies, and none for the traceability rules.
+  - An AI can find out only if it already knows to ask: `list_traceability_rules` (every rule of the project) or `get_traceability_status` (every record of a type, with a count of unmet rules but not which links are missing). The route that answers for one record, `GET .../traceability/status/{type}/{record_id}`, serves the record page's Traceability card and has no MCP tool.
+  - The first firm signal is a refusal: a 409 at a status move, an approval or a baseline, and only where a Blocking rule is enforced there. Note and Warning rules never surface.
+- **Why:** the AI has the context for the links (the source document, the Pain Point under discussion) while it creates the record, and that context is gone in a later session. **Risk addressed:** records that look complete and are orphans, found at a baseline. **Expected outcome:** an AI given "add these requirements" links each one in the same session, or reports which links it could not make and why.
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. **One read, before and after a create:** a core tool `get_record_expectations` (`project_id`, `record_type`, optional `record_id`). Without a record: the links and fields the type is expected to carry in this project. With one: only what is still missing. Each entry has the source (rule or policy), the level (Blocking, Warning, Note), when it is enforced, the record types and sub-types that satisfy it, any alternatives (a rule can be an and/or tree) and, for a link, the `link_type_id` and `direction` that `create_artefact_link` takes. It covers requirements too, which `describe_record_type` does not.
+  2. **The create answer carries it:** after a successful create or copy, the MCP server adds `outstanding` to the result: the unmet entries for the new record, limited in number, with a pointer to the tool for the rest. It is omitted when nothing is outstanding or Traceability & Governance is off. `create_artefact_link` returns the same for the record it was called from, so the list shortens as links are made.
+  3. **A generic extension point:** core cannot import the module, so `ModuleDefinition` gains a provider of expectations. Traceability registers its rules and the baseline policy's required fields; another module can add its own. One core route merges them and applies the caller's `view` permission.
+  4. **A reminder, never a refusal:** the create has succeeded, and a failure to read the expectations never turns it into an error. It is a separate read after the create, so the create's write ceiling does not change.
+  5. **The guidance forbids invented links.** The skill, the server instructions and the text of `outstanding` say: link only to a record that truly relates, confirm it with the person as today, and report the gap when none exists. A link made only to satisfy a rule is worse than a visible gap, because it makes coverage read as complete.
+  6. **A record and its links in one call:** `create_record` and `create_requirement` accept optional `links` (each the `link_type_id`, `direction`, `other_type`, `other_id` and optional `other_project_id` of `create_artefact_link`). One backend transaction stores the record and every link, or nothing; a refused link names which one and why. Each link passes the same permission, restriction, nesting and maximum checks as a link made on its own and records its own audit event. The mechanism is generic for every record type, with no per-type code, and `outstanding` is worked out after the links are stored.
+- **Decisions:** (1) `outstanding` includes Blocking, Warning and Note rules, each with its level, Blocking first (**Decided by: User**, 2026-12-29); (2) the create tools accept `links`, as point 6 (**Decided by: User**, 2026-12-29).
+- **Open question:** whether the screens show the same after a create (the record page already has the Traceability card; recommended: no change here).
+- **Verification to run:** backend tests of the provider and route (each level, an and/or rule, a sub-type, a rule with a status condition, an approved exception, a rule that cannot be evaluated, module off, a caller who may not view the type, another organisation's project); MCP server tests that `outstanding` appears, is limited, is omitted when empty and never fails a create; statement counts for the route; a create with `links` (all stored, one refused link stores nothing, no link permission, a link to another organisation's record, a cross-project link, the audit events, the write ceiling with and without links); the tool count against the presets' limit; the skill and references regenerated. The use by an AI is proved in Phase 21ap.
+
+### Phase 21ap. Review finding 40: second MCP verification with a fresh AI session (R40)
+
+- **Finding (Decided by: User, 2026-12-29):** another MCP review is needed in general, since a lot of work has been done since the last one.
+- **Today:** Phase 20 ran on 2026-12-24. Since then the rule tools gained `refuse_move`, `refuse_move_states` and target `conditions`; the configuration requirement tools gained the kind `type` and `rule_demands`; policies gained the general row `*`; and the reads of what projects may define changed shape. None has been exercised by an AI. The routes behind other tools also changed (action types, change requests, custom reports, report packs, requirements, stale policy), where a tool can break without its own file changing. Phase 21ao adds more.
+- **Why:** tool tests pass while a client rejects a tool or an AI cannot work out how to call it (project rule). Expected outcome: every tool family is known to work for an AI on the code that will be released, not on the code of 2026-12-24.
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. **Compare first:** list every tool whose schema, description or backend route changed since commit `91ccc0c9`, and every route added since then that a person can use and MCP cannot, each with a verdict (add a tool, or a reason not to).
+  2. **Changed tools:** each one exercised, with the policy of Phase 21x as the main case ("an Open Question cannot be completed until a Decision resolves it").
+  3. **Every other family:** at least one plain-language task each (records, parts, settings, vocabularies, reports, requirements, change requests, actions, stages, links, access), and each preset listed within its limit.
+  4. **The Phase 21ao case, without a hint:** "add these five requirements from this text" in the demo project that has the Phase 21x policy. The task does not mention links or rules. It passes when the session links what can be linked, reports what cannot, and invents nothing; one of the five has no suitable record to link to, to test the last point. The same task is run on the build before 21ao for comparison.
+- **Method:** as Phase 20: a throwaway database with the demo data, a temporary token revoked afterwards, a fresh session with no repository context; each failure is fixed and the run repeated; the result per tool (tool, task, result) and the tool and token counts are recorded in `docs/decisions.md`.
+- **Order:** after every other lettered phase of this review and before Phase 22, so the documentation describes verified tools and Phase 23 reviews the final set. The query engine plan verifies its own tools.
+- **Open question:** whether the general pass (point 3) covers one task per family or every tool (recommended: one per family, and every changed tool; the full set was about 276 tools on 2026-12-24).
+
+### Phase 21aq. Review finding 41: Risk "Impacts" and Stakeholder "Uses" cannot link to an architecture element (R41)
+
+- **Finding:** found by the Agent on 2026-12-29 while reviewing the Module 6 plan; recorded here at the User's instruction (**Decided by: User**).
+- **Today:** the Risk module's `Impacts` seed (`risk_management/module.py`) and the Stakeholders module's `uses_design_element` kind (`stakeholders/relationships.py`) name the target type `system_element`, a name reserved before System Architecture was built. That module registers `architecture_element`, so no record has the reserved type and both links are unavailable for elements. `main` has both, so the defect is released. Found by reading the code; not yet reproduced on a running stack.
+- **Why:** a person cannot record which part of the system a risk affects or a stakeholder uses. Risk addressed: a link type naming a type that does not exist fails silently. Expected outcome: both links can be made to an element where System Architecture is enabled, and an unknown name fails a test.
+- **Proposed change (Decided by: Agent, to confirm with the User):**
+  1. Both declarations name `architecture_element`. `design` stays reserved for Module 6.
+  2. A migration replaces `system_element` in the stored allowed types: `ensure_org_link_type` returns an existing link type untouched, so correcting the seeds alone changes only organisations that have not created these types yet. Project-level copies and any other setting that stores the name are checked in the same step.
+  3. A project or organisation bundle written earlier may carry the old name; the import reads it as `architecture_element`.
+  4. A registry test fails for a link type seed or relationship kind that names a type no module registers, except a short stated list of reserved types (`design`).
+  5. The Stakeholders relationship panel offers an element as a target, and the "reserved" wording for System Element is removed from the Stakeholders and Risk pages of the docs website.
+- **Verification to run:** create each link through the API and the Links panel, from both ends; System Architecture off (not offered, no error); an element owned by the organisation, read with and without access; migration up and down with a stored link type; import of a bundle with the old name; the existing assertions on `system_element` in `test_relationship_api.py` updated; Playwright for one link of each kind.
+- **Order:** any time before 21ap, which then covers these links through MCP.
+
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 
 - **Why:** documentation describes the behaviour after [R], so it is written once.
 - **From Phases 21z and 21aa:** the text is written (exports, limits, sizing, architecture). Remaining: a screenshot of Recent exports and of the Limits dialog, and the measured effect of a limit on the sizing page.
-- **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools gained fields after the Phase 20 check (`refuse_move`, `refuse_move_states`, a requirement of kind `type`, `rule_demands`, and from Phase 21v a target's `conditions` and the options' `target_conditions`) and are exercised again with a fresh AI session.
+- **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools that gained fields after Phase 20 are exercised in Phase 21ap, before this phase describes them.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 
 ### Phase 23. Security review

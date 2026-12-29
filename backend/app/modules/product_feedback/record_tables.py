@@ -53,6 +53,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.services import tags as tag_service
 from app.services.external_references import EXTERNAL_SYSTEMS, check_web_url
@@ -111,6 +112,8 @@ class _Prepared:
         ctx = load_rating_context(db, organization_id, project_id)
         self.levels: dict[uuid.UUID, dict[str, uuid.UUID]] = {}
         self.scores = {}
+        self.model_scores: dict[uuid.UUID, Mapping[str, Any]] = {}
+        self.pain_points = {rid: len(links.pain_point_ids) for rid, links in extras.links.items()}
         self.requesters: dict[uuid.UUID, int] = {}
         self.weighted_demand: dict[uuid.UUID, float] = {}
         for rid, version in self.versions.items():
@@ -118,7 +121,8 @@ class _Prepared:
             self.requesters[rid] = demand.get(rid, EMPTY_DEMAND).count
             self.weighted_demand[rid] = weighted
             self.levels[rid] = {**derived_levels(ctx, stored[version.id], weighted), **stored[version.id]}
-            self.scores[rid] = score_levels(ctx, stored[version.id], weighted)[ctx.model.key]
+            self.model_scores[rid] = score_levels(ctx, stored[version.id], weighted)
+            self.scores[rid] = self.model_scores[rid][ctx.model.key]
 
 
 def _channel_mix(db: Session, records: list[Any], demand: dict[uuid.UUID, Any]) -> dict[uuid.UUID, str]:
@@ -396,8 +400,24 @@ def _find_organization(db: Session, organization: Organization, code: str) -> En
     ))
 
 
+def _score_values(request: SortRequest) -> dict[uuid.UUID, float]:
+    """Each request's normalised score under the first scoring model the page shows, the default one when it names none."""
+    prepared: _Prepared = request.prepared
+    shown = parse_model_keys(request.filters.many("scoring_model"))
+    values: dict[uuid.UUID, float] = {}
+    for request_id, default in prepared.scores.items():
+        score = prepared.model_scores[request_id].get(shown[0]) if shown else default
+        if score is not None:
+            values[request_id] = float(score.normalised)
+    return values
+
+
 REQUEST_TABLE = RecordTableProvider(
     label="Enhancement requests",
+    sort_keys={
+        "demand": lambda t, r: t.weighted_demand.get(r.id, 0.0), "pain_points": lambda t, r: t.pain_points.get(r.id, 0),
+    },
+    sort_lookups={"score": _score_values},
     columns=_columns,
     list_records=_list_project,
     find=_find_project,

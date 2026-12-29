@@ -14,7 +14,8 @@
  * before they reach this table). Below 720px the rows stack as cards and each cell after the first is captioned with its
  * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
  * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
- * one width on every row. A Code column (keyed `code`, `unique_code` or `record_code`) keeps each code on one line. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
+ * one width on every row. On a list page (`ListPageLayout`) the name column (`NAME_COLUMN_KEYS`) never goes under a readable
+ * width, and a calendar date stays on one line. A Code column (keyed `code`, `unique_code` or `record_code`) keeps each code on one line. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
  * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
  * stacked and the header is hidden. `rowDetails` opens a panel in a row of its own directly under a record's row, starting
@@ -31,7 +32,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { usePagePlacementsByType } from "../hooks/usePagePlacements";
 import { usePageReferencesByType } from "../hooks/usePageReferences";
 
-import { CODE_COLUMN_KEYS } from "./columnKeys";
+import { CODE_COLUMN_KEYS, NAME_COLUMN_KEYS } from "./columnKeys";
 import { placementIdsByType } from "./placementIds";
 import { directoryLines, type LineCell } from "./directoryLines";
 import { FieldHelp } from "./FieldHelp";
@@ -96,12 +97,16 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
     outer ? "directory-table-outer" : "", outer && column.alignTop ? "directory-table-outer--top" : "",
     column.minWidth ? "directory-table-floor" : "", column.hideBelow && !column.tier ? "directory-table-wide" : "",
     column.fixedWidth ? "directory-table-fixed" : "", CODE_COLUMN_KEYS.has(column.key) ? "directory-table-code" : "",
+    NAME_COLUMN_KEYS.has(column.key) && !column.tier ? "directory-table-name" : "",
   ].filter(Boolean).join(" ");
   const style: Record<string, string> = {};
-  if (column.minWidth) style.minWidth = column.minWidth;
+  if (column.minWidth) style["--column-floor"] = column.minWidth;
   if (column.fixedWidth) style["--column-width"] = column.fixedWidth;
   return { className: classes || undefined, style: Object.keys(style).length > 0 ? (style as CSSProperties) : undefined };
 }
+
+/** A cell that is a calendar date and nothing else; its hyphens are otherwise places to break the line. */
+const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The properties of a {@link DirectoryTable}, which `RecordTileView` takes too. */
 export interface DirectoryTableProps<Row> {
@@ -147,6 +152,8 @@ export interface DirectoryTableProps<Row> {
     rowId: (row: Row) => string;
     /** Whether the row's record exists on the server; a row that is not stored yet (made in the browser) is not read for. */
     stored?: (row: Row) => boolean;
+    /** Whether to draw the Components column (default true); a list that offers it in its column chooser passes the choice. */
+    showComponents?: boolean;
     api?: RecordPlacementsApi;
     referencesApi?: RecordReferencesApi;
     /** The sort keys of the Components and External references headers, when the list's server orders by them; the
@@ -215,7 +222,9 @@ export function DirectoryTable<Row>({
   groupHeading,
 }: DirectoryTableProps<Row>): JSX.Element {
   const strings = useStrings();
-  const placed = usePagePlacementsByType(placements?.projectId, placementIdsByType(rows, placements), placements?.api);
+  const placed = usePagePlacementsByType(
+    placements?.showComponents === false ? undefined : placements?.projectId, placementIdsByType(rows, placements), placements?.api,
+  );
   const showPlacements = placements !== undefined && rows.some((r) => (placed[placements.rowId(r)] ?? []).length > 0);
   const referenced = usePageReferencesByType(placements?.projectId, placementIdsByType(rows, placements), placements?.referencesApi);
   const showReferences = placements !== undefined && rows.some((r) => (referenced[placements.rowId(r)] ?? []).length > 0);
@@ -264,9 +273,12 @@ export function DirectoryTable<Row>({
   const bodyCell = (row: Row, { column, spans, index, under }: LineCell<Row>) => {
     const content = index === 0 ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref, notOpenableReason: rowNotOpenableReason?.(row) }) : column.render(row);
     const below = under?.render(row);
+    const shared = cellProps(column, isOuter(column));
+    const isDate = typeof content === "string" && PLAIN_DATE.test(content);
     return (
       <td
-        key={column.key} {...cellProps(column, isOuter(column))} rowSpan={spans ? span : undefined}
+        key={column.key} {...shared} className={[shared.className, isDate ? "directory-table-date" : ""].filter(Boolean).join(" ") || undefined}
+        rowSpan={spans ? span : undefined}
         headers={headerId(column)}
         data-label={index > 0 && typeof column.label === "string" ? column.label : undefined}
       >

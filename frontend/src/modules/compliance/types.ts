@@ -423,6 +423,15 @@ export interface ComplianceRequiredActionAssessment {
   updated_at: string;
 }
 
+
+/** An assignment as the project's list returns it, naming its standard and version (an archived one has no status entry). */
+export interface ListedProjectCompliance extends ProjectCompliance {
+  standard_id: string;
+  standard_reference: string;
+  standard_name: string;
+  version_label: string;
+}
+
 export interface ProjectComplianceStatus extends ProjectScopedRow {
   project_compliance_id: string;
   project_id: string;

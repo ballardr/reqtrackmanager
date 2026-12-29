@@ -3,69 +3,49 @@
  *
  * The Compliance module's project-scoped view for a Project Manager or Compliance Officer (requirements doc §21 and the UI
  * parts of §7-§10, §12, §13), the route component mounted at `/projects/:projectId/modules/compliance` (`modules/registry.ts`).
- * Three `Tabs`: "Standards" (every standard assigned to the project, §7, drilling into `ProjectComplianceDetail`), "Evidence"
- * (`EvidencePanel`, project-wide per §13) and "Outstanding" (`OutstandingPanel`, §20/§21). `?tab=evidence|outstanding` opens
- * that tab on arrival (read once; the evidence detail page's Back link uses it).
+ * Three `Tabs`: "Standards" (`ProjectStandardsList`, §7, drilling into `ProjectComplianceDetail`), "Evidence"
+ * (`EvidencePanel`, project-wide per §13) and "Outstanding" (`OutstandingPanel`, §20/§21). The tab is in the
+ * address (`?tab=evidence|outstanding`; the evidence detail page's Back link uses it) beside the tab's own search and filters,
+ * which a change of tab clears. Each tab draws its own `ListPageLayout` from the frame the page gives it.
  * - Assigning a standard to the project is a Compliance Manager action on the *org* router (`router.py::create_project_compliance`),
  *   so the page fetches the project's `organization_id` once and passes it to org-router calls (as `RequirementsPage.tsx` does;
  *   no `ProjectContext` provider exists for it).
  * - Every mutating control always renders; the backend enforces `require_module_role("compliance", "compliance_officer")` and
  *   `_require_manage` and a 403 surfaces as a toast, because no endpoint gives the person's effective roles including module roles.
- * - The Standards tab's Export (§29) calls `GET .../modules/compliance/reports?format=...` through `api.getForBlob` and
+ * - The compliance report (§29) is read from `GET .../modules/compliance/reports?format=...` through `api.getForBlob` and
  *   `downloadBlob`, as `pages/ReportsPage.tsx` does, using the shared `ReportExportButton` (one trigger opening a PDF/CSV `Popover`).
  */
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
-import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { ReportExportButton } from "../../components/ReportExportButton";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
-import { useCurrentNavLabelOverride } from "../../context/NavLabelValue";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
-import { useSortState } from "../../hooks/useTableSort";
-import { sortRows, type SortValue } from "../../utils/sortRows";
+import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { downloadBlob } from "../../utils/download";
 import * as complianceApi from "./api";
+import { AssignStandardModal } from "./AssignStandardModal";
 import { EvidencePanel } from "./EvidencePanel";
 import { OutstandingPanel } from "./OutstandingPanel";
 import { ProjectComplianceDetail } from "./ProjectComplianceDetail";
-import { complianceRiskLabel, type ProjectCompliance, type ProjectComplianceStatus } from "./types";
-import { useInitialSearchParams, oneOf } from "../../hooks/useInitialSearchParams";
-import { useLoadOnChange } from "../../hooks/useLoadOnChange";
-import { useOptionalColumns } from "../../hooks/useOptionalColumns";
-import { AssignStandardModal } from "./AssignStandardModal";
+import type { ProjectComplianceFrame } from "./projectPageFrame";
+import { ProjectStandardsList } from "./ProjectStandardsList";
+import type { AssignmentRow } from "./standardFilters";
+import type { ListedProjectCompliance, ProjectCompliance, ProjectComplianceStatus } from "./types";
 
 const COMPLIANCE_TABS = ["standards", "evidence", "outstanding"] as const;
 type ComplianceTabKey = (typeof COMPLIANCE_TABS)[number];
 
-/** One row of the Standards tab's directory: a `ProjectCompliance` assignment decorated with its computed §20 status when
- * active (`GET .../status` returns active assignments only). */
-interface AssignmentRow {
-  assignment: ProjectCompliance;
-  status: ProjectComplianceStatus | null;
-}
-
-/** Sortable value of each sortable column of the standards table. */
-const ASSIGNMENT_SORT_VALUES: Record<string, (row: AssignmentRow) => SortValue> = {
-  standard: (row) => (row.status ? `${row.status.standard_reference} ${row.status.standard_name}` : null),
-  version: (row) => row.status?.version_label ?? null,
-  compliance: (row) => (row.assignment.is_archived || !row.status ? null : row.status.compliance_percentage),
-  outstanding: (row) => (row.status ? complianceRiskLabel(row.status) : null),
-  target_date: (row) => row.assignment.target_compliance_date ?? null,
-};
-
 export function ProjectCompliancePage() {
-  const navName = useCurrentNavLabelOverride();
   const { projectId } = useParams<{ projectId: string }>();
   const { showToast } = useToast();
-  const initialParams = useInitialSearchParams();
-  const [tab, setTab] = useState<ComplianceTabKey>(() => oneOf(initialParams.get("tab"), COMPLIANCE_TABS) || "standards");
+  const [params, setParams] = useSearchParams();
+  const tab = COMPLIANCE_TABS.find((key) => key === params.get("tab")) ?? "standards";
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
-  const [assignments, setAssignments] = useState<ProjectCompliance[] | null>(null);
+  const [assignments, setAssignments] = useState<ListedProjectCompliance[] | null>(null);
   const [statuses, setStatuses] = useState<ProjectComplianceStatus[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ProjectCompliance | null>(null);
@@ -108,31 +88,6 @@ export function ProjectCompliancePage() {
     void reload();
   }, [projectId]);
 
-  const sorting = useSortState();
-  const columns: DirectoryColumn<AssignmentRow>[] = [
-    {
-      key: "standard", label: "Standard", sortable: true,
-      render: (row) => (row.status ? `${row.status.standard_reference} — ${row.status.standard_name}` : "—"),
-    },
-    { key: "version", label: "Version", sortable: true, optional: true, render: (row) => row.status?.version_label ?? "—" },
-    {
-      key: "compliance", label: "Compliance", sortable: true,
-      render: (row) =>
-        row.assignment.is_archived
-          ? "Archived"
-          : row.status
-            ? `${row.status.compliance_percentage.toFixed(1)}% (${row.status.applicable_count} applicable)`
-            : "—",
-    },
-    {
-      key: "outstanding", label: "Non-compliant", sortable: true, optional: true,
-      render: (row) => (row.status ? complianceRiskLabel(row.status) : "—"),
-    },
-    { key: "target_date", label: "Target date", sortable: true, optional: true, render: (row) => row.assignment.target_compliance_date ?? "—" },
-  ];
-
-  const shown = useOptionalColumns("compliance_standards_by_project", columns, { empty: assignments?.length === 0 });
-
   if (!projectId) return null;
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (assignments === null || project === null) return <Spinner />;
@@ -166,50 +121,33 @@ export function ProjectCompliancePage() {
     status: statuses.find((s) => s.project_compliance_id === assignment.id) ?? null,
   }));
 
-  return (
-    <div className="stack">
-      <h1 style={{ margin: 0 }}>{navName ?? "Compliance"}</h1>
+  const frame: ProjectComplianceFrame = {
+    title: "Compliance",
+    tabs: (
       <Tabs<ComplianceTabKey>
         idPrefix="project-compliance"
         active={tab}
-        onChange={setTab}
+        // The filters in the address belong to the tab being left.
+        onChange={(next) => setParams(next === "standards" ? {} : { tab: next }, { replace: true })}
         tabs={[
           { key: "standards", label: "Standards" },
           { key: "evidence", label: "Evidence" },
           { key: "outstanding", label: "Outstanding" },
         ]}
       />
+    ),
+    contentProps: tabPanelProps("project-compliance", tab),
+  };
+
+  return (
+    <div className="stack">
       {tab === "standards" && (
-        <div className="stack" {...tabPanelProps("project-compliance", "standards")}>
-          <div className="row" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
-            <button className="btn btn-primary" onClick={() => setAssigning(true)}>
-              Assign standard
-            </button>
-            <ReportExportButton onDownload={downloadReport} kinds={complianceApi.COMPLIANCE_REPORT_KINDS} />
-            {shown.chooser}
-          </div>
-          <DirectoryTable
-            ariaLabel="Compliance standards assigned to this project"
-            columns={shown.columns}
-            rows={sortRows(rows, sorting.sort, ASSIGNMENT_SORT_VALUES)}
-            sort={sorting.sort}
-            onSort={sorting.onSort}
-            rowKey={(row) => row.assignment.id}
-            onRowClick={(row) => setSelected(row.assignment)}
-            emptyState={<p className="text-muted">No compliance standards assigned to this project yet.</p>}
-          />
-        </div>
+        <ProjectStandardsList
+          frame={frame} rows={rows} onOpen={setSelected} onAssign={() => setAssigning(true)} onDownload={downloadReport}
+        />
       )}
-      {tab === "evidence" && (
-        <div {...tabPanelProps("project-compliance", "evidence")}>
-          <EvidencePanel projectId={projectId} />
-        </div>
-      )}
-      {tab === "outstanding" && (
-        <div {...tabPanelProps("project-compliance", "outstanding")}>
-          <OutstandingPanel projectId={projectId} orgId={project.organization_id} />
-        </div>
-      )}
+      {tab === "evidence" && <EvidencePanel projectId={projectId} frame={frame} />}
+      {tab === "outstanding" && <OutstandingPanel projectId={projectId} orgId={project.organization_id} frame={frame} />}
 
       {assigning && (
         <AssignStandardModal

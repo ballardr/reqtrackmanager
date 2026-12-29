@@ -10,6 +10,7 @@
 export const RISK_HELP = {
   riskInherent: "The rating before any treatment: how likely the risk is and how serious the consequences would be with no controls in place.",
   riskResidual: "The rating that remains once the effective treatments are taken into account.",
+  riskRating: "The inherent rating followed by the residual rating. The column sorts by the residual rating, or by the inherent rating where no residual rating is set.",
   riskTreatmentSummary: "Whether at least one effective treatment is recorded against this risk.",
   riskTreatmentStrategy: "How the risk will be handled: mitigate reduces it, transfer shifts it to another party, avoid removes its cause, accept lives with it.",
   riskType: "The category of risk, chosen from the types defined for the project. It groups risks in lists and reports.",

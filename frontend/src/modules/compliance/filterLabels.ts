@@ -12,4 +12,5 @@ export const COMPLIANCE_FILTER_LABEL = {
   standard: "Standard",
   standardVersion: "Standard version",
   subSection: "Sub-section",
+  outstandingSearch: "Search by requirement or standard…",
 } as const;

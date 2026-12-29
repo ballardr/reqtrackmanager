@@ -57,6 +57,7 @@ import { Tooltip } from "../../components/Tooltip";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
+import { addSortParams } from "../../hooks/useListSort";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
 import { BlueprintView } from "./BlueprintView";
@@ -226,7 +227,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     return asset;
   };
   const handler = content.steps.find((s) => s.id === workflow.default_failure_step_id);
-  const stepFilters = new URLSearchParams({ workflow_id: workflow.id }).toString();
   const from = params.get("from");
   const caller = content.used_by.callers.find((c) => c.workflow_id === from);
   const publishable = own && capabilities.publish_workflows && projectId !== undefined;
@@ -483,11 +483,11 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           <WorkflowOutline
             content={content} scope={scope} projectId={projectId} editing={editing} context={`of ${code(workflow.unique_code)}`}
             highlightStepId={openStep ?? lastStep} openStepId={openStep} onOpenStep={showStep}
-            menu={(
+            menu={(sort) => (
               <ListActionsMenu>
                 <ListActions
                   {...(scope.kind === "project" ? { projectId: scope.projectId } : { organizationId: scope.organizationId })}
-                  recordType="workflow_step" filters={stepFilters} onImported={reload}
+                  recordType="workflow_step" filters={addSortParams(new URLSearchParams({ workflow_id: workflow.id }), sort).toString()} onImported={reload}
                 />
               </ListActionsMenu>
             )}

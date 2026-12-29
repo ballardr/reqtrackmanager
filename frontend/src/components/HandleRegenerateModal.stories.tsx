@@ -3,6 +3,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { freshArgs } from "../testing/freshArgs";
 import { buildHandlesApi, HANDLE_ORG_ID } from "../testing/handleFixtures";
+import { expectSearchNarrows } from "../testing/listSearch";
 import { HandleRegenerateModal } from "./HandleRegenerateModal";
 
 const fakes = freshArgs({ api: () => buildHandlesApi() });
@@ -56,5 +57,24 @@ export const NothingToChange: Story = {
     const dialog = await dialogOf();
     await expect(await dialog.findByText("No handle would change.")).toBeInTheDocument();
     await expect(dialog.getByRole("button", { name: "Regenerate" })).toBeDisabled();
+  },
+};
+
+const MANY_PEOPLE = Array.from({ length: 14 }, (_, index) => ({
+  user_id: `u-${index + 1}`, display_name: `Person ${index + 1}`, current: `person${index + 1}`, proposed: `p.${index + 1}`, manual: false,
+}));
+
+/** A search narrows what is shown and not who is chosen: a checked person outside the search is still regenerated. */
+export const SearchKeepsTheChosenPeople: Story = {
+  beforeEach: ({ args }) => {
+    args.api = buildHandlesApi({ previewRegeneration: async () => MANY_PEOPLE });
+  },
+  play: async ({ args }) => {
+    const dialog = await within(document.body).findByRole("dialog");
+    await expectSearchNarrows(dialog, "Search by person or handle", /./, "person 14", ["Person 14"]);
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "Regenerate the handle of Person 14" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Regenerate" }));
+    const others = MANY_PEOPLE.slice(0, -1).map((person) => person.user_id);
+    await waitFor(() => expect(args.api!.regenerate).toHaveBeenCalledWith(HANDLE_ORG_ID, others));
   },
 };

@@ -99,6 +99,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
 )
 from app.services import tags as tag_service
 from app.services.ended_filter import live_flat
@@ -475,7 +476,21 @@ def _find_org_element(db: Session, organization: Organization, code: str) -> Arc
     ))
 
 
+def _connection_count_values(request: SortRequest) -> dict[uuid.UUID, int]:
+    """Each element's number of connections as its list shows it, zero when it has none."""
+    viewer = request.owner.id if isinstance(request.owner, Project) else None
+    counts = records.element_connection_counts(request.db, request.records, viewer_project_id=viewer)
+    return {element.id: counts.get(element.id, 0) for element in request.records}
+
+
+def _one_value(_prepared: Any, _record: Any) -> None:
+    """The sort reader of a list column that holds the same value for every record of the type (the Type of a merged
+    Diagrams list), so the records keep the order of their codes."""
+    return None
+
+
 ELEMENT_TABLE = RecordTableProvider(
+    sort_lookups={"connections": _connection_count_values},
     title_column="name",
     label="Elements",
     columns=_element_columns,
@@ -715,6 +730,9 @@ NOT_IMPORTABLE: dict[str, str] = {
 }
 
 DIAGRAM_TABLE = RecordTableProvider(
+    sort_keys={
+        "type": _one_value, "boxes": lambda t, r: t.counts[r.id].placement_count, "toggles": lambda t, r: t.counts[r.id].toggle_count,
+    },
     title_column="name",
     label="Diagrams",
     columns=_diagram_columns,
@@ -875,6 +893,8 @@ NOT_IMPORTABLE.update({
 })
 
 STATE_MACHINE_TABLE = RecordTableProvider(
+    sort_keys={"type": _one_value, "toggles": _one_value, "boxes": lambda t, r: t.outs[r.id].state_count},
+    sort_aliases={"scope": "element"},
     title_column="name",
     label="State machine diagrams",
     columns=_machine_columns,

@@ -48,6 +48,7 @@ import { t } from "../../i18n/strings";
 import { useUrlChoice, useUrlText } from "../../hooks/useUrlFilter";
 import type { ComplianceStatusFrame } from "./StandardsTabs";
 import { COMPLIANCE_FILTER_LABEL } from "./filterLabels";
+import { matchesOutstandingSearch } from "./outstandingSearch";
 import { markdownPlainText } from "../../utils/markdownPlain";
 
 type Category = "" | "non_compliant" | "pending" | "actions" | "evidence" | "reviews";
@@ -74,6 +75,7 @@ export function OrgComplianceOutstandingPanel({ frame }: { frame: ComplianceStat
   // summary widget's tiles open it already narrowed (`?category=evidence&validity=expired`).
   const [category, setCategory] = useUrlChoice<Exclude<Category, "">>("category", CATEGORIES);
   const [evidenceValidity, setEvidenceValidity] = useUrlChoice<Exclude<EvidenceValidityFilter, "">>("validity", EVIDENCE_VALIDITY_FILTERS);
+  const [search, setSearch] = useUrlText("q");
   const [projectFilter, setProjectFilter] = useUrlText("project");
   const [standardFilter, setStandardFilter] = useUrlText("standard");
   const [versionFilter, setVersionFilter] = useUrlText("version");
@@ -227,18 +229,23 @@ export function OrgComplianceOutstandingPanel({ frame }: { frame: ComplianceStat
 
   const filteredNonCompliant = nonCompliant.filter(
     (row) => matchesProject(row.project_id) && matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+      && matchesOutstandingSearch(search, row)
   );
   const filteredPending = pending.filter(
     (row) => matchesProject(row.project_id) && matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+      && matchesOutstandingSearch(search, row)
   );
   const filteredActions = outstandingActions.filter(
     (row) => matchesProject(row.project_id) && matchesStandardVersion(row.standard_id, row.standard_version_id) && matchesSubSection(row.requirement_id)
+      && matchesOutstandingSearch(search, row)
   );
   const filteredReviewsDue = reviewsDue.filter(
     (row) => matchesProject(row.project_id) && matchesStandardVersion(row.review.standard_id, row.review.standard_version_id)
+      && matchesOutstandingSearch(search, row, row.review)
   );
   const filteredEvidence = expiringEvidence.filter(
     (e) => matchesProject(e.project_id) && (!evidenceValidity || e.validity_state === evidenceValidity)
+      && matchesOutstandingSearch(search, e)
   );
   const evidenceHeading =
     evidenceValidity === "expired"
@@ -248,7 +255,10 @@ export function OrgComplianceOutstandingPanel({ frame }: { frame: ComplianceStat
         : "Evidence expired or expiring";
 
   const filter = (
-    <FilterPanel sectionKey="orgCompliance.outstanding">
+    <FilterPanel
+      sectionKey="orgCompliance.outstanding" search={search} onSearchChange={setSearch}
+      searchPlaceholder={COMPLIANCE_FILTER_LABEL.outstandingSearch} searchAriaLabel="Search outstanding items"
+    >
       {frame.orgFilter}
 
         <FilterSelect

@@ -54,6 +54,7 @@ from app.modules.registry import (
     RecordFilters,
     RecordImportContext,
     RecordTableProvider,
+    SortRequest,
     artefact_type_enabled_for_project,
     artefact_type_module,
     get_not_importable_types,
@@ -502,19 +503,21 @@ def _qualified(
 
 
 def sort_value_reader(
-    provider: RecordTableProvider, columns: Sequence[RecordColumn], key: str | None,
+    provider: RecordTableProvider, columns: Sequence[RecordColumn], key: str | None, request: SortRequest | None = None,
 ) -> Callable[[Any, Any], Any] | None:
     """How to read the value a list is ordered by for `key`, or `None` when the list does not offer that key.
 
-    The type's own `sort_keys` win; otherwise `code` is the record's code, `created` and `modified` its `created_at` and
-    `updated_at`, `title` the provider's title column, and any other key a column of the table by its cell text (a
-    status by the label a person sees). A column the personal-data policy left out of `columns` cannot be sorted by,
-    so the order never reveals what the file omits.
+    The type's own `sort_keys` win, then its `sort_lookups`; otherwise `code` is the record's code, `created` and
+    `modified` its `created_at` and `updated_at`, `title` the provider's title column, and any other key a column of the
+    table (named through `sort_aliases` when the screen calls it something else) by its cell text (a status by the label
+    a person sees, a number by its value). A column the personal-data policy left out of `columns` cannot be sorted by, so the order never
+    reveals what the file omits.
 
     Args:
         provider: The type's table.
         columns: The columns the caller may read.
         key: The requested key (canonical; see `services.list_sort.canonical_key`).
+        request: What a `sort_lookups` entry reads from; without it those keys are not offered.
 
     Returns:
         `(prepared, record) -> text, number or None`.
@@ -523,37 +526,49 @@ def sort_value_reader(
         return None
     if key in provider.sort_keys:
         return provider.sort_keys[key]
+    if key in provider.sort_lookups and request is not None:
+        values = provider.sort_lookups[key](request)
+        return lambda _prepared, record: values.get(provider.id_of(record))
     if key == CODE_KEY:
         return lambda _prepared, record: provider.code_of(record)
     if key == CREATED_KEY:
         return lambda _prepared, record: instant(getattr(record, "created_at", None))
     if key == MODIFIED_KEY:
         return lambda _prepared, record: instant(getattr(record, "updated_at", None))
-    column_key = provider.title_column if key == TITLE_KEY else key
+    column_key = provider.title_column if key == TITLE_KEY else provider.sort_aliases.get(key, key)
     column = next((c for c in columns if c.key == column_key), None)
-    return (lambda prepared, record: column.get(prepared, record)) if column is not None else None
+    if column is None:
+        return None
+    if column.kind == "number":
+        return lambda prepared, record: number_of(column.get(prepared, record))
+    return lambda prepared, record: column.get(prepared, record)
+
+
+def number_of(cell: str) -> float | None:
+    """A number cell's value (`None` for a blank one), so 7.5 orders after 7.25, which its text does not."""
+    return float(cell) if cell else None
 
 
 def sorted_records(
-    provider: RecordTableProvider, columns: Sequence[RecordColumn], prepared: Any, records: list[Any], sort: ListSort | None,
+    provider: RecordTableProvider, columns: Sequence[RecordColumn], sort: ListSort | None, request: SortRequest,
 ) -> list[Any]:
-    """`records` in the order the list was asked for: the requested key, or **code ascending** when none is requested or
-    the type does not offer the key. A missing value sorts last ascending; equal values read by code, then record id.
+    """The request's records in the order the list was asked for: the requested key, or **code ascending** when none is
+    requested or the type does not offer the key. A missing value sorts last ascending; equal values read by code, then
+    record id.
 
     Args:
         provider: The type's table.
         columns: The columns the caller may read.
-        prepared: The provider's `prepare` result handed to every column's `get`.
-        records: The rows, in any order.
         sort: The requested sort, or `None`.
+        request: The records, in any order, with what their values are read from.
     """
-    reader = sort_value_reader(provider, columns, sort.key if sort else None)
+    reader = sort_value_reader(provider, columns, sort.key if sort else None, request)
     descending = bool(sort and sort.descending and reader is not None)
     if reader is None:
-        reader = sort_value_reader(provider, columns, CODE_KEY)
+        reader = sort_value_reader(provider, columns, CODE_KEY, request)
     assert reader is not None
     return order_records(
-        records, lambda record: reader(prepared, record), descending=descending, id_of=provider.id_of,
+        request.records, lambda record: reader(request.prepared, record), descending=descending, id_of=provider.id_of,
         tie_of=lambda record: natural_key(provider.code_of(record)),
     )
 
@@ -611,13 +626,14 @@ def build_table(
     prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
     if contributed:
         columns += record_extensions.table_columns(db, project, artefact_type, records, provider.id_of, user.id)
-    records = sorted_records(provider, columns, prepared, records, sort)
+    # The shared cells load together once their records are registered, so this comes before a sort that reads them.
     if shared:
         shared[1].expect(provider.id_of(record) for record in records)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
     if review_shared:
         review_shared[1].expect(provider.id_of(record) for record in records)
+    records = sorted_records(provider, columns, sort, SortRequest(db, project, records, prepared, filters))
     owners: dict[uuid.UUID, Project] = {project.id: project}
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     if project_scope.widened:
@@ -715,11 +731,11 @@ def build_org_table(
     )
     records = tier.list_records(db, user, organization, filters)
     prepared = tier.prepare(db, organization, records) if tier.prepare is not None else None
-    records = sorted_records(provider, columns, prepared, records, sort)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
     if review_shared:
         review_shared[1].expect(provider.id_of(record) for record in records)
+    records = sorted_records(provider, columns, sort, SortRequest(db, organization, records, prepared, filters))
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     rows = [
         [display_code(provider.code_of(record), organization.code, organization_owned=True), *(c.get(prepared, record) for c in columns)]

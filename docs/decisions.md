@@ -28761,3 +28761,59 @@ Reviewed against the access control policy. No permission check of the backend c
 - **Passed:** 1,385 affected backend tests (1 skipped), including the scaling and write-ceiling tests; all 7,415 Storybook tests; the type checks, linters and repository checks; the documentation site build; migration 0258 on a new database.
 - **Browser tests:** 194 spec files that use the changed pages, on a temporary stack: 567 of 570 passed. The other three passed after a correction: two could not reach the mail catcher from the temporary stack, and one waited for a request the page no longer sends. The specs written or changed for these phases pass.
 - **Not run:** the rest of the backend and browser suites, which belong to the final phase of the plan, and the performance scenarios.
+
+## Platform review, December 2026 (second review): Phases 21ag, 21ah and 21ai, filters on the project Compliance page, readable names in lists and a States tab (2026-12-29)
+
+### Phase 21ag: search and filters
+
+- **User.** The project Compliance page is searched and filtered like other lists.
+- **Agent.**
+  - Standards has a search, **Compliance**, **Standard version**, **Target date**, **Show archived** and a sort. **Outstanding** gained a search. All are kept in the address. The filters work on the rows already loaded, so there is no new endpoint.
+  - **Risk** and **Applicability** were proposed as filters of Standards and left out: each is a property of a requirement within a standard, not of the assignment, so it would filter by nothing the list shows.
+  - The report exported from Standards covers the project, and from Outstanding the standard, version and section chosen. Neither is limited by the search text, because the report states the filters it was made with and search text is never placed in a logged address.
+  - The other tables that grow with data gained a search. A table over a fixed or short set states its reason beside it (`filter-not-needed`), and `scripts/check_admin_sections.py` fails a table with neither.
+- **Defect found by the audit: an export could ignore the sort on screen.** For 14 record types and the outline of a workflow, some columns a list sorts by were unknown to the export, which then used code order without saying so. A type now declares those sorts beside its columns (`sort_aliases`, `sort_lookups`; `docs/modules.md`), a lookup runs once and only for the sort asked for, and a column the export policy withholds cannot be sorted by either. `backend/tests/test_list_sort.py` compares what each screen offers with what its export accepts, and `backend/tests/test_perf_dataset.py` checks that a sort runs a fixed number of statements.
+- **Defect found by a story:** a search of Stakeholder groups could lose the parent of a matching group. Parents are now matched by identifier.
+
+### Phase 21ah: names stay readable
+
+- **User.** On every record list page the name is at least 16rem wide, after which the table scrolls sideways. Tables in panels and dialogs are not affected. On Risks, **Inherent** and **Residual** stay as two default columns; a combined **Rating** column is optional and off by default.
+- **Agent.**
+  - Only the name stays in view while scrolling, not the code and the name as proposed: two fixed columns would take most of a phone's width.
+  - **Components** is off by default on Risks, and **Requester** on Exceptions. Enhancement requests already hid its secondary columns, so its defaults are unchanged.
+  - Stories measure the width and height of a long name on seven lists at the content width of a 1440px window.
+
+### Phase 21ai: a States tab
+
+- **User.** The tabs of System Architecture are Diagrams, Elements, Connections, States and Baselines. The State list shows Code, state machine diagram, element, name and kind; Code stays first, as on every other list.
+- **Agent.**
+  - The page opens on the first tab offered, unless the person has chosen another before.
+  - The former address of the State list (`?tab=diagrams&view=states`) has shipped, so it redirects to the States tab with its filters.
+  - States follows the sub-component of states (`architecture_state_machine`), not that of the diagrams as proposed, because that is the switch the list's own requests check.
+
+## Engineering Design planning: drawings, outside systems and the Executive Gap Analysis report (2026-12-29)
+
+Planning decisions for Module 6; nothing is built.
+
+- **User.** Engineering Design stays its own module. Drawings and documents can be uploaded to a Design, so a project can keep all its data in one place.
+- **User.** A Design links to its item in an outside system through the existing external references. An outside system or a plug-in for it may also create and update Designs through the API. Data flows one way, into ReqTrackManager; no particular product is assumed.
+- **User.** The Executive Gap Analysis report is removed from the roadmap. It would have repeated what the traceability, compliance and risk reports show, and comparing the present with the target is the Gap analysis module's purpose. This replaces the part of the 2026-11-04 decision that moved it to Module 6; Engineering Change Impact stays there.
+- **Agent, to confirm.** Files belong to a revision and are locked by its approval. Fields received from an outside system are read-only here until a person disconnects the Design.
+- **User.** A release in the outside system counts as approval here, through a module setting that is on by default, because nobody would approve the same design twice. This is a stated exception to approval separation. **Agent, to confirm:** it needs a separate right on the sending service user, applies only to Designs received from that system and still connected, is shown as approved in that system, and gives way to an approval policy that a governance profile enforces.
+- **User.** A Design can belong to the organisation as well as to a project, because components are reused widely, and an outside system such as a PLM normally sends to the organisation. **Agent, to confirm:** each project records its use of an organisation Design (active or not, following the latest approved revision or held at one), and a new organisation Design is visible to all projects unless the organisation chooses otherwise.
+- **User.** There is no list of options on a Design. Alternatives are ordinary Designs, and an Active marker, separate from the status, shows which one is used.
+- **User.** Approving a Design offers to approve its child Designs and never does so automatically.
+
+### Found while testing these phases (Agent)
+
+- **A full disk crashed every backend worker.** Each worker keeps its metrics in memory-mapped files under `/tmp`; on a full disk a write to one ends the process (`Fatal Python error: Bus error`), and each replacement ended the same way, so the API was down for about 90 seconds until space was free. It was seen when Docker's disk filled during the browser tests. The container entrypoint now keeps these files in `/dev/shm` (about 1 MiB per worker, 64 MiB available), and in `/tmp` only where there is none. With `/tmp` full, writing the metrics ends the process at the former location and succeeds at the new one. `backend/tests/test_worker_health.py` checks the location.
+- **A long name of an assignee pushed a list sideways.** With a floor under the record's name, the name of a person beside it no longer had room to grow, so on list pages it is shortened at 10rem.
+- **Two browser tests could fail by chance.** One searched the raw bytes of a zip file for a name, which packed content can match; it now reads the zip's directory. The other sent an event before the top bar was drawn.
+
+### Verification of Phases 21ag, 21ah and 21ai (2026-12-29)
+
+- **Passed:** 3,890 affected backend tests (1 skipped), including the scaling and write-ceiling tests; all 7,451 Storybook tests; the type checks, linters and repository checks; the documentation site build.
+- **Browser tests:** 252 spec files that use the changed pages, 707 tests on a temporary stack: 695 passed and 12 failed. All 12 passed when run again, after the corrections above to two of them.
+  - Two failed when the disk filled and the workers crashed. One read a seeded file lost when the temporary stack was recreated.
+  - Seven ran out of their 30 seconds. They are long journeys (six of them, run three times each with nothing else running, took 12 to 22 seconds, 18 of 18 passing), and most ran while the backend tests used the same database server. Requests they waited for took 0.8 to 3 seconds; without that load the same requests take 48 to 128 ms, and 209 to 670 ms (median) with eight at once on two workers. The rise is in proportion to the queue for every request measured, so no single query was at fault and none was changed.
+- **Not run:** the rest of the backend and browser suites, which belong to the final phase of the plan, and the performance scenarios.

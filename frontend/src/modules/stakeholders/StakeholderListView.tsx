@@ -142,7 +142,11 @@ export function StakeholderListView({
         records={visible}
         exportRecords={exportRecords && {
           ...exportRecords, recordType: "stakeholder",
-          extraParams: { ...(groupFilter ? { group_id: groupFilter } : {}), ...(groupFilter && directOnly ? { direct_only: "true" } : {}) },
+          extraParams: {
+            ...(groupFilter ? { group_id: groupFilter } : {}),
+            ...(groupFilter && directOnly ? { direct_only: "true" } : {}),
+            ...(groupBy ? { group_by: groupBy } : {}),
+          },
         }}
         ariaLabel={ariaLabel}
         sectionKey={sectionKey}

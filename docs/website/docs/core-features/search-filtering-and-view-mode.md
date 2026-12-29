@@ -51,6 +51,8 @@ Read left to right in priority: the address wins, then your remembered choice, t
 
 A list with five or more columns has a **Choose columns** button beside its actions menu. It opens a list of the columns you can show or hide; the name or title, the code and the status are always shown. A column that few people need, such as the **Switches** count on Diagrams or **Version** on Strategies, starts hidden. **Show the default columns** returns the list to how it began. The choice is kept for you on each list and follows you to another browser. It changes the screen only: **Sort by** still offers a hidden column, and **Export** still contains it.
 
+The name or title keeps a readable width. When the columns shown do not fit, the table scrolls sideways and the name stays in view; hide the columns you do not need to avoid the scrolling.
+
 ## Hiding the filter panel
 
 Every list page with a filter panel has a round collapse button in the panel's **Filters** header. Collapsing it gives the list the full width; a **Filters** button beside the **List actions** menu on the title row brings it back. Collapsing never clears a filter, and the panel opens again on your next visit.

@@ -328,7 +328,10 @@ def _in_section(filters: RecordFilters, requirement: ComplianceRequirement, by_i
 
 
 def _identifying(row: _Row) -> list[str]:
-    return [row.standard.reference, row.version.version_label, row.requirement.reference or "", row.requirement.name]
+    """Returns the words of a row its list's search reads, the same fields as the search on the Outstanding page."""
+    return [
+        row.standard.reference, row.standard.name, row.version.version_label, row.requirement.reference or "", row.requirement.name,
+    ]
 
 
 def _list_assessments(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[_AssessedRow]:

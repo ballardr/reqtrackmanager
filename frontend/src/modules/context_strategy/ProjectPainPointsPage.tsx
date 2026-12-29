@@ -248,7 +248,7 @@ export function ProjectPainPointsPage() {
     if (onlyIntentional) params.set("only_intentional", "true");
     if (blockersOnly) params.set("blockers_only", "true");
     if (scoredFilter) params.set("scored", scoredFilter);
-    if (blockersOnly || scoredFilter) {
+    if (blockersOnly || scoredFilter || listSort.sort.key === "score") {
       if (modelParam) params.set("model_key", modelParam);
       params.set("rollup", rollup);
     }

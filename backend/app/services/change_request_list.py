@@ -18,22 +18,31 @@ Design decisions:
 - Answer who may submit a change request (`may_submit_change_request`), the one check the create endpoint and the record
   table's `can_create` (so the Links panel's "Create new") both use.
 
-Dependencies: `models.change_request`, `models.requirement`, `models.project`, `services.rbac`.
+- Give the value of a sort that is in no column of the request itself (`lookup_sort_values`), so the page and the
+  downloaded file agree on the order.
+
+Dependencies: `models.change_request`, `models.requirement`, `models.project`, `services.placements`,
+`services.external_reference_surfaces`, `services.rbac`.
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.change_request import ChangeRequest, ChangeRequestVersion
-from app.models.enums import ChangeRequestStatus, ProjectRole
-from app.models.project import Project
+from app.models.enums import ChangeRequestStatus, ProjectRole, RequirementLevel
+from app.models.project import Project, ProjectStage
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
+from app.services.change_request_summary import CHANGE_REQUEST_ARTEFACT_TYPE
+from app.services.external_reference_surfaces import reference_texts
+from app.services.placements import placement_texts
 from app.services.rbac import get_effective_project_roles
 
 #: The statuses `active_only` keeps: everything not yet decided or withdrawn.
@@ -172,3 +181,62 @@ def narrow_change_requests(
                 continue
         kept.append((cr, version))
     return kept
+
+
+#: Sorts whose value is read for the whole list at once: the target stage and level (the change request's own, else the
+#: requirement's current), where the request sits (`places`) and its external references.
+LOOKUP_SORTS = ("target", "level", "places", "references")
+_LEVEL_RANK = {RequirementLevel.REQUIREMENT: 0, RequirementLevel.RECOMMENDED: 1, RequirementLevel.OPTIONAL: 2}
+
+
+@dataclass(frozen=True)
+class SortedChangeRequest:
+    """What `lookup_sort_values` reads of one change request: its id, the requirement it changes, and the target stage and
+    level its latest version proposes (`None` for one it leaves as it is)."""
+
+    id: uuid.UUID
+    requirement_id: uuid.UUID | None
+    proposed_target_stage_id: uuid.UUID | None
+    proposed_level: RequirementLevel | None
+
+
+def lookup_sort_values(db: Session, items: Sequence[SortedChangeRequest], sort: str) -> dict[uuid.UUID, Any]:
+    """The value each request is ordered by for a `LOOKUP_SORTS` key, read for every item in a fixed number of statements.
+
+    Args:
+        db: Active session (read only).
+        items: The change requests being ordered.
+        sort: One of `LOOKUP_SORTS`.
+
+    Returns:
+        `{request id: number or text}`: the target stage's position, the level's rank (mandatory, recommended, optional),
+        the places text or the references text; a request with none is absent.
+    """
+    ids = [item.id for item in items]
+    if sort == "places":
+        return dict(placement_texts(db, CHANGE_REQUEST_ARTEFACT_TYPE, ids))
+    if sort == "references":
+        return dict(reference_texts(db, CHANGE_REQUEST_ARTEFACT_TYPE, ids))
+    requirement_ids = {item.requirement_id for item in items if item.requirement_id is not None}
+    current: dict[uuid.UUID, tuple[uuid.UUID | None, RequirementLevel]] = {
+        row[0]: (row[1], row[2]) for row in db.execute(  # query-order-ok: fills a dict keyed by id
+            select(RequirementVersion.requirement_id, RequirementVersion.target_stage_id, RequirementVersion.level).where(
+                RequirementVersion.requirement_id.in_(requirement_ids), RequirementVersion.valid_to.is_(None),
+            )
+        ).all()
+    } if requirement_ids else {}
+    stage_ids = {item.proposed_target_stage_id for item in items} | {stage for stage, _ in current.values()}
+    positions = {
+        row[0]: row[1] for row in db.execute(  # query-order-ok: fills a dict keyed by id
+            select(ProjectStage.id, ProjectStage.sort_order).where(ProjectStage.id.in_(stage_ids - {None}))
+        ).all()
+    }
+    values: dict[uuid.UUID, Any] = {}
+    for item in items:
+        stage, level = current.get(item.requirement_id, (None, None)) if item.requirement_id is not None else (None, None)
+        chosen_stage, chosen_level = item.proposed_target_stage_id or stage, item.proposed_level or level
+        if sort == "target" and chosen_stage in positions:
+            values[item.id] = positions[chosen_stage]
+        elif sort == "level" and chosen_level is not None:
+            values[item.id] = _LEVEL_RANK[chosen_level]
+    return values

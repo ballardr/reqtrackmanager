@@ -680,6 +680,13 @@ def test_archive_and_unarchive_project_compliance(client, admin_token, org_id):
     assert archived.status_code == 200, archived.text
     assert archived.json()["is_archived"] is True
 
+    # The assignment list still names the archived assignment's standard, which the status list does not hold.
+    listed = client.get(f"{_self_service_base(project['id'])}/project-compliance", headers=auth_headers(admin_token)).json()
+    assert [(row["id"], row["is_archived"], row["standard_id"], row["standard_reference"], row["standard_name"], row["version_label"])
+            for row in listed] == [
+        (assignment["id"], True, standard["id"], standard["reference"], standard["name"], version["version_label"]),
+    ]
+
     # An archived assignment is excluded from the project's active §20 status list.
     status_list = client.get(f"{_project_base(project['id'])}/status", headers=auth_headers(admin_token)).json()
     assert assignment["id"] not in [s["project_compliance_id"] for s in status_list]

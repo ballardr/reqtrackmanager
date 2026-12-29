@@ -447,6 +447,8 @@ export const NarrowScreensSortWithFields: Story = {
       await page.viewport(1200, 800);
       await expect(canvas.queryByRole("combobox", { name: "Sort by" })).not.toBeInTheDocument();
       await page.viewport(500, 800);
+      // The filters move into the toolbar, which draws the list again: the fields are read after that.
+      await canvas.findByRole("button", { name: "Filters" });
       const sortBy = await canvas.findByRole("combobox", { name: "Sort by" });
       const order = canvas.getByRole("combobox", { name: "Order" });
       await expect(sortBy).toHaveDisplayValue("Project order");
@@ -524,5 +526,18 @@ export const LongTextAtTheTightestWidth: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** The search looks in the component, stage, status and owner of a track. */
+export const SearchNarrowsTheTracks: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const search = canvas.getByRole("textbox", { name: "Search by component, stage, status or owner" });
+    await userEvent.type(search, "software release 2");
+    await waitFor(() => expect(canvas.queryByText("Hardware")).not.toBeInTheDocument());
+    await expect(canvas.getAllByText("Software")).toHaveLength(1);
+    await userEvent.type(search, "x");
+    await expect(await canvas.findByText("No tracks match the search and filters.")).toBeInTheDocument();
   },
 };

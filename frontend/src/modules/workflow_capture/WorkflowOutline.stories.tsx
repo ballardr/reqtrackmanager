@@ -927,3 +927,14 @@ export const LongText: Story = {
     await expect(joins).toBeGreaterThan(0);
   },
 };
+
+/** The page's rows of the actions menu are given the sort in force, so an export follows the order shown. */
+export const TheMenuFollowsTheSort: Story = {
+  args: { menu: (sort) => <output aria-label="Sort of the export">{`${sort.key} ${sort.direction}`}</output> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = canvas.getByRole("table", { name: "Steps" });
+    await userEvent.click(within(within(table).getByRole("columnheader", { name: /^Name/ })).getByRole("button", { name: /Name/ }));
+    await expect(await within(document.body).findByRole("status", { name: "Sort of the export" })).toHaveTextContent("name asc");
+  },
+};

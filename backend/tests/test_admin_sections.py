@@ -47,6 +47,9 @@ def test_every_settings_screen_keeps_the_arrangement():
     ("modules/risks/OrgRisksPanel.tsx", '<div className="card stack">\n  <Table />', "card-heading-ok"),
     ("components/PoliciesPanel.tsx", ROW, "toolbar-row-ok"),
     ("modules/traceability/RulesTable.tsx", "<DirectoryTable rows={rows} />", "filter-not-needed"),
+    ("modules/traceability/RulesTable.tsx", "<FilterPanel />\n<DirectoryTable rows={rows} />", "filter-not-needed"),
+    ("modules/risks/RisksTable.tsx", "<DirectoryTable rows={rows} />", "filter-not-needed"),
+    ("pages/RisksPage.tsx", "<RecordList rows={rows} />", "filter-not-needed"),
     ("modules/traceability/RulesTable.tsx", "<FilteredRows>\n</FilteredRows>\n<DirectoryTable rows={rows} />", "filter-not-needed"),
 ])
 def test_a_part_outside_the_arrangement_is_caught(path, source, marker):
@@ -59,7 +62,9 @@ def test_a_part_outside_the_arrangement_is_caught(path, source, marker):
     ("modules/risks/RiskPage.tsx", '<div className="card">'),
     ("components/PoliciesPanel.tsx", "// toolbar-row-ok: the row's own actions\n" + ROW),
     ("modules/traceability/RulesTable.tsx", "<FilteredRows>\n  <DirectoryTable rows={rows} />\n</FilteredRows>"),
-    ("modules/risks/RisksTable.tsx", "<DirectoryTable rows={rows} />"),
+    ("modules/risks/RisksTable.tsx", "// filter-not-needed: a fixed set\n<DirectoryTable rows={rows} />"),
+    ("modules/risks/OrgRisks.tsx", "<DirectoryTable rows={rows} />\n<FilterPanel />"),
+    ("components/RecordList.tsx", "<DirectoryTable rows={rows} />"),
 ])
 def test_an_arranged_or_explained_part_passes(path, source):
     """The shared arrangement, a stated reason and a file outside the rule all pass."""
