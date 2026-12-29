@@ -60,7 +60,8 @@ _EARLIEST_DAY_START = timedelta(hours=14)
 def _due_versions_query(project_id: UUID | None = None, as_of: date | None = None):
     """Builds the base query for current requirement versions that are due
     or overdue for review (C-R-09): `review_date` is set, has passed, and no
-    `RequirementReview` has been recorded since that date.
+    `RequirementReview` has been recorded since that date. The earliest review
+    date is first, so a list read in pages repeats and skips no row.
 
     Args:
         project_id: Limits the query to one project, or `None` for every project.
@@ -83,6 +84,7 @@ def _due_versions_query(project_id: UUID | None = None, as_of: date | None = Non
             live_requirement(),
             ~already_reviewed,
         )
+        .order_by(RequirementVersion.review_date, Requirement.id)
     )
     if project_id is not None:
         query = query.where(Requirement.project_id == project_id)

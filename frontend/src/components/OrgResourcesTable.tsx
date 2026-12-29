@@ -89,7 +89,7 @@ export function OrgResourcesTable({
     <>
       {/* filter-not-needed: the Files page that draws it holds the search and filters */}
       <RecordList
-        framed ariaLabel={strings.files.tabSharedResources} columns={shown.columns} tools={shown.chooser}
+        ariaLabel={strings.files.tabSharedResources} columns={shown.columns} tools={shown.chooser}
         rows={sorted.rows} sort={sorted.sort} onSort={sorted.onSort} rowKey={(r) => r.id} emptyState={null} view={view}
         tile={{
           name: (r) => r.filename, fileHref: (r) => fileUrl(r.id), picture: (r) => <FileThumbnail file={r} />,

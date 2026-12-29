@@ -727,7 +727,7 @@ export function ProjectListPage() {
               </TileGrid>
             )}
             {projects && projects.length > 0 && viewMode === "list" && (
-              <div className="card" style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto" }}>
                 <table>
                   <thead>
                     <tr>

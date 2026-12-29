@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { LINKS_PROJECT_ID } from "../testing/artefactLinksFixtures";
 import { freshArgs } from "../testing/freshArgs";
 import { buildSupersessionApi, buildUniverseApi, FOCUS_ID, SUPERSESSION_FOCUS_ID } from "../testing/linkTraceUniverse";
-import { withRouter } from "../testing/storybook-helpers";
+import { buildUser, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
 import { LinkTraceModal } from "./LinkTraceModal";
 
 const fakes = freshArgs({ api: () => buildUniverseApi() });
@@ -15,7 +16,7 @@ const fakes = freshArgs({ api: () => buildUniverseApi() });
 const meta: Meta<typeof LinkTraceModal> = {
   title: "Components/LinkTraceModal",
   component: LinkTraceModal,
-  decorators: [withRouter("/")],
+  decorators: [withStatefulAuth(buildUser()), withRouter("/")],
   // The trace views are part of the a11y acceptance: violations fail here, not just show in the UI.
   parameters: { a11y: { test: "error" } },
   beforeEach: fakes.beforeEach,
@@ -64,5 +65,44 @@ export const HideInactiveRecordsAppliesToBothViews: Story = {
     await userEvent.click(body.getByRole("tab", { name: "Map" }));
     await dialogEl.findByRole("link", { name: /AV-PERF-001/ });
     await expect(dialogEl.queryByRole("link", { name: /DEC-001/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Opens and closes the dialog on either of two records, as a person moving between records does. */
+function TwoRecords(props: React.ComponentProps<typeof LinkTraceModal>) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div>
+      <button onClick={() => setOpen(FOCUS_ID)}>First record</button>
+      <button onClick={() => setOpen("dec-1")}>Second record</button>
+      {open && (
+        <LinkTraceModal {...props} artefactId={open} artefactType={open === FOCUS_ID ? "requirement" : "decision"} rootLabel={open} onClose={() => setOpen(null)} />
+      )}
+    </div>
+  );
+}
+
+/** The view last chosen is the one the dialog opens on, for a record of any type. */
+export const OpensOnTheViewLastUsed: Story = {
+  render: (args) => <TwoRecords {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(canvas.getByRole("button", { name: "First record" }));
+    await expect(await body.findByRole("tab", { name: "Tree", selected: true })).toBeInTheDocument();
+    await userEvent.click(body.getByRole("tab", { name: "Map" }));
+    await userEvent.click(body.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(body.queryByRole("dialog")).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Second record" }));
+    await expect(await body.findByRole("tab", { name: "Map", selected: true })).toBeInTheDocument();
+    await expect(await body.findByRole("region", { name: /Map of the records linked to DEC-001/ })).toBeInTheDocument();
+  },
+};
+
+/** A stored value that names no view reads as Tree. */
+export const AnUnknownStoredViewReadsAsTree: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: { "view_mode:link_trace": "globe" } }))],
+  play: async () => {
+    await expect(await within(document.body).findByRole("tab", { name: "Tree", selected: true })).toBeInTheDocument();
   },
 };

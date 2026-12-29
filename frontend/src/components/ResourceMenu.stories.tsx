@@ -61,6 +61,23 @@ export const ClickSwitchesGroup: Story = {
   },
 };
 
+/** A page reached from another one draws the way back above its title; without `back` there is no such link. */
+export const TheWayBackIsAboveTheTitle: Story = {
+  render: () => (
+    <ResourceMenu
+      back={{ to: "/server/organisations", label: "Organisations" }} title="Acme Corp" ariaLabel="Demo sections" active="overview" groups={GROUPS}
+    >
+      <div className="card">Overview panel</div>
+    </ResourceMenu>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const back = canvas.getByRole("link", { name: "← Organisations" });
+    await expect(back).toHaveAttribute("href", "/server/organisations");
+    await expect(back.getBoundingClientRect().bottom).toBeLessThanOrEqual(canvas.getByRole("heading", { level: 1 }).getBoundingClientRect().top);
+  },
+};
+
 /** An entry marked as the start of another kind of entry has a line above it; the others have none. */
 export const ALineSeparatesTheKindsOfEntry: Story = {
   render: () => (

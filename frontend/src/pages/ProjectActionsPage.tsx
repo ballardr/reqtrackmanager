@@ -265,7 +265,6 @@ export function ProjectActionsPage() {
             {actions && actions.length === 0 && <p className="text-muted">{strings.actions.empty}</p>}
             {actions && actions.length > 0 && (
               <RecordList
-                framed
                 view={viewMode} tile={{ name: (a) => a.title, extra: (a) => <ProjectScopeLabel row={a} /> }}
                 ariaLabel={strings.actions.title}
                 columns={shown.columns}

@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
+import { page } from "vitest/browser";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildTraceApi, LINKS_PROJECT_ID, type TraceLink, type TraceRecord } from "../testing/artefactLinksFixtures";
 import { buildSupersessionApi, buildUniverseApi, FOCUS_ID, SUPERSESSION_FOCUS_ID } from "../testing/linkTraceUniverse";
 import { withRouter } from "../testing/storybook-helpers";
 import { LinkTraceMap } from "./LinkTraceMap";
-import { wrapLabel } from "./linkTrace";
+import { layoutLinkMap, wrapLabel, MAP_NODE_TEXT_W, MAP_NODE_W } from "./linkTrace";
 
 /**
  * The trace map: a layered, read-only SVG (upstream left, downstream right, related below) that scrolls and grows
@@ -46,7 +47,7 @@ export const DrawsLayersAroundTheRecord: Story = {
     await expect(left(map.getByRole("link", { name: /TST-002 Restore under load/ }))).toBeGreaterThan(left(downstream));
     // The key is behind a button (a popover), so it takes no room until asked for; the hint says records open on click.
     await expect(canvas.queryByRole("list", { name: "Key" })).not.toBeInTheDocument();
-    await expect(canvas.getByText(/Click a record to open it/)).toBeInTheDocument();
+    await expect(canvas.getByText(/Hover over a record to highlight its links/)).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Key" }));
     const key = within(await within(document.body).findByRole("dialog", { name: "Key" }));
     await expect(key.getByText("Arrow points downstream")).toBeInTheDocument();
@@ -216,7 +217,9 @@ export const WrapsLongLabelsAndMarksArchivedAndOtherProjectRecords: Story = {
     const canvas = within(canvasElement);
     // The node's accessible name keeps the whole label even though the drawing cuts it.
     await expect(await canvas.findByRole("link", { name: /A very long requirement name that cannot possibly fit/ })).toBeInTheDocument();
-    await expect(wrapLabel("REQ-010 A very long requirement name that cannot possibly fit on two short lines")).toHaveLength(2);
+    const ofTwenty = (line: string) => line.length <= 20;
+    await expect(wrapLabel("REQ-010 A very long requirement name that cannot possibly fit", ofTwenty)).toEqual(["REQ-010 A very long", "requirement name…"]);
+    await expect(wrapLabel("ABCDEFGHIJKLMNOPQRSTUVWXYZ end", ofTwenty)).toEqual(["ABCDEFGHIJKLMNOPQRST", "UVWXYZ end"]);
     await expect(canvas.getByRole("link", { name: /Programme/ })).toHaveAttribute("href", "/projects/project-parent/requirements/far");
     await expect(canvasElement.querySelector(".link-trace__node--archived")).not.toBeNull();
     await expect(canvasElement.querySelector(".link-trace__node--elsewhere")).not.toBeNull();
@@ -276,5 +279,217 @@ export const RelatedRecordsOpenOneHopAtATime: Story = {
     await expect(await canvas.findByRole("link", { name: /REQ-004 Email reports/ })).toBeInTheDocument();
     // It had links to show, so it is not reported as exhausted.
     await expect(canvas.queryByText("No more links")).not.toBeInTheDocument();
+  },
+};
+
+const upstreamOf = (source: string, target: string): TraceLink => ({
+  source, target, forward: "Depends on", reverse: "Is a dependency of", flow: "forward_is_upstream",
+});
+const many = (prefix: string, count: number, isArchived = false): TraceRecord[] =>
+  Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${i}`, label: `${prefix.toUpperCase()}-${String(i).padStart(3, "0")} Record`, isArchived }));
+/** Twelve records one hop upstream (every other one inactive), two more hops beyond the first of them, one record downstream. */
+const NEAR = many("near", 12).map((record, i) => ({ ...record, isArchived: i % 2 === 1 }));
+const FAR = many("far", 3);
+const FURTHER = many("further", 16);
+const TALL_AND_WIDE = [{ id: FOCUS_ID, label: "REQ-002 Store reports" }, ...NEAR, ...FAR, ...FURTHER, { id: "down", label: "TST-001 Restore" }];
+const TALL_AND_WIDE_LINKS = [
+  ...NEAR.map((record) => upstreamOf(FOCUS_ID, record.id)),
+  ...FAR.map((record) => upstreamOf("near-0", record.id)),
+  ...FURTHER.map((record) => upstreamOf("far-0", record.id)),
+  upstreamOf("down", FOCUS_ID),
+];
+
+/** The drawn box of a record. */
+const boxOf = (canvasElement: HTMLElement, name: RegExp) =>
+  within(canvasElement).getByRole("link", { name }).querySelector(".link-trace__node-box")!.getBoundingClientRect();
+
+/** Asserts that the traced record's box is inside the visible part of the map, and that nothing around the map was scrolled. */
+async function expectFocusInView(canvasElement: HTMLElement) {
+  await within(canvasElement).findByRole("link", { name: /REQ-002 Store reports/ });
+  const area = canvasElement.querySelector<HTMLElement>(".link-trace__map")!;
+  const visible = area.getBoundingClientRect();
+  const box = boxOf(canvasElement, /REQ-002 Store reports/);
+  await expect(box.left).toBeGreaterThanOrEqual(visible.left);
+  await expect(box.right).toBeLessThanOrEqual(visible.right);
+  await expect(box.top).toBeGreaterThanOrEqual(visible.top);
+  await expect(box.bottom).toBeLessThanOrEqual(visible.bottom);
+  await expect(area.scrollTop).toBeGreaterThan(0);
+  await expect(document.scrollingElement!.scrollTop).toBe(0);
+}
+
+/** Asserts that a record is drawn where it was, within a pixel. */
+async function expectSamePlace(before: DOMRect, after: DOMRect) {
+  await expect(Math.abs(after.left - before.left)).toBeLessThanOrEqual(1);
+  await expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1);
+}
+
+/** With records on several levels and a tall lane, the map opens on the record it is about. */
+export const OpensWithTheTracedRecordInView: Story = {
+  args: { api: buildTraceApi(TALL_AND_WIDE, TALL_AND_WIDE_LINKS) },
+  decorators: [(Story) => <div style={{ width: 640 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await expectFocusInView(canvasElement);
+    await expect(canvasElement.querySelector(".link-trace__map")!.scrollLeft).toBeGreaterThan(0);
+  },
+};
+
+/** The same on a phone. */
+export const OpensOnTheTracedRecordOnAPhone: Story = {
+  args: { api: buildTraceApi(TALL_AND_WIDE, TALL_AND_WIDE_LINKS) },
+  beforeEach: async () => {
+    await page.viewport(390, 844);
+    return () => page.viewport(1280, 720);
+  },
+  play: async ({ canvasElement }) => {
+    await expectFocusInView(canvasElement);
+  },
+};
+
+/** An area narrower than the record shows the record's left edge, where its type and name start. */
+export const ANarrowAreaShowsTheRecordsLeftEdge: Story = {
+  args: { api: buildTraceApi(TALL_AND_WIDE, TALL_AND_WIDE_LINKS) },
+  decorators: [(Story) => <div style={{ width: 140 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("link", { name: /REQ-002 Store reports/ });
+    const edge = boxOf(canvasElement, /REQ-002 Store reports/).left - canvasElement.querySelector(".link-trace__map")!.getBoundingClientRect().left;
+    await expect(edge).toBeGreaterThanOrEqual(0);
+    await expect(edge).toBeLessThan(20);
+  },
+};
+
+/** Opening a record adds a column to its left and makes the drawing taller, and the record stays where it was on screen. */
+export const ShowMoreLeavesTheOpenedRecordInPlace: Story = {
+  args: { api: buildTraceApi(TALL_AND_WIDE, TALL_AND_WIDE_LINKS) },
+  decorators: [(Story) => <div style={{ width: 640 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const showMore = await canvas.findByRole("button", { name: "Show more links of FAR-000 Record" });
+    const area = canvasElement.querySelector<HTMLElement>(".link-trace__map")!;
+    area.scrollLeft = 0;
+    const height = area.scrollHeight;
+    const before = boxOf(canvasElement, /FAR-000 Record/);
+    await userEvent.click(showMore);
+    await canvas.findByRole("link", { name: /FURTHER-000 Record/ });
+    await expect(area.scrollHeight).toBeGreaterThan(height);
+    await expectSamePlace(before, boxOf(canvasElement, /FAR-000 Record/));
+  },
+};
+
+/** The map beside the switch that hides inactive records, as the trace dialog has it. */
+function MapWithSwitch(props: React.ComponentProps<typeof LinkTraceMap>) {
+  const [hideInactive, setHideInactive] = useState(false);
+  return (
+    <div style={{ width: 640 }}>
+      <label><input type="checkbox" checked={hideInactive} onChange={(e) => setHideInactive(e.target.checked)} /> Hide inactive records</label>
+      <LinkTraceMap {...props} hideInactive={hideInactive} />
+    </div>
+  );
+}
+
+/** Hiding the inactive records makes the drawing shorter, and the traced record stays where it was on screen, both ways. */
+export const HidingInactiveRecordsLeavesTheTracedRecordInPlace: Story = {
+  args: { api: buildTraceApi(TALL_AND_WIDE, TALL_AND_WIDE_LINKS) },
+  render: (args) => <MapWithSwitch {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expectFocusInView(canvasElement);
+    const before = boxOf(canvasElement, /REQ-002 Store reports/);
+    for (const shown of [false, true]) {
+      await userEvent.click(canvas.getByRole("checkbox", { name: "Hide inactive records" }));
+      await waitFor(() => expect(canvas.queryAllByRole("link", { name: /NEAR-001 Record/ })).toHaveLength(shown ? 1 : 0));
+      await expectSamePlace(before, boxOf(canvasElement, /REQ-002 Store reports/));
+    }
+  },
+};
+
+/** Related records stand under the traced record, and a row moves sideways only as far as the edge of the drawing makes it. */
+export const RelatedRecordsStandUnderTheTracedRecord: Story = {
+  args: { api: buildUniverseApi() },
+  play: async ({ canvasElement }) => {
+    const chain = (prefix: string, count: number, link: (source: string, target: string) => TraceLink) => {
+      const records = many(prefix, count);
+      return { records, links: records.map((record, i) => link(i === 0 ? FOCUS_ID : records[i - 1].id, record.id)) };
+    };
+    /** The layout with `up` and `down` columns beside the traced record and `related` records under it. */
+    const drawn = async (up: number, down: number, related: number) => {
+      const upstream = chain("up", up, upstreamOf);
+      const downstream = chain("down", down, (source, target) => upstreamOf(target, source));
+      const side = many("rel", related);
+      const links = [...upstream.links, ...downstream.links, ...side.map((r) => ({ ...upstreamOf(FOCUS_ID, r.id), flow: "none" as const }))];
+      const graph = await buildTraceApi([MANY[0], ...upstream.records, ...downstream.records, ...side], links).graph(LINKS_PROJECT_ID, "requirement", FOCUS_ID, 6);
+      const layout = layoutLinkMap(graph);
+      const focus = layout.nodes.find((n) => n.branch === "focus")!;
+      const xs = layout.nodes.filter((n) => n.branch === "related").map((n) => n.x).sort((a, b) => a - b);
+      const lane = layout.lanes.find((l) => l.flow === "related")!;
+      await expect(xs[0]).toBeGreaterThanOrEqual(lane.x);
+      await expect(xs[xs.length - 1] + MAP_NODE_W).toBeLessThanOrEqual(lane.x + lane.width);
+      return { focus: focus.x, xs, middle: (xs[0] + xs[xs.length - 1]) / 2, width: layout.width };
+    };
+    // One related record is directly under the traced one in the first, a middle and the last column.
+    for (const [up, down] of [[0, 3], [2, 1], [3, 0]]) {
+      const one = await drawn(up, down, 1);
+      await expect(one.xs).toEqual([one.focus]);
+      // A full row takes the whole width, which is that of the columns above it.
+      const full = await drawn(up, down, 4);
+      await expect(full.xs).toHaveLength(4);
+      await expect(full.width).toBe(one.width);
+    }
+    // Three records are centred where there is room on both sides, and moved to the edge where there is not.
+    const middle = await drawn(2, 2, 3);
+    await expect(middle.middle).toBe(middle.focus);
+    const first = await drawn(0, 4, 3);
+    await expect(first.xs[0]).toBe(first.focus);
+    const last = await drawn(4, 0, 3);
+    await expect(last.xs[2]).toBe(last.focus);
+    // The same in the drawing itself.
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: /REQ-003 Export reports/ });
+    await expect(boxOf(canvasElement, /REQ-003 Export reports/).left).toBeCloseTo(boxOf(canvasElement, /REQ-002 Store reports/).left, 0);
+  },
+};
+
+/** Asserts that every drawn line of text is inside the padding of its record. */
+async function expectTextInsidePadding(canvasElement: HTMLElement) {
+  const lines = [...canvasElement.querySelectorAll<SVGTextElement>(".link-trace__node-label, .link-trace__node-kind")];
+  await expect(lines.length).toBeGreaterThan(3);
+  for (const line of lines) {
+    const words = line.textContent!.trimEnd();
+    await expect(line.getSubStringLength(0, words.length), words).toBeLessThanOrEqual(MAP_NODE_TEXT_W + 0.5);
+  }
+}
+
+/** A name in wide letters keeps the padding at the right of its box. */
+export const WideLettersKeepThePadding: Story = {
+  args: {
+    api: buildTraceApi(
+      [
+        { id: FOCUS_ID, label: "FW-SAF-002 Autonomously MAWMAWMAW WWWWWWWWWW MMMMMMMMMM" },
+        { id: "narrow", label: "Illicit filling till fill still fits" },
+      ],
+      [upstreamOf(FOCUS_ID, "narrow")],
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("link", { name: /FW-SAF-002/ });
+    await expectTextInsidePadding(canvasElement);
+  },
+};
+
+/** A single word wider than the box is broken, and a type and status that do not fit are cut; both keep the padding. */
+export const AVeryLongWordKeepsThePadding: Story = {
+  // A word cut to its box is not a whole word of the accessible name, which holds the full text.
+  parameters: { a11y: { test: "error", config: { rules: [{ id: "label-content-name-mismatch", enabled: false }] } } },
+  args: {
+    api: buildTraceApi(
+      [
+        { id: FOCUS_ID, label: "REQ-002 Store reports" },
+        { id: "word", label: "W".repeat(48), typeLabel: "WWWWWWWWWW MMMMMMMMMM", status: "approved" },
+      ],
+      [upstreamOf(FOCUS_ID, "word")],
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("link", { name: /REQ-002/ });
+    await expectTextInsidePadding(canvasElement);
   },
 };

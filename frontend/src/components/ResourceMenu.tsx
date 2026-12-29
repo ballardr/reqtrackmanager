@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useStickyViewportTop } from "../hooks/useStickyViewportTop";
+import { BackLink } from "./BackLink";
 import { InlineSelect, type InlineSelectOption } from "./LabeledSelect";
 import { PageTitle } from "./PageTitle";
 
@@ -69,6 +70,7 @@ type VisibleRow =
  * (`useNarrowViewport`), with a dropdown here because exactly one group is always the current page.
  */
 export function ResourceMenu<K extends string>({
+  back,
   title,
   subtitle,
   titleAdornment,
@@ -77,6 +79,8 @@ export function ResourceMenu<K extends string>({
   active,
   children,
 }: {
+  /** The page this one is reached from, as a link above the title; omitted for a page the navigation leads to directly. */
+  back?: { to: string; label: string };
   /** The entity being administered (an organisation or project name), rendered as the page's `<h1>` above the menu and
    * content grid. Optional so a non-entity-scoped menu need not invent one; every entity-scoped consumer passes it, since
    * a menu with no other page chrome gives no way to tell which entity is shown. */
@@ -189,6 +193,7 @@ export function ResourceMenu<K extends string>({
 
   return (
     <div className="stack">
+      {back && <div><BackLink {...back} /></div>}
       {title && <PageTitle title={title} switcher={titleAdornment} subtitle={subtitle} />}
       {groups.length <= 1 && !groups[0]?.children?.length ? (
         children

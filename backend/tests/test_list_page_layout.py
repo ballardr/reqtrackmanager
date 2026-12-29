@@ -1,8 +1,10 @@
 """
 Pins scripts/check_list_page_layout.py: a page with its own title lays a side-filtered list out with
 `ListPageLayout`, never a hand-written `side-grid`, so the filter panel stays level with the title and page
-settings cannot push it down; a page never caps its own width; and a list page offers tiles or states why not
-(docs/ux-style-guide.md, "Pattern: filter panel placement", "Pattern: page width", "Pattern: tile view of a record list").
+settings cannot push it down; a page never caps its own width; a list page offers tiles or states why not; and
+its table stands on the page, not in a card
+(docs/ux-style-guide.md, "Pattern: filter panel placement", "Pattern: page width", "Pattern: tile view of a record list",
+"Pattern: table ground").
 
 Skipped when the repository root is not visible (the backend container mounts only backend/); the script can
 be run directly from the repository root.
@@ -42,7 +44,7 @@ def test_no_titled_page_hand_writes_a_side_grid():
 
 def test_every_exemption_names_a_real_file_and_a_reason():
     """An exemption that no longer matches a file, or has no reason, is dead weight that hides a regression."""
-    for rel, reason in {**checker.EXEMPT, **checker.WIDTH_EXEMPT, **checker.TABLE_ONLY}.items():
+    for rel, reason in {**checker.EXEMPT, **checker.WIDTH_EXEMPT, **checker.TABLE_ONLY, **checker.CARD_EXEMPT}.items():
         assert (checker.SRC / rel).is_file(), rel
         assert len(reason) > 20, rel
 
@@ -74,3 +76,32 @@ def test_a_list_page_without_tiles_is_reported():
     assert checker.lacks_tiles("<ListPageLayout>\n<DirectoryTable />")
     assert not checker.lacks_tiles("<ListPageLayout>\n<RecordList\n view={view} />")
     assert not checker.lacks_tiles("<DirectoryTable />")
+
+
+def test_no_list_page_draws_a_card_around_its_table():
+    """A list page's table stands on the page, and no exemption outlives its need."""
+    assert checker.rule_violations(checker.cards_table, checker.CARD_EXEMPT, checker.is_list_page) == ([], [])
+
+
+@pytest.mark.parametrize(("source", "carded"), [
+    ('<div className="card">\n  <table className="table">', True),
+    ('<div className="card stack"><DirectoryTable rows={rows} />', True),
+    ('<section className="card" aria-label={label}>\n<div className="stack">\n<RecordList view={view} />', True),
+    ('<div className="card">\n{rows.length > 0 && (\n<FilesTable files={files} />', True),
+    ('<div className={framed ? "card" : undefined}>\n<DirectoryTable />', True),
+    ('<div className="stack">\n<DirectoryTable rows={rows} />', False),
+    ('<div className="card-grid"><DirectoryTable rows={rows} />', False),
+    ('<div className="card"><h2>{title}</h2><DirectoryTable rows={rows} />', False),
+])
+def test_a_card_directly_around_a_table_is_reported(source, carded):
+    """A card that also has a heading is a section of the page, and another class name with the word is not a card."""
+    assert checker.cards_table(source) is carded
+
+
+def test_the_card_rule_covers_pages_and_shared_lists_only():
+    """A page is known by its title or its layout; a settings shell and a section's own panel are not list pages."""
+    assert checker.is_list_page("pages/MyReviewsDuePage.tsx", "<h1>{title}</h1>")
+    assert checker.is_list_page("pages/ProjectActionsPage.tsx", "<ListPageLayout title={title}>")
+    assert checker.is_list_page("components/FilesTable.tsx", "<RecordList />")
+    assert not checker.is_list_page("pages/OrgAdminPage.tsx", "<h1>{title}</h1><ResourceMenu />")
+    assert not checker.is_list_page("components/RoleTable.tsx", "<DirectoryTable />")

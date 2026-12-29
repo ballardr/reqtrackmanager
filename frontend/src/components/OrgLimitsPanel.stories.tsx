@@ -40,8 +40,11 @@ const body = () => within(document.body);
 export const ShowsRulesAndUsage: Story = {
   beforeEach: () => mockStorage(STORAGE),
   play: async () => {
-    await expect(await body().findByRole("region", { name: "File storage" })).toBeVisible();
-    await expect(body().getByRole("region", { name: "Large operations" })).toBeVisible();
+    await expect(await body().findByRole("region", { name: "File storage" })).toHaveClass("card");
+    await expect(body().getByRole("region", { name: "Large operations" })).toHaveClass("card");
+    const save = body().getByRole("button", { name: "Save file storage limits" }).getBoundingClientRect();
+    const heading = body().getByRole("heading", { name: "File storage" }).getBoundingClientRect();
+    await expect(save.top).toBeLessThan(heading.bottom);
     await expect(await body().findByRole("spinbutton", { name: "Storage limit" })).toHaveValue(2);
     await expect(body().getByRole("combobox", { name: "Storage limit unit" })).toHaveValue("GB");
     await expect(body().getByRole("progressbar", { name: "1.0 GB of 2.0 GB (50%)" })).toBeVisible();

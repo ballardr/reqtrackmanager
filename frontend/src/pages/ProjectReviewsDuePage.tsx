@@ -7,13 +7,29 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { Component, RequirementDueForReview } from "../api/types";
 import { principalText } from "../api/types";
+import { CellText } from "../components/CellText";
+import { DirectoryTable, type DirectoryColumn } from "../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { LoadFailed } from "../components/LoadFailed";
 import { PrincipalBadge } from "../components/PrincipalBadge";
+import { SortField } from "../components/SortField";
 import { Spinner } from "../components/Spinner";
 import { useStrings } from "../context/TerminologyContext";
+import { useOptionalColumns } from "../hooks/useOptionalColumns";
+import { usePageListEmpty } from "../hooks/usePageListEmpty";
+import { useListSort } from "../hooks/useListSort";
+import { sortRows, type SortValue } from "../utils/sortRows";
+
+/** What each sortable column orders by; a requirement with no reviewer sorts last. */
+const SORT_VALUES: Record<string, (item: RequirementDueForReview) => SortValue> = {
+  unique_code: (item) => item.unique_code,
+  name: (item) => item.name,
+  component: (item) => item.component_name,
+  review_date: (item) => item.review_date,
+  reviewer: (item) => (item.reviewer ? principalText(item.reviewer) : null),
+};
 
 /** Requirements due or overdue for review, project-basis (C-R-09), with a
  * filter panel (component/reviewer) for projects with enough due reviews
@@ -31,6 +47,8 @@ export function ProjectReviewsDuePage() {
   // "<type>:<id>" of the chosen reviewer (a user or a group), or "".
   const [reviewerKey, setReviewerKey] = useUrlText("reviewer");
   const [mineOnly, setMineOnly] = useUrlFlag("mine");
+  // The endpoint returns every due review, so the browser orders them; the earliest review date is first.
+  const listSort = useListSort("project_reviews_due", Object.keys(SORT_VALUES), "review_date");
 
   useEffect(() => {
     if (!projectId) return;
@@ -64,6 +82,21 @@ export function ProjectReviewsDuePage() {
     ).entries()
   );
 
+  const columns: DirectoryColumn<RequirementDueForReview>[] = [
+    { key: "unique_code", label: strings.actions.uniqueCode, sortable: true, render: (item) => <RecordCode code={item.unique_code} /> },
+    {
+      key: "name", label: strings.requirements.name, sortable: true,
+      render: (item) => <Link to={`/projects/${item.project_id}/requirements/${item.requirement_id}`}><CellText lines={2}>{item.name}</CellText></Link>,
+    },
+    { key: "component", label: strings.admin.components, sortable: true, optional: true, render: (item) => <CellText lines={2}>{item.component_name}</CellText> },
+    { key: "review_date", label: strings.reviews.reviewDate, sortable: true, render: (item) => item.review_date },
+    {
+      key: "reviewer", label: strings.reviews.reviewer, sortable: true, optional: true,
+      render: (item) => <PrincipalBadge principal={item.reviewer} placeholder={strings.reviews.unassigned} />,
+    },
+  ];
+  const shown = useOptionalColumns("project_reviews_due", columns, { empty: usePageListEmpty(items) });
+
   if (failed) {
     return (
       <LoadFailed
@@ -81,6 +114,7 @@ export function ProjectReviewsDuePage() {
     <div className="stack">
       <ListPageLayout
         title={strings.reviews.projectTitle}
+        columnChooser={shown.chooser}
         filter={
           <FilterPanel sectionKey="projectReviewsDueFilters">
             <FilterSelect
@@ -98,40 +132,19 @@ export function ProjectReviewsDuePage() {
               options={reviewers.map(([key, name]) => ({ value: key, label: name }))}
             />
             <FilterCheckbox label={strings.reviews.assignedToMe} checked={mineOnly} onChange={setMineOnly} />
+            <SortField
+              list={listSort} columns={columns} codeKey="" titleKey="name" timeChoices={false}
+              describe={{ unique_code: strings.sort.code.replace("{label}", strings.actions.uniqueCode) }}
+            />
           </FilterPanel>
         }
       >
         <div className="stack">
-          {items.length === 0 ? (
-            <p className="text-muted">{strings.reviews.empty}</p>
-          ) : (
-            <div className="card">
-              <table>
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>{strings.requirements.name}</th>
-                    <th>{strings.admin.components}</th>
-                    <th>{strings.reviews.reviewDate}</th>
-                    <th>{strings.reviews.reviewer}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.requirement_id}>
-                      <td><RecordCode code={item.unique_code} /></td>
-                      <td>
-                        <Link to={`/projects/${item.project_id}/requirements/${item.requirement_id}`}>{item.name}</Link>
-                      </td>
-                      <td>{item.component_name}</td>
-                      <td>{item.review_date}</td>
-                      <td><PrincipalBadge principal={item.reviewer} placeholder={strings.reviews.unassigned} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <DirectoryTable
+            ariaLabel={strings.reviews.projectTitle} columns={shown.columns} rows={sortRows(items, listSort.sort, SORT_VALUES)}
+            rowKey={(item) => item.requirement_id} sort={listSort.sort} onSort={listSort.onHeaderSort}
+            emptyState={<p className="text-muted">{strings.reviews.empty}</p>}
+          />
         </div>
       </ListPageLayout>
     </div>

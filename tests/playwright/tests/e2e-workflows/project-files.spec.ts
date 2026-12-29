@@ -28,6 +28,7 @@ test.describe("project files", () => {
 
     await test.step("files from all three origins are listed, each linking back to where it came from", async () => {
       await expect(page.getByRole("cell", { name: "e2e-direct-attachment.txt" })).toBeVisible();
+      await expect(page.locator(".card table")).toHaveCount(0);
       await expect(page.getByRole("cell", { name: "e2e-action-attachment.pdf" })).toBeVisible();
       await expect(page.getByRole("cell", { name: "e2e-comment-attachment.txt" })).toBeVisible();
 

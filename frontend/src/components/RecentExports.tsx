@@ -4,8 +4,8 @@
  * The caller's recent large exports of one project or organisation, with the state of each and when its file is
  * deleted, and the dialog of the one that is open (`ReportRunDialog`: Download, Cancel, Generate again).
  *
- * Design decision: nothing is drawn while there are none, because a small export downloads at once and never appears here.
- * Dependencies: `useBundleExport` supplies the state, `DirectoryTable`, `HeadedSection`.
+ * Design decision: a card of its own on the page, so a page places it beside its cards. Nothing is drawn while there are none, because a small export downloads at once and never appears here.
+ * Dependencies: `useBundleExport` supplies the state, `DirectoryTable`, `CollapsibleSection`.
  */
 import type { JSX } from "react";
 
@@ -14,8 +14,8 @@ import { useStrings } from "../context/TerminologyContext";
 import type { BundleExportState } from "../hooks/useBundleExport";
 import { formatFileSize } from "../utils/formatFileSize";
 import { Badge } from "./Badge";
+import { CollapsibleSection } from "./CollapsibleSection";
 import { DirectoryTable } from "./DirectoryTable";
-import { HeadedSection } from "./HeadedSection";
 import { ReportRunDialog } from "./ReportRunDialog";
 
 /**
@@ -30,7 +30,7 @@ export function RecentExports({ state }: { state: BundleExportState }): JSX.Elem
   return (
     <>
       {runs.length > 0 && (
-        <HeadedSection title={strings.bundleExport.recent} help={strings.bundleExport.recentHelp}>
+        <CollapsibleSection sectionKey="recentExports" title={strings.bundleExport.recent} help={strings.bundleExport.recentHelp} collapsible={false}>
           {/* filter-not-needed: exports are deleted after a short time, so the list stays short */}
           <DirectoryTable
             ariaLabel={strings.bundleExport.recent}
@@ -58,7 +58,7 @@ export function RecentExports({ state }: { state: BundleExportState }): JSX.Elem
             rowKey={(run) => run.id}
             emptyState={null}
           />
-        </HeadedSection>
+        </CollapsibleSection>
       )}
       {opened && <ReportRunDialog key={opened.id} initial={opened} onClose={() => open(null)} />}
     </>

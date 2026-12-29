@@ -4,10 +4,11 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { ActionTypeDefinition, OrgUser, RequirementAction } from "../api/types";
 import { buildRecordColumns } from "../testing/recordTablesFixtures";
-import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { expectStressStable, STRESS_TEXT, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { buildActionType, buildRequirementAction, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { ProjectActionsPage } from "./ProjectActionsPage";
+import { expectOneLine, expectTableOnPage } from "../testing/listTable";
 import { expectTilesShowTheRows } from "../testing/tileView";
 import { openListMenu, chooseExport } from "../testing/listActionsMenu";
 
@@ -31,11 +32,11 @@ const actions: RequirementAction[] = [
   buildRequirementAction({ id: "act2", unique_code: "ACT-002", title: "Test 2FA enrolment", action_type_id: "at2", result_summary: { uses: 1, recorded: 1, passed: 1, failed: 0 }, assignee: null }),
 ];
 
-function mockProjectActionsApis() {
+function mockProjectActionsApis(rows: RequirementAction[] = actions) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/records/requirement_action/columns")) return buildRecordColumns({ label: "Actions" });
     if (path.includes("/action-types")) return actionTypes;
-    if (path.includes("/actions")) return actions;
+    if (path.includes("/actions")) return rows;
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { organization_id: "org-1" };
     if (path.endsWith("/orgs/org-1/groups")) return orgGroups as never;
     if (path.endsWith(`/projects/${PROJECT_ID}/groups`)) return [] as never;
@@ -66,6 +67,20 @@ export const ListWithFilters: Story = {
     // A group assignee shows its name, kind and member count rather than a person's name.
     await expect(table.getByText("QA Team")).toBeInTheDocument();
     await expect(table.getByText("Organisation group, 3 members")).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
+  },
+};
+
+/** In a narrow list with long titles, a type name and a due date each stay on one line. */
+export const ATypeAndADateStayOnOneLine: Story = {
+  beforeEach: () => {
+    mockProjectActionsApis(actions.map((action) => ({ ...action, title: STRESS_TEXT.name })));
+  },
+  decorators: [(Story) => <div style={{ width: 760 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Actions" }));
+    await expectOneLine(await table.findByText("Review", { exact: true }));
+    for (const date of table.getAllByText("2026-04-01")) await expectOneLine(date);
   },
 };
 

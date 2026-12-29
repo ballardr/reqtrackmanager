@@ -15,14 +15,14 @@
  * column's text label (`data-label`), since the header row is hidden. `rowAccent` draws the record type's accent stripe on each row. `alignTop` starts
  * every cell at the top of its row, for a table whose cells hold several lines each. `fixedWidth` gives a column of controls
  * one width on every row. On a list page (`ListPageLayout`) the name column (`NAME_COLUMN_KEYS`) never goes under a readable
- * width, and a calendar date stays on one line. A Code column (keyed `code`, `unique_code` or `record_code`) keeps each code on one line. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
+ * width. A calendar date stays on one line, also inside an element. A Code column (keyed `code`, `unique_code` or `record_code`) keeps each code on one line. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
  * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
  * stacked and the header is hidden. `rowDetails` opens a panel in a row of its own directly under a record's row, starting
  * under a named column and spanning the rest (the settings of a row that has some; a table with lines does not take it). Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
-import { Fragment, useId } from "react";
+import { Fragment, isValidElement, useId } from "react";
 import type { CSSProperties, JSX, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
@@ -107,6 +107,18 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
 
 /** A cell that is a calendar date and nothing else; its hyphens are otherwise places to break the line. */
 const PLAIN_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The words of a cell's content, read through the elements around them (a muted `<span>`, a tooltip's trigger).
+ *
+ * @param node The content a column's `render` returned.
+ * @returns The text, without what a component draws from its own properties.
+ */
+function wordsOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(wordsOf).join("");
+  return isValidElement<{ children?: ReactNode }>(node) ? wordsOf(node.props.children) : "";
+}
 
 /** The properties of a {@link DirectoryTable}, which `RecordTileView` takes too. */
 export interface DirectoryTableProps<Row> {
@@ -274,7 +286,7 @@ export function DirectoryTable<Row>({
     const content = index === 0 ? renderFirstCell({ row, content: column.render(row), onRowClick, rowHref, notOpenableReason: rowNotOpenableReason?.(row) }) : column.render(row);
     const below = under?.render(row);
     const shared = cellProps(column, isOuter(column));
-    const isDate = typeof content === "string" && PLAIN_DATE.test(content);
+    const isDate = PLAIN_DATE.test(wordsOf(content).trim());
     return (
       <td
         key={column.key} {...shared} className={[shared.className, isDate ? "directory-table-date" : ""].filter(Boolean).join(" ") || undefined}

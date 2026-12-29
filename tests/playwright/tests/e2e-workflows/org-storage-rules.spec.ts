@@ -63,7 +63,13 @@ async function openLimits(page: import("@playwright/test").Page, orgName: string
   await page.getByRole("button", { name: `${orgName} actions` }).click();
   await page.getByRole("menuitem", { name: "Limits" }).click();
   await expect(page).toHaveURL(/\/admin\/server\/limits$/);
-  await expect(page.getByRole("heading", { name: orgName, level: 1 })).toBeVisible();
+  const title = page.getByRole("heading", { name: orgName, level: 1 });
+  await expect(title).toBeVisible();
+  // The way back to the server's list stands above the title, and each group of settings is a card.
+  const back = page.getByRole("main").getByRole("link", { name: /Organisations$/ });
+  const [backBox, titleBox] = [(await back.boundingBox())!, (await title.boundingBox())!];
+  expect(backBox.y + backBox.height).toBeLessThanOrEqual(titleBox.y);
+  await expect(page.getByRole("region", { name: "File storage" })).toHaveClass(/(^| )card( |$)/);
   return { storage: page.getByRole("region", { name: "File storage" }), work: page.getByRole("region", { name: "Large operations" }) };
 }
 

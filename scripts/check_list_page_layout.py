@@ -3,15 +3,16 @@
 Module: check_list_page_layout
 
 Keeps every list page on the shared layout (docs/ux-style-guide.md, "Pattern: filter panel placement", "Pattern: page
-width" and "Pattern: tile view of a record list"). Fails when:
+width", "Pattern: tile view of a record list" and "Pattern: table ground"). Fails when:
 
 - a page that has its own `<h1>` lays out a list beside a side filter panel with a hand-written `side-grid` instead of
   `ListPageLayout`, which keeps the filter panel's top edge level with the title;
 - a page names the `container` class, which caps its width at 1200px whatever the person's content-width setting says;
-- a page drawn with `ListPageLayout` offers no tile view of its rows and states no reason.
+- a page drawn with `ListPageLayout` offers no tile view of its rows and states no reason;
+- a list page, or a table component that list pages share, draws a card directly around its table.
 
 Checks `frontend/src/**/*.tsx`, stories excluded. A file that may break a rule is listed with the reason in `EXEMPT`,
-`WIDTH_EXEMPT` or `TABLE_ONLY`; an entry for a file that does not need it fails too.
+`WIDTH_EXEMPT`, `TABLE_ONLY` or `CARD_EXEMPT`; an entry for a file that does not need it fails too.
 """
 
 import re
@@ -55,8 +56,20 @@ TABLE_ONLY = {
     "pages/OrgListPage.tsx": "A chooser with one column, the organisation's name.",
 }
 
+# File -> why the card around its table belongs there.
+CARD_EXEMPT: dict[str, str] = {}
+
+# The table components several list pages draw, which have no title of their own.
+SHARED_LISTS = ("components/RecordList.tsx", "components/FilesTable.tsx", "components/OrgResourcesTable.tsx")
+
 CONTAINER = re.compile(r"""["'`]container[\s"'`]""")
 TILES = re.compile(r"<(RecordList|RecordTileView|TileGrid|RecordListView|SymbolLibraryTiles|FilesTable)\b")
+# A card's opening tag, then at most plain wrappers and one condition, then a table.
+CARD_AROUND_TABLE = re.compile(
+    r"""<(?:div|section)\b[^<>]*className=(?:"[^"]*(?<![\w-])card(?![\w-])[^"]*"|\{[^{}]*(?<![\w-])card(?![\w-])[^{}]*\})[^<>]*>"""
+    r"""(?:\s|<(?:div|section)\b[^<>]*>|\{[^{}]*(?:&&|\?)\s*\(?)*"""
+    r"""<(?:table|DirectoryTable|RecordList|RecordListView|FilesTable|OrgResourcesTable)\b"""
+)
 
 
 def _pages() -> list[tuple[str, str]]:
@@ -78,18 +91,33 @@ def lacks_tiles(text: str) -> bool:
     return "<ListPageLayout" in text and TILES.search(text) is None
 
 
-def rule_violations(breaks, exempt: dict[str, str]) -> tuple[list[str], list[str]]:
+def cards_table(text: str) -> bool:
+    """Returns whether a source draws a card with nothing but a table directly inside it."""
+    return CARD_AROUND_TABLE.search(text) is not None
+
+
+def is_list_page(rel: str, text: str) -> bool:
+    """
+    Returns whether a file draws a list page's table: a page with its own title, or a shared list component.
+
+    A settings shell (`ResourceMenu`) is not one: its tables belong to the card of a settings section.
+    """
+    return rel in SHARED_LISTS or (("<h1" in text or "<ListPageLayout" in text) and "<ResourceMenu" not in text)
+
+
+def rule_violations(breaks, exempt: dict[str, str], applies=lambda rel, text: True) -> tuple[list[str], list[str]]:
     """
     Applies one rule to every page.
 
     Args:
         breaks: The rule: whether a page's text breaks it.
         exempt: The files that may break it, with the reason.
+        applies: Whether the rule covers a file, from its path and text.
 
     Returns:
         The files that break the rule without being exempt, and the exemptions no file needs.
     """
-    broken = [rel for rel, text in _pages() if breaks(text)]
+    broken = [rel for rel, text in _pages() if applies(rel, text) and breaks(text)]
     return [rel for rel in broken if rel not in exempt], [rel for rel in exempt if rel not in broken]
 
 
@@ -119,6 +147,9 @@ def main() -> int:
         found, unused = rule_violations(breaks, exempt)
         problems += [f"{rel}: {message}" for rel in found]
         problems += [f"{rel}: its {table} entry is not needed; remove it." for rel in unused]
+    found, unused = rule_violations(cards_table, CARD_EXEMPT, is_list_page)
+    problems += [f"{rel}: draws a card around its table; a list page's table stands on the page." for rel in found]
+    problems += [f"{rel}: its CARD_EXEMPT entry is not needed; remove it." for rel in unused]
     for problem in problems:
         print(problem)
     return 1 if problems else 0

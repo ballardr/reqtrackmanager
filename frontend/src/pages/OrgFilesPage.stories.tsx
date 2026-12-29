@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTableOnPage } from "../testing/listTable";
 import { api } from "../api/client";
 import type { OrganizationFileProject, ProjectFile, ProjectFileUploader } from "../api/types";
 import { buildProjectFile, buildUser, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
@@ -65,6 +66,7 @@ export const FilesOfSeveralProjects: Story = {
     await expect(canvas.getByRole("link", { name: "REQ-2 — Needs beta-spec.txt" })).toHaveAttribute("href", "/projects/project-2/requirements/requirement-2");
     // The Project column replaces the "From <project>" label of a widened project list.
     await expect(canvas.queryByText("From Beta")).toBeNull();
+    await expectTableOnPage(canvasElement);
   },
 };
 

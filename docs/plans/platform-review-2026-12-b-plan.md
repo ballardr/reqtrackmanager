@@ -6,12 +6,12 @@
 
 ## Status / Resume Here
 
-92 / 96 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21as built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
+95 / 105 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21av built, 21aw to 21bb open; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phases 21aw to 21bb, when the user asks for the queued findings to be built, then Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-29):**
 
-- **Phase 21ar** is built and in the working tree, not committed.
-- **Phase 21as** is built and in the working tree, not committed. It has no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
+- **Phases 21at, 21au and 21av** are built and in the working tree, not committed. They have no migration. The review stack's backend and frontend images need a rebuild to show them.
+- **Phases 21ar and 21as** are committed (`b1676bd0`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
 - **Phases 21ao, 21ap and 21aq** are committed (`4739b0bc`). A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
 - **Phases 21aj, 21ak, 21al and 21am** are committed (`92fe8778`).
 - **Phases 21ag, 21ah and 21ai** are committed (`6d71b614`).
@@ -118,6 +118,15 @@
 | 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [x] |
 | 21ar | Review finding 42: an AI can list a project's action types through MCP but cannot create, rename, reorder or remove them | R42 | [x] |
 | 21as | Review finding 43: most names are stored when blank, and many answer a value that is too long with a server error, also in a bundle import | R43 | [x] |
+| 21at | Review finding 44: the server administration pages of an organisation (Phase 21ac) draw their settings on the page background instead of in cards, and the link back to Organisations stands below the page instead of above its title; the type lists of the modules (Decision types and others) have no card either | R44 | [x] |
+| 21au | Review finding 45: the tables of Actions, Files and four other lists stand in a card while every other list page draws its table on the page; on Actions a type name and a date also break mid-value | R45 | [x] |
+| 21av | Review finding 46: a record's trace map opens scrolled to its top left corner, so the traced record can be out of view, and the trace dialog always opens on Tree instead of the view last used; its related records are centred on the drawing, not under the record | R46 | [x] |
+| 21aw | Review finding 47: the Coverage tab of Traceability has a Matrices card beside a Matrices tab; the card goes, its figures move to the Matrices tab, and the filters no longer stand in a card inside a card | R47 | [ ] |
+| 21ax | Review finding 48: the Elements list has a second row of tabs (List, Tree) and view buttons (tiles, list) under it; every view of a list is chosen with one set of buttons, also on Risks (Register, Matrix) | R48 | [ ] |
+| 21ay | Review finding 49: the Link types settings open with four paragraphs of explanation above the list; the list, long and with badges that do not line up, becomes a compact table with search and filters whose headings carry the help, and other settings pages with a long permanent explanation follow | R49 | [ ] |
+| 21az | Review finding 50: a module switch that cannot be changed gives no reason when a person points at it; every unavailable switch states its reason in a tooltip | R50 | [ ] |
+| 21ba | Review finding 51: the type lists in settings, and every other list a person puts in order, use up and down buttons or menu rows; they use the shared drag handle, as the style guide requires | R51 | [ ] |
+| 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [ ] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -1377,12 +1386,268 @@ for route in routes(main.app.routes):
             if inspect.isclass(tp) and issubclass(tp, BaseModel): visit(tp)
 ```
 
+### Phase 21at. Review finding 44: an organisation's server administration pages do not follow the style guide (R44)
+
+- **Done (2026-12-29).** Built as proposed. The outcome, the additions and the checks are in `docs/decisions.md` ("Phases 21at to 21av"). The rest of this section is the brief as recorded before the build.
+- **Finding (Decided by: User, 2026-12-29):** on the pages built in Phase 21ac, form fields are not on a card, and the link back to Organisations is in an unexpected place (bottom left, below the menu and the content). **Second finding of the same kind (Decided by: User, 2026-12-29, screenshot of Project admin, Decision types):** its form is not on a card.
+- **Why:** every other section of the organisation settings is a card with a heading, so these pages read as unfinished, and a way back at the end of the page is not seen where people look for it. **Risk addressed:** two arrangements for the same kind of page, and a check that passes both. **Expected outcome:** the pages look like their neighbours, and a script fails the next settings page built without a card.
+
+**What the code shows**
+
+| Screen | Now | Cause |
+| --- | --- | --- |
+| Limits; Status and deletion | `HeadedSection` groups directly on the page | `OrgServerAdminPanel`, `OrgLimitsPanel`. A member with server rights sees the same pages through `OrgAdminPage`, so both views are affected |
+| Organisation details; Users (person who is not a member) | The same | `OrgOperatorView`. The member view draws both in a `CollapsibleSection` card |
+| Decision types and the other type lists of the modules, organisation and project | The same, with editable names, switches and buttons on the page background | `VocabularyFrame` draws a `HeadedSection` when no card surrounds it, and the module pages give it none |
+| Link back to Organisations | After the `ResourceMenu`, at the end of the page | `OrgOperatorView` draws `{back}` last. A record page and Compare workflows draw it above the title |
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. Draw each group as a card with a heading, `CollapsibleSection collapsible={false}`: File storage, Large operations, Status, Delete, Organisation details, and the two groups of Users. Save stays in the heading row, which the card already offers. The Overview figures stay a table on the page, as in the member view.
+     - **Type lists:** the shared `VocabularyFrame` (`TypeVocabularyPanels.tsx`) draws a card with the heading, its `(?)` and the Add control when it is not in a card already. That one change corrects Decision, Strategy, Pain Point, Risk, Persona and Stakeholder types and the request channels, for the organisation and for the project (14 pages). The lists that stand in a card today (requirement types, external systems, workflow types) stay as they are.
+     - **Panels with neither card nor heading:** Architecture element types, connection types and domains (`ArchitectureTypesPanel`), and Pain Point submission (`PainPointSubmissionPanel`), for the organisation and for the project. Each gets a card with a heading.
+  2. Draw the back link above the page title. `ResourceMenu` draws the title, so it gains an optional `back`, and no page places the link itself.
+  3. Style guide: "Pattern: navigation controls" says that a back link stands above the title on every page, not only in `RecordHeader`; "Pattern: headed settings group" says that a group on a settings page is in a card, never directly on the page background; one checklist line for each.
+  4. `scripts/check_admin_sections.py` fails a settings panel or settings page that draws `HeadedSection` outside a card. Today it looks only for a card with no heading, so a heading with no card passes, and so does a panel with neither. The rule covers the panels a module registers as settings sections. Run it over the other `ResourceMenu` pages and correct what it finds in the same phase.
+- **Open question:** a member with server rights has no link back to Organisations on the same pages. Proposed: leave it so, because a member reaches the settings from the organisation, not from the server's list.
+- **Where to start in the code:** `TypeVocabularyPanels.tsx` (`VocabularyFrame`), `OrgOperatorView.tsx`, `OrgServerAdminPanel.tsx`, `OrgLimitsPanel.tsx`, `ResourceMenu.tsx`, `check_admin_sections.py` and `backend/tests/test_admin_sections.py`.
+- **Verification to run:** Storybook for the non-member view, the limits panel and `ResourceMenu` with a back link, at desktop and phone width; the Playwright spec of the operator view; the new script rule with its test. The documentation screenshots of these pages, if any, are retaken in Phase 22.
+
+### Phase 21au. Review finding 45: some list pages draw their table in a card (R45)
+
+- **Done (2026-12-29).** Built as proposed. The outcome, the additions and the checks are in `docs/decisions.md` ("Phases 21at to 21av"). The rest of this section is the brief as recorded before the build.
+- **Finding (Decided by: User, 2026-12-29, screenshot of Actions):** Actions and Files have a card behind the table, while most other list pages do not.
+- **Why:** the same kind of page has two appearances for no reason a person can see, and the card's padding takes width from the columns. **Risk addressed:** an arrangement each page chooses for itself, which no rule or check settles. **Expected outcome:** one arrangement on every list page, and a check that keeps it.
+
+**What the code shows**
+
+| List | How the card is drawn |
+| --- | --- |
+| Actions; project Files and organisation Files (`FilesTable`); shared resources (`OrgResourcesTable`) | `RecordList framed`, a property only these three callers use |
+| Reviews due of a project; My reviews due | A hand-written `<div className="card"><table>`, not `DirectoryTable` |
+| The other list pages (Requirements, Decisions, Risks, Elements and so on) | The table stands on the page |
+
+The style guide's "Pattern: table ground" allows a table on the page and in a card, and does not say which a list page uses.
+
+**Second defect in the same screenshot:** "Review" breaks as "Revie / w" and a due date as "2026-12- / 27".
+
+| Value | Cause |
+| --- | --- |
+| Type | `CellText lines={2}` may break anywhere, so the column can shrink below its longest word while the title keeps its width |
+| Due date | `DirectoryTable` keeps a date on one line only when the cell is the bare date; Actions wraps it in a `<span>`, so the rule does not apply |
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. **No card on a list page.** Remove `framed` from `RecordList` and its three callers. Most pages already read this way, and the columns gain the width of the padding. A table inside a settings section or a record page's card keeps its card, because there the card belongs to the section.
+  2. The two Reviews due pages use `DirectoryTable`, which also gives them sorting and the shared column rules.
+  3. A date column is recognised whether or not its cell is wrapped in an element, and a short label column (a type) does not shrink below its longest ordinary word. A very long unbroken word still breaks, so long text cannot widen the table. Both are corrected in the shared table, not on Actions alone, and every other list is checked for the same two breaks.
+  4. Style guide: "Pattern: table ground" states that a list page's table stands on the page, with a checklist line. A check script fails a card directly around a table on a list page, including My reviews due, which does not use `ListPageLayout`, and the shared tables a list page draws (`FilesTable`, `OrgResourcesTable`).
+- **Where to start in the code:** `RecordList.tsx`, `ProjectActionsPage.tsx`, `FilesTable.tsx`, `OrgResourcesTable.tsx`, `ProjectReviewsDuePage.tsx`, `MyReviewsDuePage.tsx`, `DirectoryTable.tsx` (the date test), `.cell-text--clamp` in `theme.css`.
+- **Verification to run:** Storybook for each list, with the long-text stories (`expectStressStable`) and a story at the width of the screenshot that asserts a type name and a date stay on one line; the Playwright specs of Actions, Files and Reviews due; the new check with its test. Documentation screenshots of these lists are retaken in Phase 22.
+
+### Phase 21av. Review finding 46: the trace map is arranged around its record and opens on it, and the trace remembers its view (R46)
+
+- **Done (2026-12-29).** Built as proposed. The outcome, the additions and the checks are in `docs/decisions.md` ("Phases 21at to 21av"). The rest of this section is the brief as recorded before the build.
+- **Finding (Decided by: User, 2026-12-29):** the trace map of a record opens with that record always within the visible part of the scrolled area, and the dialog opens on the view (Tree or Map) the person last used. **Second finding on the same map (Decided by: User, 2026-12-29, screenshot of PR-PERF-003):** the related records should be centred on the traced record, not on the drawing.
+- **Why:** the map is about one record, and with several upstream records or a tall lane that record starts outside the view, so a person has to search for it. A person who prefers the map selects it again for every record. **Risk addressed:** a map that opens on records the person did not ask about. **Expected outcome:** the traced record is in view when the map opens, in the preferred view, with no scrolling and no extra click.
+
+**What the code shows**
+
+| Part | Now |
+| --- | --- |
+| Scroll position | `LinkTraceMap` draws upstream records at the left and the traced record in the middle, inside a scrolling area (`.link-trace__map`) whose position is never set, so it opens at the top left corner |
+| Related records | `layoutLinkMap` centres each row of related records on the full width of the drawing. With two upstream columns and one downstream, a single related record stands under an upstream record, joined to the traced one by a long curve |
+| Record names | `wrapLabel` breaks a name by a count of characters, not by its drawn width, so in the screenshot "FW-SAF-002 Autonomously" reaches the edge of its box |
+| Hint | "Hover to light up its links" is informal wording |
+| View | `LinkTraceModal` holds the view in `useState("tree")`, so each opening starts on Tree |
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. When the map is first drawn, scroll its own area so that the traced record is in the centre, or as near as the edges of the map allow. Only that area moves, never the dialog or the page. A window too small for the whole record shows its left edge, where its type and title start.
+  2. The map does not jump afterwards. **Show more** and **Hide inactive records** can add or remove records to the left or above, which moves everything else: the record whose **Show more** was used stays where it was on screen, and for **Hide inactive records** the traced record does.
+  3. Remember the view with `useUiPreference`, one choice for every record type. It is stored with the person's account, as the other view choices are, so it also applies in their other browsers. A stored value that is not a known view reads as Tree, which stays the default for a person who has not chosen.
+  4. Centre each row of related records under the traced record. Where a row would pass the edge of the drawing it moves sideways only as far as it must, so the drawing grows no wider. The number in a row and the band's width stay as they are.
+  5. Break a record's name by its drawn width, so it keeps the box's padding on the right, and state the hint in formal words ("Hover over a record to highlight its links").
+  6. Style guide: a scrolled diagram about one record opens with that record in view, and a dialog with alternative views of the same data remembers the last one.
+- **Where to start in the code:** `LinkTraceMap.tsx`, `LinkTraceModal.tsx`, `linkTrace.ts` (the record's position is already in the layout), `hooks/useUiPreference.ts`.
+- **Verification to run:** stories with many upstream records and with a tall lane, at desktop and phone width, asserting that the traced record's box is inside the visible area on opening and that **Show more** on an upstream record does not move it; layout tests for the related row with the traced record in the first, middle and last column, with one record and with a full row; a story with wide letters in a name; a Playwright check that Map is still selected after the dialog is closed, opened on another record and the page reloaded.
+
+### Phase 21aw. Review finding 47: matrices are shown on the Matrices tab only (R47)
+
+- **Finding (Decided by: User, 2026-12-29):** the first tab of the Traceability page (Coverage) has a Matrices section, and there is a Matrices tab as well. Remove the section and keep the tab. That also settles the filters card that stands inside the Record types card. The Matrices tab has the same fault: its filters card stands inside the card of the list (**Decided by: User**, 2026-12-29, screenshot).
+- **Why:** the same matrices are listed in two places, and a filters card inside a card is a nested box no other list page has. **Risk addressed:** two lists of one thing that a person has to compare to learn how they differ. **Expected outcome:** Coverage answers one question (how complete the links of each record type are), and everything about a matrix is on its own tab.
+
+**What the code shows**
+
+| Part | Now |
+| --- | --- |
+| Matrices card on Coverage (`MatrixCoverageTable`) | Matrix, First-column records and Reach (for each further column, how many of the first column's records have a record there) |
+| Matrices tab (`MatricesTab`) | Matrix, Description and Source, and the matrix a person opens. **Reach is not shown there**, so removing the card alone would remove the figure from every screen; it would remain in the coverage report and the API |
+| Filters on Coverage and Matrices | `FilteredRows` draws its filters as a side card, and the list around it is a card too |
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. Remove the Matrices card from Coverage, with its read of `coverage?include=matrices`.
+  2. Add the two figures to the list on the Matrices tab as the columns **First-column records** and **Reach**, with the same help. They are read separately from the list, because the server computes them from every link: the list shows at once and the figures follow, and a failed read leaves the list usable with a retry. A matrix that is unavailable or not in effect shows a dash.
+  3. With one list left on Coverage, draw it as a list page: the table on the page, the filters in the side card beside it, no card around both and no "Record types" heading, which the first column already states. The lists of the Matrices tab and of the Rules tab (its Table view, which `RulesTab` also draws in a card) are drawn the same way, so the tabs of the page match. The matrix a person opens and the record status view keep their cards.
+  4. The notice about links left out follows the figures: each tab shows it for its own.
+  5. No change to the API, the report or the MCP tools.
+- **Depends on:** 21au, which removes the card behind a list page's table; both use the same arrangement.
+- **Where to start in the code:** `CoverageTab.tsx`, `MatricesTab.tsx`, `TraceabilityPage.tsx`, `traceabilityApi.ts` (`coverage`).
+- **Verification to run:** stories for Coverage and Matrices with rules on and off, with the figures pending and failed; `traceability-screens.spec.ts` updated to read reach on the Matrices tab; the website page "Matrices and coverage" and its screenshots in Phase 22.
+
+### Phase 21ax. Review finding 48: one set of view buttons on Elements and Risks (R48)
+
+- **Finding (Decided by: User, 2026-12-29, screenshot of System Architecture, Elements):** the page has a second row of tabs (List, Tree) and, below it, buttons for tiles and list. All of it should be buttons, as on Requirements.
+- **Why:** two controls decide one thing (how the same elements are drawn), "List" is in both, and the second row of tabs takes a line of the page. The style guide already says that a second row of tabs is avoided and that views of the same data are chosen with view buttons. **Risk addressed:** a person has to work out which control does what. **Expected outcome:** one row of buttons, the same as on every other list.
+
+**What the code shows**
+
+| Page | Tabs | Buttons |
+| --- | --- | --- |
+| Elements (`ProjectElementsPage`) | List, Tree; kept in the address (`?view=tree`), not remembered | Tiles, list, under List only; remembered (`architecture.elements`) |
+| Risks (`ProjectRisksPage`), found by the Agent | Register, Matrix; kept in the address (`?view=matrix`), not remembered | Tiles, list, under Register only; remembered |
+
+These are the only two pages with both. The tabs came first; Phase 21af added the buttons beneath them.
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. **Elements:** one set of buttons, Tiles, List and Tree, in the usual place above the list. `ViewToggle` already draws a tree button (Projects uses it); `RecordList` passes it on, as it does the grid. The List and Tree tabs go.
+  2. **Risks:** the same, Tiles, List and Matrix, with a matrix button of its own. The choice between inherent and residual stays inside the matrix view.
+  3. The chosen view is remembered for each page and person, as on the other lists. The addresses `?view=tree` and `?view=matrix` have shipped, so each still opens its view, without changing what is remembered.
+  4. Filters apply in every view. The column chooser and the selection of rows show only in the views that use them; a selection made in one view is cleared when a view without selection opens, so no hidden rows stay selected.
+  5. Style guide: a list page chooses between views of the same records with one `ViewToggle`, never with tabs, and tabs are for different content. A checklist line, and a check script that fails a page with both.
+- **Where to start in the code:** `RecordList.tsx`, `ViewToggle.tsx`, `ProjectElementsPage.tsx`, `ProjectRisksPage.tsx`.
+- **Verification to run:** stories for each view of both pages, and at phone width; Playwright that a view is remembered after a reload and that the two addresses still work; `elements-and-connections.spec.ts`, `risk-lifecycle.spec.ts` and any other spec that uses the tabs updated; website pages and screenshots in Phase 22.
+
+### Phase 21ay. Review finding 49: Link types explains itself without paragraphs (R49)
+
+- **Finding (Decided by: User, 2026-12-29, screenshot of Project admin, Fields & actions, Link types):** the explanation is far too long. Find a better way to show it; if none exists, put a long explanation behind an information button that opens a dialog, and only where it is needed at all. **Second finding on the same panel (Decided by: User, 2026-12-29, screenshot of the rows):** the list should be a table, probably with search and filters, and more compact, because it is very long and its badges do not line up.
+- **Why:** four paragraphs (about 1,480 characters) stand between the heading and the first link type, on every visit. The style guide already says to explain a control in a `(?)`, never in permanent text, so this panel breaks an existing rule. **Risk addressed:** text that long is skipped, including the part that matters. **Expected outcome:** the list starts under its heading, and each explanation is beside the thing it explains.
+
+**What the code shows** (`LinkTypesPanel`, used by the organisation and the project)
+
+| Paragraph | Explains | In the project's screenshot |
+| --- | --- | --- |
+| Scope and hiding | Where a type comes from and what Hide does | Useful once |
+| Direction | The Direction value | Shown on each row as an unlabelled pill |
+| Can link from, Can link to | Two settings | **Not shown on the rows of organisation types**, only on the project's own |
+| Across nested projects | One setting; each option already has its own line of text beside it | The same |
+
+The rows are pills with no headings, so nothing on the row says what "Target is upstream" is a value of. That is why the panel needs a paragraph.
+
+- Each row places its pills after two names of varying length, so no value lines up with the one above it, and a full-size Hide button makes every row tall. The demo organisation has 56 link types, with no search, filter or sorting.
+- The style guide records this list as an exception: "Link types predate this pattern and use Hide / Show on the inherited row". The other type lists of a project have Source and an Enabled switch as headed columns.
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. **Types available to the project** become a sortable table (`DirectoryTable`): Link type, Reverse name, Source, Direction, Can link from, Can link to, Across nested projects and Enabled. Can link from, Can link to and Across nested projects are optional columns, off by default, so a project can see restrictions it cannot see today.
+     - **Compact rows:** Source and Direction are plain text in their own columns, not pills, and the Enabled switch replaces the Hide and Show buttons, as in the other type lists. A row is one line at a normal width. Enabled keeps today's meaning: turning it off removes the type from pickers and changes no existing link.
+     - **A type that cannot be changed here** (hidden by a parent project, or not offered because a type of the same name takes its place) shows the reason in place of the switch.
+     - **Search and filters** (`FilteredRows`): search by either name; filters for Source, Direction and Enabled. The search also covers the project's own types, listed below.
+     - The style guide's exception for link types is removed.
+  2. **Each heading carries its own help**, one or two sentences with one example. The text on scope and hiding becomes the help of the section heading. All four paragraphs go.
+  3. **The editable list** (the organisation's types, and the project's own) gets the same search, and each type's settings (Can link from, Can link to, Across nested projects) fold under its row, closed at first, with a short summary of any restriction, because the organisation's list is the longest. It gets the same help on its captions. The line under Across nested projects that explains the chosen option stays, because it changes with the choice.
+     - **Filters of the organisation's list (Decided by: User, 2026-12-29):** Direction and **Restricted** (types limited to certain kinds of record, or not). Source and Enabled are not offered there, because every type is the organisation's own and hiding is a project's choice.
+     - **Reordering (Decided by: User, 2026-12-29):** the move up and move down controls are unavailable while a search or filter is in use, with the reason in a tooltip, because a move would pass types that are not on screen. This applies to the project's own types too.
+  4. **No dialog.** With the text divided over the headings, none is longer than a tooltip holds. A dialog would keep the long text and add a step to reach it.
+  5. The "By artefact type" tab has a permanent paragraph too, which becomes help in the same way.
+  6. **Other settings pages with a permanent explanation of 200 characters or more:** Compliance (organisation settings, mapping types, a standard's applicability), Decision templates, scoring criteria and personal access tokens in Preferences. Each is shortened or moved to help. Text in a dialog that states the consequence of an action stays, and so does a message about a state.
+  7. A check script fails a permanent muted paragraph of 200 characters or more on a page or panel, with a marker that states the reason for an exception.
+- **Where to start in the code:** `LinkTypesPanel.tsx`, `ProjectLinkTypeRow.tsx`, `ArtefactLinkRulesView.tsx`, `strings.ts` (`linkTypeFlowHint`, `linkTypeRestrictionHint`, `linkTypeNestingHint`, `projectLinkTypesHint`), `HelpHeader`.
+- **Verification to run:** stories for both scopes, locked, with hidden types and with long names, at desktop and phone width; a story with 60 types that asserts one line per row, aligned columns and that search and filters narrow the list; a story of the organisation's list that asserts the Restricted filter, and that moving is unavailable with its reason while a search or filter is in use and available again when it is cleared; `project-link-types.spec.ts` updated for the switch; the new check with its test; website pages and screenshots in Phase 22.
+
+### Phase 21az. Review finding 50: an unavailable switch says why (R50)
+
+- **Finding (Decided by: User, 2026-12-29, screenshot of Project admin, Modules):** pointing at the switch of a module that cannot be changed gives no reason. There should be a tooltip.
+- **Why:** a person who finds a control unavailable looks to the control for the reason. On this page the reason is in the row's text, at the other side of the card, inside a sentence of up to three lines that names every rule. **Risk addressed:** a setting that reads as broken, or a request to an administrator who cannot tell what holds it. **Expected outcome:** the switch answers "why not" by pointer and by keyboard, and the row stays short.
+
+**What the code shows**
+
+- `ToggleSwitch` takes `disabled` only and draws a native disabled button: it has no place for a reason, and a keyboard cannot reach it.
+- Module switches in Project admin and in the new project form are unavailable while a governance rule or profile keeps the module on (`kept_on_by`). The row says so in text.
+- **The switch of a module's component is also unavailable while the module itself is off, and nothing on the page says so.**
+- A project's governance profiles already give the reason in a tooltip, by wrapping the switch, so it is reached by pointer only. Two-factor authentication in Preferences and the diagram settings (read-only, or Show resolved while comments are off) give none on the switch.
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. `ToggleSwitch` takes `unavailableReason`. With one it is drawn as unavailable, can be reached by keyboard (`aria-disabled`, as the reorder grip is), does nothing when used, and shows the reason in the shared `Tooltip` on hover, focus and tap. The reason is its description for assistive technology.
+  2. **Module switches:** the tooltip gives the full reason: what keeps the module on, each rule or profile on its own line, and who can change it. The row keeps a short line, "Kept on by 4 traceability rules", so a person sees that a module is held without pointing at every switch.
+  3. A component of a module that is off says "Turn on the module first".
+  4. Every other switch that can be unavailable gives its reason in the same way. One that is unavailable only while its own request runs is exempt. The availability select on the organisation's Modules page does the same for a module that is not in the organisation's plan.
+  5. Style guide: a control that is unavailable for a reason other than an unfinished form states that reason in a tooltip that a keyboard can reach. A checklist line, and a check script that fails a `ToggleSwitch` with `disabled` and no reason, unless a marker states why.
+- **Where to start in the code:** `ToggleSwitch.tsx`, `ToggleField` in `FormFields.tsx`, `ProjectAdminPage.tsx` (Modules), `ProjectCreationModulesStep.tsx`, `ProjectProfilesPanel.tsx`, `strings.ts` (`moduleKeptOn`).
+- **Verification to run:** stories of `ToggleSwitch` with a reason (hover, focus, and no change when used) and of the module list with one rule, many rules and a module that is off; Playwright on the Modules page; the new check with its test; the website page and its screenshot in Phase 22.
+
+### Phase 21ba. Review finding 51: every ordered list is put in order with the drag handle (R51)
+
+- **Finding (found by the Agent on the Decision types screenshot; Decided by: User, 2026-12-29, to change it):** each row of a type list has an up button and a down button. The style guide says that the order of rows is changed with one control, the grip of `RowReorder`.
+- **Why:** two buttons on every row take width and repeat down the page, and moving a type from last to first takes one click for each row it passes. **Risk addressed:** a second way to do one thing, against a rule already written. **Expected outcome:** one handle at the start of each row, one action for any distance, by mouse, touch and keyboard.
+
+**What the code shows**
+
+- `DefinitionList` draws the two buttons in both of its layouts, so every list built on it has them: the module type lists of 21at, requirement types, action types, project statuses, link types, and the Compliance and Architecture types among others.
+- Only the workflow outline and workflow structure use `RowReorder` today, so this list is not the last one outside the rule.
+- **In a project the browser makes the move itself** (`ProjectTypeVocabularyPanel`): it swaps the order numbers of two rows with two requests. If the second fails, two types share one place. Each request also stores an override, so moving one type marks two organisation defaults "Org default (overridden)" although neither was renamed.
+- **In the organisation the API moves a type one place at a time** (`POST .../move` with `up` or `down`). A drag over several rows needs one request that names the new position; a request for each step would write several audit events and could stop halfway.
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. `DefinitionList` draws a `ReorderGrip` as the first control of each row, inside `RowReorder` with `nest={false}`, and the two buttons go. A click on the grip still offers Move up and Move down, so nobody has to drag. A list with one row draws no grip.
+  2. The move endpoints of these lists accept a `position` as well as a direction, as the move of a project stage does (`StageMove`). Most of them share one function (`services/ordering.move_ordered`). The direction stays, because the API and the MCP tools have shipped with it. One move is one transaction and one audit event. An MCP tool that gains the parameter is verified with an AI session in this phase, and the skill reference is regenerated.
+  3. **A project's list gets a move endpoint of its own**, one request and one transaction, with the same permission as the override it replaces. The source reads "overridden" only for a type whose name or settings the project changed, not for one that was only moved.
+  4. While a search or filter is in use, the grip is unavailable with its reason. This is how the rule on reordering in 21ay is met.
+- **Depends on:** 21at (the card around these lists) and 21ay (search and filters of link types).
+- **Scope (Decided by: User, 2026-12-29): every other list with its own up and down controls changes too, in this phase.** A search of the frontend found these besides `DefinitionList`:
+
+  | List | File | Today |
+  | --- | --- | --- |
+  | Requirements, tiles and table | `RequirementsPage.tsx` | Buttons |
+  | Compliance requirements and their required actions | `modules/compliance/RequirementTree.tsx` | Buttons |
+  | Research prompts of an engagement | `modules/stakeholders/ResearchPromptsPanel.tsx` | Buttons |
+  | Sections of a page or report | `SectionOrderEditor.tsx` | Buttons |
+  | Project navigation | `ProjectNavEditor.tsx` | Buttons |
+  | Reports of a report pack | `ReportPackEntriesEditor.tsx` | Buttons |
+  | Columns of a report layout | `ReportLayoutColumnsEditor.tsx` | Buttons |
+  | Dashboards | `overview/ManageDashboardsDialog.tsx` | Buttons |
+  | Statuses of a stage workflow | `StageWorkflowEditor.tsx` | Menu rows |
+  | Components and categories | `StructurePanel.tsx` | Menu rows |
+  | Stakeholder groups | `modules/stakeholders/StakeholderGroupsPanel.tsx` | Menu rows |
+  | Architecture symbols | `modules/architecture/symbolLibraryActions.ts` | Menu rows |
+
+  "Move up one level" in the workflow step settings is a choice about child steps, not an order, and stays.
+- **Lists that need more than the swap (Decided by: Agent, to confirm with the user):**
+  - **Requirements.** The API orders a requirement among those of its component and category, but the buttons show whatever the sort or filter is, so a press can appear to do nothing. They also show to a person who may not edit, who then gets an error. The grip is drawn only for a person who may edit, and is unavailable, with its reason, unless the list is in component order with no search or filter and the stage is open. A drop is limited to the same component and category. Tiles keep the grip's click menu, without dragging.
+  - **Requirements, in the API.** The move swaps two order numbers without first numbering repeated ones, so it can change nothing, and it reads the current version of each sibling one at a time. Both are corrected when the position is added.
+  - **Nested lists** (components with categories, stakeholder groups, Compliance requirements): a drag changes the order among siblings only. Changing the parent stays the separate action it is today.
+  - **Lists edited in a form and saved together** (sections, navigation, report columns and packs, stage statuses): only the control changes; no request is added.
+- **Guard:** a check script fails a Move up or Move down control outside `RowReorder`, with a reason marker for a true exception, and runs with the other style checks.
+- **Style guide text to correct:** the passages that still describe up and down controls (`AlignedRows`, per-row icons, `ItemRowList`, `SectionOrderEditor`, stage workflow statuses, Structure row actions).
+- **Order of work:** `DefinitionList` and the API first, then the lists saved in a form, then the nested lists, then Requirements.
+- **Where to start in the code:** `DefinitionList.tsx`, `RowReorder.tsx`, `services/ordering.py`, `services/vocabulary_endpoints.py` and the other `move` routes.
+- **Verification to run:** backend tests of a move by position (first, last, out of range, one audit event, untouched rows not overridden, permission unchanged); stories by mouse, touch and keyboard, with one row and with long names; for Requirements also a repeated order number, a constant statement count, and the grip unavailable when sorted, filtered or outside an open stage; the Playwright specs that use the up and down controls updated (project structure, stage workflows, project navigation, Architecture list columns, product feedback request sections among them).
+
+### Phase 21bb. Review finding 52: "Not a choice" and other informal wording (R52)
+
+- **Finding (Decided by: User, 2026-12-29, screenshot of Project admin, Governance, Profiles):** the "Applies to this project" column reads "Not a choice" for an Enforced profile. This is not the formal language the product requires.
+- **Why:** the text is informal and does not answer the column's question, whether the profile applies. **Risk addressed:** a compliance screen that reads as unprofessional and leaves its reader to infer the state. **Expected outcome:** every row answers in the same way, and an unavailable switch says why.
+
+**What the code shows**
+
+- `ProjectProfilesPanel` returns this text before it reaches the switch. The reason already written for an Enforced profile ("... Only the organisation can lift it.") is therefore never shown.
+- That reason is also wrong for a project the organisation has exempted: the profile does not apply to it, and the row reads "Not a choice" as well.
+- The column sorts these rows as if they had no value.
+- A search of the frontend text for similar wording found "Chosen by hand" (the diagram switch form in Architecture, the wording the rule names), "cannot be chosen away" (the help of this column), "the project is excused" and "No choice: nothing stored" (the profile's list of projects). In API and MCP descriptions: "Who asked for a request" (`get_request_demand` and its route).
+
+- **Proposed change (Decided by: Agent, to confirm with the user):**
+  1. An Enforced profile shows the same switch as the other rows: on and unavailable, or off and unavailable for an exempt project. It uses `unavailableReason` of 21az.
+  2. Reasons: "This profile is enforced. Only an organisation administrator can exempt a project." and "The organisation has exempted this project from this profile." The column sorts by whether the profile applies.
+  3. The other wording: "Selected manually"; "A project cannot opt out of an Enforced profile."; "The project is exempt from an Enforced profile."; "Not set: the project has recorded no choice." (label "Not set"); "The requesters of a request".
+  4. A check script, `check_formal_wording.py`, fails a list of informal phrases in text a person reads, on the frontend, in API and MCP descriptions and in the documentation, with a reason marker for a true exception. It reuses the text reader of `check_status_wording.py`. A phrase list cannot find every informal phrase, so the style guide checklist keeps the line for a reviewer.
+- **Also visible in the screenshot:** in each row the profile name, the effect and the switch sit slightly higher than the other cells. The cause has not been examined; it is found and corrected in the shared table, not on this page alone.
+- **Depends on:** 21az (`unavailableReason`).
+- **Where to start in the code:** `ProjectProfilesPanel.tsx`, `ProfileImpactList.tsx`, `modules/traceability/help.ts`, `modules/architecture/ToggleFormModal.tsx`, `modules/product_feedback/mcp_tools.py` and `project_router.py`, `scripts/check_status_wording.py`.
+- **Verification to run:** stories of an enforced, an exempt, a default and an opt-in row, with the reason by pointer and keyboard; the Playwright specs of the Profiles page; a story that measures the vertical alignment of a row; the new check with its test; the MCP tool reference regenerated and `get_request_demand` tried with an AI session, because its description changes.
+
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 
 - **Why:** documentation describes the behaviour after [R], so it is written once.
 - **From Phases 21z and 21aa:** the text is written (exports, limits, sizing, architecture). Remaining: a screenshot of Recent exports and of the Limits dialog, and the measured effect of a limit on the sizing page.
 - **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools that gained fields after Phase 20 are exercised in Phase 21ap, before this phase describes them.
 - **From Phases 21aj to 21am:** the text is written. Remaining: retake the Coverage and requirement hierarchy screenshots (the Rules card and the Hierarchy tab are gone) and add one of the Rules tab's diagram.
+- **From Phases 21at to 21av:** the text is written. Remaining: retake the screenshots of the organisation settings pages with type lists, of Limits and Status, of Actions, Files, Reviews due, Projects and Favourites in their table view, and of the trace map.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 
 ### Phase 23. Security review

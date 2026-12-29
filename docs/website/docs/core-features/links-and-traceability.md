@@ -225,7 +225,7 @@ flowchart LR
 
 ## Tracing where a record comes from
 
-The Links panel shows a record's direct links. When a record has any, **Trace** (beside **Add link**) opens a larger window that follows them further, in two views.
+The Links panel shows a record's direct links. When a record has any, **Trace** (beside **Add link**) opens a larger window that follows them further, in two views. It opens on the view you used last, for every type of record.
 
 | Opening the trace |
 | --- |
@@ -239,7 +239,7 @@ flowchart LR
 ```
 
 - **Tree** lists the record's links in three groups: **Upstream** (where it comes from), **Downstream** (what depends on it) and **Related** (linked without a direction). Open any record's arrow to read what it is linked to in turn, as deep as you like; nothing deeper is loaded until you open it. A branch keeps its direction: following upstream goes further upstream, never back down through where you came from, and a record already on the path is not repeated.
-- **Map** draws the same records as a diagram on tinted lanes: upstream on the left, the record in the centre, downstream on the right, related in a band below. Arrows point downstream. Click a record to open it, or hover it to light up its own links. The **Key** button opens a small pop-over explaining the marks (a dashed border for a record in another project, a faded one for an archived record). It starts two hops out for upstream and downstream, but only one hop for related records, since there can be many; a record at the edge has a **Show more** pill that reads its own links and adds them, so the map grows as far as you take it (a record with nothing further says **No more links**). Scroll to move around. A very large map shows the nearest 60 records and says how many are left. The Tree tab is the text version of the same information.
+- **Map** draws the same records as a diagram on tinted lanes: upstream on the left, the record in the centre, downstream on the right, related in a band below. Arrows point downstream. The map opens with the record in view, and related records are centred under it. Click a record to open it, or hover over it to highlight its links. The **Key** button opens a small pop-over explaining the marks (a dashed border for a record in another project, a faded one for an archived record). It starts two hops out for upstream and downstream, but only one hop for related records, since there can be many; a record at the edge has a **Show more** pill that reads its own links and adds them, so the map grows as far as you take it (a record with nothing further says **No more links**). Scroll to move around. A very large map shows the nearest 60 records and says how many are left. The Tree tab is the text version of the same information.
 
 | The Tree view |
 | --- |

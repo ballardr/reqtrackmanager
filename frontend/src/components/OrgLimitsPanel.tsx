@@ -12,7 +12,7 @@
  * Design decisions: an empty limit means "follow the server default" and the placeholder says what that is, so "no limit"
  * against a default is a checkbox of its own; a storage limit is entered in MB or GB and stored in bytes
  * (`utils/storageLimit`); usage uses the shared `ProgressMeter`.
- * External dependencies: `api`, `HeadedSection`, `SettingsForm`, `StorageLimitField`, `WorkLimitField`.
+ * External dependencies: `api`, `CollapsibleSection`, `SettingsForm`, `StorageLimitField`, `WorkLimitField`.
  */
 import { type ReactNode, useState } from "react";
 
@@ -24,8 +24,8 @@ import { formatFileSize } from "../utils/formatFileSize";
 import { joinStorageLimit, splitStorageLimit, type StorageUnit } from "../utils/storageLimit";
 import { parseWorkLimit } from "../utils/workLimit";
 
+import { CollapsibleSection } from "./CollapsibleSection";
 import { CheckboxField, ToggleField } from "./FormFields";
-import { HeadedSection } from "./HeadedSection";
 import { ProgressMeter } from "./ProgressMeter";
 import { SettingsForm } from "./SettingsForm";
 import { Spinner } from "./Spinner";
@@ -182,8 +182,12 @@ export function OrgLimitsPanel({ orgId }: { orgId: string }) {
   if (!limits) return <Spinner />;
   return (
     <div className="stack">
-      <HeadedSection title={strings.orgStorage.storageSection}><StorageLimits orgId={orgId} loaded={limits.storage} /></HeadedSection>
-      <HeadedSection title={strings.workLimit.section}><WorkLimits orgId={orgId} loaded={limits.work} /></HeadedSection>
+      <CollapsibleSection sectionKey="orgAdmin.limits.storage" title={strings.orgStorage.storageSection} collapsible={false}>
+        <StorageLimits orgId={orgId} loaded={limits.storage} />
+      </CollapsibleSection>
+      <CollapsibleSection sectionKey="orgAdmin.limits.work" title={strings.workLimit.section} collapsible={false}>
+        <WorkLimits orgId={orgId} loaded={limits.work} />
+      </CollapsibleSection>
       {!limits.storage.can_edit && <p className="text-muted">{strings.orgStorage.readOnly}</p>}
     </div>
   );

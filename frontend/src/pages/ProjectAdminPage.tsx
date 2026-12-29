@@ -1340,9 +1340,9 @@ function ProjectAdminSettings() {
               {project.is_archived ? strings.admin.unarchiveProject : strings.admin.archiveProject}
             </button>
           </div>
-          <RecentExports state={bundleExport} />
-
         </CollapsibleSection>
+
+        <RecentExports state={bundleExport} />
 
         <CollapsibleSection sectionKey="projectAdmin.overview.memberRoles" title={strings.memberRoleVisibility.heading} collapsible={false}>
           {projectId && <MemberRoleVisibilitySettingsPanel scope={{ kind: "project", projectId }} />}
@@ -1578,13 +1578,13 @@ function ProjectAdminSettings() {
         )}
 
         {projectId && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" headingActions title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
             <ProjectRequirementTypesPanel projectId={projectId} />
           </CollapsibleSection>
         )}
 
         {projectId && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.withdrawalReasons" title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsProjectHelp} defaultCollapsed>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.withdrawalReasons" headingActions title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsProjectHelp} defaultCollapsed>
             <ProjectEndReasonsPanel projectId={projectId} />
           </CollapsibleSection>
         )}
@@ -1596,7 +1596,7 @@ function ProjectAdminSettings() {
         )}
 
         {projectId && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.externalSystems" title={strings.externalSystems.heading} help={strings.externalSystems.projectHelp} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.externalSystems" headingActions title={strings.externalSystems.heading} help={strings.externalSystems.projectHelp} defaultCollapsed={false}>
             <ProjectExternalSystemsPanel projectId={projectId} />
           </CollapsibleSection>
         )}

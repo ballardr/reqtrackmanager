@@ -21,10 +21,10 @@ import { useState } from "react";
 import { api, ApiError, fileUrl } from "../api/client";
 import type { Organization, OrgStorage, OrgWorkLimit, ServerAccess } from "../api/types";
 import { BackLink } from "../components/BackLink";
+import { CollapsibleSection } from "../components/CollapsibleSection";
 import { EntitySwitcher } from "../components/EntitySwitcher";
 import { TextField } from "../components/FormFields";
 import { FormGrid } from "../components/FormGrid";
-import { HeadedSection } from "../components/HeadedSection";
 import { InlineMessage } from "../components/InlineMessage";
 import { Notice } from "../components/Notice";
 import { OrgServerAdminPanel } from "../components/OrgServerAdminPanel";
@@ -81,7 +81,7 @@ function CreateAdminForm({ orgId }: { orgId: string }) {
   }
 
   return (
-    <HeadedSection title={strings.orgAdmin.createInitialAdmin}>
+    <CollapsibleSection sectionKey="orgAdmin.createAdmin" title={strings.orgAdmin.createInitialAdmin} collapsible={false}>
       <FormGrid minColumn="14rem">
         <TextField helpNotNeeded required label={strings.orgAdmin.email} value={admin.email} onChange={(email) => setAdmin({ ...admin, email })} />
         <TextField helpNotNeeded required label={strings.orgAdmin.name} value={admin.name} onChange={(name) => setAdmin({ ...admin, name })} />
@@ -98,7 +98,7 @@ function CreateAdminForm({ orgId }: { orgId: string }) {
       >
         {strings.orgAdmin.newUser}
       </button>
-    </HeadedSection>
+    </CollapsibleSection>
   );
 }
 
@@ -155,8 +155,8 @@ export function OrgOperatorView({ orgId, access, group, section, onChanged }: {
     }
   }
 
-  const back = <div><BackLink to="/server/organisations" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>;
-  if (error) return <div className="card stack"><p>{error}</p>{back}</div>;
+  const back = { to: "/server/organisations", label: strings.orgAdmin.organizationsLink(orgLabelPlural) };
+  if (error) return <div className="card stack"><div><BackLink {...back} /></div><p>{error}</p></div>;
   if (!data || data.org.id !== orgId) return <Spinner />;
   const { org, storage, work } = data;
   const usage = strings.orgAdmin.usage;
@@ -203,6 +203,7 @@ export function OrgOperatorView({ orgId, access, group, section, onChanged }: {
   return (
     <div className="stack">
       <ResourceMenu
+        back={back}
         title={org.name}
         subtitle={strings.orgAdmin.adminSubtitle(orgLabelCap)}
         titleAdornment={<EntitySwitcher label="Switch organisation" currentId={orgId} loadOptions={() => loadOrgSwitcherOptions("admin")} />}
@@ -219,7 +220,7 @@ export function OrgOperatorView({ orgId, access, group, section, onChanged }: {
           </Notice>
           {active === "overview" && <UsageFiguresTable rows={figures} />}
           {active === "details" && (
-            <HeadedSection title={strings.orgAdmin.groupOrganisationDetails(orgLabelCap)}>
+            <CollapsibleSection sectionKey="orgAdmin.operatorDetails" title={strings.orgAdmin.groupOrganisationDetails(orgLabelCap)} collapsible={false}>
               {org.logo_file_id && <img src={fileUrl(org.logo_file_id)} alt={strings.orgAdmin.logo(org.name)} style={{ height: 40, alignSelf: "flex-start" }} />}
               <FormGrid minColumn="14rem">
                 <RecordField label={strings.serverOrgs.name} value={org.name} />
@@ -229,18 +230,17 @@ export function OrgOperatorView({ orgId, access, group, section, onChanged }: {
                 <RecordField label={strings.companyDetails.address} value={org.email_footer_address || strings.orgAdmin.notSet} />
               </FormGrid>
               <p className="text-muted">{strings.orgAdmin.readOnlyDetails(orgLabel)}</p>
-            </HeadedSection>
+            </CollapsibleSection>
           )}
           {active === "users" && (
             <>
-              <HeadedSection title={strings.orgAdmin.joinHeading}>{joinButton}</HeadedSection>
+              <CollapsibleSection sectionKey="orgAdmin.join" title={strings.orgAdmin.joinHeading} collapsible={false}>{joinButton}</CollapsibleSection>
               <CreateAdminForm orgId={orgId} />
             </>
           )}
           {serverPage && <OrgServerAdminPanel org={org} access={access} page={serverPage} onChanged={refresh} />}
         </div>
       </ResourceMenu>
-      {back}
     </div>
   );
 }

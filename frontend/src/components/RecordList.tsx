@@ -8,6 +8,8 @@
  * since other controls of a page may depend on it. The table is the default. A list with a bulk edit grid passes `grid`
  * and the toggle offers it as a third view of the rows.
  *
+ * The table stands on the page, never in a card of its own (docs/ux-style-guide.md, "Pattern: table ground").
+ *
  * External dependencies: `DirectoryTable`, `RecordTileView`, `ViewToggle`.
  */
 import type { ReactNode } from "react";
@@ -23,19 +25,16 @@ import { ViewToggle, type ViewMode } from "./ViewToggle";
  * @param props.toolbar Controls at the left of the toggle's row (a selection bar).
  * @param props.tools Controls beside the toggle (a grid's Save).
  * @param props.grid The bulk edit grid, for a person who may edit the rows; the toggle offers it only when given.
- * @param props.framed Draws the table inside a card.
  */
-export function RecordList<Row>({ view, tile, toolbar, tools, grid, framed = false, ...table }: DirectoryTableProps<Row> & {
+export function RecordList<Row>({ view, tile, toolbar, tools, grid, ...table }: DirectoryTableProps<Row> & {
   view: readonly [ViewMode, (mode: ViewMode) => void];
   tile: RecordTile<Row>;
   toolbar?: ReactNode;
   tools?: ReactNode;
   grid?: ReactNode;
-  framed?: boolean;
 }) {
   const [stored, setMode] = view;
   const mode = stored === "tiles" || (stored === "grid" && grid) ? stored : "list";
-  const drawn = <DirectoryTable {...table} />;
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
@@ -45,7 +44,7 @@ export function RecordList<Row>({ view, tile, toolbar, tools, grid, framed = fal
           <ViewToggle mode={mode} onChange={setMode} showGridOption={Boolean(grid)} />
         </div>
       </div>
-      {mode === "grid" ? grid : mode === "tiles" ? <RecordTileView {...table} tile={tile} /> : framed && table.rows.length > 0 ? <div className="card">{drawn}</div> : drawn}
+      {mode === "grid" ? grid : mode === "tiles" ? <RecordTileView {...table} tile={tile} /> : <DirectoryTable {...table} />}
     </div>
   );
 }

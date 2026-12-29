@@ -35,6 +35,7 @@ export const InheritedShowsTheSource: Story = {
     const canvas = within(canvasElement);
     const select = await canvas.findByLabelText("Who can submit a Pain Point");
     await expect(select).toHaveValue("");
+    await expect(canvas.getByRole("region", { name: "Pain point submission" })).toHaveClass("card");
     await expect(canvas.getByTestId("pain-point-submission-inherited")).toHaveTextContent(
       "Inherited from the organisation: Any project member.",
     );
@@ -99,6 +100,7 @@ export const OrganisationDefaultSavesAndConfirms: Story = {
     const canvas = within(canvasElement);
     const select = await canvas.findByLabelText("Who can submit a Pain Point by default");
     await expect(select).toHaveValue("");
+    await expect(canvas.getByRole("region", { name: "Pain point submission" })).toHaveClass("card");
     await userEvent.selectOptions(select, "members");
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/modules/context_strategy/pain-point-settings`, { submission_policy: "members" },

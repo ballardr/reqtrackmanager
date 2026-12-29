@@ -7,7 +7,7 @@
  * in Server administration → Organisations (`useOrgServerActions`). After a deletion the person is taken to that list,
  * since the page they were on no longer exists.
  *
- * External dependencies: `OrgLimitsPanel`, `useOrgServerActions`, `HeadedSection`.
+ * External dependencies: `OrgLimitsPanel`, `useOrgServerActions`, `CollapsibleSection`.
  */
 import { useNavigate } from "react-router-dom";
 
@@ -17,7 +17,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { useOrgServerActions } from "../hooks/useOrgServerActions";
 import type { OrgServerPage } from "../pages/orgServerMenu";
 import { Badge } from "./Badge";
-import { HeadedSection } from "./HeadedSection";
+import { CollapsibleSection } from "./CollapsibleSection";
 import { OrgLimitsPanel } from "./OrgLimitsPanel";
 
 /**
@@ -40,7 +40,7 @@ export function OrgServerAdminPanel({ org, access, page, onChanged }: {
   if (page === "limits") return <OrgLimitsPanel orgId={org.id} />;
   return (
     <div className="stack">
-      <HeadedSection title={strings.serverOrgs.status}>
+      <CollapsibleSection sectionKey="orgAdmin.server.status" title={strings.serverOrgs.status} collapsible={false}>
         <div className="row" style={{ alignItems: "center" }}>
           <Badge tone={org.is_active ? undefined : "danger"}>{org.is_active ? strings.serverOrgs.active : strings.serverOrgs.disabled}</Badge>
           {org.disabled_at && <span className="text-muted">{strings.serverOrgs.disabledSince(new Date(org.disabled_at).toLocaleString())}</span>}
@@ -53,14 +53,14 @@ export function OrgServerAdminPanel({ org, access, page, onChanged }: {
             </button>
           </>
         )}
-      </HeadedSection>
+      </CollapsibleSection>
       {access.can_delete_organizations && (
-        <HeadedSection title={strings.serverOrgs.delete}>
+        <CollapsibleSection sectionKey="orgAdmin.server.delete" title={strings.serverOrgs.delete} collapsible={false}>
           <p className="text-muted">{strings.serverOrgs.deleteShortHint(orgLabel)}</p>
           <button type="button" className="btn btn-danger" style={{ alignSelf: "flex-start" }} onClick={() => actions.remove(org)}>
             {strings.serverOrgs.delete}
           </button>
-        </HeadedSection>
+        </CollapsibleSection>
       )}
       {actions.dialog}
     </div>

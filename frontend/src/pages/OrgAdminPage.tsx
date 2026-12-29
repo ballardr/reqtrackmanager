@@ -1617,8 +1617,8 @@ export function OrgAdminPage() {
     // Plain, non-actionable error: a disabled organisation, or one the person is not a member of.
     return (
       <div className="card stack">
-        <p>{loadError}</p>
         <div><BackLink to="/orgs" label={strings.orgAdmin.organizationsLink(orgLabelPlural)} /></div>
+        <p>{loadError}</p>
       </div>
     );
   }
@@ -2421,15 +2421,15 @@ export function OrgAdminPage() {
               />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.orgHelp}>
+            <CollapsibleSection sectionKey="orgAdmin.requirementTypes" headingActions title={strings.requirementTypes.heading} help={strings.requirementTypes.orgHelp}>
               <OrgRequirementTypesPanel orgId={org.id} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.externalSystems" title={strings.externalSystems.heading} help={strings.externalSystems.orgHelp}>
+            <CollapsibleSection sectionKey="orgAdmin.externalSystems" headingActions title={strings.externalSystems.heading} help={strings.externalSystems.orgHelp}>
               <OrgExternalSystemsPanel orgId={org.id} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.withdrawalReasons" title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsOrgHelp}>
+            <CollapsibleSection sectionKey="orgAdmin.withdrawalReasons" headingActions title={strings.endSettings.reasonsHeading} help={strings.endSettings.reasonsOrgHelp}>
               <OrgEndReasonsPanel orgId={org.id} />
             </CollapsibleSection>
 

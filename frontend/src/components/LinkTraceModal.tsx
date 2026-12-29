@@ -4,12 +4,14 @@
  * The large dialog that traces one record's links, opened from the Links panel's "Trace" button: a Tree tab (every
  * branch expandable without limit) and a Map tab (a scrollable layered diagram). It hosts the shared `Tabs` (a
  * `Modal` whose body is `Tabs`), owns the "Hide inactive records" switch shared by both views so the choice
- * survives a tab change, and closes when a record link inside is followed.
+ * survives a tab change, and closes when a record link inside is followed. The view is one stored preference for every
+ * record type, so the dialog opens on the one the person last chose.
  */
 import { useState } from "react";
 
 import { artefactLinksApi, type ArtefactLinksApi } from "../api/artefactLinks";
 import { useStrings } from "../context/TerminologyContext";
+import { useUiPreference } from "../hooks/useUiPreference";
 import { FieldHelp } from "./FieldHelp";
 import { LinkTraceMap } from "./LinkTraceMap";
 import { LinkTraceTree } from "./LinkTraceTree";
@@ -35,7 +37,8 @@ export function LinkTraceModal({
   api?: ArtefactLinksApi;
 }) {
   const strings = useStrings();
-  const [view, setView] = useState<TraceView>("tree");
+  const [storedView, setView] = useUiPreference<string>("view_mode:link_trace", "tree");
+  const view: TraceView = storedView === "map" ? "map" : "tree";
   const [hideInactive, setHideInactive] = useState(false);
   return (
     <Modal title={strings.artefactLinks.traceTitle(rootLabel)} onClose={onClose} size="lg">

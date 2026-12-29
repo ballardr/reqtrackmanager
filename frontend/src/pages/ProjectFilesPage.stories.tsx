@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTableOnPage } from "../testing/listTable";
 import { api } from "../api/client";
 import type { ProjectFile, ProjectFileUploader } from "../api/types";
 import { localDayWindow } from "../utils/localDate";
@@ -115,6 +116,7 @@ export const MixedSources: Story = {
     // Uploader and human-readable size are shown per row.
     await expect(canvas.getByText("Jamie Lee", { selector: "td *" })).toBeInTheDocument();
     await expect(canvas.getByText("200.0 KB")).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
   },
 };
 

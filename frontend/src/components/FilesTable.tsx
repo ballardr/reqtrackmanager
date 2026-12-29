@@ -104,7 +104,7 @@ export function FilesTable({ files, sort, onSortChange, projectId = "", showProj
   return (
     // filter-not-needed: the Files page that draws it holds the search and filters
     <RecordList
-      framed ariaLabel={strings.files.title} columns={shown.columns} tools={shown.chooser}
+      ariaLabel={strings.files.title} columns={shown.columns} tools={shown.chooser}
       sort={sort} onSort={(key) => onSortChange(cycleSort(sort, key as FileSortKey))}
       rows={files} emptyState={null} view={view}
       rowKey={(f) => `${f.source}-${f.file.id}-${f.requirement_id ?? ""}-${f.action_id ?? ""}-${f.comment_id ?? ""}-${f.from_project_id ?? ""}`}

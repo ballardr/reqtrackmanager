@@ -29002,3 +29002,39 @@ A name or title that is blank or longer than its column is refused with 422 and 
 | Not run | The complete Storybook and Playwright suites (Phase 24) |
 
 **Failures corrected.** Two tests expected the earlier wording or the earlier skipping of a long name. Two failed because the demonstration fixture had not been regenerated after a SOC 2 known gap was reworded. The pre-commit hook test had no stub for the list page check; it now also reports the hook's own message when the hook refuses.
+
+## Platform review, December 2026 (second review): Phases 21at to 21av, cards on settings pages, tables on list pages, the trace map (2026-12-29)
+
+**Decided by: User**
+
+- The three findings: settings of an organisation's server administration and the type lists stand in cards, with the way back above the title (21at); a list page's table stands on the page (21au); the trace map opens on its record, centres the related records under it, and the trace remembers its view (21av).
+- The proposals of the three phases are built as written.
+
+**Decided by: Agent**
+
+- **A member with server rights gets no link back to Organisations,** because a member reaches the settings from the organisation.
+- **More settings pages than the finding named.** The extended check also found the Compliance settings (action types, mapping types) and Recent exports on the page background; both are cards. Requirement types, External systems and Withdrawal reasons repeated their heading inside their card; the card's own heading now holds the Add control.
+- **A card with no toggle is a region named by its heading** and reads no stored state, because it has none.
+- **Projects and Favourites lose the card behind their table view too.** The new check reported them.
+- **Both Reviews due lists sort.** The project's list is complete in the browser and sorts there, with a column chooser. A person's own list is paged, so `GET /api/v1/me/reviews/due` takes the optional `sort` and `order` the other lists take. The default order is unchanged in meaning (earliest review date first) and is now stated in the query, which had no order.
+- **A short label keeps its words whole; a title does not.** The rule applies to a text of at most 40 characters with no word over 16. Applied to every text, it made a table of long names scroll sideways (Symbol library).
+- **The map keeps a record in place as far as it can scroll.** When the whole drawing fits its area, a new column on the left moves the record, because holding it still would hide the records just asked for.
+- **Text in a map record is measured** in the page's font instead of counted in characters, for its type line as well as its name.
+
+**Test split.** "An organisation moves and hides upstream reports and a project overrides that" did five jobs over seven page loads and exceeded its 30 s limit in two runs. Alone it took 18 to 20 s. No request was slow in itself (the list of projects 30 ms and the page shell 130 ms when quiet), so the test is now two independent ones and the limit is unchanged.
+
+**Defect corrected with it.** Started without `VITE_API_BASE_URL`, the frontend image called `http://localhost:8000` while its content security policy allowed only its own origin, so sign-in failed. Both now use the same default. The Compose files set the variable and were not affected.
+
+**Security review.** Identify: one read endpoint gains two parameters, and the content security policy changes for an unset variable. Verify: the sort keys are a closed set, the list is filtered to the caller's reachable projects before it is ordered, and the policy adds only the address the page already calls by default; a value that is set is checked as before. Remediate: none needed.
+
+**MCP.** No tool changes.
+
+**Checks run**
+
+| Check | Result |
+| --- | --- |
+| Storybook, complete suite | Passed: 7,485 tests in 900 files |
+| Backend: list pages, settings pages, reviews, paging, security headers, comment style, documentation links | Passed (261) |
+| Playwright, on a temporary stack: 88 specification files of these screens and their neighbours | Passed. Seven tests exceeded their 30 s limit while the Docker machine's swap was full; six passed unchanged when run again, and the seventh is the test split above |
+| Type checks, lint and the repository's check scripts | No findings |
+| Not run | The complete backend and Playwright suites (Phase 24) |

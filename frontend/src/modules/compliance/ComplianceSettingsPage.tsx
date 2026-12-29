@@ -14,6 +14,7 @@ import { useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import type { Organization } from "../../api/types";
 import type { ResourceMenuGroupDef } from "../../components/ResourceMenu";
+import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { ResourceMenu } from "../../components/ResourceMenu";
 import { Spinner } from "../../components/Spinner";
 import { ActionTypesPanel } from "./ActionTypesPanel";
@@ -69,11 +70,13 @@ export function ComplianceSettingsPage() {
       groups={groups}
       active={activeGroup}
     >
-      {activeGroup === "actionTypes" && (
-        <ActionTypesPanel orgId={orgId} items={actionTypes} onReload={reloadActionTypes} />
-      )}
-      {activeGroup === "mappingTypes" && <MappingTypesPanel orgId={orgId} />}
-      {activeGroup === "standardsManagement" && <ComplianceOrgSettingsPanel orgId={orgId} />}
+      <CollapsibleSection
+        sectionKey={`compliance.settings.${activeGroup}`} title={groups.find((g) => g.key === activeGroup)?.label ?? ""} collapsible={false}
+      >
+        {activeGroup === "actionTypes" && <ActionTypesPanel orgId={orgId} items={actionTypes} onReload={reloadActionTypes} />}
+        {activeGroup === "mappingTypes" && <MappingTypesPanel orgId={orgId} />}
+        {activeGroup === "standardsManagement" && <ComplianceOrgSettingsPanel orgId={orgId} />}
+      </CollapsibleSection>
     </ResourceMenu>
   );
 }

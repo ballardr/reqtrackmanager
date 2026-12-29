@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTableOnPage } from "../testing/listTable";
 import { api } from "../api/client";
 import type { OrgResource } from "../api/types";
 import { withPictureFiles } from "../testing/pictureFiles";
@@ -58,6 +59,7 @@ export const SharedResourcesForAManager: Story = {
     await expect(canvas.getByText("Alex Morgan")).toBeInTheDocument();
     await expect(canvas.getByText("Upload shared resource")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Delete glossary.txt" })).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
   },
 };
 

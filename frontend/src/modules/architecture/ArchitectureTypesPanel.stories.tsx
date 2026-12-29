@@ -95,7 +95,10 @@ export const OneAddButtonOpensTheFullForm: Story = {
     const add = await canvas.findByRole("button", { name: "Add connection type" });
     await expect(canvas.getAllByRole("button", { name: /^Add connection type$/ })).toHaveLength(1);
     await expect(canvas.queryByRole("button", { name: /with details/ })).not.toBeInTheDocument();
-    // Above the list: the button precedes the first row of the grid.
+    const card = canvas.getByRole("region", { name: "Connection types" });
+    await expect(card).toHaveClass("card");
+    await expect(within(card).getByRole("button", { name: "Help: Connection types" })).toBeInTheDocument();
+    // In the card's heading row: the button precedes the first row of the grid.
     const grid = canvasElement.querySelector(".definition-grid") as HTMLElement;
     await expect(add.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(add);

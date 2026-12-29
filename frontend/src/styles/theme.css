@@ -1866,6 +1866,11 @@ a.figure-projects-link:hover {
   display: block;
 }
 
+/* A title is the browser's tooltip and is never drawn; accessibility checkers count it as visible text otherwise. */
+.link-trace__map title {
+  display: none;
+}
+
 /* Lanes: tinted by direction from the theme's own tones (never the only cue: position,
    headings and arrowheads say the same thing). */
 .link-trace__lane {
@@ -2507,6 +2512,10 @@ a.figure-projects-link:hover {
   -webkit-line-clamp: var(--cell-text-lines, 2);
   line-clamp: var(--cell-text-lines, 2);
   white-space: normal;
+}
+/* A short label in a table cell: `break-word` counts each whole word in the column's least width, `anywhere` does not. */
+td .cell-text--words {
+  overflow-wrap: break-word;
 }
 
 /* `MarkdownSummary`: an equation drawn in a clamped summary may not make a line taller than its neighbours, so the

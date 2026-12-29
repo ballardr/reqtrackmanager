@@ -30,6 +30,9 @@ test.describe("project actions list sorting", () => {
     await createAction(firstTitle);
     await createAction(secondTitle);
 
+    // The list stands on the page, not in a card.
+    await expect(page.locator(".card table")).toHaveCount(0);
+
     const titleHeader = page.getByRole("button", { name: "Title" });
     const titleHeaderCell = page.locator("th", { has: titleHeader });
 

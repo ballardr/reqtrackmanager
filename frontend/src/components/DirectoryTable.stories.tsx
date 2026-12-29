@@ -10,6 +10,7 @@ import { orphanedControlViolations } from "../testing/orphanedControls";
 import { tableGroundViolations } from "../testing/tableGround";
 import { buildPlace, buildPlacementsApi, PLACEMENTS_PROJECT_ID } from "../testing/placementsFixtures";
 import { buildReference, buildReferencesApi } from "../testing/referencesFixtures";
+import { expectOneLine } from "../testing/listTable";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { Badge } from "./Badge";
@@ -693,6 +694,24 @@ export const ACodeStaysOnOneLine: Story = {
       const range = document.createRange();
       range.selectNodeContents(cell);
       await expect(range.getClientRects()).toHaveLength(1);
+    }
+  },
+};
+
+/** A calendar date stays on one line in a squeezed table, whether the cell is the bare date or an element around it. */
+export const ADateStaysOnOneLineInsideAnElement: Story = {
+  args: {
+    columns: [
+      { key: "email", label: "Email", render: (row: DemoRow) => <CellText lines={2}>{`${row.email} `.repeat(6)}</CellText> },
+      { key: "joined", label: "Joined", render: (row: DemoRow) => <span className="text-muted">{row.joined}</span> },
+      { key: "seen", label: "Last seen", render: (row: DemoRow) => row.joined },
+    ],
+  },
+  decorators: [(Story) => <div style={{ width: 230 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    for (const date of within(canvasElement).getAllByText("2026-01-14")) {
+      await expect(date.closest("td")).toHaveClass("directory-table-date");
+      await expectOneLine(date);
     }
   },
 };

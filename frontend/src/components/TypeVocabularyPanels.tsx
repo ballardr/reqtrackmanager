@@ -22,7 +22,7 @@
  * into that project as an override. A blank value clears.
  *
  * The list's Add control is drawn in the heading row of the card the panel is in (`CollapsibleSection headingActions`), or in
- * the heading of the panel's own `HeadedSection` where no card offers one; the explanation of the list is the `help` of
+ * the heading of the panel's own card where it stands on the page; the explanation of the list is the `help` of
  * that heading (the card passes the same text to its own), never a paragraph above the table. The project tier's Source
  * and Enabled, and the organisation tier's Active, are headed columns of their own (`DefinitionList extraColumns`).
  *
@@ -34,8 +34,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { blockedError } from "../utils/blockedError";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { Badge } from "./Badge";
+import { CollapsibleSection } from "./CollapsibleSection";
 import { DefinitionList, type DefinitionListField } from "./DefinitionList";
-import { HeadedSection } from "./HeadedSection";
 import { useHasHeadingActions } from "./headingActionsContext";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { Spinner } from "./Spinner";
@@ -174,8 +174,8 @@ function textFieldColumn<T extends { definition?: string | null; url_template?: 
 }
 
 /**
- * The heading a vocabulary list stands under: none inside a card (the card's own heading carries the help and the Add
- * control), else its own headed group with the help beside the title and the Add control on the right.
+ * The card a vocabulary list stands in: the one around it when that card's heading offers a place for the Add control, else
+ * a headed card of its own with the help beside the title and the Add control on the right.
  *
  * @param noun The artefact's singular name ("Pain Point").
  * @param help What the list is made of and what a change affects, shown as the heading's `(?)`.
@@ -184,7 +184,11 @@ function textFieldColumn<T extends { definition?: string | null; url_template?: 
 function VocabularyFrame({ noun, help, children }: { noun: string; help?: string; children: ReactNode }) {
   const inCard = useHasHeadingActions();
   if (inCard) return <>{children}</>;
-  return <HeadedSection title={`${noun} types`} help={help}>{children}</HeadedSection>;
+  return (
+    <CollapsibleSection sectionKey={`types.${noun}`} title={`${noun} types`} help={help} collapsible={false} headingActions>
+      {children}
+    </CollapsibleSection>
+  );
 }
 
 const SOURCE_LABEL: Record<EffectiveTypeRow["source"], string> = {

@@ -492,6 +492,8 @@ const en = {
     projectTitle: "{Requirements} due for review",
     myTitle: "My reviews due",
     empty: "Nothing due for review.",
+    defaultOrder: "Review date",
+    defaultOrderHelp: "The earliest review date first.",
     reviewDate: "Review date",
     reviewer: "Reviewer",
     unassigned: "Unassigned",
@@ -3659,7 +3661,7 @@ const en = {
     traceTruncatedNote: "Some links are not shown because there are too many to list.",
     traceTreeHint: "Open a record's arrow to follow its links further, as deep as you like. Each branch keeps its direction.",
     traceMapHint:
-      "Click a record to open it. Hover to light up its links; \"Show more\" follows them further.",
+      "Click a record to open it. Hover over a record to highlight its links; \"Show more\" follows them further.",
     traceMapLabel: (label: string) => `Map of the records linked to ${label}`,
     traceMapDescription:
       "A layered diagram of linked records: upstream on the left, this record in the centre, downstream on the right, related below. The Tree tab lists the same records.",

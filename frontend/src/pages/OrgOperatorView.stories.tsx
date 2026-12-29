@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { page } from "vitest/browser";
 
 import { ApiError, api } from "../api/client";
 import type { Organization, OrgStorage, OrgWorkLimit, ServerAccess } from "../api/types";
@@ -65,6 +66,15 @@ async function menuLabels(canvasElement: HTMLElement): Promise<string[]> {
   return [...nav.querySelectorAll("a, button")].map((el) => el.textContent ?? "");
 }
 
+/** Checks that the way back to the server's list stands above the page's title. */
+async function expectBackAboveTitle(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const back = await canvas.findByRole("link", { name: /Organisations$/ });
+  await expect(back).toHaveAttribute("href", "/server/organisations");
+  const title = canvas.getByRole("heading", { level: 1 });
+  await expect(back.getBoundingClientRect().bottom).toBeLessThanOrEqual(title.getBoundingClientRect().top);
+}
+
 /** The overview: why the rest is absent, how to join, and the figures the server's owner manages. */
 export const Overview: Story = {
   play: async ({ canvasElement, args }) => {
@@ -75,6 +85,7 @@ export const Overview: Story = {
     await expect(usage.getByRole("row", { name: /File storage 1.0 GB/ })).toBeVisible();
     await expect(usage.getByRole("row", { name: /Large operations at once 3/ })).toBeVisible();
     await expect(await menuLabels(canvasElement)).toEqual(["Overview", "Organisation details", "Users", "Server administration"]);
+    await expectBackAboveTitle(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Become admin of this organisation" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/orgs/org-1/join-as-admin"));
     await waitFor(() => expect(args.onChanged).toHaveBeenCalled());
@@ -85,7 +96,9 @@ export const Overview: Story = {
 export const Details: Story = {
   args: { group: "details" },
   play: async ({ canvasElement }) => {
-    const details = within(await within(canvasElement).findByRole("region", { name: "Organisation details" }));
+    const card = await within(canvasElement).findByRole("region", { name: "Organisation details" });
+    await expect(card).toHaveClass("card");
+    const details = within(card);
     await expect(details.getByText("Acme Corporation Pty Ltd")).toBeVisible();
     await expect(details.getAllByText("Not set")).toHaveLength(2);
     await expect(details.queryByRole("textbox")).not.toBeInTheDocument();
@@ -100,6 +113,7 @@ export const Users: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findAllByRole("button", { name: "Become admin of this organisation" })).toHaveLength(1);
     const form = within(canvas.getByRole("region", { name: "Create an admin user" }));
+    await expect(canvas.getByRole("region", { name: "Create an admin user" })).toHaveClass("card");
     await expect(form.getByRole("button", { name: "New user" })).toBeDisabled();
     await userEvent.type(form.getByLabelText(/^Email/), "admin@example.com");
     await userEvent.type(form.getByLabelText(/^Name/), "Ada");
@@ -130,6 +144,8 @@ export const StatusAndDeletion: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
+    await expect(await canvas.findByRole("region", { name: "Status" })).toHaveClass("card");
+    await expect(canvas.getByRole("region", { name: "Delete" })).toHaveClass("card");
     await userEvent.click(await canvas.findByRole("button", { name: "Disable" }));
     const disable = body.getByRole("dialog", { name: 'Disable "Acme Corp"?' });
     await expect(api.post).not.toHaveBeenCalled();
@@ -182,6 +198,21 @@ export const SubscriptionRemovalAuthority: Story = {
     await expect(usage.queryByText("File storage")).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Server administration" }));
     await expect(await menuLabels(canvasElement)).toEqual(["Overview", "Organisation details", "Server administration", "Status and deletion"]);
+  },
+};
+
+/** On a phone the way back is still above the title and the cards keep inside the page. */
+export const OnAPhone: Story = {
+  args: { group: "server", section: "limits" },
+  play: async ({ canvasElement }) => {
+    await page.viewport(390, 844);
+    try {
+      await expectBackAboveTitle(canvasElement);
+      const card = await within(canvasElement).findByRole("region", { name: "File storage" });
+      await expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+    } finally {
+      await page.viewport(1280, 720);
+    }
   },
 };
 

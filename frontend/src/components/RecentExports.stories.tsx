@@ -42,6 +42,7 @@ export const ListsEachState: Story = {
   },
   play: async ({ canvasElement }) => {
     const table = within(await within(canvasElement).findByRole("table", { name: "Recent exports" }));
+    await expect(within(canvasElement).getByRole("region", { name: "Recent exports" })).toHaveClass("card");
     for (const state of ["Waiting", "Preparing", "Ready", "Failed", "Expired"]) await expect(table.getByText(state)).toBeInTheDocument();
     await expect(table.getByText("36.2 MB")).toBeInTheDocument();
     await expect(api.get).toHaveBeenCalledWith("/api/v1/report-runs?kind=project_export&project_id=project-1");
