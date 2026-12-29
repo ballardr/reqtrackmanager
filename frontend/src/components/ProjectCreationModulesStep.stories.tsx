@@ -5,7 +5,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import type { ProjectCreationModule, ProjectModuleSubComponent } from "../api/types";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
@@ -78,8 +78,29 @@ export const KeptOnByAProfile: Story = {
     const canvas = within(canvasElement);
     const held = canvas.getByRole("switch", { name: "Enable Traceability & Governance for this project" });
     await expect(held).toBeChecked();
-    await expect(held).toBeDisabled();
-    await expect(canvas.getByText("Kept on by the Enforced governance profile Regulated delivery. An organisation administrator can change it.")).toBeInTheDocument();
+    await expect(canvas.getByText("Kept on by 1 Enforced governance profile")).toBeInTheDocument();
+    held.focus();
+    await waitFor(() => expect(held).toHaveAccessibleDescription(/Regulated delivery[\s\S]*An organisation administrator can change it\./));
+    await userEvent.click(held);
+    await expect(held).toBeChecked();
+  },
+};
+
+/** Many rules: the row stays one line and the switch names the first ten, then how many more there are. */
+export const KeptOnByManyRules: Story = {
+  render: () => (
+    <Harness
+      modules={MODULES.map((module) => (module.kept_on_by?.length
+        ? { ...module, kept_on_label: "traceability rule", kept_on_by: Array.from({ length: 12 }, (_, i) => `Rule ${i + 1}`) }
+        : module))}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Kept on by 12 traceability rules")).toBeInTheDocument();
+    const held = canvas.getByRole("switch", { name: "Enable Traceability & Governance for this project" });
+    held.focus();
+    await waitFor(() => expect(held).toHaveAccessibleDescription(/• Rule 1\s[\s\S]*• Rule 10\s+and 2 more/));
   },
 };
 
@@ -120,9 +141,9 @@ export const PartsFollowTheirModule: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: /components?/ }));
-    await expect(canvas.getByRole("switch", { name: "Enable Risks (Risk Management) for this project" })).toBeDisabled();
+    await expect(canvas.getByRole("switch", { name: "Enable Risks (Risk Management) for this project" })).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(canvas.getByRole("switch", { name: "Enable Risk Management for this project" }));
-    await expect(canvas.getByRole("switch", { name: "Enable Risks (Risk Management) for this project" })).toBeEnabled();
+    await expect(canvas.getByRole("switch", { name: "Enable Risks (Risk Management) for this project" })).not.toHaveAttribute("aria-disabled");
   },
 };
 

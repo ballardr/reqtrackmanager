@@ -190,14 +190,12 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
         if (!row.can_choose) return <span className="text-muted">Not a choice</span>;
         const reason = unavailableReason(row, data?.can_manage === true);
         return (
-          <Tooltip label={reason ?? ""} wrap disabled={reason === null}>
-            <ToggleSwitch
-              label={`${row.name} applies to this project`}
-              checked={row.applies}
-              disabled={reason !== null}
-              onChange={(next) => void choose(row, next)}
-            />
-          </Tooltip>
+          <ToggleSwitch
+            label={`${row.name} applies to this project`}
+            checked={row.applies}
+            unavailableReason={reason}
+            onChange={(next) => void choose(row, next)}
+          />
         );
       },
     },

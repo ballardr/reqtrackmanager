@@ -89,6 +89,7 @@ def test_no_list_page_draws_a_card_around_its_table():
     ('<section className="card" aria-label={label}>\n<div className="stack">\n<RecordList view={view} />', True),
     ('<div className="card">\n{rows.length > 0 && (\n<FilesTable files={files} />', True),
     ('<div className={framed ? "card" : undefined}>\n<DirectoryTable />', True),
+    ('<section className="card stack" aria-label="Matrices">\n<FilteredRows rows={rows} />', True),
     ('<div className="stack">\n<DirectoryTable rows={rows} />', False),
     ('<div className="card-grid"><DirectoryTable rows={rows} />', False),
     ('<div className="card"><h2>{title}</h2><DirectoryTable rows={rows} />', False),
@@ -103,5 +104,28 @@ def test_the_card_rule_covers_pages_and_shared_lists_only():
     assert checker.is_list_page("pages/MyReviewsDuePage.tsx", "<h1>{title}</h1>")
     assert checker.is_list_page("pages/ProjectActionsPage.tsx", "<ListPageLayout title={title}>")
     assert checker.is_list_page("components/FilesTable.tsx", "<RecordList />")
+    assert checker.is_list_page("modules/traceability/CoverageTab.tsx", "<FilteredRows />")
     assert not checker.is_list_page("pages/OrgAdminPage.tsx", "<h1>{title}</h1><ResourceMenu />")
     assert not checker.is_list_page("components/RoleTable.tsx", "<DirectoryTable />")
+
+
+def test_no_list_chooses_its_views_with_tabs():
+    """Every view of a list is one button of the one toggle."""
+    assert [rel for rel, text in checker._pages() if checker.mixes_tabs_and_views(text)] == []
+
+
+def test_the_tabs_a_rule_names_exist():
+    """A renamed tab does not leave the rule silently."""
+    for rel in checker.TAB_LISTS:
+        assert (checker.SRC / rel).is_file(), rel
+
+
+@pytest.mark.parametrize(("source", "mixed"), [
+    ("<Tabs tabs={tabs} />\n<RecordList view={view} />", True),
+    ("<Tabs tabs={tabs} />\n<ViewToggle mode={mode} />", True),
+    ("<Tabs tabs={tabs} />\n<DirectoryTable rows={rows} />", False),
+    ("<RecordList view={view} tree={tree} />", False),
+])
+def test_tabs_beside_view_buttons_are_reported(source, mixed):
+    """Tabs over different content are allowed; a second way to choose a view is not."""
+    assert checker.mixes_tabs_and_views(source) is mixed

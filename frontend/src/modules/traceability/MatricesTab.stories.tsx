@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expectTableOnPage } from "../../testing/listTable";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
@@ -6,7 +7,9 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { MatricesTab } from "./MatricesTab";
-import { buildChain, buildMatrix, buildMatrixOptions, RULE_PROJECT_ID } from "./ruleFixtures";
+import { buildChain, buildCoverage, buildMatrix, buildMatrixOptions, RULE_PROJECT_ID } from "./ruleFixtures";
+
+const COVERAGE = "/coverage?include=matrices";
 
 function mockApis(canManage = true) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -15,6 +18,7 @@ function mockApis(canManage = true) {
       return { can_manage: canManage, matrices: [buildMatrix(), buildMatrix({ id: "matrix-2", name: "Own matrix", source: "project", can_edit: canManage, can_hide: false })] };
     }
     if (path.includes("/view?")) return buildChain();
+    if (path.endsWith(COVERAGE)) return { ...buildCoverage(), types: [] };
     throw new Error(`Unmocked GET: ${path}`);
   });
   spyOn(api, "getForBlob").mockResolvedValue(new Blob(["a"]));
@@ -29,6 +33,55 @@ const meta: Meta<typeof MatricesTab> = {
 export default meta;
 
 type Story = StoryObj<typeof MatricesTab>;
+
+/** The text of a matrix's row, by the matrix's name. */
+const rowText = (canvas: ReturnType<typeof within>, name: string) => canvas.getByText(name).closest('[role="row"], tr');
+
+/** Each matrix states its first-column records and its reach; one that is unavailable has neither. */
+export const ShowsTheReachOfEachMatrix: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/matrices/options")) return buildMatrixOptions();
+      if (path.endsWith("/matrices")) {
+        return { can_manage: true, matrices: [buildMatrix(), buildMatrix({ id: "matrix-2", name: "Broken matrix", problems: ["A record type is off."] })] };
+      }
+      if (path.endsWith(COVERAGE)) return { ...buildCoverage({ links_left_out: true }), types: [] };
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Action: 3 of 4 (75%)")).toBeInTheDocument();
+    await expect(rowText(canvas, "Broken matrix")).not.toHaveTextContent("Measuring");
+    await expect(canvas.getByRole("button", { name: "Help: Reach" })).toBeInTheDocument();
+    await expect(canvas.getByText(/are not counted, because you cannot open those records/)).toBeInTheDocument();
+    await expectTableOnPage(canvasElement);
+  },
+};
+
+/** The list shows before the figures, and a read of the figures that fails leaves it usable, with a retry. */
+export const ListsTheMatricesWithoutTheFigures: Story = {
+  beforeEach: () => {
+    let attempts = 0;
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/matrices/options")) return buildMatrixOptions();
+      if (path.endsWith("/matrices")) return { can_manage: true, matrices: [buildMatrix()] };
+      if (path.endsWith(COVERAGE)) {
+        if (attempts++ > 0) return { ...buildCoverage(), types: [] };
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        throw new Error("Timed out");
+      }
+      throw new Error(`Unmocked GET: ${path}`);
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Traceability matrices" });
+    await expect(canvas.getAllByText("Measuring…")).toHaveLength(2);
+    await userEvent.click(await canvas.findByRole("button", { name: "Retry" }));
+    await expect(await canvas.findByText("Action: 3 of 4 (75%)")).toBeInTheDocument();
+  },
+};
 
 /** Choosing a matrix generates it, and its files are offered from one menu. */
 export const OpensAndDownloadsAMatrix: Story = {
@@ -52,6 +105,7 @@ export const SaysWhenItIsGeneratingAndDownloading: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/matrices/options")) return buildMatrixOptions();
       if (path.endsWith("/matrices")) return { can_manage: true, matrices: [buildMatrix()] };
+      if (path.endsWith(COVERAGE)) return { ...buildCoverage(), types: [] };
       if (path.includes("/view?")) return views++ === 0 ? buildChain() : new Promise(() => {});
       throw new Error(`Unmocked GET: ${path}`);
     });
@@ -106,17 +160,26 @@ export const ReadOnly: Story = {
 export const LongText: Story = {
   beforeEach: () => {
     let reads = 0;
+    let measured = 0;
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/matrices/options")) return buildMatrixOptions();
       if (path.endsWith("/matrices")) {
         const long = reads++ > 0;
         return { can_manage: true, matrices: [buildMatrix({ name: stressText(long, "Matrix"), description: stressText(long, "Description", "word"), source: "profile", source_name: stressText(long, "Safety") })] };
       }
+      if (path.endsWith(COVERAGE)) {
+        const long = measured++ > 0;
+        const found = buildCoverage();
+        return { ...found, types: [], matrices: found.matrices.map((matrix) => ({
+          ...matrix, columns: matrix.columns.map((column) => ({ ...column, label: stressText(long, column.label) })),
+        })) };
+      }
       throw new Error(`Unmocked GET: ${path}`);
     });
   },
   render: (args) => <TextStress width={900} render={() => <MatricesTab {...args} />} />,
   play: async ({ canvasElement }) => {
+    await waitFor(() => expect(within(canvasElement).queryAllByText("Measuring…")).toHaveLength(0));
     await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Traceability matrices" })).toHaveLength(2));
     await expectStressStable(canvasElement);
   },

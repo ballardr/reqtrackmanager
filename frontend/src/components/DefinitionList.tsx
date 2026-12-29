@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { ApiError } from "../api/client";
 import { t } from "../i18n/strings";
@@ -14,9 +14,11 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { CellText } from "./CellText";
 import { DefinitionAddModal } from "./DefinitionAddModal";
+import { FieldHelp } from "./FieldHelp";
 import { InlineTextInput } from "./FormFields";
 import { InlineSelect } from "./LabeledSelect";
 import { InHeading } from "./headingActions";
+import { Tooltip } from "./Tooltip";
 
 const strings = t();
 
@@ -56,6 +58,8 @@ export interface DefinitionListExtraColumn<T> {
   key: string;
   /** The column heading. */
   label: string;
+  /** What the column's value means, as the heading's `(?)`. */
+  help?: string;
   /** The cell: fixed-size controls or a short mark, never record text (its width would follow the longest row). */
   render: (item: T) => ReactNode;
   /** The column's CSS grid track (default: as wide as its widest cell). */
@@ -98,6 +102,12 @@ export type DefinitionListProps<T extends { id: string }> = DefinitionListBasePr
 
 interface DefinitionListBaseProps<T extends { id: string }> {
   items: T[];
+  /** `layout="grid"` only: the items to draw, for a list narrowed by a search or filters (default: all). Order, the
+   * delete floor and the reassign candidates always follow `items`. */
+  shown?: T[];
+  /** Why rows cannot be moved now (the list is narrowed, so a move would pass rows that are not drawn). The move buttons
+   * stay reachable by keyboard and give the reason. */
+  moveBlockedReason?: string;
   fields: DefinitionListField<T>[];
   /** Label shown for each candidate in the in-use delete dialog's reassign dropdown. */
   getReassignLabel: (item: T) => string;
@@ -150,9 +160,8 @@ interface DefinitionListBaseProps<T extends { id: string }> {
   /** `layout="grid"` only: the Add button and the actions menu are drawn in the heading row of the card the list is in
    * (`CollapsibleSection headingActions`), in place when no card offers one. */
   addInHeading?: boolean;
-  /** Optional per-row slot rendered on its own line under the row — for a
-   * group of controls too wide for the row itself (link types'
-   * "can link from/to" restrictions). */
+  /** Optional per-row slot rendered on its own line under the row, for a group of controls too wide for the row itself
+   * (link types' restrictions). A list that opens it from a control of the row returns `null` for a closed row. */
   renderDetails?: (item: T) => ReactNode;
   /** `layout="grid"` only: a row whose fields cannot be renamed here (an organisation default shown in a project,
    * which that project can only hide); its inputs are unavailable and no rename button appears. */
@@ -165,9 +174,32 @@ interface DefinitionListBaseProps<T extends { id: string }> {
    * (`DefinitionListField.label`/`track`), rows and the add row aligned under it and row actions in a last
    * column, for several fields or a per-row control (`renderExtra` gets its own column, see `extraContent`; keep
    * its width equal on every row). In a container narrower than 34rem a list with `renderExtra` drops the columns:
-   * the extra controls wrap onto the line below the fields and actions. `renderDetails` is ignored in a grid.
+   * the extra controls wrap onto the line below the fields and actions. `renderDetails` spans the grid under
+   * its row.
    */
   layout?: "stack" | "grid";
+}
+
+/**
+ * One of a row's two move buttons.
+ *
+ * @param direction The way it moves the row.
+ * @param atEnd Whether the row is already first (up) or last (down).
+ * @param blockedReason Why no row can be moved now, shown as a tooltip; the button then does nothing.
+ * @param onMove Moves the row one place.
+ */
+function MoveButton({ direction, atEnd, blockedReason, onMove }: {
+  direction: "up" | "down"; atEnd: boolean; blockedReason?: string; onMove: () => void;
+}) {
+  const reasonId = useId();
+  const label = direction === "up" ? strings.common.up : strings.common.down;
+  const icon = direction === "up" ? <ArrowUp /> : <ArrowDown />;
+  if (!blockedReason) return <button type="button" className="btn" disabled={atEnd} title={label} aria-label={label} onClick={onMove}>{icon}</button>;
+  return (
+    <Tooltip label={blockedReason} wrap pinnable bubbleId={reasonId}>
+      <button type="button" className="btn" aria-disabled aria-label={label} aria-describedby={reasonId}>{icon}</button>
+    </Tooltip>
+  );
 }
 
 /**
@@ -177,6 +209,8 @@ interface DefinitionListBaseProps<T extends { id: string }> {
  */
 export function DefinitionList<T extends { id: string }>({
   items,
+  shown = items,
+  moveBlockedReason,
   fields,
   getReassignLabel,
   onMove,
@@ -344,12 +378,20 @@ export function DefinitionList<T extends { id: string }>({
       <div className={["stack", renderExtra || extras.length > 0 ? "definition-list--extra" : "", extras.length > 0 ? "definition-list--columns" : ""].filter(Boolean).join(" ")}>
         {error && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
         {addInHeading ? <InHeading>{addControl}</InHeading> : addControl}
-        <div className="definition-grid" style={{ gridTemplateColumns: columns }}>
+        <div className="definition-grid" style={{ gridTemplateColumns: columns }} hidden={shown.length === 0 && items.length > 0}>
           {fields.map((f) => <span key={f.key} className="definition-grid__head">{f.label ?? f.placeholder ?? f.key}</span>)}
           {renderExtra && <span aria-hidden="true" className="definition-grid__head" />}
-          {extras.map((c) => <span key={c.key} className="definition-grid__head">{c.label}</span>)}
+          {extras.map((c) => (
+            <span key={c.key} className="definition-grid__head">
+              {c.help
+                ? <span className="row" style={{ gap: "var(--space-1)", flexWrap: "nowrap" }}>{c.label}<FieldHelp label={c.label} help={c.help} /></span>
+                : c.label}
+            </span>
+          ))}
           <span aria-hidden="true" className="definition-grid__head" />
-          {items.map((item, idx) => {
+          {shown.map((item) => {
+            const idx = items.findIndex((one) => one.id === item.id);
+            const details = renderDetails?.(item);
             const draft = draftFor(item);
             const readOnly = isReadOnly?.(item) ?? false;
             const dirty = !readOnly && isDirty(item, draft);
@@ -378,15 +420,10 @@ export function DefinitionList<T extends { id: string }>({
                   </button>
                   {onMove && (
                     <>
-                      <button className="btn" disabled={idx === 0} title={strings.common.up} aria-label={strings.common.up} onClick={() => onMove(item.id, "up")}>
-                        <ArrowUp />
-                      </button>
-                      <button
-                        className="btn" disabled={idx === items.length - 1} title={strings.common.down} aria-label={strings.common.down}
-                        onClick={() => onMove(item.id, "down")}
-                      >
-                        <ArrowDown />
-                      </button>
+                      <MoveButton direction="up" atEnd={idx === 0} blockedReason={moveBlockedReason} onMove={() => void onMove(item.id, "up")} />
+                      <MoveButton
+                        direction="down" atEnd={idx === items.length - 1} blockedReason={moveBlockedReason} onMove={() => void onMove(item.id, "down")}
+                      />
                     </>
                   )}
                   <button
@@ -398,6 +435,7 @@ export function DefinitionList<T extends { id: string }>({
                     <Trash2 />
                   </button>
                 </div>
+                {details && <div className="definition-grid__details">{details}</div>}
               </div>
             );
           })}

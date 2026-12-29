@@ -105,7 +105,8 @@ export function OrgGrantAuthorityPanel({ orgId }: { orgId: string }) {
         >
           <ToggleField
             label="Require the right to grant a group's roles" help={GOVERNANCE_HELP.grantAuthority}
-            checked={required} onChange={setRequired} disabled={!saved.can_change}
+            checked={required} onChange={setRequired}
+            unavailableReason={saved.can_change ? null : "Only an organisation administrator can change this."}
             hint={saved.can_change ? undefined : "Only an organisation administrator can change this."}
           />
         </SettingsForm>

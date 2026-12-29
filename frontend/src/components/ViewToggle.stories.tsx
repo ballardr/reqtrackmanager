@@ -84,6 +84,16 @@ export const GridOptionSwitchesToTheGrid: Story = {
   },
 };
 
+/** A list plotted on two axes offers the matrix as one more view, beside a tree where it has one. */
+export const MatrixOptionSwitchesToTheMatrix: Story = {
+  args: { mode: "list", showMatrixOption: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix view" }));
+    await expect(args.onChange).toHaveBeenCalledWith("matrix");
+  },
+};
+
 /** Off by default: a list without editable columns shows no Grid button. */
 export const NoGridButtonByDefault: Story = {
   args: { mode: "list" },

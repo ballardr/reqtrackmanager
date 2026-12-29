@@ -2343,7 +2343,7 @@ export const ModulesSectionNonEntitledModuleIsGreyedOut: Story = {
     await expect(
       canvas.getByText("Not available on this organisation's current plan. Contact your server administrator to request access.")
     ).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 
@@ -2359,7 +2359,7 @@ export const ModulesSectionNotYetImplementedModuleIsDisabled: Story = {
     await waitFor(() => expect(canvas.getByText("Fake Module")).toBeInTheDocument());
 
     await expect(canvas.getByText("Not yet available in this version of the application.")).toBeInTheDocument();
-    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toBeDisabled();
+    await expect(canvas.getByRole("combobox", { name: "Fake Module availability" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 

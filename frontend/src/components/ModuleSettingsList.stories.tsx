@@ -47,7 +47,7 @@ export const OrgStyle: Story = {
       {
         key: "decisions", name: "Decision Management", version: "0.1.0",
         hint: "Not available on this organisation's current plan.", muted: true,
-        control: <ModuleAvailabilitySelect value="off" disabled label="Decision Management availability" onChange={fn()} />,
+        control: <ModuleAvailabilitySelect value="off" unavailableReason="Not available on this organisation's current plan." label="Decision Management availability" onChange={fn()} />,
       },
     ],
   },
@@ -58,7 +58,12 @@ export const OrgStyle: Story = {
     await userEvent.click(disclosure);
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.getByRole("combobox", { name: "Strategy availability" })).toHaveValue("default_on");
-    await expect(canvas.getByRole("combobox", { name: "Decision Management availability" })).toBeDisabled();
+    const unavailable = canvas.getByRole("combobox", { name: "Decision Management availability" });
+    await expect(unavailable).toHaveAttribute("aria-disabled", "true");
+    await expect(within(unavailable).getAllByRole("option")).toHaveLength(1);
+    await userEvent.click(unavailable);
+    await expect(unavailable).toHaveFocus();
+    await expect(unavailable).toHaveAccessibleDescription("Not available on this organisation's current plan.");
     await userEvent.click(canvas.getByRole("button", { name: "More" }));
     await expect(canvas.getByRole("button", { name: "Less" })).toBeInTheDocument();
   },

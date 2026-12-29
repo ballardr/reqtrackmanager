@@ -12,7 +12,9 @@ Organisation admins manage link types under **Admin → Workflow → Link types*
 
 ### Restrict what a link type can join
 
-Out of the box a link type can join any two kinds of record. Under each link type, **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
+Out of the box a link type can join any two kinds of record. Each row states its restriction in brief; open it for its settings, where **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
+
+**Search** finds a link type by either of its names, and the filters narrow the list by **Direction** and by **Restricted** (types limited to certain kinds of record, or not). The order of the list can be changed only while no search or filter is in use.
 
 ### Restrict which link types a kind of record can use
 
@@ -33,10 +35,10 @@ Either side can say no, and the notice names which rule refused and lists the re
 
 ## Link types for one project
 
-A project admin can give their project link types of its own and hide the organisation's ones it never uses, under **Project admin → Fields & actions → Link types**. The organisation's link types and any a parent project defined are listed first, each saying where it comes from; the project's own are below them and are edited exactly like the organisation's (names, direction, **Can link from** and **Can link to**).
+A project admin can give their project link types of its own and turn off the organisation's ones it never uses, under **Project admin → Fields & actions → Link types**. **Available to this project** is a table of the organisation's link types and any a parent project defined, with the **Source** and **Direction** of each and an **Enabled** switch. The restrictions of each type are further columns, under **Choose columns**. The project's own types are listed separately and are edited exactly like the organisation's (names, direction, **Can link from** and **Can link to**). One search and one set of filters (**Source**, **Direction**, **Enabled**) cover both lists.
 
 - **Own link types** are available in the project and in every project nested under it, in addition to the organisation's. A name that the organisation or a parent project already provides can't be reused; if a parent later adds a name a nested project already uses, the parent's wins and the nested project's is marked *Not offered* (its existing links keep reading as before).
-- **Hide** takes a link type out of this project's link pickers, and out of those of the projects nested under it, unless one of them shows it again. It never removes anything: links that already use a hidden type keep showing.
+- **Enabled**, turned off, takes a link type out of this project's link pickers, and out of those of the projects nested under it, unless one of them turns it on again. It never removes anything: links that already use the type keep showing.
 - **By artefact type** works the same way per project. A rule set on a project replaces the organisation's rule for that kind of record entirely (so it can allow more as well as less), and a nested project uses its nearest parent's rule until it sets its own. The pill names where each rule comes from and **Use inherited rule** drops the project's own.
 
 ```mermaid
@@ -44,7 +46,7 @@ flowchart TD
     ORG["Organisation link types"] --> P["Link types a project is offered"]
     PAR["Parent projects' own link types"] --> P
     OWN["This project's own link types"] --> P
-    HIDE["Hidden here or by a parent"] -.->|"removed from"| P
+    HIDE["Turned off here or by a parent"] -.->|"removed from"| P
     LOCK{"Organisation: projects may<br/>customise link types?"}
     LOCK -->|"no"| ORG2["Organisation link types only"]
     LOCK -->|"yes"| P

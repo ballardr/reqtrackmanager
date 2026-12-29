@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup } from "./helpers";
+import { deleteOrgOnCleanup, ensureExpanded, openLinkTypeSettings, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, withFilters } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -25,7 +25,7 @@ function inputWithValue(page: Page, value: string) {
 }
 
 function rowOf(page: Page, linkTypeName: string) {
-  return inputWithValue(page, linkTypeName).locator("xpath=ancestor::div[contains(@class,'stack')][1]");
+  return inputWithValue(page, linkTypeName).locator("xpath=ancestor::div[contains(@class,'definition-grid__row')][1]");
 }
 
 interface World {
@@ -83,6 +83,8 @@ test.describe("org admin: link type restrictions, artefact rules and deleting a 
     await openLinkTypes(page, world);
 
     await test.step("a module-seeded type shows its restriction as labels, a plain one says Any artefact", async () => {
+      await expect(page.getByRole("button", { name: /^Restrictions of Addresses: From Decision\b.*; To Pain point\b/ })).toBeVisible();
+      for (const type of ["Addresses", name]) await openLinkTypeSettings(page, type);
       await expect(page.getByRole("button", { name: "Can link from: Addresses" })).toHaveText(/Decision/);
       await expect(page.getByRole("button", { name: "Can link to: Addresses" })).toHaveText(/Pain point/);
       await expect(page.getByRole("button", { name: `Can link from: ${name}` })).toHaveText(/Any artefact/);
@@ -98,6 +100,7 @@ test.describe("org admin: link type restrictions, artefact rules and deleting a 
       await page.reload();
       await selectOrgAdminGroup(page, "Workflow");
       await ensureExpanded(page, "Link types");
+      await openLinkTypeSettings(page, name);
       await expect(page.getByRole("button", { name: `Can link from: ${name}` })).toHaveText(/Requirement/);
     });
 
@@ -107,7 +110,16 @@ test.describe("org admin: link type restrictions, artefact rules and deleting a 
       await expect(page.getByRole("button", { name: `Can link from: ${name}` })).toHaveText(/Any artefact/);
     });
 
+    await test.step("the Restricted filter narrows the list to the types limited to certain kinds of record", async () => {
+      await withFilters(page, () => page.getByLabel("Restricted", { exact: true }).selectOption({ label: "Restricted" }));
+      await expect(inputWithValue(page, "Addresses")).toBeVisible();
+      await expect(inputWithValue(page, name)).toHaveCount(0);
+      await withFilters(page, () => page.getByLabel("Restricted", { exact: true }).selectOption({ label: "Restricted or not" }));
+      await expect(inputWithValue(page, name)).toBeVisible();
+    });
+
     await test.step("a type with its own action (Supersedes) offers no restriction pickers", async () => {
+      await openLinkTypeSettings(page, "Supersedes");
       await expect(page.getByText(/Made with its own action/).first()).toBeVisible();
       await expect(page.getByRole("button", { name: "Can link from: Supersedes" })).toHaveCount(0);
     });

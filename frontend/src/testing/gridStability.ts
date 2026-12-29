@@ -141,7 +141,7 @@ export function gridLayout(root?: Element): GridLayout {
     } else if (isCssGrid) {
       // The tracks give the rows: a cell's row is the set of cells that share a top track; here, the cells
       // in document order cut into rows of `columns` cells.
-            const flat = flatChildren(grid).filter(drawn);
+      const flat = flatChildren(grid).filter(drawn);
       if (flat.length > 0 && flat.every((child) => child.getAttribute("role") === "row")) {
         // Rows that are subgrids of the grid (a tree grid): each child is a row and its children are the cells.
         rows = flat.map((row) => flatChildren(row).filter(drawn));
@@ -228,8 +228,8 @@ export function gridLayout(root?: Element): GridLayout {
         : places?.get(cell) ?? (cells.length === fullRow ? index : -1);
       if (column < 0) return;
       const line = places ? (cell.parentElement as HTMLTableRowElement).sectionRowIndex : 0;
-      // A heading's sort button fills its cell's padding, so it is not compared with the controls of the body.
-      if (cell.matches("th, [role=columnheader]")) return;
+      // A heading's own controls (its sort button, its help) are not compared with the controls of the body.
+      if (cell.matches("th, [role=columnheader], .definition-grid__head")) return;
       const inside = Array.from(cell.querySelectorAll<HTMLElement>(CONTROLS)).filter((el) => drawn(el) && !el.closest("[data-wrap-ok]"));
       inside.forEach((control, order) => {
         const key = `${column}:${inside.length}:${order}:${line}`;

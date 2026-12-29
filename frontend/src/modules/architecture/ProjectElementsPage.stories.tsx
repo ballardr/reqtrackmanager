@@ -94,6 +94,23 @@ export const TreeNestsChildrenUnderTheirParent: Story = {
   },
 };
 
+/** The tree is chosen with the view buttons, which are the only row of view controls; a list selection does not follow. */
+export const TreeIsOneOfTheViewButtons: Story = {
+  decorators: [withStatefulAuth(buildUser())],
+  beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS }); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Elements" });
+    await expect(canvas.queryByRole("tab", { name: "Tree" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Tree view" }));
+    await expect(await canvas.findByRole("link", { name: /ELM-001 Gateway/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Elements" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Choose columns" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    await expect(await canvas.findByRole("table", { name: "Elements" })).toBeInTheDocument();
+  },
+};
+
 export const EmptyProjectSaysSo: Story = {
   beforeEach: () => { mockArchitectureReads({ elements: [] }); },
   play: async ({ canvasElement }) => {

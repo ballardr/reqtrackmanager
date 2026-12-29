@@ -338,6 +338,13 @@ export async function withFilters(page: Page, change: () => Promise<void>): Prom
   }
 }
 
+/** Opens the settings folded under a link type's row (its restrictions), where they are closed. */
+export async function openLinkTypeSettings(page: Page, forwardName: string): Promise<void> {
+  const toggle = page.getByRole("button", { name: `Restrictions of ${forwardName}: ` });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 /** `selectResourceMenuGroup` for `OrgAdminPage`. */
 export async function selectOrgAdminGroup(page: Page, groupLabel: string, parentLabel?: string): Promise<void> {
   await selectResourceMenuGroup(page, groupLabel, parentLabel);

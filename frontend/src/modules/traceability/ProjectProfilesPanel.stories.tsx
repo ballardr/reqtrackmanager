@@ -184,8 +184,8 @@ export const ReadOnly: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("switch", { name: "Standard review applies to this project" })).toBeDisabled();
-    await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toBeDisabled();
+    await expect(await canvas.findByRole("switch", { name: "Standard review applies to this project" })).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByRole("switch", { name: "Audit ready applies to this project" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 

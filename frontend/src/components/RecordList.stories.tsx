@@ -32,12 +32,12 @@ const COLUMNS: DirectoryColumn<Item>[] = [
 ];
 
 /** The list with its view and selection held here, as a page holds them. */
-function Demo({ rows = ITEMS, columns = COLUMNS, initial = "list", grid }: { rows?: Item[]; columns?: DirectoryColumn<Item>[]; initial?: ViewMode; grid?: boolean }) {
+function Demo({ rows = ITEMS, columns = COLUMNS, initial = "list", grid, tree, matrix }: { rows?: Item[]; columns?: DirectoryColumn<Item>[]; initial?: ViewMode; grid?: boolean; tree?: boolean; matrix?: boolean }) {
   const view = useState<ViewMode>(initial);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   return (
     <RecordList<Item>
-      view={view} tile={{ name: (row) => row.name }} grid={grid && <p>Edit grid</p>}
+      view={view} tile={{ name: (row) => row.name }} grid={grid && <p>Edit grid</p>} tree={tree && <p>Tree of diagrams</p>} matrix={matrix && <p>Matrix of diagrams</p>}
       toolbar={selected.size > 0 && `${selected.size} selected`}
       ariaLabel="Diagrams" columns={columns} rows={rows} rowKey={(row) => row.id} rowHref={(row) => `/diagrams/${row.id}`}
       emptyState={<p>No diagrams match these filters.</p>}
@@ -94,6 +94,20 @@ export const AnEditGridIsAThirdView: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Grid view" }));
     await expect(canvas.getByText("Edit grid")).toBeInTheDocument();
     await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+  },
+};
+
+/** A tree and a matrix of the same rows are views of the one toggle. */
+export const TreeAndMatrixAreViewsOfTheOneToggle: Story = {
+  args: { tree: true, matrix: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Tree view" }));
+    await expect(canvas.getByText("Tree of diagrams")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix view" }));
+    await expect(canvas.getByText("Matrix of diagrams")).toBeInTheDocument();
+    await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("tab")).not.toBeInTheDocument();
   },
 };
 

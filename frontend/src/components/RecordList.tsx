@@ -5,8 +5,8 @@
  * sort, selection and empty state in either view (docs/ux-style-guide.md, "Pattern: tile view of a record list").
  *
  * Design decisions: the page keeps the chosen view (`useViewMode`, remembered per page and person) and passes it here,
- * since other controls of a page may depend on it. The table is the default. A list with a bulk edit grid passes `grid`
- * and the toggle offers it as a third view of the rows.
+ * since other controls of a page may depend on it. The table is the default. Every view of the rows is one button of the
+ * one toggle: a list with a bulk edit grid, a tree or a matrix passes it here and never chooses it with tabs.
  *
  * The table stands on the page, never in a card of its own (docs/ux-style-guide.md, "Pattern: table ground").
  *
@@ -25,26 +25,31 @@ import { ViewToggle, type ViewMode } from "./ViewToggle";
  * @param props.toolbar Controls at the left of the toggle's row (a selection bar).
  * @param props.tools Controls beside the toggle (a grid's Save).
  * @param props.grid The bulk edit grid, for a person who may edit the rows; the toggle offers it only when given.
+ * @param props.tree The same rows as a tree; the toggle offers it only when given.
+ * @param props.matrix The same rows plotted on two axes; the toggle offers it only when given.
  */
-export function RecordList<Row>({ view, tile, toolbar, tools, grid, ...table }: DirectoryTableProps<Row> & {
+export function RecordList<Row>({ view, tile, toolbar, tools, grid, tree, matrix, ...table }: DirectoryTableProps<Row> & {
   view: readonly [ViewMode, (mode: ViewMode) => void];
   tile: RecordTile<Row>;
   toolbar?: ReactNode;
   tools?: ReactNode;
   grid?: ReactNode;
+  tree?: ReactNode;
+  matrix?: ReactNode;
 }) {
   const [stored, setMode] = view;
-  const mode = stored === "tiles" || (stored === "grid" && grid) ? stored : "list";
+  const drawn: Partial<Record<ViewMode, ReactNode>> = { grid, tree, matrix };
+  const mode = stored === "tiles" || drawn[stored] ? stored : "list";
   return (
     <div className="stack">
       <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
         <div>{toolbar}</div>
         <div className="row" style={{ alignItems: "center" }}>
           {tools}
-          <ViewToggle mode={mode} onChange={setMode} showGridOption={Boolean(grid)} />
+          <ViewToggle mode={mode} onChange={setMode} showTreeOption={Boolean(tree)} showMatrixOption={Boolean(matrix)} showGridOption={Boolean(grid)} />
         </div>
       </div>
-      {mode === "grid" ? grid : mode === "tiles" ? <RecordTileView {...table} tile={tile} /> : <DirectoryTable {...table} />}
+      {mode === "tiles" ? <RecordTileView {...table} tile={tile} /> : mode === "list" ? <DirectoryTable {...table} /> : drawn[mode]}
     </div>
   );
 }

@@ -11,9 +11,11 @@ import { useState } from "react";
 import { Spinner } from "../../components/Spinner";
 
 import { DefinitionList } from "../../components/DefinitionList";
+import { HeadedSection } from "../../components/HeadedSection";
 import { ToggleSwitch } from "../../components/ToggleSwitch";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
+import { COMPLIANCE_HELP } from "./help";
 import type { ComplianceMappingRelationshipType } from "./types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 
@@ -37,12 +39,7 @@ export function MappingTypesPanel({ orgId }: { orgId: string }) {
   if (items === null) return <Spinner />;
 
   return (
-    <div className="stack">
-      <p className="text-muted">
-        The relationship types available when mapping one compliance requirement to another across standards or
-        versions (§19). "Implies equivalence" controls whether a "replaced" pair linked by this type may later be
-        offered for assessment carry-forward when a project migrates to a newer standard version (§27).
-      </p>
+    <HeadedSection title="Mapping relationship types" help={COMPLIANCE_HELP.mappingTypes}>
       <DefinitionList<ComplianceMappingRelationshipType>
         items={items}
         fields={[{ key: "name", getValue: (item) => item.name, placeholder: "Relationship type name", ariaLabel: "Relationship type name" }]}
@@ -66,6 +63,7 @@ export function MappingTypesPanel({ orgId }: { orgId: string }) {
           showToast("Relationship type deleted.");
           await reload();
         }}
+        addInHeading
         deleteLabel="Delete relationship type"
         addLabel="Add relationship type"
         extraContent="controls"
@@ -87,6 +85,6 @@ export function MappingTypesPanel({ orgId }: { orgId: string }) {
           </span>
         )}
       />
-    </div>
+    </HeadedSection>
   );
 }

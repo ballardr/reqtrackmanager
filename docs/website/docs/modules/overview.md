@@ -74,7 +74,7 @@ A module can declare independently-toggleable pieces (Context & Strategy: one pe
 | One availability dropdown per module; Context & Strategy's sub-components collapsed behind a summary |
 | ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed "5 components" summary](../../static/img/screenshots/org-admin-modules.png) |
 
-**Project admin → Modules**: one on/off switch per module (and per sub-component, behind the same collapsed summary). A hint shows when the project differs from the org's default for new projects; a module the org has turned Off is greyed out with an explanation.
+**Project admin → Modules**: one on/off switch per module (and per sub-component, behind the same collapsed summary). A hint shows when the project differs from the org's default for new projects; a module the org has turned Off is unavailable, with an explanation. Point at any switch that cannot be changed to read the reason.
 
 | Project admin: Modules |
 | --- |

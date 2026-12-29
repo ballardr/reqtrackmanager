@@ -84,7 +84,8 @@ function StorageLimits({ orgId, loaded }: { orgId: string; loaded: OrgStorage })
     <SettingsForm dirty={dirty} onSave={save} successMessage={strings.orgStorage.saved} saveName={strings.orgStorage.saveStorage} readOnly={!canEdit}>
       {!storage.deployment_uploads_enabled && <p role="status">{strings.orgStorage.deploymentOff}</p>}
       <ToggleField
-        label={strings.orgStorage.uploadsEnabled} checked={draft.enabled} onChange={(enabled) => change({ enabled })} disabled={!canEdit}
+        label={strings.orgStorage.uploadsEnabled} checked={draft.enabled} onChange={(enabled) => change({ enabled })}
+        unavailableReason={canEdit ? null : strings.orgStorage.readOnly}
         help={strings.help.orgUploadsEnabled}
       />
       <StorageLimitField

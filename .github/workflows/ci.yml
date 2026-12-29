@@ -1509,6 +1509,12 @@ jobs:
       - name: Check list pages follow the shared layout, width and views
         working-directory: .
         run: python3 scripts/check_list_page_layout.py
+      - name: Check explanations are in help, not permanent text
+        working-directory: .
+        run: python3 scripts/check_long_explanations.py
+      - name: Check every unavailable switch says why
+        working-directory: .
+        run: python3 scripts/check_unavailable_reason.py
       - name: Check every module screen is opened by a browser specification
         working-directory: .
         run: python3 scripts/check_route_specs.py

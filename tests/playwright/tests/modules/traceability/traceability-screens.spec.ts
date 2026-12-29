@@ -140,12 +140,17 @@ test.describe("Traceability screens", () => {
       await page.getByRole("tab", { name: "Coverage" }).click();
       const types = page.getByRole("table", { name: "Coverage by record type" });
       await expect(types.getByRole("row", { name: /^Requirement/ })).toBeVisible();
-      // Matrix reach is read on its own and arrives in its own section.
-      await expect(page.getByRole("table", { name: "Coverage by matrix" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Matrices" })).toHaveCount(0);
       await page.getByRole("button", { name: "Actions for Requirement", exact: true }).click();
       await page.getByRole("menuitem", { name: "Show record status" }).click();
       const records = page.getByRole("table", { name: "Record status" });
       await expect(records.getByRole("row", { name: /Lonely timing/ }).getByText("Excepted")).toBeVisible();
+    });
+
+    await test.step("the Matrices tab shows how far each matrix reaches", async () => {
+      await page.getByRole("tab", { name: "Matrices" }).click();
+      const row = page.getByRole("table", { name: "Traceability matrices" }).getByRole("row", { name: /Requirement tests/ });
+      await expect(row).toContainText(/: \d+ of \d+ \(\d+%\)/);
     });
 
     await test.step("record types are searched and narrowed to a gap, and the address keeps both", async () => {

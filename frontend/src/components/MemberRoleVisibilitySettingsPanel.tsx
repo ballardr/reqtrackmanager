@@ -110,7 +110,7 @@ export function MemberRoleVisibilitySettingsPanel({
         {visibility === "managers" && (
           <ToggleField
             label={text.enforceLabel} help={strings.help.memberRoleVisibilityEnforce} checked={enforced}
-            disabled={!canEdit} onChange={(next) => setDraft({ visibility, enforced: next })}
+            unavailableReason={canEdit ? null : text.readOnly} onChange={(next) => setDraft({ visibility, enforced: next })}
           />
         )}
       </SettingsForm>

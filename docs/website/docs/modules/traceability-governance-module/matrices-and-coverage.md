@@ -8,7 +8,7 @@ With the **Traceability matrices** part on, the product reports what is linked t
 
 ## Matrices
 
-A matrix is a first column of records and one to five further columns, each reached from the column before by links. It is on the **Matrices** tab of the project's **Traceability** page.
+A matrix is a first column of records and one to five further columns, each reached from the column before by links. It is on the **Matrices** tab of the project's **Traceability** page, which lists each matrix with its number of **First-column records** and its **Reach**: how many of those records have a record in each further column. The figures are computed from every link, so they follow the list; a matrix that is unavailable or not in effect shows a dash.
 
 ```mermaid
 flowchart LR
@@ -52,16 +52,13 @@ A project is offered its own matrices (or its parent's, when it has none), those
 
 ## Coverage
 
-The **Coverage** tab says how complete the project's links are. It loads record types and matrices separately, since each is computed from every link and a large project takes a while.
+The **Coverage** tab says how complete the project's links are. It is computed from every link, so a large project takes a while.
 
-| Section | What it gives |
-| --- | --- |
-| **Record types** | For each type: records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. Search by name, or use **Coverage gap** to list the types that have orphans, have unmet rules or have no rule. |
-| **Matrices** | For each matrix, how many first-column records reach each further column. |
+For each record type it gives the number of records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. Search by name, or use **Coverage gap** to list the types that have orphans, have unmet rules or have no rule.
 
 | Coverage |
 | --- |
-| Record types with their orphans and rule standing, and the reach of each matrix |
+| Record types with their orphans and rule standing |
 | ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
 
 The rules themselves, with the results of each, are on the [Rules tab](./traceability-rules.md).

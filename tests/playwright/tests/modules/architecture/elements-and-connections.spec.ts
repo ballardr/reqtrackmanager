@@ -47,7 +47,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.locator("tr", { hasText: orders }).getByText("Draft", { exact: true })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Tree" }).click();
+      await page.getByRole("button", { name: "Tree view" }).click();
       const parentItem = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: new RegExp(gateway) }) }).first();
       await expect(parentItem.getByRole("link", { name: new RegExp(orders) })).toBeVisible();
     });
@@ -113,6 +113,34 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await page.getByRole("dialog", { name: "Add organisation defaults" }).getByRole("button", { name: "Add 1 default" }).click();
       await expect(page.locator('input[value="Subsystem"]')).toBeVisible();
     });
+  });
+
+  test("the tree is remembered, and an address opens a view without changing what is remembered", async ({ page }) => {
+    const { project } = await setUpOrg(page, "ArchitectureViews", false, "System Architecture");
+    const elements = `/projects/${project.id}/modules/architecture?tab=elements`;
+    const view = (name: string) => page.getByRole("button", { name, exact: true });
+    // The choice is stored by a request of its own, which a page load before it is answered would abort.
+    const choose = async (name: string) => {
+      const stored = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/me/preferences") && r.ok());
+      await view(name).click();
+      await stored;
+    };
+
+    await page.goto(elements);
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
+    await choose("Tree view");
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("tab", { name: "Tree" })).toHaveCount(0);
+
+    await page.goto(elements);
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await choose("List view");
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
+
+    await page.goto(`${elements}&view=tree`);
+    await expect(view("Tree view")).toHaveAttribute("aria-pressed", "true");
+    await page.goto(elements);
+    await expect(view("List view")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("the lifecycle track offers the server's moves, and a parent retires only after its child", async ({ page }) => {

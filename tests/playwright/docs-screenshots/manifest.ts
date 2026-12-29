@@ -155,7 +155,7 @@ export const SHOTS: Shot[] = [
   railPage("feedback-request-list", "Enhancement requests"),
   railPage("risk-register", "Risks"),
   railPage("risk-matrix", "Risks", async (ctx) => {
-    await ctx.page.getByRole("tab", { name: "Matrix" }).click();
+    await ctx.page.getByRole("button", { name: "Matrix view" }).click();
   }),
   railPage("architecture-elements", "System Architecture", async (ctx) => {
     await ctx.page.getByRole("tab", { name: "Elements" }).click();

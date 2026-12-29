@@ -6,7 +6,8 @@
  *
  * Responsibilities:
  * - Draw each module and its parts with `ModuleSettingsList` and `ToggleSwitch`, as the project's Modules screen does.
- * - Lock a module that a governance profile keeps on, with the reason, and a part that depends on a module that is off.
+ * - Lock a module that a governance profile keeps on, and a part whose module is off: the switch gives the full reason
+ *   (`ToggleSwitch unavailableReason`), the row a short line.
  * - Hold no state: the dialog keeps the choices, and `utils/creationModuleChoices` reduces them to the switches that differ from the start.
  *
  * Design decisions: only modules the organisation has on are listed (the server omits the others), so nothing is shown
@@ -43,11 +44,11 @@ export function ProjectCreationModulesStep({
     return {
       key: module.module_key,
       name: module.name,
-      hint: [keptOn, requiredBy].filter(Boolean).join(" ") || undefined,
+      hint: [keptOn && strings.common.moduleKeptOnShort(module.kept_on_label ?? "", module.kept_on_by?.length ?? 0), requiredBy].filter(Boolean).join(". ") || undefined,
       control: (
         <ToggleSwitch
           checked={on}
-          disabled={keptOn !== null}
+          unavailableReason={keptOn}
           label={strings.admin.moduleToggleLabel(module.name)}
           onChange={(next) => onChange(module.module_key, { ...current, enabled: next })}
         />
@@ -58,13 +59,16 @@ export function ProjectCreationModulesStep({
         name: part.name,
         hint: [
           part.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(part.blocked_by) : null,
-          part.kept_on_by?.length ? strings.common.moduleKeptOn(part.kept_on_label ?? "", part.kept_on_by) : null,
+          part.kept_on_by?.length ? `${strings.common.moduleKeptOnShort(part.kept_on_label ?? "", part.kept_on_by.length)}.` : null,
           part.required_by?.length ? strings.common.moduleRequiredBy(part.required_by_label ?? "", part.required_by) : null,
         ].filter(Boolean).join(" ") || undefined,
         control: (
           <ToggleSwitch
             checked={partIsOn}
-            disabled={!on || !!part.kept_on_by?.length}
+            unavailableReason={
+              !on ? strings.common.moduleSubComponentModuleOff
+                : part.kept_on_by?.length ? strings.common.moduleKeptOn(part.kept_on_label ?? "", part.kept_on_by) : null
+            }
             label={strings.admin.moduleSubComponentToggleLabel(module.name, part.name)}
             onChange={(next) =>
               onChange(module.module_key, { ...current, sub_components: { ...current.sub_components, [part.subcomponent_key]: next } })

@@ -47,10 +47,12 @@ export interface RowChoice<Row> {
  * @param searchText The texts of a row the search looks in.
  * @param choices The filter fields; omit for a list with a search alone.
  * @param searchAbove Draw the search only for more rows than this; 0 by default.
+ * @param toolbar The list's own controls (Add, the actions menu, the column chooser); drawn for a list with no rows too.
+ * @param drawsNoMatch The children say themselves that nothing matches, for a list whose own controls stay on screen.
  * @param children Draws the table for the rows that match.
  */
 export function FilteredRows<Row>({
-  sectionKey, rows, noun, search, onSearch, searchPlaceholder, searchText, choices = [], searchAbove = 0, children,
+  sectionKey, rows, noun, search, onSearch, searchPlaceholder, searchText, choices = [], searchAbove = 0, toolbar, drawsNoMatch = false, children,
 }: {
   sectionKey: string;
   rows: Row[];
@@ -61,9 +63,19 @@ export function FilteredRows<Row>({
   searchText: (row: Row) => readonly string[];
   choices?: RowChoice<Row>[];
   searchAbove?: number;
+  toolbar?: ReactNode;
+  drawsNoMatch?: boolean;
   children: (matching: Row[]) => ReactNode;
 }) {
-  if (rows.length <= searchAbove) return <>{children(rows)}</>;
+  if (rows.length <= searchAbove) {
+    if (!toolbar) return <>{children(rows)}</>;
+    return (
+      <div className="stack filtered-list">
+        <div className="row filtered-list__controls">{toolbar}</div>
+        {children(rows)}
+      </div>
+    );
+  }
 
   const wanted = search.trim().toLocaleLowerCase();
   const inUse = choices.filter((choice) => choice.value !== "");
@@ -84,7 +96,7 @@ export function FilteredRows<Row>({
     <FilteredList
       sectionKey={sectionKey} total={rows.length} matching={matching.length}
       search={search} onSearchChange={onSearch} searchPlaceholder={searchPlaceholder}
-      activeFilters={chips} onClearFilters={() => inUse.forEach((choice) => choice.onChange("" as never))}
+      toolbar={toolbar} activeFilters={chips} onClearFilters={() => inUse.forEach((choice) => choice.onChange("" as never))}
       filters={choices.length === 0 ? undefined : choices.map((choice) => (
         <FilterSelect
           key={choice.key} label={choice.label} help={choice.help} value={choice.value} allLabel={choice.allLabel}
@@ -92,7 +104,7 @@ export function FilteredRows<Row>({
         />
       ))}
     >
-      {matching.length === 0
+      {matching.length === 0 && !drawsNoMatch
         ? <p className="text-muted">{`No ${noun} match the search${choices.length > 0 ? " and filters" : ""}.`}</p>
         : children(matching)}
     </FilteredList>

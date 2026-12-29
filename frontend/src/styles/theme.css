@@ -948,6 +948,12 @@ select.input[size] {
    JS (flipped and clamped to stay on screen). `position: fixed`, not
    `absolute`, lets it escape a scrollable or clipping ancestor such as the
    collapsed nav rail (its `overflow-y: auto` also clips horizontally). */
+/* A select that cannot be changed and says why (`ModuleAvailabilitySelect`): still focusable, so it is not `disabled`. */
+select.input[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tooltip-bubble {
   position: fixed;
   background: var(--color-header-bg);
@@ -2484,6 +2490,16 @@ a.figure-projects-link:hover {
   min-height: 2.25rem;
 }
 
+/* A row's settings (`renderDetails`), opened under it across every column; the bar joins them to their row. */
+.definition-grid__details {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-border);
+  background: var(--color-surface-alt);
+}
+
 /* `CellText` (components/CellText.tsx): user text stays inside its cell. One line cut with an ellipsis, or a clamp of
    `--cell-text-lines` lines; an unbroken word is broken so it cannot widen a column. The trigger is a block that may
    shrink (`min-width: 0`), so beside a control in a flex row the text gives way and the control keeps its size. */
@@ -2762,6 +2778,11 @@ td .cell-text--words {
     margin-right: var(--space-2);
     font-size: 0.75rem;
     color: var(--color-text-muted);
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__details {
+    order: 4;
+    flex: 1 0 100%;
   }
 }
 

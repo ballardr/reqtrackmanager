@@ -60,6 +60,8 @@ test.describe("Decision Management: organisation Decision types", () => {
       const dialog = page.getByRole("dialog");
       await dialog.getByRole("textbox", { name: "Name" }).fill(typeName);
       await dialog.getByRole("button", { name: "Add", exact: true }).click();
+      // The dialog closes once the type is stored; its own field holds the same name until then.
+      await expect(dialog).toHaveCount(0);
       await expect(inputWithValue(page, typeName)).toBeVisible();
     });
 

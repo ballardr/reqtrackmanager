@@ -138,7 +138,7 @@ export const ReadOnly: Story = {
   beforeEach: () => mockStorage({ ...STORAGE, can_edit: false }, { ...WORK, can_edit: false }),
   play: async () => {
     await expect(await body().findByRole("spinbutton", { name: "Storage limit" })).toBeDisabled();
-    await expect(body().getByRole("switch", { name: "Allow file uploads" })).toBeDisabled();
+    await expect(body().getByRole("switch", { name: "Allow file uploads" })).toHaveAttribute("aria-disabled", "true");
     await expect(body().queryByRole("button", { name: /^Save/ })).toBeNull();
     await expect(body().getByText(/Only a server administrator or a Platform subscription manager/)).toBeVisible();
   },

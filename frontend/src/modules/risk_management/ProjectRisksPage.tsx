@@ -4,8 +4,8 @@
  * The project's risk register, mounted at `/projects/:projectId/modules/risk_management/risks` (`module.ts`, the
  * "Risks" nav-rail entry).
  *
- * Two views over the same filtered set, switched with `Tabs`:
- * - *Register*: a `DirectoryTable` (code opens the detail page) with inherent and residual rating, status, owner and
+ * Three views over the same filtered set, chosen with the one view toggle and remembered (`useAddressedViewMode`):
+ * - *Tiles* and *List*, the register: a `RecordList` (code opens the detail page) with inherent and residual rating, status, owner and
  *   next-review columns (each but code, title and status can be hidden with the column chooser, which also offers one combined
  *   Rating column and Components, both off by default), plus a `FilterPanel` (search, status, type, "review overdue", "no effective treatment yet",
  *   archived).
@@ -13,7 +13,7 @@
  *   (`RiskMatrix`). Clicking a cell narrows the register to that cell and returns to it.
  *
  * The register opens on open risks only (the "Open only" filter is ticked and visible); a link with a valid `status`,
- * or `open=0`, starts with it off (`hooks/useOpenOnly.ts`). The view, matrix cell and filters are kept in the URL
+ * or `open=0`, starts with it off (`hooks/useOpenOnly.ts`). The matrix cell and filters are kept in the URL
  * (`hooks/useUrlFilter.ts`), so the register returns as left.
  *
  * Status and type render through their label maps; the backend derives the rating. The project, organisation users,
@@ -29,7 +29,7 @@ import { api } from "../../api/client";
 import type { OrgUser, Project } from "../../api/types";
 import type { DirectoryColumn } from "../../components/DirectoryTable";
 import { RecordList } from "../../components/RecordList";
-import { useViewMode } from "../../components/ViewToggle";
+import type { ViewMode } from "../../components/ViewToggle";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
@@ -37,7 +37,6 @@ import { ListPageLayout } from "../../components/ListPageLayout";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { Spinner } from "../../components/Spinner";
-import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage } from "../../context/ToastContext";
 import { riskApi } from "./api";
@@ -49,6 +48,7 @@ import { CONSEQUENCE_AXIS, LIKELIHOOD_AXIS, levelName, useRiskScheme } from "./u
 import { RISK_OPEN_STATUSES, RISK_STATUS_LABEL, RISK_STATUS_TONE } from "./types";
 import type { Risk, RiskFieldValues, RiskStatus } from "./types";
 import { Badge } from "../../components/Badge";
+import { useAddressedViewMode } from "../../hooks/useAddressedViewMode";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -73,7 +73,7 @@ import { labelOptions } from "../../utils/labelOptions";
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 import { showsEnded } from "../../utils/endedFilter";
 
-type View = "register" | "matrix";
+const VIEWS: readonly ViewMode[] = ["tiles", "list", "matrix"];
 
 const BASIS_OPTIONS = [
   { value: "inherent", label: "Inherent rating" },
@@ -87,7 +87,6 @@ interface CellFilter {
   consequenceLevelId: string;
 }
 
-const VIEW_PARAMS: readonly View[] = ["matrix"];
 const BASIS_PARAMS: readonly RiskMatrixBasis[] = ["residual"];
 
 /** The matrix cell as one URL value, `basis~likelihoodLevelId~consequenceLevelId`. */
@@ -139,11 +138,9 @@ export function ProjectRisksPage() {
   const [risks, setRisks] = useState<Risk[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // The view, matrix basis, matrix cell and filters live in the URL so the register comes back as it was
+  const view = useAddressedViewMode("risk_management.risks", VIEWS);
+  // The matrix basis, matrix cell and filters live in the URL so the register comes back as it was
   // left after a visit to a record.
-  const [viewParam, setViewParam] = useUrlChoice("view", VIEW_PARAMS);
-  const view: View = viewParam || "register";
-  const setView = (next: View) => setViewParam(next === "matrix" ? "matrix" : "");
   const [basisParam, setBasisParam] = useUrlChoice("basis", BASIS_PARAMS);
   const basis: RiskMatrixBasis = basisParam || "inherent";
   const setBasis = (next: RiskMatrixBasis) => setBasisParam(next === "residual" ? "residual" : "");
@@ -159,7 +156,6 @@ export function ProjectRisksPage() {
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listEnded = showsEnded(includeArchived, statusFilter);
   const listSort = useListSort("risks", RISK_SORT_KEYS, "code");
-  const viewMode = useViewMode("risk_management.risks", "list");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
 
@@ -278,7 +274,7 @@ export function ProjectRisksPage() {
     <div className="stack">
       <ListPageLayout
         title="Risks"
-        columnChooser={view === "register" ? shown.chooser : null}
+        columnChooser={view.mode === "matrix" ? null : shown.chooser}
         records={{ projectId, recordType: "risk", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>
@@ -314,63 +310,55 @@ export function ProjectRisksPage() {
           </FilterPanel>
         }
       >
-        <Tabs
-          idPrefix="risks-view"
-          tabs={[{ key: "register", label: "Register" }, { key: "matrix", label: "Matrix" }]}
-          active={view}
-          onChange={setView}
-        />
-          <div className="stack" {...tabPanelProps("risks-view", view)}>
-            {cell && (
-              <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
-                <Badge>
-                  {cell.basis === "inherent" ? "Inherent" : "Residual"}:{" "}
-                  {levelName(scheme, LIKELIHOOD_AXIS, cell.likelihoodLevelId)} likelihood,{" "}
-                  {levelName(scheme, CONSEQUENCE_AXIS, cell.consequenceLevelId)} consequence
-                </Badge>
-                <button className="btn" onClick={() => setCell(null)}>Clear matrix filter</button>
-              </div>
-            )}
-            {view === "register" ? (
-              <RecordList
-                view={viewMode} tile={{ name: (r) => r.title, extra: (r) => <ProjectScopeLabel row={r} /> }}
-                ariaLabel="Risks"
-                columns={shown.columns}
-                rows={sortRows(filtered, listSort.sort, RISK_SORT_VALUES)}
-                sort={listSort.sort}
-                onSort={listSort.onHeaderSort}
-                rowKey={(r) => r.id}
-                placements={{ projectId, artefactType: "risk", rowId: (r) => r.id, showComponents: shown.componentsShown }}
-                rowHref={(r) => `/projects/${rowProjectId(r, projectId)}/modules/risk_management/risks/${r.id}`}
-                emptyState={
-                  <p className="text-muted">
-                    {emptyBecauseOfOpenOnly
-                      ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected, completed, withdrawn and abandoned ones."
-                      : risks.length === 0 ? "No Risks recorded for this project yet." : "No Risks match these filters."}
-                  </p>
-                }
-              />
-            ) : (
-              <div className="stack">
-                <LabeledSelect helpNotNeeded
-                  label="Plot by" value={basis} onChange={(next) => setBasis(next as RiskMatrixBasis)}
-                  options={BASIS_OPTIONS} placeholder={null}
-                />
-                <RiskMatrix
-                  scheme={scheme} risks={filtered} basis={basis}
-                  onCellClick={(likelihoodLevelId, consequenceLevelId) => {
-                    setCell({ basis, likelihoodLevelId, consequenceLevelId });
-                    setView("register");
-                  }}
-                />
-                {unplotted > 0 && (
-                  <p className="text-muted" style={{ margin: 0 }}>
-                    {unplotted} risk{unplotted === 1 ? " has" : "s have"} no {basis} likelihood and consequence, so {unplotted === 1 ? "is not" : "are not"} plotted.
-                  </p>
-                )}
-              </div>
-            )}
+        {cell && (
+          <div className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
+            <Badge>
+              {cell.basis === "inherent" ? "Inherent" : "Residual"}:{" "}
+              {levelName(scheme, LIKELIHOOD_AXIS, cell.likelihoodLevelId)} likelihood,{" "}
+              {levelName(scheme, CONSEQUENCE_AXIS, cell.consequenceLevelId)} consequence
+            </Badge>
+            <button className="btn" onClick={() => setCell(null)}>Clear matrix filter</button>
           </div>
+        )}
+        <RecordList
+          view={[view.mode, view.choose]} tile={{ name: (r) => r.title, extra: (r) => <ProjectScopeLabel row={r} /> }}
+          ariaLabel="Risks"
+          columns={shown.columns}
+          rows={sortRows(filtered, listSort.sort, RISK_SORT_VALUES)}
+          sort={listSort.sort}
+          onSort={listSort.onHeaderSort}
+          rowKey={(r) => r.id}
+          placements={{ projectId, artefactType: "risk", rowId: (r) => r.id, showComponents: shown.componentsShown }}
+          rowHref={(r) => `/projects/${rowProjectId(r, projectId)}/modules/risk_management/risks/${r.id}`}
+          emptyState={
+            <p className="text-muted">
+              {emptyBecauseOfOpenOnly
+                ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected, completed, withdrawn and abandoned ones."
+                : risks.length === 0 ? "No Risks recorded for this project yet." : "No Risks match these filters."}
+            </p>
+          }
+          matrix={(
+            <div className="stack">
+              <LabeledSelect helpNotNeeded
+                label="Plot by" value={basis} onChange={(next) => setBasis(next as RiskMatrixBasis)}
+                options={BASIS_OPTIONS} placeholder={null}
+              />
+              <RiskMatrix
+                scheme={scheme} risks={filtered} basis={basis}
+                onCellClick={(likelihoodLevelId, consequenceLevelId) => {
+                  setCell({ basis, likelihoodLevelId, consequenceLevelId });
+                  // The register opens on that cell; the matrix stays the remembered view.
+                  view.show(view.remembered === "tiles" ? "tiles" : "list");
+                }}
+              />
+              {unplotted > 0 && (
+                <p className="text-muted" style={{ margin: 0 }}>
+                  {unplotted} risk{unplotted === 1 ? " has" : "s have"} no {basis} likelihood and consequence, so {unplotted === 1 ? "is not" : "are not"} plotted.
+                </p>
+              )}
+            </div>
+          )}
+        />
       </ListPageLayout>
 
       {creating && (

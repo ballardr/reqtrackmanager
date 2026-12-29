@@ -29038,3 +29038,43 @@ A name or title that is blank or longer than its column is refused with 422 and 
 | Playwright, on a temporary stack: 88 specification files of these screens and their neighbours | Passed. Seven tests exceeded their 30 s limit while the Docker machine's swap was full; six passed unchanged when run again, and the seventh is the test split above |
 | Type checks, lint and the repository's check scripts | No findings |
 | Not run | The complete backend and Playwright suites (Phase 24) |
+
+## Platform review, December 2026 (second review): Phases 21aw to 21az, one place for matrices, one view toggle, Link types as a table, reasons on switches (2026-12-29)
+
+**Decided by: User**
+
+- The four findings: matrices are shown on the Matrices tab only, with no card around the filters (21aw); every view of a list is chosen with one set of buttons (21ax); Link types explains itself without paragraphs, as a compact table with search and filters (21ay); a switch that cannot be changed gives its reason in a tooltip (21az).
+- The filters of the organisation's link types are Direction and Restricted, and moving a type is unavailable, with its reason, while a search or filter is in use.
+- The proposals of the four phases are built as written, except the one deviation below.
+
+**Decided by: Agent**
+
+- **Deviation: a link type turned off by a parent project keeps its switch.** The proposal gave a reason in place of the switch. The server lets a child project offer the type again, so removing the switch would remove a capability. The row says "Turned off by a parent project". A type that loses to another of the same name has the reason only, because turning it on would not offer it.
+- **The Enabled switch asks nothing.** The type lists ask before hiding a default. For a link type the switch is complete in both directions and changes no existing link, as Hide and Show were before.
+- **Reach is read separately from the list of matrices.** It is computed from every link, so the list shows first and a failed read offers a retry without taking the list away.
+- **An address opens a view without changing the remembered one.** `?view=tree` and `?view=matrix` have shipped, and a person who follows a link has not chosen how the page opens next time.
+- **An unavailable switch stays in the Tab order.** It uses `aria-disabled`, since a natively disabled button receives neither focus nor, in some browsers, the pointer, so its reason could not be read.
+- **The availability select of a module outside the plan** offers its current value only, and gives its reason in the same way.
+- **The row settings of a link type fold under the row** instead of opening a dialog, so several can be compared.
+
+**Defect corrected with it.** Enter and Space on a switch inside a section's heading (two-factor authentication in Preferences) also reached the heading and folded the section. The switch now keeps the keys that operate it.
+
+**Guards.** `scripts/check_unavailable_reason.py` (a switch with `disabled` and no reason) and `scripts/check_long_explanations.py` (a permanent paragraph of 200 characters or more) are new, run in the pre-commit hook and in CI, and have tests. `scripts/check_list_page_layout.py` also covers the three Traceability tabs that are one list, and a file with tabs beside view buttons. The layout checker of the stories does not compare a heading's help button with the controls under it in a definition grid, as it already does not in a table.
+
+**Security review.** Identify: frontend only; no endpoint, permission or stored value changes. Verify: a switch with a reason never calls its handler, and the server still refuses the change on its own. Remediate: none needed.
+
+**MCP.** No tool changes.
+
+**Checks run**
+
+| Check | Result |
+| --- | --- |
+| Storybook, complete suite | 7,501 of 7,502 passed. The one failure expected the native `disabled` on a diagram's Show resolved switch; the assertion is corrected and its file passes |
+| Playwright, on a temporary stack: the specification files of these screens and their neighbours | 329 of 331 passed; the two others passed twice after the corrections below |
+| Backend: the check scripts, the pre-commit hook, comment style, documentation links | Passed |
+| Type checks, lint and the repository's check scripts | No findings |
+| Not run | The complete backend and Playwright suites (Phase 24) |
+
+**Failures corrected.** "Adds an organisation type, hides it in one project and adds it back" (Decision types) read the project's types while the type was still being stored: it took the text typed in the dialog for the saved row. The trace shows the read 73 ms before the answer. It now waits for the dialog to close. The report fonts test failed because the temporary stack had no fonts folder.
+
+**Timeouts under an overloaded computer.** Three System Architecture tests exceeded their 30 s limit in a run made while the complete Storybook suite was also running (load average 310). No single request took more than 2.7 s then. Run without Storybook, the same files pass, with the new view test split from the longest of them so that its length does not grow.

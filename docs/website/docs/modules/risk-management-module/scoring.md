@@ -50,7 +50,7 @@ Real matrices are rarely that regular. A catastrophe that is only Rare is still 
 
 ## Where ratings appear
 
-The **Register** tab shows each Risk's inherent and residual rating as a coloured badge. The **Matrix** tab plots every Risk on the grid, by inherent or residual rating; selecting a cell filters the register to that cell's Risks. A Risk's own page shows both ratings, its effective-treatment count, and the matrix with both positions marked.
+The list of Risks shows each Risk's inherent and residual rating as a coloured badge. **Matrix view**, beside the tile and list buttons, plots every Risk on the grid, by inherent or residual rating; selecting a cell lists that cell's Risks. A Risk's own page shows both ratings, its effective-treatment count, and the matrix with both positions marked.
 
 ## Configuring scoring
 

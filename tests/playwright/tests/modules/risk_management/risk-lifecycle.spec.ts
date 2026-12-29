@@ -162,7 +162,7 @@ test.describe("Risk Management", () => {
     });
 
     await page.goto(`/projects/${project.id}/modules/risk_management/risks`);
-    await page.getByRole("tab", { name: "Matrix" }).click();
+    await page.getByRole("button", { name: "Matrix view" }).click();
     await page.getByRole("button", { name: /Likelihood Likely, Consequence Major: High, 1 item/ }).click();
 
     // --- Back on the register, narrowed to that cell, with a chip that clears it.
@@ -171,6 +171,20 @@ test.describe("Risk Management", () => {
     await expect(page.getByRole("link", { name: low.unique_code })).toHaveCount(0);
     await page.getByRole("button", { name: "Clear matrix filter" }).click();
     await expect(page.getByRole("link", { name: low.unique_code })).toBeVisible();
+
+    // --- The matrix is remembered, and an address opens it for a person who reads the list.
+    const risks = `/projects/${project.id}/modules/risk_management/risks`;
+    await page.goto(risks);
+    await expect(page.getByRole("button", { name: "Matrix view" })).toHaveAttribute("aria-pressed", "true");
+    // The choice is stored by a request of its own, which a page load before it is answered would abort.
+    const stored = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().endsWith("/me/preferences") && r.ok());
+    await page.getByRole("button", { name: "List view" }).click();
+    await stored;
+    await expect(page.getByRole("table", { name: "Risks" })).toBeVisible();
+    await page.goto(`${risks}?view=matrix`);
+    await expect(page.getByRole("button", { name: /Likelihood Likely, Consequence Major: High, 1 item/ })).toBeVisible();
+    await page.goto(risks);
+    await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("an organisation administrator reaches the seeded Risk type vocabulary", async ({ page }) => {

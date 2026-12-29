@@ -15,6 +15,7 @@ import { SnapToGridSetting } from "../../components/SnapToGridSetting";
 /**
  * @param lineHops Whether the diagram draws a small arc where a transition crosses another.
  * @param disabled True when Line hops cannot be changed (a read-only diagram, or a save in progress).
+ * @param unavailableReason Why Line hops cannot be changed (a read-only diagram), or `null`.
  * @param onLineHopsChange Called with the new Line hops setting.
  * @param lineShape How a transition or leader with no shape of its own is drawn.
  * @param onLineShapeChange Called with the new default shape.
@@ -24,10 +25,11 @@ import { SnapToGridSetting } from "../../components/SnapToGridSetting";
  * @param onAttachPointsAlwaysChange Called with the new setting.
  */
 export function StateMachineSettingsButton({
-  lineHops, disabled, onLineHopsChange, lineShape, onLineShapeChange, snapToGrid, onSnapToGridChange, attachPointsAlways, onAttachPointsAlwaysChange,
+  lineHops, disabled, unavailableReason, onLineHopsChange, lineShape, onLineShapeChange, snapToGrid, onSnapToGridChange, attachPointsAlways, onAttachPointsAlwaysChange,
 }: {
   lineHops: boolean;
   disabled: boolean;
+  unavailableReason?: string | null;
   onLineHopsChange: (next: boolean) => void;
   lineShape: LineShape;
   onLineShapeChange: (next: LineShape) => void;
@@ -42,7 +44,7 @@ export function StateMachineSettingsButton({
       title="Diagram settings" marked={lineHops || lineShape !== "straight" || snapToGrid || attachPointsAlways}
     >
       <div className="stack" style={{ gap: "var(--space-2)" }}>
-        <LineHopsSetting checked={lineHops} disabled={disabled} onChange={onLineHopsChange} />
+        <LineHopsSetting checked={lineHops} disabled={disabled} unavailableReason={unavailableReason} onChange={onLineHopsChange} />
         <LineShapeSelect value={lineShape} disabled={disabled} onChange={(next) => { if (next) onLineShapeChange(next); }} />
         <SnapToGridSetting checked={snapToGrid} onChange={onSnapToGridChange} />
         <AttachPointsSetting checked={attachPointsAlways} onChange={onAttachPointsAlwaysChange} />

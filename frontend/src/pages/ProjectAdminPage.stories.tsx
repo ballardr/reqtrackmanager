@@ -1909,10 +1909,11 @@ export const ModulesTabLocksWhatIsKeptOn: Story = {
     await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
     const toggle = await canvas.findByRole("switch", { name: "Enable Fake Module for this project" });
     await expect(toggle).toBeChecked();
-    await expect(toggle).toBeDisabled();
-    await expect(canvas.getByText("Kept on by the Enforced governance profile Safety critical. An organisation administrator can change it.")).toBeInTheDocument();
+    await expect(canvas.getByText("Kept on by 1 Enforced governance profile")).toBeInTheDocument();
+    toggle.focus();
+    await waitFor(() => expect(toggle).toHaveAccessibleDescription(/Safety critical[\s\S]*An organisation administrator can change it\./));
     await userEvent.click(canvas.getByRole("button", { name: "1 component · all on" }));
-    await expect(canvas.getByRole("switch", { name: "Enable Pain Point (Fake Module) for this project" })).toBeDisabled();
+    await expect(canvas.getByRole("switch", { name: "Enable Pain Point (Fake Module) for this project" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 
@@ -2086,8 +2087,8 @@ export const LightTheme: Story = { ...OverviewTabSaveSettings, globals: { theme:
 export const DarkTheme: Story = { ...OverviewTabSaveSettings, globals: { theme: "dark" } };
 
 
-/** Project-level link types live in Fields & actions: the organisation's types are listed read-only with a
- * Hide control, and this project's own types are added in the same row the organisation uses. */
+/** Project-level link types live in Fields & actions: the organisation's types are listed read-only with an
+ * Enabled switch, and this project's own types are added in the same row the organisation uses. */
 export const FieldsAndActionsShowsLinkTypes: Story = {
   beforeEach: () =>
     mockProjectAdminApis({
@@ -2102,7 +2103,7 @@ export const FieldsAndActionsShowsLinkTypes: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("link", { name: "Fields & actions" }));
     const available = within(await canvas.findByRole("region", { name: "Available to this project" }));
-    await expect(available.getByRole("button", { name: "Hide Related to in this project" })).toBeInTheDocument();
+    await expect(available.getByRole("switch", { name: "Related to enabled in this project" })).toBeChecked();
     const own = within(canvas.getByRole("region", { name: "Link types of this project" }));
     await expect(own.getByDisplayValue("Verifies")).toBeInTheDocument();
     await expect(own.getByRole("button", { name: "New link type" })).toBeInTheDocument();

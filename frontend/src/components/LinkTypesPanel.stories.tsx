@@ -14,7 +14,10 @@ import {
   type ProjectLinkType,
   type ProjectLinkTypes,
 } from "../api/types";
-import { buildLinkType, buildProjectLinkType, withToast } from "../testing/storybook-helpers";
+import { gridLayoutViolations } from "../testing/gridStability";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
+import { buildLinkType, buildProjectLinkType, buildUser, withRouter, withStatefulAuth, withToast } from "../testing/storybook-helpers";
 import { LinkTypesPanel } from "./LinkTypesPanel";
 
 const ORG = "org-1";
@@ -77,7 +80,7 @@ function mockApis(
 const meta: Meta<typeof LinkTypesPanel> = {
   title: "Components/LinkTypesPanel",
   component: LinkTypesPanel,
-  decorators: [withToast()],
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/admin"), withToast()],
   args: { scope: { kind: "organization", orgId: ORG } },
 };
 export default meta;
@@ -86,14 +89,23 @@ type Story = StoryObj<typeof LinkTypesPanel>;
 
 const body = () => within(document.body);
 
-/** Each link type shows which kinds of record it may join as artefact-type
- * labels (never raw keys), "Any artefact" when unrestricted, and a note instead
- * of the pickers for a type with its own action. */
+/** Opens the settings folded under a type's row. */
+async function openSettings(canvas: ReturnType<typeof within>, name: string) {
+  await userEvent.click(await canvas.findByRole("button", { name: new RegExp(`^Restrictions of ${name}:`) }));
+}
+
+/** A closed row says in brief which kinds of record the type may join, as labels; opened, it holds the pickers, or a note
+ * for a type with its own action. No explanation stands above the list. */
 export const ShowsRestrictionsAsLabels: Story = {
   beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Addresses")).toBeInTheDocument());
+    await expect(canvas.queryByRole("button", { name: "Can link from: Addresses" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Restrictions of Addresses: From Decision; To Pain point" })).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.getByRole("button", { name: "Restrictions of Depends on: None" })).toBeInTheDocument();
+    await expect(canvasElement.querySelector("p.text-muted")).toBeNull();
+    for (const name of ["Addresses", "Depends on", "Supersedes"]) await openSettings(canvas, name);
     await expect(canvas.getByRole("button", { name: "Can link from: Addresses" })).toHaveTextContent("Decision");
     await expect(canvas.getByRole("button", { name: "Can link to: Addresses" })).toHaveTextContent("Pain point");
     await expect(canvas.getByRole("button", { name: "Can link from: Depends on" })).toHaveTextContent("Any artefact");
@@ -109,6 +121,8 @@ export const SettingAndClearingARestriction: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Depends on")).toBeInTheDocument());
+    await openSettings(canvas, "Depends on");
+    await openSettings(canvas, "Addresses");
     await userEvent.click(canvas.getByRole("button", { name: "Can link from: Depends on" }));
     await userEvent.click(body().getByRole("checkbox", { name: "Can link from: Depends on: Requirement" }));
     await waitFor(() =>
@@ -136,6 +150,8 @@ export const NestingScopeSelectExplainsItsOptions: Story = {
   beforeEach: () => mockApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await openSettings(canvas, "Related to");
+    await openSettings(canvas, "Depends on");
     const related = await canvas.findByRole("combobox", { name: "Across nested projects: Related to" });
     await expect(related).toHaveValue("ancestor_either_way");
     await expect(within(related).getByRole("option", { name: "Upstream end may be in a parent project" })).toBeDisabled();
@@ -154,6 +170,7 @@ export const SettingTheNestingScope: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Depends on")).toBeInTheDocument());
+    await openSettings(canvas, "Depends on");
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Across nested projects: Depends on" }), "Upstream end may be in a parent project");
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(`/api/v1/orgs/${ORG}/link-types/lt-depends`, {
@@ -170,6 +187,7 @@ export const NarrowingTheNestingScopeAsksFirst: Story = {
   beforeEach: () => mockApis({ impact: { flagged_link_count: 3 } }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await openSettings(canvas, "Related to");
     const select = await canvas.findByRole("combobox", { name: "Across nested projects: Related to" });
 
     await userEvent.selectOptions(select, "Same project only");
@@ -202,7 +220,7 @@ export const DeletingAnInUseTypeMovesItsLinks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Depends on")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
 
     const dialog = within(await body().findByRole("dialog", { name: "Delete “Depends on”?" }));
@@ -235,7 +253,7 @@ export const RemovingLinksIsTier2AndCanBeBlocked: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Depends on")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
 
     const dialog = within(await body().findByRole("dialog", { name: "Delete “Depends on”?" }));
@@ -257,7 +275,7 @@ export const RemovingLinksBlockedByPendingChangeRequests: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Depends on")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Depends on").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
     const dialog = within(await body().findByRole("dialog"));
     await expect(dialog.getByRole("button", { name: "Delete the links too…" })).toBeDisabled();
@@ -355,14 +373,14 @@ export const ProjectShowsInheritedAboveItsOwn: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const available = within(await canvas.findByRole("region", { name: "Available to this project" }));
-    await expect(available.getByText("Related to", { selector: "strong" })).toBeInTheDocument();
+    await expect(available.getByRole("row", { name: /^Related to/ })).toBeInTheDocument();
     await expect(available.getByText("Organisation")).toBeInTheDocument();
     await expect(available.getByText("Inherited from Platform")).toBeInTheDocument();
     await expect(available.queryByDisplayValue("Own verb")).not.toBeInTheDocument();
 
     const own = within(canvas.getByRole("region", { name: "Link types of this project" }));
     await expect(own.getByDisplayValue("Own verb")).toBeInTheDocument();
-    await expect(own.getByRole("button", { name: "Can link from: Own verb" })).toHaveTextContent("Any artefact");
+    await expect(own.getByRole("button", { name: "Restrictions of Own verb: None" })).toBeInTheDocument();
   },
 };
 
@@ -372,6 +390,7 @@ export const ProjectEditsItsOwnTypesNestingScope: Story = {
   beforeEach: () => mockProjectApis([projectRelated, projectOwn]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await openSettings(canvas, "Own verb");
     const select = await canvas.findByRole("combobox", { name: "Across nested projects: Own verb" });
     await userEvent.selectOptions(select, "Same project only");
     await waitFor(() =>
@@ -382,19 +401,20 @@ export const ProjectEditsItsOwnTypesNestingScope: Story = {
   },
 };
 
-/** Hiding an organisation type is one click with a Toast; it only removes it from pickers. */
+/** Turning off an organisation type is one switch with a Toast; it only removes it from pickers. */
 export const ProjectHidesAnOrganisationType: Story = {
   args: { scope: projectScope },
   beforeEach: () => mockProjectApis([projectRelated, projectOwn]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Hide Related to in this project" }));
+    await userEvent.click(await canvas.findByRole("switch", { name: "Related to enabled in this project" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT}/link-types/lt-related/visibility`, { hidden: true }));
     await expect(await body().findByText("Link type visibility updated.")).toBeInTheDocument();
   },
 };
 
-/** A hidden type says so (and by whom), offers Show, and a type another one shadows says why it is not offered. */
+/** A type that is off can be turned on, also one a parent project turned off, which says so; a type whose name another one
+ * takes says why it is not offered, in place of the switch. */
 export const ProjectShowsHiddenAndShadowedStates: Story = {
   args: { scope: projectScope },
   beforeEach: () =>
@@ -408,23 +428,31 @@ export const ProjectShowsHiddenAndShadowedStates: Story = {
     ]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Show Hidden verb in this project" }));
+    const hidden = await canvas.findByRole("switch", { name: "Hidden verb enabled in this project" });
+    await expect(hidden).not.toBeChecked();
+    await userEvent.click(hidden);
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT}/link-types/lt-hidden/visibility`, { hidden: false }));
-    await expect(canvas.getByText("Hidden by a parent project")).toBeInTheDocument();
+    await expect(canvas.getByText("Turned off by a parent project")).toBeInTheDocument();
     await expect(canvas.getByText("Not offered: “Same name” takes precedence")).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: /Same name in this project/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("switch", { name: "Parent hid this enabled in this project" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT}/link-types/lt-parent-hidden/visibility`, { hidden: false }));
+    await expect(canvas.queryByRole("switch", { name: /^Same name/ })).not.toBeInTheDocument();
   },
 };
 
 /** While the organisation locks customisation the project view is read-only: the organisation's types only,
- * no Hide/Show, no add row, and the reason stated. */
+ * no switch that works, no add row, and the reason stated. */
 export const ProjectLockedByOrganisationIsReadOnly: Story = {
   args: { scope: projectScope },
   beforeEach: () => mockProjectApis([projectRelated], { locked: true }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Your organisation uses one shared set of link types, so they cannot be changed here.")).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: /Hide Related to/ })).not.toBeInTheDocument();
+    const locked = canvas.getByRole("switch", { name: "Related to enabled in this project" });
+    locked.focus();
+    await waitFor(() => expect(locked).toHaveAccessibleDescription("Your organisation uses one shared set of link types, so they cannot be changed here."));
+    await userEvent.click(locked);
+    await expect(api.put).not.toHaveBeenCalled();
     await expect(canvas.queryByRole("button", { name: "New link type" })).not.toBeInTheDocument();
   },
 };
@@ -470,7 +498,7 @@ export const KeepingATypeForOtherProjectsIsOfferedAndSent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Own verb")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
 
     const dialog = within(await body().findByRole("dialog", { name: "Delete “Own verb”?" }));
@@ -500,7 +528,7 @@ export const KeepingEverythingOffersAPlainDelete: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Own verb")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
     const dialog = within(await body().findByRole("dialog", { name: "Delete “Own verb”?" }));
     await expect(dialog.queryByRole("combobox", { name: "Reassign existing items to" })).not.toBeInTheDocument();
@@ -524,7 +552,7 @@ export const UnticksKeepAndMovingIsBlockedForUnmanageableProjects: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByDisplayValue("Own verb")).toBeInTheDocument());
-    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".stack")!;
+    const row = canvas.getByDisplayValue("Own verb").closest<HTMLElement>(".definition-grid__row")!;
     await userEvent.click(within(row).getByTitle("Delete this link type"));
     const dialog = within(await body().findByRole("dialog", { name: "Delete “Own verb”?" }));
     await userEvent.click(await dialog.findByRole("checkbox", { name: "Keep this link type in the 2 other project(s) that use it" }));
@@ -533,3 +561,131 @@ export const UnticksKeepAndMovingIsBlockedForUnmanageableProjects: Story = {
     await expect(dialog.getByRole("button", { name: "Delete the links too…" })).toBeDisabled();
   },
 };
+
+// --- a long list ---------------------------------------------------------------------------------
+
+const MANY = Array.from({ length: 60 }, (_, i) => ({
+  id: `many-${i}`, forward_name: `Verb ${i + 1}`, reverse_name: `Reverse ${i + 1}`,
+  flow: i % 3 === 0 ? ("forward_is_upstream" as const) : ("none" as const), allowed_source_types: i % 10 === 0 ? ["decision"] : null,
+}));
+
+/** Sixty types: one line for each, every value under the one above it, and a search and filters that narrow the list. */
+export const SixtyTypesStayCompact: Story = {
+  args: { scope: projectScope },
+  render: (args) => <div style={{ width: 1000 }}><LinkTypesPanel {...args} /></div>,
+  beforeEach: () => mockProjectApis([
+    ...MANY.map((type, i) => buildProjectLinkType({ ...type, hidden: i === 4, hidden_here: i === 4 ? true : null })),
+    buildProjectLinkType({ id: "own-7", forward_name: "Verb 7 of ours", scope: "project", owner_project_id: PROJECT, editable: true }),
+  ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Available to this project" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    await expect(rows).toHaveLength(60);
+    const heights = new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height)));
+    await expect(heights.size).toBe(1);
+    await expect([...heights][0]).toBeLessThan(50);
+    const switchEdges = new Set(within(table).getAllByRole("switch").map((one) => Math.round(one.getBoundingClientRect().left)));
+    await expect(switchEdges.size).toBe(1);
+
+    const search = canvas.getByRole("textbox", { name: "Search by either name" });
+    await userEvent.type(search, "verb 7");
+    await expect(within(table).getAllByRole("row")).toHaveLength(2);
+    await expect(canvas.getByDisplayValue("Verb 7 of ours")).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, "no such type");
+    await expect(canvas.getAllByText("No link types match the search and filters.")).toHaveLength(2);
+    await expect(canvas.getByRole("button", { name: "New link type" })).toBeInTheDocument();
+    await userEvent.clear(search);
+
+    await userEvent.click(canvas.getByRole("button", { name: /^Filters/ }));
+    const filters = within(await body().findByRole("dialog", { name: "Filters" }));
+    await userEvent.selectOptions(filters.getByRole("combobox", { name: "Enabled" }), "Not enabled");
+    await waitFor(() => expect(within(canvas.getByRole("table", { name: "Available to this project" })).getAllByRole("row")).toHaveLength(2));
+  },
+};
+
+/** The restrictions of a shared type are columns a person can add. */
+export const ProjectCanShowTheRestrictions: Story = {
+  args: { scope: projectScope },
+  beforeEach: () => mockProjectApis([
+    buildProjectLinkType({ id: "a", forward_name: "Addresses", allowed_source_types: ["decision"], allowed_target_types: ["pain_point"] }),
+    buildProjectLinkType({ id: "b", forward_name: "Supersedes", dedicated_endpoint: true }),
+  ]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Available to this project" });
+    await expect(within(table).queryByRole("columnheader", { name: /Can link from/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
+    await userEvent.click(within(await body().findByRole("dialog", { name: "Columns" })).getByRole("checkbox", { name: "Can link from" }));
+    await expect(within(table).getByRole("row", { name: /^Addresses.*Decision/ })).toBeInTheDocument();
+    await expect(within(table).getByRole("row", { name: /^Supersedes.*—/ })).toBeInTheDocument();
+  },
+};
+
+/** The organisation's list is narrowed to the restricted types; moving waits, with its reason, until the filter is cleared. */
+export const OrganisationFiltersAndHoldsTheOrder: Story = {
+  render: (args) => <div style={{ width: 1000 }}><LinkTypesPanel {...args} /></div>,
+  beforeEach: () => { mockApis(); spyOn(api, "post").mockResolvedValue({}); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByDisplayValue("Depends on");
+    await userEvent.click(canvas.getByRole("button", { name: /^Filters/ }));
+    const filters = within(await body().findByRole("dialog", { name: "Filters" }));
+    await expect(filters.queryByRole("combobox", { name: "Source" })).not.toBeInTheDocument();
+    await expect(filters.queryByRole("combobox", { name: "Enabled" })).not.toBeInTheDocument();
+    await userEvent.selectOptions(filters.getByRole("combobox", { name: "Restricted" }), "Restricted");
+    await waitFor(() => expect(canvas.queryByDisplayValue("Depends on")).not.toBeInTheDocument());
+    const row = within(canvas.getByDisplayValue("Addresses").closest<HTMLElement>(".definition-grid__row")!);
+    const up = row.getByRole("button", { name: "Move up" });
+    up.focus();
+    await waitFor(() => expect(up).toHaveAccessibleDescription("Clear the search and filters to change the order."));
+    await userEvent.click(up);
+    await expect(api.post).not.toHaveBeenCalled();
+
+    await userEvent.click(canvas.getByRole("button", { name: /Restricted: Restricted/ }));
+    await canvas.findByDisplayValue("Depends on");
+    await userEvent.click(within(canvas.getByDisplayValue("Addresses").closest<HTMLElement>(".definition-grid__row")!).getByRole("button", { name: "Move up" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG}/link-types/lt-addresses/move`, { direction: "up" }));
+  },
+};
+
+/** Long names in every value keep each list inside its width, on a desktop and on a phone, in both scopes. */
+const longNames = (width: number, project: boolean): Story => ({
+  render: () => (
+    <TextStress
+      width={width}
+      render={(long) => {
+        const id = long ? "long" : "short";
+        return <LinkTypesPanel scope={project ? { kind: "project", orgId: id, projectId: id } : { kind: "organization", orgId: id }} />;
+      }}
+    />
+  ),
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      const long = path.includes("/long/");
+      const names = { forward_name: stressText(long, "Depends on"), reverse_name: stressText(long, "Is needed by", "word") };
+      if (path.endsWith("/project-customisation")) return customisation;
+      if (path.endsWith("/artefact-types")) return artefactTypes;
+      if (path.endsWith("/artefact-link-rules")) return [];
+      if (!project) return [buildLinkType({ id: "a", ...names }), buildLinkType({ id: "b", forward_name: "Related to", reverse_name: "Related to" })];
+      return {
+        locked: false,
+        items: [
+          buildProjectLinkType({ id: "a", ...names, scope: "inherited", owner_project_id: "p", owner_project_name: stressText(long, "Platform") }),
+          buildProjectLinkType({ id: "b", ...names, scope: "project", owner_project_id: PROJECT, editable: true }),
+        ],
+      };
+    });
+  },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(within(canvasElement).queryAllByRole("button", { name: /^Restrictions of/ }).length).toBeGreaterThan(1));
+    if (width > 700) return expectStressStable(canvasElement);
+    // On a phone a row is a small block of several lines, so its controls are not on one line; nothing leaves it.
+    await expect(gridLayoutViolations(canvasElement).filter((problem) => !problem.endsWith("is on a second line of its row"))).toEqual([]);
+  },
+});
+export const LongNames: Story = longNames(1000, false);
+export const LongNamesOnAPhone: Story = longNames(375, false);
+export const LongNamesInAProject: Story = longNames(1000, true);
+export const LongNamesInAProjectOnAPhone: Story = longNames(375, true);

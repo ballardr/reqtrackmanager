@@ -2,15 +2,15 @@
  * Module: modules/architecture/ProjectElementsPage
  *
  * The project's elements, the Elements tab of `SystemArchitecturePage` (`/projects/:projectId/modules/architecture?tab=elements`;
- * `chrome` is the page's tab strip). Two views over the same filtered set, switched with `Tabs`:
- * - *List*: a `DirectoryTable` (code opens the detail page) with type, owner, parent, connection count and status (every column but the code, name and status is
+ * `chrome` is the page's tab strip). Three views over the same filtered set, chosen with the one view toggle:
+ * - *Tiles* and *List*: a `RecordList` (code opens the detail page) with type, owner, parent, connection count and status (every column but the code, name and status is
  *   chosen with the column chooser; Parent and Connections are off until chosen), plus a
  *   `FilterPanel` (search, status, type, "Open only", scope, tags, archived).
  * - *Tree*: the elements arranged by parent, each a link to its page. An element whose parent is filtered out is shown at
  *   the top level, so every match is visible.
  *
  * Elements other owners share with this project appear in the same lists, marked "Shared" and read-only. The list opens on
- * open elements only (`useOpenOnly`); the view and filters live in the URL, so the page comes back as it was left. Status
+ * open elements only (`useOpenOnly`); the filters live in the URL, so the page comes back as it was left, and the view is remembered (`useAddressedViewMode`). Status
  * and type render through their label maps. Create uses `ElementFormModal`, the same fields as the edit form.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -21,7 +21,7 @@ import type { ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import type { DirectoryColumn } from "../../components/DirectoryTable";
 import { RecordList } from "../../components/RecordList";
-import { useViewMode } from "../../components/ViewToggle";
+import type { ViewMode } from "../../components/ViewToggle";
 import { FilterBadge } from "../../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
@@ -31,11 +31,11 @@ import { ProjectScopeFilter } from "../../components/ProjectScopeFilter";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
-import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { TagFilterField } from "../../components/TagFilterField";
 import { TreeView } from "../../components/TreeView";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useStrings } from "../../context/TerminologyContext";
+import { useAddressedViewMode } from "../../hooks/useAddressedViewMode";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useOpenOnly } from "../../hooks/useOpenOnly";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -64,8 +64,7 @@ import {
 import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 import { showsEnded } from "../../utils/endedFilter";
 
-type View = "list" | "tree";
-const VIEW_PARAMS: readonly View[] = ["tree"];
+const VIEWS: readonly ViewMode[] = ["tiles", "list", "tree"];
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 
 export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrome }) {
@@ -74,8 +73,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const initial = useInitialSearchParams();
   const reference = useArchitectureReference(projectId);
 
-  const [viewParam, setViewParam] = useUrlChoice("view", VIEW_PARAMS);
-  const view: View = viewParam || "list";
+  const view = useAddressedViewMode("architecture.elements", VIEWS);
   const [search, setSearch] = useUrlText("q");
   const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [typeFilter, setTypeFilter] = useUrlText("type");
@@ -85,7 +83,6 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
   const listSort = useListSort("elements", ELEMENT_SORT_KEYS, "code");
-  const viewMode = useViewMode("architecture.elements", "list");
 
   const [refreshKey, setRefreshKey] = useState(0);
   const folders = useFolderListControls({ projectId }, "element", "elements", () => setRefreshKey((k) => k + 1));
@@ -187,12 +184,18 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
     </p>
   );
 
+  /** The tree has no selection, so opening it leaves no hidden element selected. */
+  const chooseView = (next: ViewMode) => {
+    if (next === "tree") folders.setSelected(new Set());
+    view.choose(next);
+  };
+
   return (
     <div className="stack">
       <ListPageLayout
         title={ARCHITECTURE_PAGE_TITLE} {...chrome}
         records={{ projectId, recordType: "architecture_element", filters: filterParams().toString(), onImported: () => setRefreshKey((k) => k + 1) }}
-        menuItems={menuItems} columnChooser={shown.chooser}
+        menuItems={menuItems} columnChooser={view.mode === "tree" ? null : shown.chooser}
         actions={<button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>New element</button>}
         filter={
           <FilterPanel
@@ -216,27 +219,18 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
           </FilterPanel>
         }
       >
-        <Tabs
-          idPrefix="elements-view"
-          tabs={[{ key: "list", label: "List" }, { key: "tree", label: "Tree" }]}
-          active={view}
-          onChange={(next) => setViewParam(next === "tree" ? "tree" : "")}
-        />
-        <div className="stack" {...tabPanelProps("elements-view", view)}>
-          {view === "list" ? (
-            <RecordList
-              toolbar={folders.bar}
-              view={viewMode} tile={{ name: (e) => e.name, extra: (e) => <>{e.shared && <Badge tone="info">Shared</Badge>}<ProjectScopeLabel row={e} /></> }}
-              ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
-              selection={{
-                selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
-                selectable: (e) => e.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all elements",
-              }}
-              sort={listSort.sort} onSort={listSort.onHeaderSort}
-              placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
-              rowHref={rowHref} emptyState={emptyState}
-            />
-          ) : (
+        <RecordList
+          toolbar={folders.bar}
+          view={[view.mode, chooseView]} tile={{ name: (e) => e.name, extra: (e) => <>{e.shared && <Badge tone="info">Shared</Badge>}<ProjectScopeLabel row={e} /></> }}
+          ariaLabel="Elements" columns={shown.columns} rows={sorted} rowKey={(e) => e.id}
+          selection={{
+            selected: folders.selected, onChange: folders.setSelected, label: (e) => `Select ${e.unique_code}`,
+            selectable: (e) => e.project_id === projectId, notSelectableReason: ARCHITECTURE_HELP.notFiledHere, allLabel: "Select all elements",
+          }}
+          sort={listSort.sort} onSort={listSort.onHeaderSort}
+          placements={{ projectId, artefactType: "architecture_element", rowId: (e) => e.id }}
+          rowHref={rowHref} emptyState={emptyState}
+          tree={(
             <TreeView
               nodes={tree}
               nodeLabel={(node) => node.element.name}
@@ -253,7 +247,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
               )}
             />
           )}
-        </div>
+        />
       </ListPageLayout>
 
       {folders.dialog}

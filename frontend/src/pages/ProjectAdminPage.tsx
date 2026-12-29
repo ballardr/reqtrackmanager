@@ -1572,7 +1572,7 @@ function ProjectAdminSettings() {
         </CollapsibleSection>
 
         {project && (
-          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.linkTypes" title={strings.orgAdmin.linkTypes} defaultCollapsed={false}>
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.linkTypes" title={strings.orgAdmin.linkTypes} help={strings.orgAdmin.linkTypesHint} defaultCollapsed={false}>
             <LinkTypesPanel scope={{ kind: "project", orgId: project.organization_id, projectId: project.id }} />
           </CollapsibleSection>
         )}
@@ -2044,14 +2044,14 @@ function ProjectAdminSettings() {
                     name: m.name,
                     // The API lists only modules the organisation has enabled, so a module here is one this project may
                     // switch unless something keeps it on.
-                    hint: [keptOn, requiredBy].filter(Boolean).join(" ") || (m.effective_enabled !== m.org_default_enabled
+                    hint: [keptOn && strings.common.moduleKeptOnShort(m.kept_on_label ?? "", m.kept_on_by?.length ?? 0), requiredBy].filter(Boolean).join(". ") || (m.effective_enabled !== m.org_default_enabled
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
                       : null),
                     control: (
                       // acts-at-once: a module switch is an action on one module
                       <ToggleSwitch
                         checked={m.effective_enabled}
-                        disabled={keptOn !== null}
+                        unavailableReason={keptOn}
                         label={strings.admin.moduleToggleLabel(m.name)}
                         onChange={(next) => toggleProjectModuleEnabled(m.module_key, next)}
                       />
@@ -2064,14 +2064,17 @@ function ProjectAdminSettings() {
                       name: sub.name,
                       hint: [
                         sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : null,
-                        sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null,
+                        sub.kept_on_by?.length ? `${strings.common.moduleKeptOnShort(sub.kept_on_label ?? "", sub.kept_on_by.length)}.` : null,
                         sub.required_by?.length ? strings.common.moduleRequiredBy(sub.required_by_label ?? "", sub.required_by) : null,
                       ].filter(Boolean).join(" ") || undefined,
                       control: (
                         // acts-at-once: a module switch is an action on one part of a module
                         <ToggleSwitch
                           checked={sub.effective_enabled}
-                          disabled={!m.effective_enabled || !!sub.kept_on_by?.length}
+                          unavailableReason={
+                            !m.effective_enabled ? strings.common.moduleSubComponentModuleOff
+                              : sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null
+                          }
                           label={strings.admin.moduleSubComponentToggleLabel(m.name, sub.name)}
                           onChange={(next) => toggleProjectSubComponentEnabled(m.module_key, sub.subcomponent_key, next)}
                         />

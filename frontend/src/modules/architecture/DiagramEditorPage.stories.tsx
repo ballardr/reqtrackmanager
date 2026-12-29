@@ -2095,7 +2095,7 @@ export const CommentModeAndTheDisplaySwitches: Story = {
     const body = within(document.body);
     await userEvent.click(await body.findByRole("switch", { name: "Show comments" }));
     await waitFor(() => expect(canvas.queryByRole("button", { name: /Comment thread/ })).toBeNull());
-    await expect(body.getByRole("switch", { name: "Show resolved" })).toBeDisabled();
+    await expect(body.getByRole("switch", { name: "Show resolved" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 

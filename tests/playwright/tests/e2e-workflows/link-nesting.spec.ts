@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup } from "./helpers";
+import { deleteOrgOnCleanup, ensureExpanded, openLinkTypeSettings, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -123,6 +123,7 @@ test.describe("org admin: link types across nested projects", () => {
     await openOrgLinkTypes(page, world.orgId);
 
     await test.step("a new type may span nested projects, and the directional option is unavailable without a direction", async () => {
+      await openLinkTypeSettings(page, plain);
       const plainSelect = page.getByRole("combobox", { name: `Across nested projects: ${plain}` });
       await expect(plainSelect).toHaveValue("ancestor_either_way");
       await expect(plainSelect.getByRole("option", { name: "Upstream end may be in a parent project" })).toBeDisabled();
@@ -130,6 +131,7 @@ test.describe("org admin: link types across nested projects", () => {
     });
 
     await test.step("choosing the directional option saves with a Toast", async () => {
+      await openLinkTypeSettings(page, directional);
       const select = page.getByRole("combobox", { name: `Across nested projects: ${directional}` });
       await select.selectOption({ label: "Upstream end may be in a parent project" });
       await expect(page.getByText("Link type nesting updated.")).toBeVisible();
@@ -161,6 +163,7 @@ test.describe("org admin: link types across nested projects", () => {
 
     await loginAs(page, world.adminEmail, PASSWORD);
     await openOrgLinkTypes(page, world.orgId);
+    await openLinkTypeSettings(page, name);
     const select = page.getByRole("combobox", { name: `Across nested projects: ${name}` });
 
     await test.step("narrowing says how many links will be flagged, and cancelling changes nothing", async () => {

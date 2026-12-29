@@ -2446,7 +2446,7 @@ export function OrgAdminPage() {
               <StageWorkflowsPanel scope={{ kind: "organisation", organizationId: org.id }} />
             </CollapsibleSection>
 
-            <CollapsibleSection sectionKey="orgAdmin.linkTypes" title={strings.orgAdmin.linkTypes}>
+            <CollapsibleSection sectionKey="orgAdmin.linkTypes" headingActions title={strings.orgAdmin.linkTypes} help={strings.orgAdmin.linkTypesHint}>
               <LinkTypesPanel scope={{ kind: "organization", orgId: org.id }} />
             </CollapsibleSection>
 
@@ -2916,23 +2916,21 @@ export function OrgAdminPage() {
                 <ModuleSettingsList
                   items={modules.map((m) => {
                     // Non-entitled and not-yet-implemented modules stay listed (unavailable, with a hint) instead of hidden, for visibility.
-                    const disabled = !m.entitled || !m.implemented;
+                    const unavailable = !m.entitled
+                      ? strings.orgAdmin.moduleNotEntitledHint
+                      : !m.implemented ? strings.orgAdmin.moduleNotImplementedHint : null;
                     const subComponents = orgModuleSubComponents[m.module_key] ?? [];
                     return {
                       key: m.module_key,
                       name: m.name,
                       version: m.version,
                       description: m.description,
-                      hint: !m.entitled
-                        ? strings.orgAdmin.moduleNotEntitledHint
-                        : !m.implemented
-                          ? strings.orgAdmin.moduleNotImplementedHint
-                          : null,
+                      hint: unavailable,
                       muted: !m.entitled,
                       control: (
                         <ModuleAvailabilitySelect
                           value={toModuleAvailability(m.enabled, m.default_project_enabled)}
-                          disabled={disabled}
+                          unavailableReason={unavailable}
                           label={strings.orgAdmin.moduleAvailabilityLabel(m.name)}
                           onChange={(next) => void chooseAvailability(
                             m.name, m.module_key, null, next, () => setModuleAvailability(m.module_key, next),
@@ -2949,7 +2947,7 @@ export function OrgAdminPage() {
                         control: (
                           <ModuleAvailabilitySelect
                             value={toModuleAvailability(sub.enabled, sub.default_project_enabled)}
-                            disabled={disabled || !m.enabled}
+                            unavailableReason={unavailable ?? (m.enabled ? null : strings.common.moduleSubComponentModuleOff)}
                             label={strings.orgAdmin.moduleSubComponentAvailabilityLabel(m.name, sub.name)}
                             onChange={(next) => void chooseAvailability(
                               sub.name, m.module_key, sub.subcomponent_key, next,

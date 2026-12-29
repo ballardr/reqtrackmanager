@@ -53,6 +53,7 @@ import { Tabs, tabPanelProps } from "../../components/Tabs";
 import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useApprovalWithParts } from "../../hooks/useApprovalWithParts";
 import { useAuth } from "../../context/AuthContext";
+import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useEscapeToLeaveMode } from "../../hooks/useEscapeToLeaveMode";
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
@@ -124,6 +125,7 @@ type PendingDelete =
 
 /** @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it). */
 export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: number }) {
+  const strings = useStrings();
   const { projectId = "", diagramId = "" } = useParams<{ projectId: string; diagramId: string }>();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -520,7 +522,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
           />
         )}
         <StateMachineSettingsButton
-          lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving}
+          lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
           onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
           lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
           snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />

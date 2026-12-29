@@ -4,7 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../../api/client";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
-import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildRisk, buildRiskScheme, ORG_USERS, PROJECT_ID, RISK_TYPES } from "./riskFixtures";
 import { ProjectRisksPage } from "./ProjectRisksPage";
 import type { Risk } from "./types";
@@ -207,7 +207,7 @@ export const MatrixCellNarrowsTheRegister: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Risks" });
-    await userEvent.click(canvas.getByRole("tab", { name: "Matrix" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix view" }));
     await userEvent.click(await canvas.findByRole("button", { name: /Likelihood Likely, Consequence Major: High, 1 item/ }));
     await expect(await canvas.findByText(/Inherent: Likely likelihood, Major consequence/)).toBeInTheDocument();
     await expect(canvas.queryByRole("link", { name: "RSK-002" })).not.toBeInTheDocument();
@@ -216,10 +216,37 @@ export const MatrixCellNarrowsTheRegister: Story = {
   },
 };
 
+/** An address opens the matrix; the filters stay, the column chooser does not, and there is no second row of tabs. */
+export const AddressOpensTheMatrix: Story = {
+  parameters: { query: "?view=matrix" },
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Matrix view" })).toHaveAttribute("aria-pressed", "true");
+    await expect(await canvas.findByRole("button", { name: /Likelihood Likely, Consequence Major: High, 1 item/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Choose columns" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("tab")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    await expect(await canvas.findByRole("table", { name: "Risks" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Choose columns" })).toBeInTheDocument();
+  },
+};
+
+/** On a phone the matrix view and the three buttons fit the page. */
+export const MatrixOnAPhone: Story = {
+  ...AddressOpensTheMatrix,
+  globals: { viewport: { value: "mobile1" } },
+  render: () => <div style={{ width: 375 }}><ProjectRisksPage /></div>,
+  play: async ({ canvasElement }) => {
+    const matrix = await within(canvasElement).findByRole("button", { name: "Matrix view" });
+    await expect(matrix.getBoundingClientRect().right).toBeLessThanOrEqual(375 + canvasElement.getBoundingClientRect().left + 16);
+  },
+};
+
 /** Widened to a parent project, the matrix plots that project's risks too (levels are organisation-wide),
  * so a product's risk can be read across the sub-projects that make it up. */
 export const MatrixPlotsRisksOfRelatedProjects: Story = {
-  decorators: [withAuth(buildUser({ id: "user-1", ui_preferences: { default_project_scope: "parents" } }))],
+  decorators: [withStatefulAuth(buildUser({ id: "user-1", ui_preferences: { default_project_scope: "parents" } }))],
   beforeEach: () => {
     const foreign = buildRisk({
       id: "risk-9", unique_code: "RSK-009", title: "Parent project risk",
@@ -240,7 +267,7 @@ export const MatrixPlotsRisksOfRelatedProjects: Story = {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Risks" });
     await expect(within(table).getByText("From Platform")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("tab", { name: "Matrix" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Matrix view" }));
     await expect(await canvas.findByRole("button", { name: /Likelihood Likely, Consequence Major: High, 2 items/ })).toBeInTheDocument();
   },
 };

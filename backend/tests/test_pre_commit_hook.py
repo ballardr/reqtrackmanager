@@ -32,6 +32,8 @@ STUBS = {
     "scripts/check_label_case.py": "label-case",
     "scripts/check_settings_save.py": "settings-save",
     "scripts/check_list_page_layout.py": "list-page-layout",
+    "scripts/check_long_explanations.py": "long-explanations",
+    "scripts/check_unavailable_reason.py": "unavailable-reason",
     "scripts/check_route_specs.py": "route-specs",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
@@ -80,7 +82,10 @@ DOCS = "do" + "cs/"
         ),
         (
             ["frontend/src/a.tsx"],
-            ["comment-style --staged", "doc-links --staged", "list-page-layout", "module-ownership", "settings-save", "status-wording"],
+            [
+                "comment-style --staged", "doc-links --staged", "list-page-layout", "long-explanations", "module-ownership", "settings-save",
+                "status-wording", "unavailable-reason",
+            ],
         ),
         (["README.md"], ["doc-links --staged", "status-wording"]),
         ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "module-ownership", "playwright-sync"]),

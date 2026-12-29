@@ -1586,15 +1586,13 @@ const en = {
     newProjectStatus: "New status",
     deleteProjectStatus: "Delete this status",
     linkTypes: "Link types",
-    linkTypesHint: "Relationship types available when linking two {requirements} together — each needs a name for both directions so a link reads correctly from either {requirement}.",
+    linkTypesHint: "The ways one record can be linked to another. Each type has a name for both directions, so a link reads correctly from either record: “Depends on” one way, “Is a dependency of” the other.",
     newLinkType: "New link type",
     forwardName: "Forward name",
     reverseName: "Reverse name",
-    linkTypeFlowHint:
-      "Direction tells a {requirement}'s link graph where the target sits when read with the forward name: “Target is upstream” for “Derives from” (the target is where this one comes from), “Target is downstream” for “Is implemented by” (the target depends on this one), “No direction” for “Related to”. Unclassified types still show, as related.",
+    linkTypeFlowHint: "Where the target sits when the link is read with the forward name. “Derives from” has its target upstream, “Is implemented by” downstream, and “Related to” has no direction.",
     linkTypeFlowLabel: (name: string) => `Direction: ${name}`,
-    linkTypeNestingHint:
-      "“Across nested projects” says whether a link type may join a record to one in a parent or child project, and which end may sit higher. “Same project only” turns it off for the type. “Upstream end may be in a parent project” follows the type's direction: a Pain point can sit in a parent project above the Decision that addresses it, never below. “Either end may be in a parent project” allows both. Siblings and unrelated projects can never be linked. Applies when a link is made; existing links are kept and flagged, never deleted.",
+    linkTypeNestingHint: "Whether a link may join a record to one in a parent or child project, and which end may sit higher: a Pain point in a parent project, for example, above the Decision that addresses it. Existing links are kept.",
     linkTypeNestingLabel: (name: string) => `Across nested projects: ${name}`,
     linkTypeNesting: "Across nested projects",
     linkTypeNestingExample: {
@@ -1612,8 +1610,39 @@ const en = {
     linkTypeFlowUpdated: "Link type direction updated.",
     linkTypeFlowFailed: "Could not update the link type direction.",
     deleteLinkType: "Delete this link type",
-    linkTypeRestrictionHint:
-      "Any two kinds of record can be linked unless a link type is restricted. “Can link from” and “Can link to” limit which kinds of record a link type may join, read from the forward name (for example “Addresses” from Decision to Pain point). Leave both on “Any artefact” for no restriction. Restrictions apply when a link is made; existing links are never changed.",
+    linkTypeCanLinkFromHelp: "The kinds of record a link may start from, read with the forward name: “Addresses” starts from a Decision. With none chosen, any kind may. Existing links are not changed.",
+    linkTypeCanLinkToHelp: "The kinds of record a link may point to, read with the forward name: “Addresses” points to a Pain point. With none chosen, any kind may. Existing links are not changed.",
+    linkTypeSourceHelp: "Where the type is defined: in the organisation, in a parent {project} or in this {project}. A type is changed only where it is defined.",
+    linkTypeEnabledHelp: "On: the type is offered when a link is made in this {project} and the {projects} nested under it. Off: it is not offered; existing links keep showing.",
+    linkTypeEnabled: "Enabled",
+    linkTypeEnabledLabel: (name: string) => `${name} enabled in this {project}`,
+    linkTypeSource: "Source",
+    linkTypeDirection: "Direction",
+    linkTypeName: "Link type",
+    linkTypeRestrictions: "Restrictions",
+    linkTypeRestrictionsHelp: "Which kinds of record the type may join, and whether across nested {projects}. Open a row to change them.",
+    linkTypeRestrictionsLabel: (name: string, summary: string) => `Restrictions of ${name}: ${summary}`,
+    linkTypeRestrictionsNone: "None",
+    linkTypeRestrictionsOwnAction: "Own action",
+    linkTypeRestrictionsFrom: (labels: string) => `From ${labels}`,
+    linkTypeRestrictionsTo: (labels: string) => `To ${labels}`,
+    linkTypeRestricted: "Restricted",
+    linkTypeRestrictedHelp: "Restricted: the type may join only certain kinds of record.\nNot restricted: it may join any kinds.",
+    linkTypeRestrictedAll: "Restricted or not",
+    linkTypeOrder: "Organisation order",
+    linkTypeOrderHelp: "The order the organisation keeps its link types in, with those of parent {projects} after them.",
+    projectLinkTypesNone: "No link types are shared with this {project}.",
+    linkTypeRestrictedYes: "Restricted",
+    linkTypeRestrictedNo: "Not restricted",
+    linkTypeSearch: "Search by either name",
+    linkTypeNoun: "link types",
+    linkTypeNoMatch: "No link types match the search and filters.",
+    linkTypeAllSources: "All sources",
+    linkTypeAllDirections: "All directions",
+    linkTypeEnabledAll: "Enabled or not",
+    linkTypeEnabledYes: "Enabled",
+    linkTypeEnabledNo: "Not enabled",
+    linkTypeMoveBlocked: "Clear the search and filters to change the order.",
     anyArtefact: "Any artefact",
     linkTypeCanLinkFrom: "Can link from",
     linkTypeCanLinkTo: "Can link to",
@@ -1627,8 +1656,8 @@ const en = {
     linkTypeDeleted: "Link type deleted.",
     linkTypesTab: "Link types",
     linkTypesByArtefactTab: "By artefact type",
-    artefactRulesHint:
-      "Limit which link types an artefact type may use, for example a Requirement may only be linked with “Derives from” and “Implements”. A link must satisfy its link type's restriction and the rule of both artefact types it joins. Artefact types with no rule can use any link type. Rules apply when a link is made; existing links are never changed.",
+    artefactRulesHeading: "Link types allowed for each artefact type",
+    artefactRulesHint: "A rule limits the link types an artefact type may use: a Requirement, for example, only “Derives from” and “Implements”. A link must satisfy its type and the rules of both records it joins. With no rule, any type may be used. Existing links are not changed.",
     artefactRuleLabel: (label: string) => `Link types allowed for ${label}`,
     artefactRuleAny: "Any link type",
     artefactRuleUpdated: "Link rule updated.",
@@ -1675,17 +1704,12 @@ const en = {
     linkTypeScopeProject: "This {project}",
     linkTypeScopeInherited: "Parent {project}",
     linkTypeInheritedFrom: (name: string) => `Inherited from ${name}`,
-    linkTypeHidden: "Hidden",
-    linkTypeHiddenByParent: "Hidden by a parent {project}",
+    linkTypeHiddenByParent: "Turned off by a parent {project}",
     linkTypeShadowed: (name: string) => `Not offered: “${name}” takes precedence`,
-    linkTypeHideLabel: (name: string) => `Hide ${name} in this {project}`,
-    linkTypeShowLabel: (name: string) => `Show ${name} in this {project}`,
-    linkTypeHide: "Hide",
-    linkTypeShow: "Show",
     linkTypeVisibilityUpdated: "Link type visibility updated.",
     linkTypeVisibilityFailed: "Could not update the link type visibility.",
-    projectLinkTypesHint:
-      "Organisation link types are shared by every {project}; hide the ones you never use. Link types you add here are available in this {project} and every {project} nested under it. Hiding removes a type from pickers only; existing links keep showing.",
+    projectLinkTypesHint: "Link types shared by the organisation and by parent {projects}. Turn off the ones this {project} does not use.",
+    projectLinkTypesOwnHint: "Link types defined here. They are available in this {project} and every {project} nested under it.",
     projectLinkTypesAvailableHeading: "Available to this {project}",
     projectLinkTypesOwnHeading: "Link types of this {project}",
     projectLinkTypesLocked: "Your organisation uses one shared set of link types, so they cannot be changed here.",
@@ -1697,12 +1721,10 @@ const en = {
     artefactRuleUseInheritedTitle: (label: string) => `Use the inherited rule for ${label}?`,
     artefactRuleUseInheritedMessage: (label: string) =>
       `This {project}'s own rule for ${label} is removed, so the rule inherited from a parent {project} or the organisation applies again. Existing links are not changed.`,
-    artefactRuleProjectHint:
-      "Limit which link types an artefact type may use in this {project} and the {projects} nested under it. A rule set here replaces the inherited one entirely, so it can allow more as well as less.",
+    artefactRuleProjectHint: "A rule limits the link types an artefact type may use in this {project} and the {projects} nested under it. It replaces the inherited rule entirely, so it can allow more as well as less.",
     projectCustomisationHeading: "{Project} customisation",
     projectCustomisationLinkTypes: "Let {projects} add their own link types and hide the organisation's",
-    projectCustomisationHint:
-      "Switch this off for one shared set of link types across the organisation. Nothing is deleted: link types, hiding and rules that {projects} have set are switched off and come back if you switch it on again.",
+    projectCustomisationHint: "Off: every {project} uses one shared set of link types. Nothing is deleted: types, choices and rules set in {projects} stop applying, and return when this is turned on again.",
     projectCustomisationAffected: (types: number, projects: number) =>
       types === 0 ? "No {project} has its own link types yet." : `${types} {project}-level link type(s) in ${projects} {project}(s) are affected.`,
     projectCustomisationLockTitle: "Switch off {project} link types?",
@@ -1950,9 +1972,9 @@ const en = {
   reportSetup: {
     loadFailed: "The report setup could not be loaded.",
     orgDescription:
-      "Every report people here can run, in the folders the Reports list shows: your layouts and packs, and the reports modules and the platform provide. Projects follow this unless they set their own. Hiding a module report only tidies the list: people with access can still run it. New organisations start with a Business Requirements Document, an Engineering Specification and a Review Package.",
+      "Every report people here can run, in the folders of the Reports list. Projects follow it unless they set their own. Hiding a report only shortens the list: people with access can still run it.",
     projectDescription:
-      "Every report people in this project can run, in the folders the Reports list shows: this project's own layouts and packs, those shared by its parent projects and the organisation, and the reports modules and the platform provide. A shared report can be copied here to change it, moved to another folder or hidden; hiding only tidies the list.",
+      "Every report people in this project can run, in the folders of the Reports list. A shared report can be copied here to change it, moved to another folder, or hidden from the list.",
     listLabel: "Reports, packs and tables",
     empty: "No reports to arrange yet.",
     searchLabel: "Search reports",
@@ -2269,7 +2291,7 @@ const en = {
     removeEntry: "Remove report",
     // Variables tab
     variablesIntro:
-      "Choices the person makes once when downloading. A layout in the pack that has a variable of the same name and type receives the choice. Variables narrow what the reports show; they do not limit what the person may read.",
+      "Choices the person makes once when downloading. They narrow what the reports show; they do not limit what the person may read.",
     addVariable: "Add a variable",
     noVariables: "This pack has no variables.",
     variableLabel: (position: number) => `Variable ${position}`,
@@ -2277,6 +2299,7 @@ const en = {
     variableDisplayLabel: "Label",
     variableType: "Type",
     variableMultiple: "Takes several values",
+    variablesReadOnly: "These variables are read-only here.",
     variableDefault: "Default",
     variableOptions: "Options",
     variableOptionsHint: "Separate values with commas.",
@@ -2565,7 +2588,7 @@ const en = {
     outlineFormatFailed: "The blocks have problems, so they cannot be shown as text yet. Fix them first.",
     outlineProblemsTitle: (count: number) => (count === 1 ? "1 problem to fix" : `${count} problems to fix`),
     variablesIntro:
-      "Choices the person makes when running the report, for example which categories to include. A condition or a report setting can use a variable. Variables narrow what the report shows; they do not limit what the person may read.",
+      "Choices the person makes when running the report. They narrow what the report shows; they do not limit what the person may read.",
     noVariables: "This layout has no variables.",
   },
   fileConfidential: {
@@ -3103,7 +3126,7 @@ const en = {
     previewTooBig: "This preview is too big to produce while you wait. Narrow it to fewer projects, or save the layout and run it from Reports to prepare it in the background.",
     previewing: "Running the preview…",
     previewHint:
-      "A preview runs the layout as you, with your own access, on the real records. Nothing is stored. Table previews show the first rows of each sheet. Download preview gives the same draft as a file, to see how it looks in another format.",
+      "A preview runs the layout on the real records with your own access; nothing is stored. Table previews show the first rows of each sheet.",
     previewFixFirst: "Fix the problems in the text to preview it.",
     previewFrameTitle: "Report preview",
     previewSummary: (records: number, projects: number, ms: number) =>
@@ -3112,7 +3135,7 @@ const en = {
     previewFailed: "The preview could not be run.",
     previewNothing: "Nothing was produced.",
     fieldsHint:
-      "Click a field to put it at the cursor. The list holds the report and project values and, inside a For each or Group block, the fields of the name after as. Inside a group, \"Group: …\" is the name of the group, so a heading can say which group follows.",
+      "Select a field to put it at the cursor. Inside a For each or Group block, the list also holds the fields of the name after “as”; “Group: …” is the name of the group.",
     fieldsType: "Record type",
     fieldsGroup: "group",
     fieldsGroupValue: (by?: string) => (by ? `Group: ${by}` : "Group: value"),
@@ -3425,12 +3448,14 @@ const en = {
     twoFactorDisabled: "Not enabled",
     enable2fa: "Enable 2FA",
     disable2fa: "Disable 2FA",
+    twoFactorOnReason: "To turn two-factor authentication off, enter a code from your authenticator application in this section.",
+    twoFactorEnrollingReason: "Confirm the code from your authenticator application in this section to finish turning two-factor authentication on.",
     scanQrCode: "Scan this QR code with an authenticator app, then enter a code to confirm.",
     confirmCode: "Confirm code",
     authenticatorCode: "Authenticator code",
     enterCodeToDisable: "Enter a current code to disable 2FA.",
     pats: "Personal access tokens",
-    patsHint: (org: string) => `Long-lived tokens for non-interactive tools (e.g. an MCP server) that should not need re-authenticating every 12 hours. Scoped to the ${org}(s) you choose, and never grant more access than your own account already has.`,
+    patsHint: (org: string) => `Long-lived tokens for tools that sign in without a person, such as an MCP server. A token reaches only the ${org}(s) chosen for it and never grants more access than your own account has.`,
     patName: "Name",
     patNamePlaceholder: "e.g. \"MCP server\"",
     patOrgs: (orgPlural: string) => `${orgPlural} this token can access`,
@@ -5800,6 +5825,7 @@ const en = {
   memberRoleVisibility: {
     heading: "Who can see members' roles",
     label: "Members' roles are visible to",
+    readOnly: "Only an organisation administrator can change this.",
     managers: "Project managers only",
     members: "All project members",
     inherit: "Follow the parent project or organisation",
@@ -5941,6 +5967,7 @@ const en = {
       "Diagram default: the line follows the shape chosen for the diagram.\nStraight: segments through the line's vertices.\nCurved: leaves each box straight out and bends only as much as the boxes need; through its vertices when it has any.\nSpline: a curve through the line's vertices (straight when it has none).",
     lineShapeNames: { straight: "Straight", curved: "Curved", spline: "Spline" },
     lineShapeFollowing: (shape: string) => `Diagram default (${shape})`,
+    settingsReadOnly: "This diagram has ended, so its settings cannot be changed.",
     lineHopsLabel: "Line hops",
     lineHopsHelp:
       "On: where one line crosses another, the line that sorts later is drawn with a small arc over the other, so a crossing is not read as a junction. The arcs are also in the SVG and PNG downloads (not in Mermaid).\nOff: lines cross with no arc.\nThis is a setting of the diagram, so everyone who opens it sees the same drawing.",
@@ -5952,6 +5979,7 @@ const en = {
     showComments: "Show comments",
     showResolved: "Show resolved",
     showCommentsHelp: "Shows or hides every comment marker on the canvas. Only you see this choice.",
+    showResolvedUnavailable: "Turn on Show comments first.",
     showResolvedHelp: "Shows or hides markers of resolved threads. Only you see this choice.",
     markerAria: (author: string, count: number, resolved: boolean) =>
       `${resolved ? "Resolved comment thread" : "Comment thread"} by ${author}, ${count} ${count === 1 ? "comment" : "comments"}`,
@@ -6100,8 +6128,20 @@ const en = {
     moduleComponentsSummary: (count: number) => `${count} component${count === 1 ? "" : "s"}`,
     // A sub-component that requires others which are off: it has no effect until they are on, and its own switch is kept.
     moduleSubComponentBlocked: (names: string[]) => `Inactive until ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} on.`,
-    // A module or sub-component whose switch is locked on, and what locks it.
-    moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. An organisation administrator can change it.`,
+    // A module or sub-component whose switch is locked on: the line on its row, and the full reason on its switch.
+    moduleKeptOnShort: (label: string, count: number) => `Kept on by ${count} ${label}${count === 1 ? "" : "s"}`,
+    moduleKeptOn: (label: string, names: string[]) => {
+      const listed = names.slice(0, 10);
+      const more = names.length - listed.length;
+      return [
+        `Kept on by the ${label}${names.length === 1 ? "" : "s"}:`,
+        ...listed.map((name) => `• ${name}`),
+        ...(more > 0 ? [`and ${more} more`] : []),
+        "An organisation administrator can change it.",
+      ].join("\n");
+    },
+    // A component's switch while its module is off.
+    moduleSubComponentModuleOff: "Turn on the module first.",
     // What asks for a module or sub-component to be on without keeping it on.
     moduleRequiredBy: (label: string, names: string[]) => `Required by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
   },

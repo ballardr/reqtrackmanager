@@ -43,7 +43,7 @@ sidebar_position: 12
 
 ## Link types
 
-**Project Admin → Fields & actions → Link types** lists the organisation's link types (and any a parent project defined) with a **Hide** toggle each, and lets the project add link types of its own. The organisation can switch this off, which shows the list read-only. See [Links and traceability → Link types for one project](../core-features/links-and-traceability.md#link-types-for-one-project).
+**Project Admin → Fields & actions → Link types** lists the organisation's link types (and any a parent project defined) in a table with an **Enabled** switch each, and lets the project add link types of its own. The organisation can switch this off, which shows the list read-only. See [Links and traceability → Link types for one project](../core-features/links-and-traceability.md#link-types-for-one-project).
 
 ## Traceability rules and governance policy
 
@@ -89,7 +89,7 @@ The picker used to add someone (or an organisation-level group) directly to the 
 
 ## Modules
 
-**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is greyed out with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable, and names what keeps it on. A module that a governance policy only requires stays switchable and shows **Required by** with the policy that asks for it ([Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md)).
+**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is greyed out with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable. The row says how many rules or profiles keep it on; point at the switch, or move to it with the keyboard, to read their names and who can change it. The switch of a component is unavailable while its module is off. A module that a governance policy only requires stays switchable and shows **Required by** with the policy that asks for it ([Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md)).
 
 | Project admin: Modules |
 | --- |

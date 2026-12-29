@@ -221,7 +221,9 @@ export const DRIVERS: Record<string, Driver> = {
   async P5(page, w) {
     await openProjectAdmin(page, w);
     await selectProjectAdminGroup(page, "Modules");
-    const note = page.getByText(/Kept on by the Enforced governance profile/).first();
+    await expect(page.getByText(/Kept on by \d+ Enforced governance profile/).first()).toBeVisible();
+    await page.locator('[role="switch"][aria-disabled="true"]').first().focus();
+    const note = page.getByRole("tooltip");
     await expect(note).toBeVisible();
     return `${await note.innerText()}\n${await readLockedBy(page)}`;
   },

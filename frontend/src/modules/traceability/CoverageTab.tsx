@@ -1,9 +1,9 @@
 /**
  * Module: modules/traceability/CoverageTab
  *
- * The Coverage tab of the Traceability page: how complete the project's links are. With matrices on it shows orphans and
- * rule standing per record type and how far each matrix's first column reaches; with rules on it opens the status of a
- * type's records.
+ * The Coverage tab of the Traceability page: how complete the links of each record type are. With matrices on it shows
+ * orphans and rule standing per record type; with rules on it opens the status of a type's records. The figures of a
+ * matrix are on the Matrices tab.
  *
  * Responsibilities:
  * - Link an orphan count to that type's list narrowed to orphans.
@@ -13,16 +13,14 @@
  *
  * Design decisions:
  * - With matrices off there is no coverage read, so the record types offered are those the rules judge.
- * - Record types and matrices are read separately and each is shown when it arrives, with its own progress indicator and
- *   retry: the two coverage reads are computed from every link of the project and take seconds on a large one.
+ * - The table stands on the page with its filters beside it, as on every list page; the record status it opens is a card.
  *
- * Dependencies: `matrixApi.coverage`, `ruleApi`, `RecordStatusView`.
+ * Dependencies: `useCoveragePart`, `ruleApi`, `RecordStatusView`.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, NavigationType, useNavigationType } from "react-router-dom";
 
 import { ActionMenu } from "../../components/ActionMenu";
-import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilteredRows } from "../../components/FilteredRows";
@@ -40,19 +38,17 @@ import { CountingNotice } from "./CountingNotice";
 import { RecordStatusView } from "./RecordStatusView";
 import { asksNow } from "./ruleFacts";
 import {
-  type Coverage,
   type EffectiveRule,
-  type MatrixCoverage,
   type StatusCounting,
   type TypeCoverage,
 } from "./ruleTypes";
-import { matrixApi, ruleApi, type CoveragePart } from "./traceabilityApi";
+import { ruleApi } from "./traceabilityApi";
+import { useCoveragePart } from "./useCoveragePart";
 
 const percent = (value: number | null) => (value === null ? "—" : `${value}%`);
 
 const COMPLETE_HELP =
   "The share of the records a rule applies to that meet every rule. A record with an approved exception, or a rule met only through inherited links, is not included.";
-const REACH_HELP = "For each column of the matrix, how many of the first column's records have at least one record there.";
 
 type TypeGap = "orphans" | "unmet" | "no_rules";
 const GAP_LABEL: Record<TypeGap, string> = { orphans: "Has orphans", unmet: "Has unmet rules", no_rules: "No rules apply" };
@@ -118,12 +114,9 @@ function TypesTable({
   ];
   const shown = useOptionalColumns("traceability_coverage_types", columns, { empty: types.length === 0 });
   return (
-    <section className="card stack" aria-label="Record types">
-      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ margin: 0 }}>Record types</h2>
-        {shown.chooser}
-      </div>
+    <section aria-label="Record types">
       <FilteredRows
+        toolbar={shown.chooser}
         sectionKey="traceability.coverageTypes" rows={types} noun="record types" search={search} onSearch={setSearch}
         searchPlaceholder="Search by record type" searchText={(row) => [row.label]}
         choices={[{
@@ -164,8 +157,7 @@ function RuledTypesTable({ rules, onShowStatus }: { rules: EffectiveRule[]; onSh
     },
   ];
   return (
-    <section className="card stack" aria-label="Record types">
-      <h2 style={{ margin: 0 }}>Record types</h2>
+    <section aria-label="Record types">
       <FilteredRows
         sectionKey="traceability.ruledTypes" rows={[...byType.values()]} noun="record types" search={search} onSearch={setSearch}
         searchPlaceholder="Search by record type" searchText={(row) => [row.label]}
@@ -183,71 +175,6 @@ function RuledTypesTable({ rules, onShowStatus }: { rules: EffectiveRule[]; onSh
   );
 }
 
-const MATRIX_KEYS = ["matrix_name", "matrix_total", "matrix_reach"] as const;
-
-const reachText = (row: MatrixCoverage) =>
-  row.columns.map((column) => `${column.label}: ${column.reached} of ${row.total} (${percent(column.percent_reached)})${column.inherited ? `, ${column.inherited} inherited` : ""}`).join("; ");
-
-function MatrixCoverageTable({ matrices, counting }: { matrices: MatrixCoverage[]; counting: StatusCounting | null }) {
-  const [sort, setSort] = useUrlSort(MATRIX_KEYS);
-  const [search, setSearch] = useUrlText("matrix_search");
-  const columns: DirectoryColumn<MatrixCoverage>[] = [
-    { key: "matrix_name", label: "Matrix", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{row.name}</CellText> },
-    { key: "matrix_total", label: "First-column records", sortable: true, render: (row) => row.total },
-    {
-      key: "matrix_reach", label: "Reach", sortable: true, help: withCountingHelp(REACH_HELP, counting),
-      render: (row) => (
-        <CellText lines={3}>{row.problems.length > 0 ? `Unavailable: ${row.problems.join(" ")}` : reachText(row)}</CellText>
-      ),
-    },
-  ];
-  return (
-    <section className="card stack" aria-label="Matrix coverage">
-      <h2 style={{ margin: 0 }}>Matrices</h2>
-      <FilteredRows
-        sectionKey="traceability.coverageMatrices" rows={matrices} noun="matrices" search={search} onSearch={setSearch}
-        searchPlaceholder="Search by matrix" searchText={(matrix) => [matrix.name]} searchAbove={DEFAULT_LIST_CAP}
-      >
-        {(matching) => (
-          <DirectoryTable
-            ariaLabel="Coverage by matrix" columns={columns}
-            rows={sortRows(matching, sort, { matrix_name: (m) => m.name, matrix_total: (m) => m.total, matrix_reach: (m) => m.columns[0]?.percent_reached ?? null })}
-            rowKey={(row) => row.matrix_id} sort={sort} onSort={(key) => setSort(cycleSort(sort, key as (typeof MATRIX_KEYS)[number]))}
-            emptyState={<p className="text-muted">No matrix is in effect for this project.</p>}
-          />
-        )}
-      </FilteredRows>
-    </section>
-  );
-}
-
-/** One part of the coverage, read on its own; nothing is read while matrices are off. */
-function useCoveragePart(projectId: string, part: CoveragePart, on: boolean) {
-  const [answer, setAnswer] = useState<Coverage | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    if (!on) return setAnswer(null);
-    setFailure(null);
-    try {
-      setAnswer(await matrixApi.coverage(projectId, part));
-    } catch (err) {
-      setFailure(toErrorMessage(err, "Coverage could not be loaded."));
-    }
-  }, [projectId, part, on]);
-  useLoadOnChange(load, [projectId, part, on]);
-  return { answer, failure, retry: () => void load() };
-}
-
-/** A coverage section that has no answer yet: its heading with a progress indicator, or why it failed and a retry. */
-function PendingSection({ title, failure, onRetry }: { title: string; failure: string | null; onRetry: () => void }) {
-  return (
-    <section className="card stack" aria-label={title}>
-      <h2 style={{ margin: 0 }}>{title}</h2>
-      {failure ? <LoadFailed message={failure} onRetry={onRetry} /> : <Spinner label={`Measuring ${title.toLowerCase()}. A large project can take a minute or more…`} />}
-    </section>
-  );
-}
-
 /**
  * @param projectId The project.
  * @param rulesOn Whether traceability rules are in effect.
@@ -255,7 +182,6 @@ function PendingSection({ title, failure, onRetry }: { title: string; failure: s
  */
 export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: string; rulesOn: boolean; matricesOn: boolean }) {
   const types = useCoveragePart(projectId, "types", matricesOn);
-  const matrices = useCoveragePart(projectId, "matrices", matricesOn);
   const [statusType, setStatusType] = useUrlText("type");
   // The coverage names the record types; the rules do where there is no coverage, and sooner than it for a chosen type.
   const rulesNeeded = rulesOn && (!matricesOn || statusType !== "");
@@ -289,7 +215,7 @@ export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: str
 
   return (
     <div className="stack">
-      <CountingNotice leftOut={types.answer?.links_left_out || matrices.answer?.links_left_out} />
+      <CountingNotice leftOut={types.answer?.links_left_out} />
       {matricesOn && (types.answer
         ? (
           <TypesTable
@@ -297,7 +223,9 @@ export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: str
             onShowStatus={setStatusType}
           />
         )
-        : <PendingSection title="Record types" failure={types.failure} onRetry={types.retry} />)}
+        : types.failure
+          ? <LoadFailed message={types.failure} onRetry={types.reload} />
+          : <Spinner label="Measuring the record types. A large project can take a minute or more…" />)}
       {rulesNeeded && failure && <LoadFailed message={failure} onRetry={() => void load()} />}
       {rulesNeeded && !rules && !failure && <Spinner />}
       {rulesOn && !matricesOn && rules && <RuledTypesTable rules={rules} onShowStatus={setStatusType} />}
@@ -306,9 +234,6 @@ export function CoverageTab({ projectId, rulesOn, matricesOn }: { projectId: str
           <RecordStatusView key={statusType} projectId={projectId} artefactType={statusType} label={statusLabel} />
         </div>
       )}
-      {matricesOn && (matrices.answer
-        ? <MatrixCoverageTable matrices={matrices.answer.matrices} counting={matrices.answer.cross_project_counting} />
-        : <PendingSection title="Matrices" failure={matrices.failure} onRetry={matrices.retry} />)}
     </div>
   );
 }

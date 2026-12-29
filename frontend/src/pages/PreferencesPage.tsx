@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, api, fileUrl } from "../api/client";
 import { ClearButton } from "../components/ClearButton";
+import { FieldHelp } from "../components/FieldHelp";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { MyHandles } from "../components/MyHandles";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -576,8 +577,10 @@ export function PreferencesPage() {
               {strings.preferences.twoFactor}
               <ToggleSwitch
                 checked={!!user?.is_2fa_enabled || !!enrollment}
-                // Disabled once on: turning 2FA off needs a TOTP code (below), so this switch only starts enrolment.
-                disabled={!!user?.is_2fa_enabled || !!enrollment}
+                // This switch only starts enrolment: turning 2FA off needs a code from the authenticator application.
+                unavailableReason={
+                  user?.is_2fa_enabled ? strings.preferences.twoFactorOnReason : enrollment ? strings.preferences.twoFactorEnrollingReason : null
+                }
                 onChange={() => startEnrollment()}
                 label={strings.preferences.enable2fa}
               />
@@ -697,8 +700,10 @@ export function PreferencesPage() {
       <div className="card stack">
         <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
           <div className="stack" style={{ gap: "var(--space-1)" }}>
-            <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.pats}</h2>
-            <p className="text-muted" style={{ margin: 0 }}>{strings.preferences.patsHint(orgLabel)}</p>
+            <div className="row" style={{ gap: "var(--space-2)" }}>
+              <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.pats}</h2>
+              <FieldHelp label={strings.preferences.pats} help={strings.preferences.patsHint(orgLabel)} />
+            </div>
             {adminOrgs.length > 0 && (
               <p className="text-muted" style={{ margin: 0 }}>
                 {strings.preferences.patsServiceUsersNote}{" "}

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { filterFields } from "../../testing/filterFields";
+import { expectTableOnPage } from "../../testing/listTable";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
@@ -9,9 +10,10 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { CoverageTab } from "./CoverageTab";
 import { buildCoverage, buildRule, buildTypeStatus, RULE_PROJECT_ID } from "./ruleFixtures";
 
-/** One part of the coverage, as the server answers `include`. */
+/** The record types' part of the coverage; the tab reads no other. */
 function coveragePart(path: string, found = buildCoverage({ cross_project_counting: "viewer" })) {
-  return path.endsWith("=types") ? { ...found, matrices: [] } : { ...found, types: [] };
+  if (!path.endsWith("/coverage?include=types")) throw new Error(`Unmocked GET: ${path}`);
+  return { ...found, matrices: [] };
 }
 
 function mockApis() {
@@ -41,6 +43,8 @@ export const ShowsCoverageAndRecordStatus: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Coverage by record type" });
+    await expectTableOnPage(canvasElement);
+    await expect(canvas.queryByRole("table", { name: "Coverage by matrix" })).not.toBeInTheDocument();
     await expect(canvas.queryByText(/are not counted, because you cannot open/)).not.toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Help: Meeting the rules" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Show 1 orphan Requirement records" })).toHaveAttribute(
@@ -58,7 +62,7 @@ export const ShowsCoverageAndRecordStatus: Story = {
 export const SaysWhenLinksAreLeftOut: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) =>
-      coveragePart(path, buildCoverage({ cross_project_counting: "viewer", links_left_out: path.endsWith("=types") })));
+      coveragePart(path, buildCoverage({ cross_project_counting: "viewer", links_left_out: true })));
   },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(/are not counted, because you cannot open those records/)).toBeInTheDocument();
@@ -100,41 +104,22 @@ export const FindsTheRecordTypesWithAGap: Story = {
   },
 };
 
-/** Each part is shown when it arrives: one still loading says so and does not hold the others back. */
-export const ShowsEachPartAsItArrives: Story = {
-  beforeEach: () => {
-    spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path.endsWith("/coverage?include=types")) return coveragePart(path);
-      if (path.endsWith("/coverage?include=matrices")) return new Promise(() => {});
-      if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
-      throw new Error(`Unmocked GET: ${path}`);
-    });
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Coverage by record type" });
-    await expect(within(canvas.getByRole("region", { name: "Matrices" })).getByRole("status")).toHaveTextContent("Measuring matrices");
-  },
-};
-
-/** A part that fails says so with a retry, and the retry loads it. */
-export const APartThatFailsCanBeRetried: Story = {
+/** The coverage says it is being measured, and a read that fails offers a retry that loads it. */
+export const MeasuresThenRetriesAFailure: Story = {
   beforeEach: () => {
     let attempts = 0;
     spyOn(api, "get").mockImplementation(async (path: string) => {
-      if (path.endsWith("/coverage?include=types")) {
-        if (attempts++ === 0) throw new Error("Timed out");
-        return coveragePart(path);
+      if (path.endsWith("/coverage?include=types") && attempts++ === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        throw new Error("Timed out");
       }
-      if (path.endsWith("/coverage?include=matrices")) return coveragePart(path);
-      if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
-      throw new Error(`Unmocked GET: ${path}`);
+      return coveragePart(path);
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Coverage by matrix" });
-    await userEvent.click(within(await canvas.findByRole("region", { name: "Record types" })).getByRole("button", { name: "Retry" }));
+    await expect(await canvas.findByRole("status")).toHaveTextContent("Measuring the record types");
+    await userEvent.click(await canvas.findByRole("button", { name: "Retry" }));
     await canvas.findByRole("table", { name: "Coverage by record type" });
   },
 };
@@ -164,10 +149,6 @@ export const LongText: Story = {
         return coveragePart(path, {
           ...found,
           types: found.types.map((type) => ({ ...type, label: stressText(long, type.label) })),
-          matrices: found.matrices.map((matrix) => ({
-            ...matrix, name: stressText(long, matrix.name, "word"),
-            columns: matrix.columns.map((column) => ({ ...column, label: stressText(long, column.label) })),
-          })),
         });
       }
       throw new Error(`Unmocked GET: ${path}`);
@@ -175,7 +156,7 @@ export const LongText: Story = {
   },
   render: (args) => <TextStress width={1000} render={() => <CoverageTab {...args} />} />,
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Coverage by matrix" })).toHaveLength(2));
+    await waitFor(() => expect(within(canvasElement).getAllByRole("table", { name: "Coverage by record type" })).toHaveLength(2));
     await expectStressStable(canvasElement);
   },
 };

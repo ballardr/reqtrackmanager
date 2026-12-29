@@ -11,7 +11,8 @@
  * - Diagram: the same rules with the alternatives and conditions the tree cannot show.
  * - Keep the view in the address (`rules_view`) and as the person's preference.
  *
- * Design decisions: a rule is named in words from the editors' choices, which a person who cannot manage rules reads with the
+ * Design decisions: the table stands on the page, as on every list page; the tree and the diagram are drawings in a card. A
+ * rule is named in words from the editors' choices, which a person who cannot manage rules reads with the
  * matrices part; where they cannot be read the diagram and the rule's own dialog are not offered.
  *
  * Dependencies: `ruleApi`, `matrixApi.options`, `hierarchyTree`, `TreeView`, `RulesDiagram`, `RuleCountsDialog`.
@@ -26,7 +27,7 @@ import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilteredRows } from "../../components/FilteredRows";
-import { HeadedSection } from "../../components/HeadedSection";
+import { HeadingToolbar } from "../../components/headingActions";
 import { LoadFailed } from "../../components/LoadFailed";
 import { cycleSort } from "../../components/sortState";
 import { Spinner } from "../../components/Spinner";
@@ -181,10 +182,9 @@ export function RulesTab({ projectId }: { projectId: string }) {
     void navigate(`${traceabilityPagePath(projectId)}?${new URLSearchParams({ view: "coverage", type: artefactType })}`);
 
   return (
-    <div className="card stack">
-      <HeadedSection
-        title="Rules in effect"
-        actions={(
+    <div className="stack">
+      <section className="stack" aria-label="Rules in effect">
+        <HeadingToolbar>
           <ViewSwitch<RulesView>
             label="Rules view" active={view} onChange={(next) => { setAsked(next); setPreferred(next); }}
             options={[
@@ -193,21 +193,24 @@ export function RulesTab({ projectId }: { projectId: string }) {
               ...(options === null ? [] : [{ key: "diagram" as const, label: "Diagram", icon: Workflow }]),
             ]}
           />
-        )}
-      >
+        </HeadingToolbar>
         {view === "table" && (
           <RulesInEffectTable rules={rules} onResults={setResults} onShowStatus={showStatus} onOpen={options ? setOpened : undefined} />
         )}
-        {view === "tree" && <RuleTree projectId={projectId} onOpen={options ? openById : undefined} />}
-        {view === "diagram" && (options
-          ? (
-            <RulesDiagram
-              rules={rules} options={options} ariaLabel="Rules in effect" onOpen={(rule) => openById(rule.id)}
-              emptyText="No traceability rule is in effect for this project."
-            />
-          )
-          : <Spinner />)}
-      </HeadedSection>
+        {view !== "table" && (
+          <div className="card">
+            {view === "tree" && <RuleTree projectId={projectId} onOpen={options ? openById : undefined} />}
+            {view === "diagram" && (options
+              ? (
+                <RulesDiagram
+                  rules={rules} options={options} ariaLabel="Rules in effect" onOpen={(rule) => openById(rule.id)}
+                  emptyText="No traceability rule is in effect for this project."
+                />
+              )
+              : <Spinner />)}
+          </div>
+        )}
+      </section>
       {opened && options && (
         <RuleSummaryDialog
           rule={opened} options={options} onClose={() => setOpened(null)}

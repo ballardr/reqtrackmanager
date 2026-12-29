@@ -30,5 +30,7 @@ export const COMPLIANCE_HELP = {
   standardIssuer: "The body that publishes the standard, such as ISO or NIST.",
   standardOwner: "The person or group responsible for keeping the standard up to date in the organisation.",
   standardInitialVersion: "The name of the first version, for example 2022 or v1.0. Later versions are added from the standard's page.",
-  defaultManagersGroup: "Every member of this group counts as a Standards Manager for any standard with no manager of its own.",
+  defaultManagersGroup: "Every standard needs at least one Standards Manager. Every member of this group counts as one for any standard with no manager of its own, for example where an identity provider manages the roles.",
+  mappingTypes: "The relationships offered when a compliance requirement is mapped to one of another standard or version.\nImplies equivalence: assessments may be carried forward to a requirement linked by the type when a project moves to a newer version.",
+  applicabilityDefault: "On: the standard applies to every project of the organisation, except the ones excluded below.\nOff: each project adds the standard itself on its Compliance page.",
 } as const;

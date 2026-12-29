@@ -59,6 +59,7 @@ import { useConfirmedAction } from "../../components/useConfirmedAction";
 import { useApprovalWithParts } from "../../hooks/useApprovalWithParts";
 import { useAuth } from "../../context/AuthContext";
 import { resolveEffectiveTheme, useTheme } from "../../context/ThemeContext";
+import { useStrings } from "../../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { useUrlChoice, useUrlFlag, useUrlList } from "../../hooks/useUrlFilter";
@@ -139,6 +140,7 @@ const NO_LINES: ResolvedDiagram = { edges: [], hidden: new Set(), internal: new 
 
 /** @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it). */
 export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: number }) {
+  const strings = useStrings();
   const { projectId = "", diagramId = "" } = useParams<{ projectId: string; diagramId: string }>();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -874,7 +876,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
         {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
         {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
         <DiagramSettingsButton
-          connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving}
+          connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving} unavailableReason={editable ? null : strings.graphCanvas.settingsReadOnly}
           onConnectionDetailChange={(next) => void editor.updateFields({ connection_detail: next })}
           lineHops={diagram.line_hops} onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
           showConnectionNames={diagram.show_connection_names} onShowConnectionNamesChange={(next) => void editor.updateFields({ show_connection_names: next })}
