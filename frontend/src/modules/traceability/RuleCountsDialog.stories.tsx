@@ -15,7 +15,7 @@ const meta: Meta<typeof RuleCountsDialog> = {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/scope-options")) return { has_parents: false, has_children: true, truncated: false };
       if (path.endsWith(`/projects/${RULE_PROJECT_ID}`)) return { id: RULE_PROJECT_ID, parent_project_id: null, can_be_parent: true };
-      return buildEvaluation();
+      return buildEvaluation({ links_left_out: true });
     });
   },
 };
@@ -29,6 +29,7 @@ export const ShowsCountsPerProject: Story = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Results: Requirements are verified" }));
     await expect(await dialog.findByRole("heading", { name: "Child" })).toBeInTheDocument();
     await expect(dialog.getAllByText("Excepted").length).toBeGreaterThan(0);
+    await expect(dialog.getByRole("button", { name: "Help: Records" })).toBeInTheDocument();
     await expect(await dialog.findByText(/Baseline and approval checks count every link/)).toBeInTheDocument();
     await expect(dialog.getByRole("link", { name: "Show the records and their status" })).toHaveAttribute("href", expect.stringContaining("view=coverage&type=requirement"));
   },

@@ -56,14 +56,15 @@ The **Coverage** tab says how complete the project's links are. It loads record 
 
 | Section | What it gives |
 | --- | --- |
-| **Record types** | For each type: records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. |
-| **Rules** | The rules in effect, each with its results and record status. |
+| **Record types** | For each type: records, **orphans**, the share linked and, with rules on, the share meeting the rules and how many are excepted or incomplete. Search by name, or use **Coverage gap** to list the types that have orphans, have unmet rules or have no rule. |
 | **Matrices** | For each matrix, how many first-column records reach each further column. |
 
 | Coverage |
 | --- |
-| Record types with their orphans and rule standing, the rules in effect and the reach of each matrix |
-| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types, Rules and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
+| Record types with their orphans and rule standing, and the reach of each matrix |
+| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
+
+The rules themselves, with the results of each, are on the [Rules tab](./traceability-rules.md).
 
 What *verified* means is for the project to say: a matrix from requirements to their verifying records, or a rule that requires such a link, measures it. A link carried over from another record counts as *inherited*, not as reached, until a person confirms it. An excepted record is counted apart, never as complete.
 
@@ -83,7 +84,7 @@ The **Reports** page offers the same figures as three reports (and a fourth for 
 | Report | Contents | Options |
 | --- | --- | --- |
 | **Traceability matrices** | Each matrix in effect as a table, laid out as in a PDF or Word file | Matrix, Layout (Chain or Grid), Gaps only |
-| **Traceability coverage** | Record types with their orphans and rule standing, the rules in effect and the reach of each matrix | none |
+| **Traceability coverage** | Record types with their orphans and rule standing, and the reach of each matrix | none |
 | **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include ended |
 | **Governance policy summary** | The [policy](./profiles.md#the-policy-summary) of the organisation's profiles, or in effect for the project, with each row's source and the exemptions | Profile |
 

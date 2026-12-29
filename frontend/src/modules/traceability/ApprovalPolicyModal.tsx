@@ -20,7 +20,7 @@ import { useState } from "react";
 
 import { FormActions } from "../../components/FormActions";
 import { CheckboxField } from "../../components/FormFields";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { OverridePill } from "../../components/OverridePill";
@@ -130,16 +130,16 @@ export function ApprovalPolicyModal({
           />
         )}
         {only && (
-          <InlineMessage tone="warning">
+          <Notice tone="warning">
             {namesNobody
               ? "Choose at least one role or group, or nobody could approve this record type."
               : "Only the roles and groups chosen here will be able to approve. Anyone else who approves today loses that right."}
-          </InlineMessage>
+          </Notice>
         )}
         {only && empty.length > 0 && (
-          <InlineMessage tone="warning">
+          <Notice tone="warning">
             {`No members: ${empty.join(", ")}. Until a member is added, approval relies on the other roles and groups chosen.`}
-          </InlineMessage>
+          </Notice>
         )}
       </div>
     </Modal>

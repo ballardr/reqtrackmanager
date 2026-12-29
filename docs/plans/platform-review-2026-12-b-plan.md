@@ -6,11 +6,12 @@
 
 ## Status / Resume Here
 
-83 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21ai built; 21aj to 21am, 21ao, 21ap and 21aq recorded, not started; 21an is the separate query engine plan). Next: Phase 22 (documentation), when the user ends the review.
+87 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21am built; 21ao, 21ap and 21aq recorded, not started; 21an is the separate query engine plan). Next: Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-29):**
 
-- **Phases 21ag, 21ah and 21ai** are built and in the working tree, not committed.
+- **Phases 21aj, 21ak, 21al and 21am** are built and in the working tree, not committed.
+- **Phases 21ag, 21ah and 21ai** are committed (`6d71b614`).
 - **Phases 21ac to 21af** are committed (`41c13df8`). A local database needs migration 0258, and the review stack's images need a rebuild to show them.
 - **Waiting for the user:** the two-organisation and export measurements of 21z and 21aa on the Mac, which need the review stack stopped (`ONLY=11 perf/run_governance.sh <label>`, and with `--work-limit 1` and `--work-limit 2`; `ONLY=4 perf/run_governance.sh <label>`). Question 3 of 21z is answered: a stored export counts in the storage figure and is refused at the limit.
 - **State of the work:** Phase 21y is committed (`2ed9af31`). The Linux results and Phases 21z, 21aa and 21ab are in the working tree, not committed. The user commits.
@@ -104,10 +105,10 @@
 | 21ag | Review finding 31: the project Compliance page (Standards tab) has no search or filters, and its Outstanding tab has filters but no search; the other lists that grow with data are audited the same way | R31 |[x] |
 | 21ah | Review finding 32: the Risks register and the Enhancement requests list are wide and mostly blank: about eleven columns share about 900px, the title is squeezed to four or five lines and the badge and date columns take more width than they need; the same table sizing affects other lists | R32 |[x] |
 | 21ai | Review finding 33: on System Architecture, States are a tab beside Elements and Connections (not a sub-tab of Diagrams), Diagrams is the first tab and the page opens on it, and the State list leads with the diagram and the element | R33 |[x] |
-| 21aj | Review finding 34: the Traceability counting notice is a plain coloured line under the tab strip, not a standard pattern; it is permanent explanation that belongs in help, with a visible message only when links are actually withheld | R34 | [ ] |
-| 21ak | Review finding 35: the Coverage tab's Record types table has no search, while its Rules and Matrices tables have one | R35 | [ ] |
-| 21al | Review finding 36: the Rules card of the Coverage tab and the Hierarchy tab show the same rules in effect, so they become one Rules tab with a table, a tree and a diagram view | R36 | [ ] |
-| 21am | Review finding 37: the rules diagram flows left to right with its arrows pointing right; context starts on the left, so it flows right to left and the arrows point left | R37 | [ ] |
+| 21aj | Review finding 34: the Traceability counting notice is a plain coloured line under the tab strip, not a standard pattern; it is permanent explanation that belongs in help, with a visible message only when links are actually withheld | R34 | [x] |
+| 21ak | Review finding 35: the Coverage tab's Record types table has no search, while its Rules and Matrices tables have one | R35 | [x] |
+| 21al | Review finding 36: the Rules card of the Coverage tab and the Hierarchy tab show the same rules in effect, so they become one Rules tab with a table, a tree and a diagram view | R36 | [x] |
+| 21am | Review finding 37: the rules diagram flows left to right with its arrows pointing right; context starts on the left, so it flows right to left and the arrows point left | R37 | [x] |
 | 21an | Review finding 38: a query engine (saved queries, multiple queries joined and transformed) is recorded as its own plan, [query-engine-plan.md](query-engine-plan.md); nothing is built in this plan | R38 | [x] |
 | 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [ ] |
 | 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [ ] |
@@ -1135,6 +1136,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21aj. Review finding 34: the counting notice is not a standard pattern (R34)
 
+- **Done (2026-12-29).** The rule is help on the figures; the notice appears only when a link was left out for this viewer, with no number and no project (**Decided by: User**). The response field is `links_left_out`, not `withheld_projects`. The other standing notices moved to the shared `Notice`. Decisions: `docs/decisions.md`.
 - **Finding (Decided by: User, 2026-12-29, screenshot of Traceability → Coverage):** "Links into parent and child projects are counted only for projects you can open. Baseline and approval checks count every link." is not shown in a standard pattern compared with the rest of the app.
 - **Today (read from the code):** `CountingNotice` draws the sentence with `InlineMessage tone="warning"`, which is a coloured line for the outcome of an action (an error under a failed save). Here it is a permanent explanation printed above the first card in amber, with no icon, border or card, and it appears on the Coverage tab, the record status view, the rule counts dialog and the record's Traceability card, whenever the viewer sees counts that can differ and the project could have related projects. It appears even when nothing is withheld from this viewer. About 20 other places use `InlineMessage tone="warning"` the same way, several as standing notices.
 - **Why it is not the pattern:** the style guide's "Pattern: explain in help, not in the layout" says text that says what a count *means* belongs in a `(?)` tooltip, and that only a validation error, a warning before an irreversible action, a **count of what is hidden or withheld**, an empty state or a required next step may stay visible. This sentence is an explanation, and it reads as a warning when there is nothing to act on. Expected outcome: the explanation is in help on the figures it explains, and a visible message appears only when links are actually withheld, in the product's one notice shape.
@@ -1148,6 +1150,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21ak. Review finding 35: the Record types table on Coverage has no search (R35)
 
+- **Done (2026-12-29).** Search and a **Coverage gap** filter; types with no records stay listed (**Decided by: User**). There is no search by sub-type name, because the coverage response holds none.
 - **Finding (Decided by: User, 2026-12-29):** record types should get a filter for searching.
 - **Today (read from the code):** on the Coverage tab, the **Rules** and **Matrices** cards use `FilteredList` with a search box (`searchAbove={DEFAULT_LIST_CAP}`, `rule_search` and `matrix_search` in the address). **Record types** (`CoverageTab.tsx`, `traceability_coverage_types`) is a bare `DirectoryTable` with a column chooser and no search, although it lists one row per registered record type and grows with every module (about twenty rows in the demo project, more with every module that is switched on).
 - **Why:** it is the one table of the three that the person scans for a particular type, and the other two on the same page can be searched. Expected outcome: all three cards on Coverage behave alike.
@@ -1157,6 +1160,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21al. Review finding 36: one Rules tab instead of a Rules card and a Hierarchy tab (R36)
 
+- **Done (2026-12-29).** One Rules tab with Table (default), Tree and Diagram. The page's tab parameter is `view`, so the former address `?view=hierarchy` redirects to `?view=rules&rules_view=tree`. With matrices off, Coverage lists the record types the rules judge. Decisions: `docs/decisions.md`.
 - **Finding (Decided by: User, 2026-12-29):** the rules on the Coverage page should be merged with the Hierarchy page.
 - **Today (read from the code):** the Traceability page has the tabs Coverage, Matrices, Hierarchy and Exceptions. The **Rules** card on Coverage lists the rules in effect (Rule, Record type, Level, and a row menu: Show results, Show record status) with search. The **Hierarchy** tab shows the same rules in effect as a tree of record types (with rank, the rule that requires each link and a warning for a higher-ranked type linking to a lower) and, through its Tree / Diagram switch, as the diagram. A third place, Project administration → Governance → Traceability rules, edits them. So the same rule set is read in two places, one a list and one a picture, with different actions on each.
 - **Why:** a person asking "what rules apply to this project" must know which of two tabs answers it, and the diagram and the table cannot be compared side by side. Expected outcome: one place to read the rules in effect, in the view that suits the question, and Coverage is about results (record types and matrices) only.
@@ -1172,6 +1176,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 21am. Review finding 37: the rules diagram points toward the context (R37)
 
+- **Done (2026-12-29).** Laid out right to left, in the project and the administration diagram. Matrices keep their direction (**Decided by: User**).
 - **Finding (Decided by: User, 2026-12-29):** the diagram view flows in the opposite direction. The arrows should point to the left, because the left is where context starts.
 - **Today (read from the code):** an arrow runs from the record that needs a link to the record it needs (`rulesGraph.ts`), and `layoutBoxes` lays the graph out with `rankdir: "LR"`, so the records that ask are on the left and what they need (the context: Pain Points, Strategy, Decisions, the product) ends up on the right with arrows pointing right. A person reads the picture against the way a project is built, from a need through to a design and its tests.
 - **Why:** the user thinks and draws a policy with context on the left and work built from it to the right (the traceability policy drawn on 2026-12-26), so the diagram a rule set produces should read the same way as the drawing it was made from. Expected outcome: a requirement's rule shows the Pain Point it needs on its left and the arrow pointing to it; a chain of rules reads from the right-hand end (the most derived record) back to the context on the left.
@@ -1236,6 +1241,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Why:** documentation describes the behaviour after [R], so it is written once.
 - **From Phases 21z and 21aa:** the text is written (exports, limits, sizing, architecture). Remaining: a screenshot of Recent exports and of the Limits dialog, and the measured effect of a limit on the sizing page.
 - **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools that gained fields after Phase 20 are exercised in Phase 21ap, before this phase describes them.
+- **From Phases 21aj to 21am:** the text is written. Remaining: retake the Coverage and requirement hierarchy screenshots (the Rules card and the Hierarchy tab are gone) and add one of the Rules tab's diagram.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 
 ### Phase 23. Security review

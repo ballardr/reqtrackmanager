@@ -124,8 +124,14 @@ test.describe("What a traceability rule asks for and refuses", () => {
       await expect(page.getByRole("table", { name: "Traceability rules" })).toBeVisible();
 
       await page.goto(`${base}/modules/traceability/overview?view=hierarchy`);
+      await expect(page).toHaveURL(/view=rules&rules_view=tree/);
+      await expect(page.getByRole("button", { name: "Tree", exact: true })).toHaveAttribute("aria-pressed", "true");
       await page.getByRole("button", { name: "Diagram" }).click();
-      await expect(page.getByRole("group", { name: "Rules in effect" }).getByText("Pain Point")).toBeVisible();
+      const inEffect = page.getByRole("group", { name: "Rules in effect" });
+      await expect(inEffect.getByText("Pain Point")).toBeVisible();
+      // What a rule asks for stands left of the records it applies to.
+      const left = async (text: string) => (await inEffect.getByText(text).boundingBox())!.x;
+      expect(await left("Pain Point")).toBeLessThan(await left("(Safety Goal)"));
     });
   });
 });

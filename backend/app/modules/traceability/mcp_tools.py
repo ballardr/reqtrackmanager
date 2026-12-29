@@ -839,7 +839,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="get_traceability_status",
             description=(
                 "Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` "
-                "(an approved exception), `incomplete` or `not_applicable`, with counts."
+                "(an approved exception), `incomplete` or `not_applicable`, with counts. "
+                "`links_left_out` true: some links lead to records in related projects you may not open and are not counted."
             ),
             method="GET", path_template=f"{_PROJECT}/status/{{artefact_type}}", params=[
                 _PROJECT_ID, _TYPE,
@@ -884,7 +885,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             name="get_traceability_coverage",
             description=(
                 "Coverage of the project: per record type its orphans (no link at all) and standing against the rules "
-                "(excepted counted apart from complete), and per matrix how many first-column records reach each column."
+                "(excepted counted apart from complete), and per matrix how many first-column records reach each column. "
+                "`links_left_out` true: some links lead to records in related projects you may not open and are not counted."
             ),
             method="GET", path_template=f"{_PROJECT}/coverage",
             params=[

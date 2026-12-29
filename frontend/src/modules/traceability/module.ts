@@ -14,7 +14,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * file; no core file is edited to add it.
  *
  * - `routes` (project-scoped, gated on the project's enabled modules): the Traceability page
- *   (`.../modules/traceability/overview`: coverage, matrices, hierarchy, exceptions), the path the backend
+ *   (`.../modules/traceability/overview`: coverage, matrices, rules, exceptions), the path the backend
  *   `frontend_manifest` nav entry points at, and one traceability exception's own page
  *   (`.../modules/traceability/exceptions/:exceptionId`).
  * - `projectPageTabs`: the Governance health tab of the core Project status page.

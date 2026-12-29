@@ -13,7 +13,7 @@ import { handlesApi, type HandlesApi } from "../api/handles";
 import type { DuplicateGroupName } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
-import { InlineMessage } from "./InlineMessage";
+import { Notice } from "./Notice";
 
 /**
  * @param organizationId The organisation whose groups are checked.
@@ -33,9 +33,8 @@ export function DuplicateGroupNamesNotice({ organizationId, api = handlesApi }: 
 
   if (duplicates.length === 0) return null;
   return (
-    <InlineMessage tone="warning">
-      <strong>{strings.handles.duplicateGroupsTitle}. </strong>
+    <Notice tone="warning" title={strings.handles.duplicateGroupsTitle}>
       {strings.handles.duplicateGroupsMessage(duplicates.map((d) => d.name).join(", "))}
-    </InlineMessage>
+    </Notice>
   );
 }

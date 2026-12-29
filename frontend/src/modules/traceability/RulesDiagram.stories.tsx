@@ -5,6 +5,7 @@ import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { buildPolicyOptions, buildPolicyRules } from "./drawnPolicyFixture";
 import { buildEngagementRuleOptions, buildRule, buildRuleOptions } from "./ruleFixtures";
 import { RulesDiagram } from "./RulesDiagram";
+import { rulesGraph } from "./rulesGraph";
 
 const meta: Meta<typeof RulesDiagram> = {
   title: "Modules/Traceability/RulesDiagram",
@@ -38,6 +39,26 @@ export const DrawsAWholePolicy: Story = {
     question.focus();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(args.onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "policy-1" })));
+  },
+};
+
+/** What is needed stands left of what needs it, the first column holds what needs nothing else, and each read draws the same. */
+export const RunsFromContextToWhatIsBuiltFromIt: Story = {
+  play: async ({ canvasElement }) => {
+    const draw = () => rulesGraph(buildPolicyRules(), buildPolicyOptions());
+    const { nodes, edges } = draw();
+    const box = new Map(nodes.map((node) => [node.id, node]));
+    for (const edge of edges) {
+      await expect(box.get(edge.target)!.x + box.get(edge.target)!.width!).toBeLessThanOrEqual(box.get(edge.source)!.x);
+      const across = [edge.sourceAt!, ...edge.points!, edge.targetAt!].map((point) => point.x);
+      await expect(across).toEqual([...across].sort((a, b) => b - a));
+    }
+    const leftmost = [...nodes].sort((a, b) => a.x - b.x)[0];
+    await expect(edges.some((edge) => edge.source === leftmost.id)).toBe(false);
+    await expect(draw().nodes).toEqual(nodes);
+    const canvas = within(canvasElement);
+    await userEvent.hover(await canvas.findByRole("button", { name: "Help: Key" }));
+    await expect(await within(document.body).findByRole("tooltip")).toHaveTextContent(/context a project starts from is on the left/);
   },
 };
 

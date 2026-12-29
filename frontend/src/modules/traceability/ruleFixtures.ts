@@ -167,7 +167,7 @@ export function buildGrid(): GridView {
 
 export function buildCoverage(overrides: Partial<Coverage> = {}): Coverage {
   return {
-    cross_project_counting: null, rules_available: true,
+    cross_project_counting: null, links_left_out: false, rules_available: true,
     types: [{
       artefact_type: "requirement", label: "Requirement", total: 4, orphans: 1, percent_linked: 75,
       rules: { applicable: 4, complete: 2, inherited: 0, excepted: 1, incomplete: 1, percent_complete: 50, percent_excepted: 25, rules: [], unevaluated: [] },
@@ -194,7 +194,7 @@ export function buildHierarchy(): Hierarchy {
 
 export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): RecordStatus {
   return {
-    record_id: "req-1", status: "excepted", highest_level: null, unevaluated_rules: [], cross_project_counting: "viewer",
+    record_id: "req-1", status: "excepted", highest_level: null, unevaluated_rules: [], cross_project_counting: "viewer", links_left_out: false,
     rules: [
       {
         rule_id: "rule-1", name: "Requirements are verified", level: "required", source: "project", source_name: null, state: "excepted",
@@ -214,7 +214,7 @@ export function buildRecordStatus(overrides: Partial<RecordStatus> = {}): Record
 
 export function buildTypeStatus(overrides: Partial<TypeStatus> = {}): TypeStatus {
   return {
-    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer", total: 2,
+    artefact_type: "requirement", unevaluated_rules: [], cross_project_counting: "viewer", links_left_out: false, total: 2,
     records: [
       { record_id: "req-1", code: "REQ-001", title: "Respond within one second", status: "incomplete", highest_level: "required", applicable: 1, unmet: 1, inherited: 0, excepted: 0 },
       {
@@ -226,16 +226,17 @@ export function buildTypeStatus(overrides: Partial<TypeStatus> = {}): TypeStatus
   };
 }
 
-export function buildEvaluation(): RuleEvaluation {
+export function buildEvaluation(overrides: Partial<RuleEvaluation> = {}): RuleEvaluation {
   const counts = {
     source_total: 5, in_scope: 4, satisfied: 2, inherited: 0, excepted: 1, unsatisfied: 1,
     leaves: [{ path: "", label: "Links to Requirement", met: 2, inherited: 0, unmet: 2 }], problems: [],
   };
   return {
-    ...counts, cross_project_counting: "viewer",
+    ...counts, cross_project_counting: "viewer", links_left_out: false,
     projects: [
       { ...counts, project_id: RULE_PROJECT_ID },
       { ...counts, project_id: "p-2", from_project_id: "p-2", from_project_name: "Child" },
     ],
+    ...overrides,
   };
 }

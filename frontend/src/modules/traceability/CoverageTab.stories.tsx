@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { filterFields } from "../../testing/filterFields";
 import { expectStressStable, stressText } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
@@ -6,7 +7,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { CoverageTab } from "./CoverageTab";
-import { buildCoverage, buildEvaluation, buildRule, buildTypeStatus, RULE_PROJECT_ID } from "./ruleFixtures";
+import { buildCoverage, buildRule, buildTypeStatus, RULE_PROJECT_ID } from "./ruleFixtures";
 
 /** One part of the coverage, as the server answers `include`. */
 function coveragePart(path: string, found = buildCoverage({ cross_project_counting: "viewer" })) {
@@ -17,7 +18,6 @@ function mockApis() {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.includes("/coverage?include=")) return coveragePart(path);
     if (path.endsWith("/rules")) return { can_manage: false, rules: [buildRule()] };
-    if (path.includes("/evaluation")) return buildEvaluation();
     if (path.includes("/status/requirement")) return buildTypeStatus();
     if (path.endsWith("/scope-options")) return { has_parents: false, has_children: true, truncated: false };
     if (path.endsWith(`/projects/${RULE_PROJECT_ID}`)) return { id: RULE_PROJECT_ID, parent_project_id: null, can_be_parent: true };
@@ -41,7 +41,8 @@ export const ShowsCoverageAndRecordStatus: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Coverage by record type" });
-    await expect(await canvas.findByText(/counted only for projects you can open/)).toBeInTheDocument();
+    await expect(canvas.queryByText(/are not counted, because you cannot open/)).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Help: Meeting the rules" })).toBeInTheDocument();
     await expect(canvas.getByRole("link", { name: "Show 1 orphan Requirement records" })).toHaveAttribute(
       "href", `/projects/${RULE_PROJECT_ID}/requirements?record_filter=orphans`,
     );
@@ -53,14 +54,49 @@ export const ShowsCoverageAndRecordStatus: Story = {
   },
 };
 
-/** A rule's results show per-project figures for a widened scope. */
-export const ShowsARulesResults: Story = {
+/** The figures say so when a link was left out because the viewer may not open the record at its other end. */
+export const SaysWhenLinksAreLeftOut: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockImplementation(async (path: string) =>
+      coveragePart(path, buildCoverage({ cross_project_counting: "viewer", links_left_out: path.endsWith("=types") })));
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(/are not counted, because you cannot open those records/)).toBeInTheDocument();
+  },
+};
+
+/** Three record types: one with a gap of each kind, one complete and one no rule applies to. */
+const THREE_TYPES = (() => {
+  const found = buildCoverage();
+  const [requirement] = found.types;
+  return {
+    ...found,
+    types: [
+      requirement,
+      { ...requirement, artefact_type: "decision", label: "Decision", orphans: 0, rules: { ...requirement.rules!, complete: 4, incomplete: 0, excepted: 0 } },
+      { ...requirement, artefact_type: "risk", label: "Risk", total: 0, orphans: 0, rules: null },
+    ],
+  };
+})();
+
+/** Record types are searched by name and narrowed to a gap; a type with no records stays listed. */
+export const FindsTheRecordTypesWithAGap: Story = {
+  beforeEach: () => { spyOn(api, "get").mockImplementation(async (path: string) => coveragePart(path, THREE_TYPES)); },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Project requirements derive from stakeholders" }));
-    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Show results" }));
-    const dialog = within(await within(document.body).findByRole("dialog", { name: /Results:/ }));
-    await expect(await dialog.findByRole("heading", { name: "Child" })).toBeInTheDocument();
+    const names = () => within(canvas.getByRole("table", { name: "Coverage by record type" })).getAllByRole("row").slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0].textContent);
+    await canvas.findByRole("table", { name: "Coverage by record type" });
+    await expect(names()).toEqual(["Requirement", "Decision", "Risk"]);
+    const search = canvas.getByPlaceholderText("Search by record type");
+    await userEvent.type(search, "dec");
+    await waitFor(() => expect(names()).toEqual(["Decision"]));
+    await userEvent.clear(search);
+    const fields = await filterFields(canvas);
+    await userEvent.selectOptions(fields.getByLabelText("Coverage gap"), "Has unmet rules");
+    await waitFor(() => expect(names()).toEqual(["Requirement"]));
+    await userEvent.selectOptions(fields.getByLabelText("Coverage gap"), "No rules apply");
+    await waitFor(() => expect(names()).toEqual(["Risk"]));
   },
 };
 
@@ -77,7 +113,6 @@ export const ShowsEachPartAsItArrives: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Coverage by record type" });
-    await expect(canvas.getByRole("table", { name: "Rules in effect" })).toBeInTheDocument();
     await expect(within(canvas.getByRole("region", { name: "Matrices" })).getByRole("status")).toHaveTextContent("Measuring matrices");
   },
 };
@@ -104,12 +139,15 @@ export const APartThatFailsCanBeRetried: Story = {
   },
 };
 
-/** With matrices off only the rules are listed; no coverage is read. */
+/** With matrices off no coverage is read: the record types the rules judge lead to their record status. */
 export const RulesOnly: Story = {
   args: { matricesOn: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Rules in effect" });
+    const types = within(await canvas.findByRole("table", { name: "Record types with rules" }));
+    await userEvent.click(types.getByRole("button", { name: "Actions for Requirement" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Show record status" }));
+    await expect(await canvas.findByRole("table", { name: "Record status" })).toBeInTheDocument();
     await expect(canvas.queryByRole("table", { name: "Coverage by record type" })).not.toBeInTheDocument();
   },
 };
@@ -119,7 +157,6 @@ export const LongText: Story = {
   beforeEach: () => {
     // The first copy mounted reads the short rows, the second the long ones.
     const coverageReads: Record<string, number> = {};
-    let ruleReads = 0;
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.includes("/coverage?include=")) {
         const long = (coverageReads[path] = (coverageReads[path] ?? 0) + 1) > 1;
@@ -132,10 +169,6 @@ export const LongText: Story = {
             columns: matrix.columns.map((column) => ({ ...column, label: stressText(long, column.label) })),
           })),
         });
-      }
-      if (path.endsWith("/rules")) {
-        const long = ruleReads++ > 0;
-        return { can_manage: false, rules: [buildRule({ name: stressText(long, "Rule"), source_type_label: stressText(long, "Requirement", "word") })] };
       }
       throw new Error(`Unmocked GET: ${path}`);
     });

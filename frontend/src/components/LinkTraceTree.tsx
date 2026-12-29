@@ -20,6 +20,7 @@ import { useStrings } from "../context/TerminologyContext";
 import { LinkedRecordSummary } from "./LinkedRecordSummary";
 import { mostLinksUndirected, nodeKey, type TraceHop } from "./linkTrace";
 import { bridgedHops, inactiveFilter } from "./linkTraceBridge";
+import { Notice } from "./Notice";
 import { Spinner } from "./Spinner";
 import { useLinkGraph } from "./useLinkGraph";
 
@@ -76,7 +77,7 @@ export function LinkTraceTree({
   return (
     <div className="stack link-trace">
       <p className="text-muted link-trace__hint">{strings.artefactLinks.traceTreeHint}</p>
-      {mostLinksUndirected(graph) && <p className="link-trace__callout">{strings.artefactLinks.traceUnclassifiedHint}</p>}
+      {mostLinksUndirected(graph) && <Notice>{strings.artefactLinks.traceUnclassifiedHint}</Notice>}
       {FLOWS.map((flow) => {
         const hops = resolved.groups[flow];
         const headingId = `link-trace-${flow}`;

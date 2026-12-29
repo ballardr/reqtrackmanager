@@ -168,10 +168,12 @@ class TypeStatus:
     Attributes:
         records: `{record id: status}` for each live record asked about that the project holds.
         unevaluated: The names of rules for the type that could not be evaluated.
+        links_left_out: A link was not counted because the viewer may not open the record it leads to.
     """
 
     records: dict[uuid.UUID, RecordStatus]
     unevaluated: tuple[str, ...] = ()
+    links_left_out: bool = False
 
 
 def _kept_evaluations(
@@ -224,6 +226,7 @@ def record_statuses(
     ids = sorted(live)
     found: dict[uuid.UUID, list[RuleStatus]] = {i: [] for i in ids}
     unevaluated: list[str] = []
+    links_left_out = False
     if ids:
         applying = {
             entry.rule.id: entry for entry in rules.effective_rules(db, project)
@@ -243,6 +246,7 @@ def record_statuses(
                     db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved,
                     assume_status=assume_status, ends=ends,
                 )
+            links_left_out = links_left_out or result.links_left_out
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue
@@ -250,7 +254,7 @@ def record_statuses(
                 cover = None if record.state == TraceabilityState.MET else covers.get((record.record_id, rule_id))
                 state = record.state if cover is None else TraceabilityState.EXCEPTED
                 found[record.record_id].append(RuleStatus(entry, state, record.leaves, cover))
-    return TypeStatus({i: RecordStatus(i, tuple(v), live[i]) for i, v in found.items()}, tuple(unevaluated))
+    return TypeStatus({i: RecordStatus(i, tuple(v), live[i]) for i, v in found.items()}, tuple(unevaluated), links_left_out)
 
 
 @dataclass(frozen=True)

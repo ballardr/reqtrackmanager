@@ -8,11 +8,11 @@
  * Responsibilities: draw nothing for a group with no managers; otherwise one warning line, or a warning badge with
  * the same sentence as its tooltip where a table cell has room for a few words only.
  *
- * Dependencies: `InlineMessage`, `Badge`, `Tooltip`.
+ * Dependencies: `Notice`, `Badge`, `Tooltip`.
  */
 import { useStrings } from "../context/TerminologyContext";
 import { Badge } from "./Badge";
-import { InlineMessage } from "./InlineMessage";
+import { Notice } from "./Notice";
 import { Tooltip } from "./Tooltip";
 
 /**
@@ -30,5 +30,5 @@ export function ManagedGroupNotice({ count, compact = false }: { count: number; 
       </Tooltip>
     );
   }
-  return <InlineMessage tone="warning">{sentence}</InlineMessage>;
+  return <Notice tone="warning">{sentence}</Notice>;
 }

@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { FormActions } from "../../components/FormActions";
 import { CheckboxField } from "../../components/FormFields";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -131,9 +131,9 @@ export function MigrateVersionModal({
               value={targetId} onChange={setChosenId}
               options={targets.map((v) => ({ value: v.id, label: v.version_label }))}
             />
-            <InlineMessage tone="warning">
+            <Notice tone="warning">
               Migrating archives this assignment and starts a new one on the chosen version. Requirements that changed are reassessed.
-            </InlineMessage>
+            </Notice>
             {diff === null ? (
               <Spinner />
             ) : (

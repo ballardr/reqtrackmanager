@@ -79,31 +79,35 @@ class StatusPage:
         entries: The records of the page, each evaluated.
         total: The records matching, across every page.
         unevaluated: Names of rules that could not be evaluated for the projects judged.
+        links_left_out: A link of a record judged was not counted because the viewer may not open the record it leads to.
     """
 
     entries: list[Entry]
     total: int
     unevaluated: list[str]
+    links_left_out: bool = False
 
 
 def _evaluate(
     db: Session, project: Project, artefact_type: str, entries: Sequence[Entry], viewer_id: uuid.UUID,
-) -> tuple[list[Entry], list[str]]:
+) -> tuple[list[Entry], list[str], bool]:
     """Sets each entry's status, one evaluation per project, and returns those the project still holds as live records,
-    with the rules that could not be evaluated."""
+    with the rules that could not be evaluated and whether a link was left out for the viewer's access."""
     by_project: dict[uuid.UUID, list[Entry]] = defaultdict(list)
     for entry in entries:
         by_project[entry.from_project_id or project.id].append(entry)
     unevaluated: dict[str, None] = {}
+    left_out = False
     for project_id, held in by_project.items():
         owner = project if project_id == project.id else project_or_404(db, project_id)
         found = traceability_status.record_statuses(
             db, owner, artefact_type, [e.record_id for e in held], viewer_id=viewer_id,
         )
         unevaluated.update(dict.fromkeys(found.unevaluated))
+        left_out = left_out or found.links_left_out
         for entry in held:
             entry.found = found.records.get(entry.record_id)
-    return [e for e in entries if e.found is not None], list(unevaluated)
+    return [e for e in entries if e.found is not None], list(unevaluated), left_out
 
 
 def _sort_value(entry: Entry, sort: StatusSort) -> Any:
@@ -174,10 +178,10 @@ def status_page(
     end = None if limit is None else offset + limit
     if status is None and sort in _RECORD_SORTS:
         ordered = _ordered(entries, sort, descending)
-        page, unevaluated = _evaluate(db, project, artefact_type, ordered[offset:end], user_id)
-        return StatusPage(page, len(ordered), unevaluated)
-    judged, unevaluated = _evaluate(db, project, artefact_type, entries, user_id)
+        page, unevaluated, left_out = _evaluate(db, project, artefact_type, ordered[offset:end], user_id)
+        return StatusPage(page, len(ordered), unevaluated, left_out)
+    judged, unevaluated, left_out = _evaluate(db, project, artefact_type, entries, user_id)
     if status is not None:
         judged = [e for e in judged if e.found is not None and e.found.status == status]
     ordered = _ordered(judged, sort, descending)
-    return StatusPage(ordered[offset:end], len(ordered), unevaluated)
+    return StatusPage(ordered[offset:end], len(ordered), unevaluated, left_out)

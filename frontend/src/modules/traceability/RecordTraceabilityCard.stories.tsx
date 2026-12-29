@@ -23,7 +23,7 @@ type Story = StoryObj<typeof RecordTraceabilityCard>;
 export const ShowsExceptedApartFromMet: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => (
-      path.endsWith(`/projects/${RULE_PROJECT_ID}`) ? { id: RULE_PROJECT_ID, parent_project_id: "p-0", can_be_parent: false } : buildRecordStatus()
+      path.endsWith(`/projects/${RULE_PROJECT_ID}`) ? { id: RULE_PROJECT_ID, parent_project_id: "p-0", can_be_parent: false } : buildRecordStatus({ links_left_out: true })
     ));
   },
   play: async ({ canvasElement }) => {
@@ -34,7 +34,7 @@ export const ShowsExceptedApartFromMet: Story = {
     await expect(excepted.getByRole("link", { name: "TEX-001" })).toBeInTheDocument();
     await expect(excepted.getByText(/Not enforced at approvals or baselines: the baseline policy does not run the traceability check/)).toBeInTheDocument();
     await expect(within(canvas.getByRole("region", { name: "Requirements derive from a need" })).getByRole("img", { name: "Met" })).toBeInTheDocument();
-    await expect(await canvas.findByText(/counted only for projects you can open/)).toBeInTheDocument();
+    await expect(await canvas.findByText(/are not counted, because you cannot open those records/)).toBeInTheDocument();
   },
 };
 

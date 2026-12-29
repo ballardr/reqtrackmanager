@@ -2,26 +2,19 @@
  * Module: components/ImportWarnings
  *
  * The list of warnings an import returned (a succeeded import with skipped or adjusted content), so every import
- * result reads the same and takes its colour from the theme's warning token. Drawn as a titled card (or, inside a
- * card with its own heading, the bare coloured list); nothing when there are none.
+ * result reads the same. Drawn as a warning `Notice`; nothing when there are none.
  */
+import { Notice } from "./Notice";
 
 /**
  * @param warnings Warning messages from the import result; nothing is drawn when empty or null.
- * @param title Heading of the card; omit to draw only the coloured list (for use inside another card).
+ * @param title Heading of the notice; omit inside a card that has its own heading.
  */
 export function ImportWarnings({ warnings, title }: { warnings: readonly string[] | null | undefined; title?: string }) {
   if (!warnings || warnings.length === 0) return null;
-  const list = (
-    <ul style={{ margin: 0, color: title === undefined ? "var(--color-warning)" : undefined }}>
-      {warnings.map((w, i) => <li key={i}>{w}</li>)}
-    </ul>
-  );
-  if (title === undefined) return list;
   return (
-    <div className="card stack" role="status" style={{ borderColor: "var(--color-warning)" }}>
-      <strong>{title}</strong>
-      {list}
-    </div>
+    <Notice tone="warning" title={title}>
+      <ul>{warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+    </Notice>
   );
 }

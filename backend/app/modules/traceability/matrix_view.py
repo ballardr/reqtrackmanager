@@ -175,12 +175,18 @@ class CountingScope:
         """
         self._project = project
         self._view = view
+        #: Whether a record was left out because the viewer may not open it.
+        self.left_out = False
 
     def admit(
         self, db: Session, artefact_type: str, project_id: uuid.UUID, ids: set[uuid.UUID],
     ) -> tuple[dict[uuid.UUID, ArtefactSummary], set[uuid.UUID]]:
-        if project_id != self._project.id and (self._view is None or not self._view.counts(project_id, artefact_type)):
-            return {}, set()
+        if project_id != self._project.id:
+            if self._view is None:
+                return {}, set()
+            if not self._view.counts(project_id, artefact_type):
+                self.left_out = True
+                return {}, set()
         found = record_summaries.read_summaries(db, project_id, artefact_type, sorted(ids))
         return {i: s for i, s in found.items() if not summary_is_dropped(artefact_type, s)}, set()
 

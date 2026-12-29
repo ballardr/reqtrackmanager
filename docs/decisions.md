@@ -28817,3 +28817,42 @@ Planning decisions for Module 6; nothing is built.
   - Two failed when the disk filled and the workers crashed. One read a seeded file lost when the temporary stack was recreated.
   - Seven ran out of their 30 seconds. They are long journeys (six of them, run three times each with nothing else running, took 12 to 22 seconds, 18 of 18 passing), and most ran while the backend tests used the same database server. Requests they waited for took 0.8 to 3 seconds; without that load the same requests take 48 to 128 ms, and 209 to 670 ms (median) with eight at once on two workers. The rise is in proportion to the queue for every request measured, so no single query was at fault and none was changed.
 - **Not run:** the rest of the backend and browser suites, which belong to the final phase of the plan, and the performance scenarios.
+
+## Platform review, December 2026 (second review): Phases 21aj, 21ak, 21al and 21am, the counting notice, the Coverage filters, one Rules tab and the direction of the rules diagram (2026-12-29)
+
+### The counting notice and standing notices (21aj)
+
+- **User.** The visible message appears only when a link was left out of the figures, and gives no number and no project.
+- **User.** A shared `Notice` is added now and every other standing warning moves to it, with a style guide pattern and a check script.
+- **Agent.** The evaluation itself records whether a link that a rule asks for was not counted for the viewer's access (`links_left_out`). A count of related projects the viewer cannot open, as first proposed, would have needed another read, would appear where no link was left out, and would disclose hidden projects: the server does not name them today.
+- **Agent.** The rule is help on the figures it changes: **Meeting the rules**, **Reach**, the record status and a rule's results. It is not on **Linked** or **Orphans**, because those counts do not depend on the viewer.
+- **Agent.** `InlineMessage` has no warning tone, so the type checker refuses one; `scripts/check_notices.py` finds coloured text and hand-drawn note cards.
+
+**Security review.**
+
+| Step | Result |
+| --- | --- |
+| Identify | The mark tells a person that a link leads to a record they may not open. |
+| Verify | It is a yes or no. No response names the record, its project or a number, and a link the rule does not ask for is not reported (`test_traceability_cross_project.py`). The general notice it replaces already said that such links are not counted. |
+| Remediate | None needed. Access control policy item 6 states the limit. No authorization check changed, and baseline and approval checks still count every link. |
+
+### Coverage filters (21ak)
+
+- **User.** Record types get a search and a filter (**Has orphans**, **Has unmet rules**, **No rules apply**); types with no records stay listed.
+- **Agent.** The filter is named **Coverage gap**. With rules off it offers **Has orphans** only. There is no search by sub-type, because the response holds none.
+
+### One Rules tab (21al)
+
+- **User.** The merged tab is named **Rules**.
+- **Agent.** It opens on the table; the view is kept in the address (`rules_view`) and as the person's preference. The diagram and a rule's own dialog need the names of the rule's parts, so a person who may not read those has the table and the tree.
+- **Agent.** `?view=hierarchy` has shipped, so it redirects to the tree view of the Rules tab.
+- **Agent.** With matrices off there are no coverage figures, so Coverage lists the record types the rules judge and leads to their record status.
+
+### Found while testing these phases (Agent)
+
+- **A Filters popover whose first filter has help needed two presses of Escape to close.** Focus started on the `(?)`, which showed its tooltip, and the first press closed the tooltip. A popover or dialog starts at its first field instead (`FieldHelp`); a story and a browser test check it.
+
+### Direction of the rules diagram (21am)
+
+- **User.** Context is on the left and arrows point to it. The matrices keep their direction.
+- **Agent.** The same drawing serves the project and Project Administration, so both changed. Every line runs from right to left, and the key says how to read it. The tree already starts from the context.

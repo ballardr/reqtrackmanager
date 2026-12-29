@@ -1864,6 +1864,8 @@ const en = {
     sectionsNav: "Server management sections",
   },
   // The shared draft of a report layout (autosaved working copy; a version exists only once published).
+  notice: { warning: "Warning", error: "Error" },
+
   layoutDraft: {
     statusLabel: "Draft status",
     none: "No draft",

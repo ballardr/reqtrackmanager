@@ -492,6 +492,7 @@ def test_a_rule_counts_the_records_it_applies_to_and_those_that_meet_it(client, 
     counted = scenario.evaluation(any_link)
     assert [p["project_id"] for p in counted.pop("projects")] == [pid]
     assert counted.pop("cross_project_counting") == "viewer"
+    assert counted.pop("links_left_out") is False
     assert counted == {
         "source_total": 3, "in_scope": 3, "satisfied": 2, "inherited": 0, "excepted": 0, "unsatisfied": 1, "problems": [],
         "leaves": [{"path": "", "label": "Links to Requirement (Stakeholder Requirement)", "met": 2, "inherited": 0, "unmet": 1}],
@@ -604,7 +605,7 @@ def test_an_evaluation_is_counts_only(client, admin_token):
     token, pid = scenario.world.token, scenario.project["id"]
     rule = _add_rule(client, token, pid)
     result = scenario.evaluation(rule)
-    counts = {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems"}
+    counts = {"source_total", "in_scope", "satisfied", "inherited", "excepted", "unsatisfied", "leaves", "problems", "links_left_out"}
     assert set(result) == counts | {"cross_project_counting", "projects"}
     labels = {"project_id", "from_project_id", "from_project_name", "from_project_code"}
     assert [set(p) for p in result["projects"]] == [counts | labels]

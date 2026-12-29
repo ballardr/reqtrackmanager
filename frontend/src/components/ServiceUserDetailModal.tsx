@@ -27,6 +27,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { HeadedSection } from "./HeadedSection";
 import { InlineMessage } from "./InlineMessage";
 import { Modal } from "./Modal";
+import { Notice } from "./Notice";
 import { OneTimeSecret } from "./OneTimeSecret";
 import { PrincipalBadge } from "./PrincipalBadge";
 import { ServiceBadge } from "./ServiceBadge";
@@ -159,7 +160,7 @@ export function ServiceUserDetailModal({
             <button className="btn btn-primary" onClick={() => { setIssueError(null); setIssuing(true); }}>{text.issueToken}</button>
           ) : undefined}
         >
-        {promptToIssue && !secret && tokens?.length === 0 && serviceUser.is_active && <InlineMessage tone="success">{text.issuePrompt}</InlineMessage>}
+        {promptToIssue && !secret && tokens?.length === 0 && serviceUser.is_active && <Notice>{text.issuePrompt}</Notice>}
         {secret && (
           <OneTimeSecret
             title={text.tokenSecretTitle} hint={secret.notice || text.tokenSecretHint} secret={secret.token}

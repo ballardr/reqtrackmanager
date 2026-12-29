@@ -26,7 +26,7 @@ import { CellText } from "../../components/CellText";
 import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilteredRows } from "../../components/FilteredRows";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LoadFailed } from "../../components/LoadFailed";
 import { ProgressMeter } from "../../components/ProgressMeter";
 import { Spinner } from "../../components/Spinner";
@@ -263,9 +263,9 @@ export function GovernanceHealthTab({ projectId }: { projectId: string }) {
         )}
       </div>
       {(health.approval_warnings ?? []).map((warning) => (
-        <InlineMessage key={`${warning.artefact_type}/${warning.subtype ?? ""}`} tone="warning">
+        <Notice key={`${warning.artefact_type}/${warning.subtype ?? ""}`} tone="warning">
           {`Nobody can approve ${warning.subtype ? `${warning.label} (${warning.subtype})` : warning.label}: only ${warning.approvers.join(", ") || "named approvers"} may, and none of them is in this project.`}
-        </InlineMessage>
+        </Notice>
       ))}
       <CollapsibleSection sectionKey="governance-health-categories" title="Categories" collapsible={false}>
         <CategoriesTable categories={health.categories} />

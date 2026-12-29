@@ -539,12 +539,14 @@ def get_project_coverage(
     wanted = set(record_type) or registry.get_linkable_artefact_types()
     measured = sorted(wanted & registry.get_linkable_artefact_types(), key=registry.get_artefact_type_label)
     types = []
+    left_out = False
     for artefact_type in measured if "types" in parts else []:
         if not readable(artefact_type):
             continue
         found = coverage.type_coverage(db, project, artefact_type, viewer_id=current_user.id, with_rules=rules_on)
         if not found.total and not record_type:
             continue
+        left_out = left_out or (found.rules is not None and found.rules.links_left_out)
         types.append(TypeCoverageOut(
             artefact_type=artefact_type, label=registry.get_artefact_type_label(artefact_type), total=found.total,
             orphans=found.orphans, percent_linked=coverage.percent(found.total - found.orphans, found.total),
@@ -569,9 +571,10 @@ def get_project_coverage(
             continue
         if not readable(matrix.rows.artefact_type):
             continue
-        total, columns = (0, ()) if entry.id in problems else coverage.matrix_coverage(
+        total, columns, matrix_left_out = (0, (), False) if entry.id in problems else coverage.matrix_coverage(
             db, project, matrix, viewer_id=current_user.id,
         )
+        left_out = left_out or matrix_left_out
         labels = [matrix_output.level_label(level) for level in matrix.levels]
         reached.append(MatrixCoverageOut(
             matrix_id=entry.id, name=entry.name, first_column_label=matrix_output.rows_label(matrix), total=total,
@@ -586,5 +589,5 @@ def get_project_coverage(
         ))
     return CoverageOut(
         cross_project_counting=cross_project.screen_counting(db, project), rules_available=rules_on, types=types,
-        matrices=reached,
+        matrices=reached, links_left_out=left_out,
     )

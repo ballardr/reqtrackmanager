@@ -37,7 +37,8 @@ A link carried over, for example when a requirement's alias is made independent,
 | --- | --- |
 | **Traceability** column on record lists | Each record's status. Shown by default where a rule applies; it can be hidden in the column chooser. |
 | **Traceability** card on a record | Every rule that applies, each link requirement with how many records are linked, and where a Blocking rule is enforced. |
-| **Traceability → Coverage** | Figures per record type and per rule, and the status of every record of a type with **Show record status**, which filters by status and by project. |
+| **Traceability → Coverage** | Figures per record type, and the status of every record of a type with **Show record status**, which filters by status and by project. |
+| **Traceability → Rules** | The rules in effect, and the figures of one rule with **Show results**. |
 
 | A record's status |
 | --- |

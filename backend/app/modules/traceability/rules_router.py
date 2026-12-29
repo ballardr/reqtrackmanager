@@ -587,7 +587,7 @@ def _rule_counts(db: Session, project: Project, entry: rules.EffectiveRule, user
             )
             for path, c in sorted(leaves.items())
         ],
-        problems=list(result.problems),
+        problems=list(result.problems), links_left_out=result.links_left_out,
     )
 
 
@@ -642,6 +642,7 @@ def get_project_rule_evaluation(
         satisfied=sum(r.satisfied for r in rows), inherited=sum(r.inherited for r in rows),
         excepted=sum(r.excepted for r in rows), unsatisfied=sum(r.unsatisfied for r in rows),
         leaves=_summed_leaves(rows), problems=sorted({p for r in rows for p in r.problems}),
+        links_left_out=any(r.links_left_out for r in rows),
         cross_project_counting=cross_project.screen_counting(db, project), projects=rows,
     )
 
@@ -696,7 +697,7 @@ def get_type_traceability_status(
         ))
     return TypeStatusOut(
         artefact_type=artefact_type, records=records, total=page.total, unevaluated_rules=page.unevaluated,
-        cross_project_counting=cross_project.screen_counting(db, project),
+        cross_project_counting=cross_project.screen_counting(db, project), links_left_out=page.links_left_out,
     )
 
 
@@ -749,4 +750,5 @@ def get_record_traceability_status(
     return RecordStatusOut(
         record_id=record_id, status=record.status, highest_level=record.highest_level, rules=outs,
         unevaluated_rules=list(found.unevaluated), cross_project_counting=cross_project.screen_counting(db, project),
+        links_left_out=found.links_left_out,
     )

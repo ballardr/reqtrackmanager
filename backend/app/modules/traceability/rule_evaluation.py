@@ -118,11 +118,14 @@ class RuleEvaluation:
         in_scope: A result for each record the rule applies to, ordered by record id.
         problems: Why the rule could not be evaluated (a type or field that is not registered, or a requirement of another
             project while cross-project traceability is off); `in_scope` is empty then.
+        links_left_out: A link into a parent or child project was not counted because the viewer may not open the record it
+            leads to.
     """
 
     source_total: int
     in_scope: tuple[RecordResult, ...] = ()
     problems: tuple[str, ...] = field(default=())
+    links_left_out: bool = False
 
     def count(self, state: TraceabilityState) -> int:
         """In-scope records in `state`."""
@@ -316,10 +319,12 @@ class _Found:
 def _leaf_counts(
     db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: OtherEnds,
     *, cross_project: CrossProjectView | None, names: rule_references.Names,
-) -> dict[uuid.UUID, _Found]:
+) -> tuple[dict[uuid.UUID, _Found], bool]:
     """For each source record and one leaf: the distinct matching records at the other end of its links, how many of
     them a link without a `note` reaches, how many a marked link the policy calls not valid sets aside, and the linked
-    records of a wanted type the leaf does not count."""
+    records of a wanted type the leaf does not count. The second value says whether a link the leaf asks for was left out
+    because the viewer may not open the record at its other end."""
+    left_out = False
     crossing = cross_project is not None
     outgoing = leaf.direction == "outgoing"
     rows = [
@@ -345,9 +350,12 @@ def _leaf_counts(
         where: str | None = rule_tree.THIS_PROJECT
         if other_project is not None:
             where = None if cross_project is None else cross_project.relation(other_project)
-            if where is None or cross_project is None or not cross_project.counts(other_project, other_type):
+            if where is None:
                 continue
         if leaf.projects and where not in leaf.projects:
+            continue
+        if other_project is not None and cross_project is not None and not cross_project.counts(other_project, other_type):
+            left_out = True
             continue
         invalid = (
             link.review_end is not None and policy is not None
@@ -386,7 +394,7 @@ def _leaf_counts(
             refused[own].setdefault((other_type, other_id), _mismatch(
                 of_type, record, approved, ends.unmet(of_type[0], other_project, other_id), names,
             ))
-    return {
+    found = {
         own: _Found(
             frozenset(matched.get(own, ())), len(confirmed.get(own, ())), len(set_aside.get(own, ())),
             tuple(
@@ -398,6 +406,7 @@ def _leaf_counts(
         )
         for own in matched.keys() | set_aside.keys() | refused.keys()
     }
+    return found, left_out
 
 
 _COUNTED_PHRASES = {
@@ -534,10 +543,13 @@ def evaluate_rule(
     ends = ends or OtherEnds(db, assume_approved)
     leaves = rule_tree.leaves(requires)
     reference_names = rule_references.names_of(db, rule_references.references_in(requires))
-    per_leaf = {
-        path: _leaf_counts(db, project_id, source_type, in_scope, leaf, ends, cross_project=cross_project, names=reference_names)
-        for path, leaf in leaves
-    }
+    per_leaf: dict[str, dict[uuid.UUID, _Found]] = {}
+    links_left_out = False
+    for path, leaf in leaves:
+        per_leaf[path], left_out = _leaf_counts(
+            db, project_id, source_type, in_scope, leaf, ends, cross_project=cross_project, names=reference_names,
+        )
+        links_left_out = links_left_out or left_out
     results = []
     for record_id in in_scope:
         counts = {path: found.get(record_id, _Found()) for path, found in per_leaf.items()}
@@ -555,4 +567,4 @@ def evaluate_rule(
             state=_state(rule_tree.satisfied(requires, every), rule_tree.satisfied(requires, authored)),
             leaves=tuple(leaf_results),
         ))
-    return RuleEvaluation(source_total=total, in_scope=tuple(results))
+    return RuleEvaluation(source_total=total, in_scope=tuple(results), links_left_out=links_left_out)

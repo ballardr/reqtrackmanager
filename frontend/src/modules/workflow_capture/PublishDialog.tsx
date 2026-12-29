@@ -17,7 +17,7 @@
 import { useEffect, useState } from "react";
 
 import { FormActions } from "../../components/FormActions";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
 import { Spinner } from "../../components/Spinner";
@@ -162,10 +162,10 @@ export function PublishDialog({
         <FormActions
           error={error} onCancel={onClose} saveLabel="Publish" saveDisabled={!ready} onSave={() => void publish()}
         />
-        <InlineMessage tone="warning">
+        <Notice tone="warning">
           Everyone in the organisation who can open Workflow Capture will be able to read the title, purpose, description,
           drawings, step text and copied pictures of the organisation copy.
-        </InlineMessage>
+        </Notice>
         {preview === null && !error && <Spinner />}
         {preview && (
           <>
@@ -185,9 +185,9 @@ export function PublishDialog({
               />
             )}
             {target && !replaceable && (
-              <InlineMessage tone="warning">
+              <Notice tone="warning">
                 {`The organisation copy ${organizationCode(target.unique_code)} ${target.title} is withdrawn, so a separate copy is made.`}
-              </InlineMessage>
+              </Notice>
             )}
             {target && updating && (
               <p style={{ margin: 0, overflowWrap: "anywhere" }}>
@@ -195,9 +195,9 @@ export function PublishDialog({
               </p>
             )}
             {target && updating && target.changed_since_publish && (
-              <InlineMessage tone="warning">
+              <Notice tone="warning">
                 {`The organisation copy has been changed since it was last published (${plural(target.versions_since_publish, "version")} kept since). Those changes are replaced.`}
-              </InlineMessage>
+              </Notice>
             )}
             {!updating && <p style={{ margin: 0 }}>A new organisation workflow is created as a draft, with you as its owner.</p>}
             <p style={{ margin: 0 }}>

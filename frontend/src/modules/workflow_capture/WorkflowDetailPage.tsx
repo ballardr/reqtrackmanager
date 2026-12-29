@@ -41,7 +41,7 @@ import { DetailLayout } from "../../components/DetailLayout";
 import { FilterBadge } from "../../components/FilterBadge";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { ListActions, ListActionsMenu } from "../../components/ListActions";
 import { MarkdownView } from "../../components/MarkdownView";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
@@ -409,7 +409,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <ShownVersionNotice version={workflow.shown_version} revisionPending={workflow.revision !== null} onReturn={() => showVersion(null)} />
       )}
       {own && locked && !workflow.shown_version && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
-      {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
+      {changeNotice && <Notice tone="warning">{changeNotice}</Notice>}
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
       <div className="row" role="toolbar" aria-label="Workflow content tools" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>

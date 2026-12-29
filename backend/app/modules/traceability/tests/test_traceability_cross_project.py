@@ -1,8 +1,8 @@
 """
 Cross-project traceability: rules counting links into parent and child projects, the per-requirement project limit, whose
-access decides what a screen counts (checks count everything), the parent's view over its children through
-`project_scope`, the organisation's counting setting with its bundle entry, and that the part never changes how links are
-made.
+access decides what a screen counts and the mark that a link was left out for it (checks count everything), the parent's
+view over its children through `project_scope`, the organisation's counting setting with its bundle entry, and that the
+part never changes how links are made.
 """
 
 from __future__ import annotations
@@ -239,6 +239,50 @@ def test_a_screen_counts_what_the_viewer_can_open_unless_the_organisation_counts
     assert (now["status"], now["cross_project_counting"]) == ("complete", "everyone")
     assert str(nest.business) not in json.dumps(now)
     assert nest.evaluation(rule, token=outsider)["satisfied"] == 1
+
+
+def _coverage(nest: Nest, token: str) -> dict:
+    """The child project's coverage as the holder of `token` sees it."""
+    found = nest.client.get(PROJECT.format(project=nest.child["id"]) + "/coverage", headers=auth_headers(token))
+    assert found.status_code == 200, found.text
+    return found.json()
+
+
+def test_every_status_screen_says_when_a_link_is_left_out_for_the_viewers_access_and_names_nothing(client, admin_token):
+    nest = Nest(client, admin_token, "Left Out Org")
+    rule = nest.rule()
+    outsider = nest.member(nest.child)
+
+    def flags(token: str) -> list[bool]:
+        answers = [nest.status(nest.linked, token=token), nest.statuses(token=token), nest.evaluation(rule, token=token), _coverage(nest, token)]
+        for answer in answers:
+            if token == outsider:
+                text = json.dumps(answer)
+                assert not [secret for secret in (str(nest.business), nest.parent["id"], nest.parent["name"]) if secret in text]
+            assert isinstance(answer["links_left_out"], bool)
+        return [answer["links_left_out"] for answer in answers]
+
+    assert flags(nest.token) == [False] * 4
+    assert flags(outsider) == [True] * 4
+    # A record with no such link is not marked, although the viewer cannot open the parent project.
+    assert nest.status(nest.lonely, token=outsider)["links_left_out"] is False
+
+    nest.counting("everyone")
+    assert flags(outsider) == [False] * 4
+
+
+def test_a_link_the_rule_does_not_ask_for_is_not_reported_as_left_out(client, admin_token):
+    nest = Nest(client, admin_token, "Not Asked Org")
+    nest.rule(requires=_leaf(subtype="Business Requirement", projects=[THIS]))
+    assert nest.status(nest.linked, token=nest.member(nest.child))["links_left_out"] is False
+
+
+def test_with_cross_project_traceability_off_no_link_is_reported_as_left_out(client, admin_token):
+    nest = Nest(client, admin_token, "Left Out Off Org")
+    nest.rule()
+    nest.part(nest.child, False)
+    outsider = nest.member(nest.child)
+    assert nest.status(nest.linked, token=outsider)["links_left_out"] is False
 
 
 def test_a_screen_needs_the_view_permission_on_the_far_record_type(client, admin_token, monkeypatch):

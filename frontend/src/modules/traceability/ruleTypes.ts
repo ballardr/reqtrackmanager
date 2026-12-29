@@ -372,6 +372,8 @@ export interface RuleProjectCounts extends RuleCounts, ProjectScopedRow {
 
 export interface RuleEvaluation extends RuleCounts {
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
   projects: RuleProjectCounts[];
 }
 
@@ -423,6 +425,8 @@ export interface RecordStatus {
   rules: RuleStatus[];
   unevaluated_rules: string[];
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
 }
 
 export interface RecordStatusSummary extends ProjectScopedRow {
@@ -444,6 +448,8 @@ export interface TypeStatus {
   total: number;
   unevaluated_rules: string[];
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
 }
 
 /** How the server orders a page of record statuses. */
@@ -630,6 +636,8 @@ export interface MatrixCoverage {
 
 export interface Coverage {
   cross_project_counting: StatusCounting | null;
+  /** A link into a parent or child project was not counted because the viewer may not open the record it leads to. */
+  links_left_out: boolean;
   rules_available: boolean;
   types: TypeCoverage[];
   matrices: MatrixCoverage[];

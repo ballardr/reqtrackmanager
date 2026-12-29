@@ -25,6 +25,7 @@ import {
   layoutLinkMap, mergeGraphs, mostLinksUndirected, nodeKey, wrapLabel, MAP_NODE_CAP, MAP_NODE_H, MAP_NODE_PAD_X, MAP_NODE_W,
   type MapLane, type MapLayout, type PlacedEdge, type PlacedNode,
 } from "./linkTrace";
+import { Notice } from "./Notice";
 import { Popover } from "./Popover";
 import { inactiveFilter } from "./linkTraceBridge";
 import { Spinner } from "./Spinner";
@@ -172,7 +173,7 @@ export function LinkTraceMap({
           </Popover>
         )}
       </div>
-      {mostLinksUndirected(graph) && <p className="link-trace__callout">{strings.artefactLinks.traceUnclassifiedHint}</p>}
+      {mostLinksUndirected(graph) && <Notice>{strings.artefactLinks.traceUnclassifiedHint}</Notice>}
       <div
         className="link-trace__map"
         role="region"

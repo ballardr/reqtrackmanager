@@ -93,7 +93,7 @@ flowchart LR
     MOD["Traceability & Governance"] --> NAV["Project navigation"]
     MOD --> PADM["Project Administration<br/>Governance"]
     MOD --> OADM["Organisation Administration<br/>Governance"]
-    NAV --> TP["Traceability<br/>Coverage, Matrices, Hierarchy, Exceptions"]
+    NAV --> TP["Traceability<br/>Coverage, Matrices, Rules, Exceptions"]
     NAV --> GH["Project status<br/>Stages, Governance health"]
     PADM --> PSET["Governance overview, Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
     OADM --> OSET["Profiles, Project policies, Required groups,<br/>Cross-project traceability, Health"]

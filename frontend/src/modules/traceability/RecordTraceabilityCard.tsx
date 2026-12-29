@@ -24,6 +24,7 @@ import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { RecordCode } from "../../components/RecordCode";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { withCountingHelp } from "./countingHelp";
 import { CountingNotice } from "./CountingNotice";
 import { exceptionPath } from "./paths";
 import {
@@ -128,10 +129,10 @@ export function RecordTraceabilityCard({ projectId, artefactType, artefactId }: 
 
   return (
     <DetailCard
-      heading="Traceability" help={RECORD_STATUS_HELP}
+      heading="Traceability" help={withCountingHelp(RECORD_STATUS_HELP, status.cross_project_counting)}
       action={<Badge tone={RECORD_STATUS_TONE[status.status]}>{RECORD_STATUS_LABEL[status.status]}</Badge>}
     >
-      <CountingNotice projectId={projectId} counting={status.cross_project_counting} />
+      <CountingNotice leftOut={status.links_left_out} />
       {status.rules.map((rule) => <Rule key={rule.rule_id} rule={rule} projectId={projectId} />)}
       {status.unevaluated_rules.length > 0 && (
         <p className="text-muted" style={{ margin: 0 }}>{`Not evaluated: ${status.unevaluated_rules.join(", ")}.`}</p>

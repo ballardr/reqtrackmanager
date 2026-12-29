@@ -281,9 +281,11 @@ class MatrixCoverageOut(BaseModel):
 
 class CoverageOut(BaseModel):
     """The project's traceability coverage. `cross_project_counting` says whose access counted links into other projects
-    (null while cross-project traceability is off)."""
+    (null while cross-project traceability is off). `links_left_out` is true when a link into a parent or child project was
+    not counted because the caller may not open the record it leads to."""
 
     cross_project_counting: CrossProjectCounting | None
     rules_available: bool
     types: list[TypeCoverageOut]
     matrices: list[MatrixCoverageOut]
+    links_left_out: bool = False

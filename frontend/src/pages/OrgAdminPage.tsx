@@ -97,6 +97,7 @@ import { ModuleAvailabilitySelect, ModuleSettingsList } from "../components/Modu
 import { MultiSelectDropdown } from "../components/MultiSelectDropdown";
 import { BrandingImageField } from "../components/BrandingImageField";
 import { InlineMessage } from "../components/InlineMessage";
+import { Notice } from "../components/Notice";
 import { PermissionPicker } from "../components/PermissionPicker";
 import { AnnouncementsPanel } from "../components/AnnouncementsPanel";
 import { PoliciesPanel } from "../components/PoliciesPanel";
@@ -2729,7 +2730,7 @@ export function OrgAdminPage() {
                   />
 
                   {selfSignupConflict && (
-                    <InlineMessage>{strings.orgAdmin.selfSignupSsoConflict(orgLabel)}</InlineMessage>
+                    <Notice tone="error">{strings.orgAdmin.selfSignupSsoConflict(orgLabel)}</Notice>
                   )}
 
                   <TextField help={strings.help.acceptedEmailDomain}

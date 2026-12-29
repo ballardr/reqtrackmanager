@@ -14,7 +14,7 @@
 import { t } from "../i18n/strings";
 import { contrastRatio, contrastTextHex } from "../utils/color";
 import { ColorField } from "./FormFields";
-import { InlineMessage } from "./InlineMessage";
+import { Notice } from "./Notice";
 import { LogoBand, TOP_BAR_HEX } from "./LogoBand";
 
 const strings = t();
@@ -55,8 +55,8 @@ export function LogoBandField({
         onClear={textValue ? () => onTextChange("") : undefined} clearLabel={`${strings.common.remove}: ${strings.logoBand.textLabel}`}
       />
       <LogoBand colorHex={band} textColorHex={text} logoFileId={logoFileId} title={title} label={strings.logoBand.previewLabel} />
-      {light && <InlineMessage tone="warning">{strings.logoBand.lightWarning}</InlineMessage>}
-      {hardToRead && <InlineMessage tone="warning">{strings.logoBand.textWarning}</InlineMessage>}
+      {light && <Notice tone="warning">{strings.logoBand.lightWarning}</Notice>}
+      {hardToRead && <Notice tone="warning">{strings.logoBand.textWarning}</Notice>}
     </div>
   );
 }

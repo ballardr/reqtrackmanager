@@ -265,6 +265,7 @@ export const DRIVERS: Record<string, Driver> = {
 
   async G3(page, w) {
     await page.goto(`/projects/${w.project.id}/modules/traceability/overview`);
+    await page.getByRole("tab", { name: "Rules" }).click();
     await page.getByRole("button", { name: /^Actions for Approved requirements/ }).click();
     await page.getByRole("menuitem", { name: "Show results" }).click();
     const dialog = page.getByRole("dialog", { name: /^Results:/ });

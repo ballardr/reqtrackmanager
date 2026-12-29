@@ -1841,7 +1841,7 @@ flowchart TD
     R -->|yes| Y["counted"]
 ```
 
-  - **Who sees what.** A check names no viewer and counts every live link, so a baseline or an approval, an automatic one included, has one answer. A status screen counts what the viewer can open; `governance_cross_project_settings` (`GET`/`PUT /orgs/{id}/modules/traceability/cross-project-settings`, `manage_org_traceability`) may switch an organisation to counting everyone. The two can therefore differ under the default: a record can read `incomplete` to a person and still pass a check, or read `complete` and fail one with a `maximum`. Responses carry `cross_project_counting` (`viewer`, `everyone` or null with the part off); no response names a far record.
+  - **Who sees what.** A check names no viewer and counts every live link, so a baseline or an approval, an automatic one included, has one answer. A status screen counts what the viewer can open; `governance_cross_project_settings` (`GET`/`PUT /orgs/{id}/modules/traceability/cross-project-settings`, `manage_org_traceability`) may switch an organisation to counting everyone. The two can therefore differ under the default: a record can read `incomplete` to a person and still pass a check, or read `complete` and fail one with a `maximum`. Responses carry `cross_project_counting` (`viewer`, `everyone` or null with the part off); no response names a far record. `links_left_out` is true when a link a rule asks for was not counted because this viewer may not open its other end: a yes or no, never a number or a project, and the only case in which the screens show a notice (`CountingNotice`); the rule itself is help on the figures.
   - **A rule that needs another project** (`rule_tree.needs_cross_project`: no branch holds without a link outside the project) cannot be evaluated while the part is off. It is reported in `problems` and `unevaluated_rules`, fails nothing, and a Blocking rule reports `not_enforced_reason: cross_project_off`.
   - **Parent's view.** `GET .../status/{type}` and `GET .../rules/{id}/evaluation` take `?project_scope=` (`services.project_scope`): another project is included only if the caller can open it, its rules part is on and they may view the record type there. Each project is judged by its own rules; status rows carry `from_project_*`, and the counts add a `projects` breakdown over the projects that hold the rule.
   - **Health.** With the part on, a snapshot is also stale after a governed change in a project linked across, or a project moved in the chain.
@@ -1892,9 +1892,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    NAV["Project: Traceability"] --> COV["Coverage tab<br/>types, rules, record status, matrices"]
+    NAV["Project: Traceability"] --> COV["Coverage tab<br/>record types, record status, matrices"]
     NAV --> MAT["Matrices tab<br/>saved, unsaved, chain or grid, files"]
-    NAV --> HIE["Hierarchy tab"]
+    NAV --> RTAB["Rules tab<br/>table, tree, diagram"]
     NAV --> EXC["Exceptions tab<br/>record list, export, import, request"]
     EXC --> ONE["Exception page"]
     ADM["Project Administration: Governance"] --> RUL["Traceability rules<br/>rules in effect, editor, presets"]

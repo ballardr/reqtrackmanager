@@ -46,6 +46,7 @@ import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EditorConflictNotice } from "./EditorConflictNotice";
 import { FileNameField } from "./FileNameField";
+import { Notice } from "./Notice";
 import { RecordHeader } from "./RecordHeader";
 import { ReportDuplicateDialog } from "./ReportDuplicateDialog";
 import { ReportPackEntriesEditor, type DraftEntry, type ReportChoice } from "./ReportPackEntriesEditor";
@@ -270,7 +271,7 @@ export function ReportPackEditor({
       <Tabs idPrefix="report-pack" tabs={tabs} active={tab} onChange={setTab} />
 
       {!editable && tab !== "sets" && (
-        <div className="card" role="note"><span className="text-muted">{text.readOnlyNotice(originLabel.toLowerCase())}</span></div>
+        <Notice>{text.readOnlyNotice(originLabel.toLowerCase())}</Notice>
       )}
       {conflict && <EditorConflictNotice record="report pack" onReload={reload} />}
       {problems.length > 0 && (

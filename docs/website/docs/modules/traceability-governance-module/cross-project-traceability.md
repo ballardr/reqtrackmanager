@@ -33,7 +33,7 @@ Baseline and approval checks always count every such link, so a check has one an
 
 | Links counted on status screens | A person sees |
 | --- | --- |
-| **Projects the person can open** (default) | Only links into projects they have access to. A record can read as not meeting a rule for one person and meeting it for another, and a baseline can pass although their screen shows a gap. A notice on the screen says so. |
+| **Projects the person can open** (default) | Only links into projects they have access to. A record can read as not meeting a rule for one person and meeting it for another, and a baseline can pass although their screen shows a gap. A notice says so when a link was left out, without saying how many or where. |
 | **Every parent and child project** | The same result as everyone else. They learn that a qualifying link exists in a project they cannot open, never which record it reaches. |
 
 No status, count or refusal names a record in a project the person cannot open.

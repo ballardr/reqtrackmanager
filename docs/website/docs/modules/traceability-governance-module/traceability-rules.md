@@ -164,7 +164,13 @@ A profile's rule names only organisation-wide link types. A rule that names some
 
 ## Reading the rules
 
-The rules table names each rule's record type, level, requirement, source, what it is **Enforced at** and its state. **Show results** counts the records the rule applies to and how many meet it. The **Hierarchy** tab draws the rules as a tree: see [Requirement hierarchy](./requirement-hierarchy.md).
+The rules table names each rule's record type, level, requirement, source, what it is **Enforced at** and its state. **Show results** counts the records the rule applies to and how many meet it. The **Rules** tab of the project's **Traceability** page shows everyone the rules in effect, in three views:
+
+- **Table**: each rule with its record type and level. Its actions menu offers **Show rule**, **Show results** and **Show record status**.
+- **Tree**: the hierarchy the rules describe. See [Requirement hierarchy](./requirement-hierarchy.md).
+- **Diagram**: every rule with its alternatives and conditions. An arrow points to the record a rule needs, so the context a project starts from is on the left. Select an arrow to read its rule.
+
+The view chosen last is the one the tab opens with.
 
 ## Permissions
 

@@ -21,12 +21,12 @@ type Story = StoryObj<typeof RecordStatusView>;
 /** The server's answer to a status filter: the matching records only. */
 function filtered(path: string) {
   const wanted = new URLSearchParams(path.split("?")[1] ?? "").get("status");
-  const found = buildTypeStatus();
+  const found = buildTypeStatus({ links_left_out: true });
   const records = found.records.filter((row) => !wanted || row.status === wanted);
   return { ...found, records, total: records.length };
 }
 
-/** The status filter narrows the rows, and the notice says that checks count every link. */
+/** The status filter narrows the rows, and the notice says that links the viewer cannot follow are left out. */
 export const FiltersByStatus: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => {

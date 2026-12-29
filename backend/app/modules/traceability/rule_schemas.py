@@ -307,6 +307,8 @@ class RuleCountsOut(BaseModel):
         unsatisfied: In-scope records that do not meet it and have no such exception.
         leaves: Per requirement leaf, the in-scope records meeting it.
         problems: Why the rule could not be evaluated.
+        links_left_out: A link into a parent or child project was not counted because the caller may not open the record it
+            leads to.
     """
 
     source_total: int
@@ -317,6 +319,7 @@ class RuleCountsOut(BaseModel):
     unsatisfied: int
     leaves: list[RuleLeafCountOut]
     problems: list[str]
+    links_left_out: bool = False
 
 
 class RuleProjectCountsOut(RuleCountsOut, ProjectScopedRow):
@@ -429,6 +432,8 @@ class RecordStatusOut(BaseModel):
         cross_project_counting: Which links into parent and child projects this status includes; null when cross-project
             traceability is off. `viewer` counts only projects the caller can open, while baseline and approval checks
             count every link.
+        links_left_out: A link into a parent or child project was not counted because the caller may not open the record it
+            leads to.
     """
 
     record_id: UUID
@@ -437,6 +442,7 @@ class RecordStatusOut(BaseModel):
     rules: list[RuleStatusOut]
     unevaluated_rules: list[str]
     cross_project_counting: CrossProjectCounting | None = None
+    links_left_out: bool = False
 
 
 class RecordStatusSummaryOut(ProjectScopedRow):
@@ -461,6 +467,8 @@ class TypeStatusOut(BaseModel):
     Attributes:
         records: The records asked for: all of them, or a page.
         total: The records matching the request, across every page.
+        links_left_out: A link of a record judged for this answer was not counted because the caller may not open the record
+            it leads to.
     """
 
     artefact_type: str
@@ -468,6 +476,7 @@ class TypeStatusOut(BaseModel):
     total: int
     unevaluated_rules: list[str]
     cross_project_counting: CrossProjectCounting | None = None
+    links_left_out: bool = False
 
 
 class HierarchyNodeOut(BaseModel):

@@ -19,7 +19,7 @@ import { useState } from "react";
 
 import { FormActions } from "../../components/FormActions";
 import { FileField, TextField } from "../../components/FormFields";
-import { InlineMessage } from "../../components/InlineMessage";
+import { Notice } from "../../components/Notice";
 import { Modal } from "../../components/Modal";
 import { toErrorMessage } from "../../context/ToastContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
@@ -98,7 +98,7 @@ export function BpmnImportDialog({
               {`A new draft workflow is created with ${plural(preview.steps, "step")}, ${plural(preview.pools, "pool")}, ${plural(preview.lanes, "lane")} and ${plural(preview.connections, "connection")}${preview.implied_connections > 0 ? ` (${preview.implied_connections} more follow from the order of the steps)` : ""}.`}
             </p>
             {preview.positions_discarded && (
-              <InlineMessage tone="warning">The positions in the file are not kept; the BPMN view lays the steps out automatically.</InlineMessage>
+              <Notice tone="warning">The positions in the file are not kept; the BPMN view lays the steps out automatically.</Notice>
             )}
             {preview.dropped.length > 0 && (
               <div className="stack" style={{ gap: "var(--space-1)" }}>

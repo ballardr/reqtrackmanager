@@ -64,6 +64,7 @@ class RulesCoverage:
         complete / inherited / excepted / incomplete: Applicable records by overall status.
         rules: Per rule, in the project's rule order.
         unevaluated: Names of rules that could not be evaluated.
+        links_left_out: A link was not counted because the viewer may not open the record it leads to.
     """
 
     applicable: int
@@ -73,6 +74,7 @@ class RulesCoverage:
     incomplete: int
     rules: tuple[RuleCoverage, ...]
     unevaluated: tuple[str, ...]
+    links_left_out: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,7 +138,7 @@ def _rules_coverage(
             )
             for rule_id, (name, level) in names.items()
         ),
-        unevaluated=found.unevaluated,
+        unevaluated=found.unevaluated, links_left_out=found.links_left_out,
     )
 
 
@@ -157,8 +159,8 @@ class ColumnCoverage:
 
 def matrix_coverage(
     db: Session, project: Project, matrix: Matrix, *, viewer_id: uuid.UUID,
-) -> tuple[int, tuple[ColumnCoverage, ...]]:
-    """`(first-column records, reach per further column)` of a matrix.
+) -> tuple[int, tuple[ColumnCoverage, ...], bool]:
+    """`(first-column records, reach per further column, whether a link was left out for the viewer's access)` of a matrix.
 
     Args:
         db: Active session (read only).
@@ -173,4 +175,4 @@ def matrix_coverage(
     for depth in range(1, len(matrix.levels) + 1):
         any_path, authored = found.reach(depth)
         columns.append(ColumnCoverage(len(authored), len(any_path - authored), len(roots) - len(any_path)))
-    return len(roots), tuple(columns)
+    return len(roots), tuple(columns), scope.left_out

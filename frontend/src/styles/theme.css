@@ -1819,14 +1819,6 @@ a.figure-projects-link:hover {
   font-size: 0.85rem;
 }
 
-.link-trace__callout {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  font-size: 0.85rem;
-  border-left: 3px solid var(--color-info);
-  background: var(--color-surface-alt);
-}
-
 .link-trace__list {
   list-style: none;
   margin: 0;
@@ -6107,6 +6099,28 @@ button.dc-bar:focus-visible,
 .lifecycle-step--next .lifecycle-step__control:hover,
 .lifecycle-step--next .lifecycle-step__control:focus-visible { --lifecycle-fill: var(--lifecycle-tint); --lifecycle-text: var(--color-text); }
 .lifecycle-step--next .lifecycle-step__control:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+
+/* A standing notice (`components/Notice.tsx`): the tone is on the edge and the icon, never on the text. */
+.notice {
+  --notice-tone: var(--color-info);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--notice-tone) 7%, var(--ground));
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--notice-tone);
+  border-radius: var(--radius-md);
+}
+.notice--warning { --notice-tone: var(--color-warning); }
+.notice--error { --notice-tone: var(--color-danger); }
+.notice__icon { flex: none; margin-top: 0.15em; color: var(--notice-tone); }
+.notice__body { display: flex; flex-direction: column; flex: 1 1 12rem; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.notice__body ul { margin: 0; padding-left: 1.2em; }
+.notice__action { display: flex; flex: none; flex-wrap: wrap; gap: var(--space-2); align-self: center; }
 
 /* The refusal notice (`components/RefusalNotice.tsx`): a refused approval, status change, baseline or link stays on the page
    with each reason and the records in the way. Text is shown through `CellText`, so a long title never widens the notice. */

@@ -26,6 +26,7 @@ import { TextField } from "../components/FormFields";
 import { FormGrid } from "../components/FormGrid";
 import { HeadedSection } from "../components/HeadedSection";
 import { InlineMessage } from "../components/InlineMessage";
+import { Notice } from "../components/Notice";
 import { OrgServerAdminPanel } from "../components/OrgServerAdminPanel";
 import { RecordField } from "../components/RecordDetailParts";
 import { ResourceMenu, type ResourceMenuGroupDef } from "../components/ResourceMenu";
@@ -210,13 +211,12 @@ export function OrgOperatorView({ orgId, access, group, section, onChanged }: {
         active={active}
       >
         <div className="stack">
-          <div className="card stack" role="note">
-            <strong>{org.is_active ? strings.orgAdmin.notAMemberTitle(orgLabel) : strings.serverOrgs.disabledNotice(orgLabel)}</strong>
-            <p className="text-muted" style={{ margin: 0 }}>
-              {org.is_active ? strings.orgAdmin.notAMemberHint(orgLabel) : strings.serverOrgs.disabledNoticeHint}
-            </p>
-            {canAddAdmin && active !== "users" && joinButton}
-          </div>
+          <Notice
+            title={org.is_active ? strings.orgAdmin.notAMemberTitle(orgLabel) : strings.serverOrgs.disabledNotice(orgLabel)}
+            action={canAddAdmin && active !== "users" && joinButton}
+          >
+            {org.is_active ? strings.orgAdmin.notAMemberHint(orgLabel) : strings.serverOrgs.disabledNoticeHint}
+          </Notice>
           {active === "overview" && <UsageFiguresTable rows={figures} />}
           {active === "details" && (
             <HeadedSection title={strings.orgAdmin.groupOrganisationDetails(orgLabelCap)}>

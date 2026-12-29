@@ -14,6 +14,8 @@
  * Design decisions:
  * - An arrow points from the record that needs the link to the record it needs, whichever of the two authors the link, as a
  *   policy is drawn. A Blocking rule is a solid line and any other level a dashed one.
+ * - The drawing runs from right to left: what is needed stands left of what needs it, so the context a project starts from is
+ *   on the left and an arrow points back to it.
  * - A sub-type a rule is limited to by a condition gives the same box as one it is limited to by its own field, so two rules
  *   on the same records meet in one box.
  * - The layout is given the size of each line's text and lays out every line of a pair of boxes on its own path, so parallel
@@ -196,7 +198,7 @@ type Graph = ReturnType<typeof newGraph>;
 /** One layout of the boxes and lines, with the boxes given to the layout in the order `nodes` has them. */
 function layOut(nodes: GraphCanvasNode[], edges: GraphCanvasEdge[]): Graph {
   const graph = newGraph();
-  graph.setGraph({ rankdir: "LR", nodesep: 32, ranksep: 56, edgesep: 24, marginx: 0, marginy: 0 });
+  graph.setGraph({ rankdir: "RL", nodesep: 32, ranksep: 56, edgesep: 24, marginx: 0, marginy: 0 });
   graph.setDefaultEdgeLabel(() => ({}));
   for (const node of nodes) graph.setNode(node.id, { width: node.width ?? BOX_WIDTH, height: node.height ?? JUNCTION.height });
   for (const edge of edges) {
@@ -218,7 +220,7 @@ function pathOf(graph: Graph, edge: GraphCanvasEdge): Point[] {
   if (!edge.label) return points;
   const at = points.findIndex((p) => Math.abs(p.x - laid.x) < 1 && Math.abs(p.y - laid.y) < 1);
   if (at <= 0 || at === points.length - 1) return points;
-  return [...points.slice(0, at), { x: laid.x - laid.width / 2, y: laid.y }, { x: laid.x + laid.width / 2, y: laid.y }, ...points.slice(at + 1)];
+  return [...points.slice(0, at), { x: laid.x + laid.width / 2, y: laid.y }, { x: laid.x - laid.width / 2, y: laid.y }, ...points.slice(at + 1)];
 }
 
 /** Which side of the line through `a` and `b` the point `p` is on. */

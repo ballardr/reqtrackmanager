@@ -21,7 +21,7 @@ import type { OrgOverviewStats, OrgWorkLimit } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
 import { formatFileSize } from "../utils/formatFileSize";
 
-import { InlineMessage } from "./InlineMessage";
+import { Notice } from "./Notice";
 import { UsageFiguresTable, type UsageFigure } from "./UsageFiguresTable";
 
 /**
@@ -75,7 +75,7 @@ export function OrgUsageTable({ orgId }: { orgId: string }): JSX.Element | null 
   return (
     <div className="stack">
       <UsageFiguresTable rows={rows} />
-      {stats.storage_warning && <InlineMessage tone="warning">{strings.orgAdmin.usage.nearlyFull}</InlineMessage>}
+      {stats.storage_warning && <Notice tone="warning">{strings.orgAdmin.usage.nearlyFull}</Notice>}
     </div>
   );
 }

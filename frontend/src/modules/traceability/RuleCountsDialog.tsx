@@ -6,13 +6,14 @@
  * link leads to the record status list that names the records.
  *
  * Responsibilities: read the evaluation for the chosen project scope, name each other project's figures and say when
- * the counts include only projects the viewer can open, link to the records the counts describe.
+ * a link was left out for the viewer's access, link to the records the counts describe.
  *
  * Dependencies: `ruleApi`, `useProjectScope`, `ProjectScopeSelect`, `traceabilityPagePath`.
  */
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { FieldCaption } from "../../components/FieldHelp";
 import { HeadedSection } from "../../components/HeadedSection";
 import { Modal } from "../../components/Modal";
 import { ProjectScopeSelect } from "../../components/ProjectScopeSelect";
@@ -20,11 +21,14 @@ import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useProjectScope } from "../../hooks/useProjectScope";
+import { withCountingHelp } from "./countingHelp";
 import { CountingNotice } from "./CountingNotice";
 import { RuleCountsBar, RuleCountsSummary } from "./RuleCountsSummary";
 import type { RuleEvaluation } from "./ruleTypes";
 import { traceabilityPagePath } from "./paths";
 import { ruleApi } from "./traceabilityApi";
+
+const RECORDS_HELP = "The records the rule applies to, by how they stand against it.";
 
 /**
  * @param projectId The project the rule is evaluated in.
@@ -66,7 +70,8 @@ export function RuleCountsDialog({
         {reading && !failure && <Spinner label="Evaluating the rule…" />}
         {found && (
           <>
-            <CountingNotice projectId={projectId} counting={found.cross_project_counting} />
+            <CountingNotice leftOut={found.links_left_out} />
+            <FieldCaption label="Records" help={withCountingHelp(RECORDS_HELP, found.cross_project_counting)} muted />
             <RuleCountsSummary counts={found} />
             <Link to={`${traceabilityPagePath(projectId)}?view=coverage&type=${encodeURIComponent(sourceType)}`} onClick={onClose}>
               Show the records and their status

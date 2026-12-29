@@ -10,7 +10,7 @@
 import { useStrings } from "../context/TerminologyContext";
 import type { ProjectDefinition } from "../hooks/useProjectDefinition";
 import { CheckboxField } from "./FormFields";
-import { InlineMessage } from "./InlineMessage";
+import { Notice } from "./Notice";
 
 /** @param definition The project's position on the screen's kind. */
 export function ProjectDefinitionNotice({ definition }: { definition: ProjectDefinition }) {
@@ -23,7 +23,7 @@ export function ProjectDefinitionNotice({ definition }: { definition: ProjectDef
     : [text.notAllowed(status.label, status.decided_by ?? ""), status.inherits ? text.inherits : "", status.has_own ? text.kept : ""];
   return (
     <div className="stack">
-      <InlineMessage tone="warning">{parts.filter(Boolean).join(" ")}</InlineMessage>
+      <Notice tone="warning">{parts.filter(Boolean).join(" ")}</Notice>
       {offersSharing && (
         <CheckboxField
           label={text.share} help={strings.help.definitionSharing(status.label)} checked={status.shared}

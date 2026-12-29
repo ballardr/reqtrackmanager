@@ -299,7 +299,7 @@ def _matrix_reach(
             continue
         if not _readable(db, ctx, project, matrix.rows.artefact_type):
             continue
-        total, columns = coverage.matrix_coverage(db, project, matrix, viewer_id=ctx.viewer_id)
+        total, columns, _left_out = coverage.matrix_coverage(db, project, matrix, viewer_id=ctx.viewer_id)
         labels = [matrix_output.level_label(level) for level in matrix.levels]
         for label, column in zip(labels, columns, strict=False):
             section.rows.append(_lead(many, project, [

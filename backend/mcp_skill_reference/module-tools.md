@@ -1300,7 +1300,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_get_traceability_status` (read)
 
-Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts.
+Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts. `links_left_out` true: some links lead to records in related projects you may not open and are not counted.
 
 Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `status` (string, in query), `sort` (string, in query), `order` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
 
@@ -1324,7 +1324,7 @@ Parameters: `project_id*` (uuid, in path), `definition*` (object, in body), `lay
 
 #### `traceability_get_traceability_coverage` (read)
 
-Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column.
+Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column. `links_left_out` true: some links lead to records in related projects you may not open and are not counted.
 
 Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query), `include` (array, in query)
 

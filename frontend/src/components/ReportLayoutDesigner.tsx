@@ -75,6 +75,7 @@ import { LayoutDraftCompare } from "./LayoutDraftCompare";
 import { LayoutDraftConflict } from "./LayoutDraftConflict";
 import { LayoutDraftNotice } from "./LayoutDraftNotice";
 import { LayoutDraftStatus } from "./LayoutDraftStatus";
+import { Notice } from "./Notice";
 import { ReportDuplicateDialog } from "./ReportDuplicateDialog";
 import { ReportFileExportDialog } from "./ReportFileExportDialog";
 import { ReportLayoutBlockToolbar } from "./ReportLayoutBlockToolbar";
@@ -783,11 +784,7 @@ export function ReportLayoutDesigner({
           className={`layout-designer${treeEditing ? " layout-designer--blocks" : ""}${view === "json" ? " layout-designer--single" : ""}${panelFolded ? " layout-designer--panel-folded" : ""}`}
         >
           <div className="stack">
-            {!editable && (
-              <div className="card" role="note">
-                <span className="text-muted">{text.readOnlyNotice(originLabel.toLowerCase())}</span>
-              </div>
-            )}
+            {!editable && <Notice>{text.readOnlyNotice(originLabel.toLowerCase())}</Notice>}
             {conflict !== null && (
               <div className="card stack" role="alert">
                 <span style={{ color: "var(--color-danger)" }}>{text.conflict(conflict)}</span>

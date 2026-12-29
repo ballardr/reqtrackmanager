@@ -99,6 +99,7 @@ export const statusApi = {
       total: parts.reduce((sum, part) => sum + part.total, 0),
       unevaluated_rules: [...new Set(parts.flatMap((part) => part.unevaluated_rules))],
       cross_project_counting: parts[0]?.cross_project_counting ?? null,
+      links_left_out: parts.some((part) => part.links_left_out),
     };
   },
   /** One page of a type's records, filtered and ordered by the server, which judges only what the page needs. */

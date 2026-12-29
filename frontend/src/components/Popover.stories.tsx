@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useRef, useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { FilterSelect } from "./FilterSelect";
 import { Modal } from "./Modal";
 import { Popover } from "./Popover";
 
@@ -162,6 +163,30 @@ export const FocusMovesIntoPopoverOnOpen: Story = {
   play: async () => {
     const body = within(document.body);
     await expect(body.getByPlaceholderText("e.g. Firmware")).toHaveFocus();
+  },
+};
+
+/** A popover whose first field has help starts at the field, so one Escape closes the popover and not the help's tooltip. */
+export const FocusStartsAtTheFieldNotItsHelp: Story = {
+  render: function WithHelp({ onClose }) {
+    const [open, setOpen] = useState(true);
+    const anchorRef = useRef<HTMLButtonElement>(null);
+    return (
+      <>
+        <button ref={anchorRef}>Filters</button>
+        {open && (
+          <Popover anchorRef={anchorRef} title="Filters" onClose={() => { setOpen(false); onClose(); }}>
+            <FilterSelect label="Status" help="The state of the record." allLabel="All statuses" value="" onChange={fn()} options={[{ value: "open", label: "Open" }]} />
+          </Popover>
+        )}
+      </>
+    );
+  },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await expect(body.getByRole("combobox", { name: "Status" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect(args.onClose).toHaveBeenCalledOnce();
   },
 };
 

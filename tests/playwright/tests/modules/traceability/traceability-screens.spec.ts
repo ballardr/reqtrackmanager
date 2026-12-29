@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
-  expectCurrentStep, installCleanupHook, promoteTo, selectOrgAdminGroup, selectProjectAdminGroup,
+  expectCurrentStep, installCleanupHook, promoteTo, selectOrgAdminGroup, selectProjectAdminGroup, withFilters,
 } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg, statusBadge } from "../stakeholders/helpers";
 
@@ -146,9 +146,39 @@ test.describe("Traceability screens", () => {
       await page.getByRole("menuitem", { name: "Show record status" }).click();
       const records = page.getByRole("table", { name: "Record status" });
       await expect(records.getByRole("row", { name: /Lonely timing/ }).getByText("Excepted")).toBeVisible();
-      await page.getByRole("button", { name: "Actions for Requirements are tested" }).click();
+    });
+
+    await test.step("record types are searched and narrowed to a gap, and the address keeps both", async () => {
+      await page.goto(`/projects/${project.id}/modules/traceability/overview`);
+      const types = page.getByRole("table", { name: "Coverage by record type" });
+      const section = page.getByRole("region", { name: "Record types" });
+      const requirementRow = types.getByRole("row", { name: /^Requirement/ });
+      await expect(requirementRow).toBeVisible();
+      const everyType = await types.getByRole("row").count();
+      await withFilters(page, () => page.getByLabel("Coverage gap", { exact: true }).selectOption({ label: "No rules apply" }));
+      await expect(requirementRow).toHaveCount(0);
+      await withFilters(page, () => page.getByLabel("Coverage gap", { exact: true }).selectOption({ label: "All record types" }));
+      await section.getByPlaceholder("Search by record type").fill("requirement");
+      await expect(requirementRow).toBeVisible();
+      await expect.poll(() => types.getByRole("row").count()).toBeLessThan(everyType);
+      await expect(page).toHaveURL(/type_search=requirement/);
+      await page.reload();
+      await expect(section.getByPlaceholder("Search by record type")).toHaveValue("requirement");
+      await expect(requirementRow).toBeVisible();
+    });
+
+    await test.step("the Rules tab shows a rule's results and leads to the status of its records", async () => {
+      await page.getByRole("tab", { name: "Rules" }).click();
+      const rules = page.getByRole("table", { name: "Rules in effect" });
+      await rules.getByRole("button", { name: "Actions for Requirements are tested" }).click();
       await page.getByRole("menuitem", { name: "Show results" }).click();
-      await expect(page.getByRole("dialog", { name: "Results: Requirements are tested" })).toBeVisible();
+      const results = page.getByRole("dialog", { name: "Results: Requirements are tested" });
+      await expect(results).toBeVisible();
+      await results.getByRole("button", { name: "Close" }).click();
+      await rules.getByRole("button", { name: "Actions for Requirements are tested" }).click();
+      await page.getByRole("menuitem", { name: "Show record status" }).click();
+      await expect(page.getByRole("tab", { name: "Coverage" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("table", { name: "Record status" })).toBeInViewport();
     });
   });
 
@@ -219,8 +249,10 @@ test.describe("Traceability screens", () => {
       await chooser.getByRole("button", { name: "Continue" }).click();
       await page.getByRole("dialog", { name: "Unsaved matrix" }).getByRole("button", { name: "Generate" }).click();
       await expect(page.getByRole("region", { name: "Unsaved matrix" })).toBeVisible();
-      await page.getByRole("tab", { name: "Hierarchy" }).click();
-      await expect(page.getByRole("region", { name: "Rule hierarchy" }).getByText("Action", { exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "Rules" }).click();
+      await page.getByRole("button", { name: "Tree", exact: true }).click();
+      await expect(page).toHaveURL(/rules_view=tree/);
+      await expect(page.getByRole("region", { name: "Rules in effect" }).getByText("Action", { exact: true })).toBeVisible();
       await page.goto(`/projects/${project.id}/admin`);
       await selectProjectAdminGroup(page, "Traceability rules", "Governance");
       const rules = page.getByRole("table", { name: "Traceability rules" });

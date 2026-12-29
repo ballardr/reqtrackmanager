@@ -1,13 +1,13 @@
 /**
  * Module: modules/traceability/TraceabilityPage
  *
- * A project's Traceability page (`/projects/:projectId/modules/traceability/overview`): Coverage, Matrices, Hierarchy and
+ * A project's Traceability page (`/projects/:projectId/modules/traceability/overview`): Coverage, Matrices, Rules and
  * Exceptions tabs, each offered only while its part is in effect.
  *
  * Responsibilities:
- * - Offer Coverage while rules or matrices are on, Matrices while matrices are on, Hierarchy while rules are on and
+ * - Offer Coverage while rules or matrices are on, Matrices while matrices are on, Rules while rules are on and
  *   Exceptions while exceptions are on.
- * - Keep the tab in the address.
+ * - Keep the tab in the address. `view=hierarchy`, an address in bookmarks, opens the tree of the Rules tab.
  *
  * Design decisions: Exceptions is a record list, so that tab draws its own list layout and is given the page's title and
  * tab strip; the other tabs sit under them.
@@ -15,7 +15,7 @@
  * Dependencies: `useProjectSubComponentEnabled`, `Tabs`, the four tab components.
  */
 import { useId } from "react";
-import { useParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps, type TabDef } from "../../components/Tabs";
@@ -24,19 +24,20 @@ import { useProjectSubComponentEnabled } from "../../hooks/useSubComponentEnable
 import { useUrlChoice } from "../../hooks/useUrlFilter";
 import { CoverageTab } from "./CoverageTab";
 import { ExceptionsTab } from "./ExceptionsTab";
-import { HierarchyTab } from "./HierarchyTab";
 import { MatricesTab } from "./MatricesTab";
+import { RulesTab } from "./RulesTab";
 
-type TabKey = "coverage" | "matrices" | "hierarchy" | "exceptions";
+type TabKey = "coverage" | "matrices" | "rules" | "exceptions";
 
-const TAB_KEYS: readonly TabKey[] = ["coverage", "matrices", "hierarchy", "exceptions"];
+const TAB_KEYS: readonly TabKey[] = ["coverage", "matrices", "rules", "exceptions"];
 
 const TAB_LABEL: Record<TabKey, string> = {
-  coverage: "Coverage", matrices: "Matrices", hierarchy: "Hierarchy", exceptions: "Exceptions",
+  coverage: "Coverage", matrices: "Matrices", rules: "Rules", exceptions: "Exceptions",
 };
 
 export function TraceabilityPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const [params] = useSearchParams();
   const idPrefix = useId();
   const navName = useCurrentNavLabelOverride();
   const rulesOn = useProjectSubComponentEnabled(projectId, "traceability", "traceability_rules");
@@ -45,9 +46,15 @@ export function TraceabilityPage() {
   const [tabParam, setTab] = useUrlChoice("view", TAB_KEYS);
 
   if (!projectId) return null;
+  if (params.get("view") === "hierarchy") {
+    const next = new URLSearchParams(params);
+    next.set("view", "rules");
+    next.set("rules_view", "tree");
+    return <Navigate replace to={{ search: `?${next}` }} />;
+  }
   if (rulesOn === null || matricesOn === null || exceptionsOn === null) return <Spinner />;
   const on: Record<TabKey, boolean> = {
-    coverage: rulesOn || matricesOn, matrices: matricesOn, hierarchy: rulesOn, exceptions: exceptionsOn,
+    coverage: rulesOn || matricesOn, matrices: matricesOn, rules: rulesOn, exceptions: exceptionsOn,
   };
   const offered = TAB_KEYS.filter((key) => on[key]);
   if (offered.length === 0) {
@@ -72,7 +79,7 @@ export function TraceabilityPage() {
       <div {...tabPanelProps(idPrefix, active)} className="stack">
         {active === "coverage" && <CoverageTab projectId={projectId} rulesOn={rulesOn} matricesOn={matricesOn} />}
         {active === "matrices" && <MatricesTab projectId={projectId} />}
-        {active === "hierarchy" && <HierarchyTab projectId={projectId} />}
+        {active === "rules" && <RulesTab projectId={projectId} />}
       </div>
     </div>
   );
