@@ -129,6 +129,7 @@ from app.services.external_references import (
 )
 from app.services.files import read_file, resolve_bundle_files
 from app.services.group_audit import GroupRef, GroupSource, record, record_manager, record_role
+from app.services.import_names import fitting_names
 from app.services.imported_people import PeopleChoices, PersonPreview, classify_people, people_section
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
@@ -792,8 +793,8 @@ def apply_project_data(
 ) -> None:
     """Reconstructs a project from a bundle and carries the pictures in its Markdown text and the links between its
     records over (`_apply_project_data` does the reconstruction; the pictures' file ids are rewritten and the links made
-    once the records and their attachments exist)."""
-    with importing_images(file_bytes_by_ref) as pictures, bundle_record_links.restoring() as restored:
+    once the records and their attachments exist). A blank or overlong name is made usable (`import_names`)."""
+    with fitting_names(warnings), importing_images(file_bytes_by_ref) as pictures, bundle_record_links.restoring() as restored:
         _apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
         bundle_record_links.import_record_links(
             db, restored, data.get(bundle_record_links.PROJECT_SECTION), organization_id=project.organization_id,

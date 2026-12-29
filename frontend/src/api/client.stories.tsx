@@ -93,6 +93,17 @@ export const AWrongPasswordDoesNotEndTheSession: Story = {
   },
 };
 
+/** A refused request body names its fields in sentences, never as the raw list of errors. */
+export const ARefusedBodyIsShownAsSentences: Story = {
+  play: async () => {
+    const detail = [{ type: "string_too_short", loc: ["body", "name"], msg: "String should have at least 1 character" }];
+    await withSession("token-a", async () => refusal(422, { detail, message: "Name must not be blank." }), async () => {
+      const error = await api.post("/api/v1/projects", { name: " " }).catch((err: unknown) => err);
+      await expect((error as Error).message).toBe("Name must not be blank.");
+    });
+  },
+};
+
 /** Several requests refused together end the session once: the first clears the token, so the rest find it no longer current. */
 export const SeveralRefusalsEndTheSessionOnce: Story = {
   play: async () => {

@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
@@ -62,7 +63,7 @@ from app.modules.registry import (
     is_org_module_subcomponent_enabled,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import handles, pubsub, record_extensions
+from app.services import handles, pubsub, record_extensions, validation_messages
 from app.services.audit import log_event
 from app.services.codes import display_code
 from app.services.csv_safety import csv_safe
@@ -962,6 +963,11 @@ def update_row(
     except HTTPException:
         db.rollback()
         raise
+    except ValidationError as exc:
+        db.rollback()
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, validation_messages.summary([dict(e) for e in exc.errors()]),
+        ) from None
     except DataError:
         db.rollback()
         logger.warning("Grid edit of %s has a value the database cannot store", artefact_type)
@@ -1451,6 +1457,8 @@ def _import_rows(
             fail(str(exc))
         except HTTPException as exc:
             fail(str(exc.detail))
+        except ValidationError as exc:
+            fail(validation_messages.summary([dict(e) for e in exc.errors()]))
         except DataError:
             # A value the column cannot hold (too long); the message would quote it, so it is not logged.
             logger.warning("Import row %s of %s has a value the database cannot store", line, artefact_type)

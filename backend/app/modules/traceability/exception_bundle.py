@@ -268,7 +268,7 @@ def import_exceptions(
         row = TraceabilityException(
             project_id=project.id,
             unique_code=generate_unique_code(db, project, EXCEPTION_ARTEFACT_TYPE, EXCEPTION_CODE_PREFIX),
-            creator_id=creator_id, title=str(entry.get("title", ""))[:300], artefact_type=artefact_type,
+            creator_id=creator_id, title=str(entry.get("title") or ""), artefact_type=artefact_type,
             artefact_id=record_id, rule_id=None if rule is None else rule.rule.id, rule_name=rule_name[:200],
             reason=str(entry.get("reason", ""))[:NOTE_LIMIT], status=status, expires_on=_date(entry.get("expires_on")),
             review_date=_date(entry.get("review_date")), decided_by_id=decider, decided_at=_instant(entry.get("decided_at")),

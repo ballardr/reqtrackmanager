@@ -31,3 +31,8 @@ def test_structured_detail_reads_message_then_code():
 
 def test_structured_detail_without_a_message_falls_back_to_the_raw_body():
     assert "uploads_disabled" in server._detail(_response({"detail": {"code": "uploads_disabled"}}))
+
+
+def test_a_refused_body_reads_as_the_sentences_beside_its_error_list():
+    body = {"detail": [{"type": "string_too_short", "loc": ["body", "name"]}], "message": "Name must not be blank."}
+    assert server._detail(_response(body)) == "Name must not be blank."

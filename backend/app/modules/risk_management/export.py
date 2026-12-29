@@ -47,6 +47,7 @@ from app.services.bundle_common import BundleImportWarnings, UserResolver, expor
 from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
@@ -256,7 +257,10 @@ def reset_for_template(data: dict[str, Any]) -> None:
 
 def _import_types(db: Session, project: Project, data: dict[str, Any], warnings: BundleImportWarnings) -> dict[str, ProjectRiskType]:
     """Recreates the project's type rows; returns the rows by effective name."""
-    org_types = {t.name: t for t in db.scalars(select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == project.organization_id))}
+    org_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == project.organization_id))},
+        RiskTypeDefinition,
+    )
     rows: dict[str, ProjectRiskType] = {}
     for t in data.get("risk_project_types", []):
         if t.get("org_type_name"):
@@ -302,7 +306,10 @@ def import_project_data(
     organization_id = project.organization_id
     seed_missing_scoring_levels(db, organization_id)
     local_rows = _import_types(db, project, data, warnings)
-    org_types = {t.name: t for t in db.scalars(select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == organization_id))}
+    org_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == organization_id))},
+        RiskTypeDefinition,
+    )
     level_ids = {
         (axis, level.name): level.id
         for axis, levels in list_levels(db, organization_id, RISK_SCORING_SCHEME_KEY).items() for level in levels

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile, status
@@ -51,6 +51,7 @@ from app.modules.registry import (
 )
 from app.schemas.changes import ChangeEntryOut
 from app.schemas.file import FileSortKey, ProjectFileOut, ProjectFileSearchIn, ProjectFileUploaderOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut
 from app.schemas.project import (
     ImportedPersonOut,
@@ -438,7 +439,7 @@ def preview_project_import(
 @router.post("/import", response_model=ProjectImportResult, status_code=status.HTTP_201_CREATED)
 def import_project(
     request: Request,
-    organization_id: UUID = Form(...), name: str = Form(...), summary: str | None = Form(None),
+    name: Annotated[str, name_of(Project.name), Form()], organization_id: UUID = Form(...), summary: str | None = Form(None),
     file: UploadFile = File(...), skip_files: bool = Form(False), people: str | None = Form(None),
     current_user: User = Depends(get_current_user), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),

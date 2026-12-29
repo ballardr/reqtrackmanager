@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.services import definition_suppression, record_subtypes
+from app.services.import_names import with_bundle_names
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
@@ -504,9 +505,9 @@ class TypeVocabulary:
         Returns:
             The names the organisation has no type for (skipped).
         """
-        by_name = {
+        by_name = with_bundle_names({
             t.name: t for t in db.scalars(select(self.org_model).where(self.org_model.organization_id == organization_id))
-        }
+        }, self.org_model)
         missing: list[str] = []
         for name in names:
             org_type = by_name.get(name)

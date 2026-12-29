@@ -22,7 +22,9 @@ from app.modules.product_feedback.enums import (
     ExternalRefRole,
     SubmissionPolicy,
 )
+from app.modules.product_feedback.models import EnhancementRequestVersion
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 from app.services.external_references import check_web_url
@@ -76,7 +78,7 @@ class ExternalRefOut(BaseModel):
 class RequestCreate(BaseModel):
     """Create payload; only `title` is required. `status` is not accepted (a request starts `NEW`)."""
 
-    title: str = Field(min_length=1, max_length=300)
+    title: Annotated[str, name_of(EnhancementRequestVersion.title)]
     description: str = ""
     owner: PrincipalRef | None = None
     external_ref_url: str | None = Field(default=None, max_length=500, description="Deprecated: use `references`.")
@@ -92,7 +94,7 @@ class RequestCreate(BaseModel):
 class RequestUpdate(BaseModel):
     """Partial update; see module docstring."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Annotated[str, name_of(EnhancementRequestVersion.title)] | None = None
     description: str | None = None
     owner: PrincipalRef | None = None
     external_ref_url: str | None = Field(default=None, max_length=500, description="Deprecated: use the reference endpoints.")

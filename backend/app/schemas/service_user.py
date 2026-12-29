@@ -9,12 +9,15 @@ A response never carries a token secret except `ServiceUserTokenCreateOut`, whic
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
 
 from app.models.enums import OrgRole
+from app.models.pat import PersonalAccessToken
+from app.models.user import User
+from app.schemas.names import name_of
 from app.schemas.pat import PersonalAccessTokenProjectRef
 from app.schemas.principal import PrincipalOut, PrincipalRef
 
@@ -24,7 +27,7 @@ ServiceUserFlagName = Literal["no_responsible", "administrator"]
 class ServiceUserCreate(BaseModel):
     """Creates a service user. `email` is optional: blank gives a generated address that receives no email."""
 
-    name: str = Field(min_length=1, max_length=255)
+    name: Annotated[str, name_of(User.display_name)]
     description: str = Field(default="", max_length=500)
     email: EmailStr | None = None
     responsible: PrincipalRef | None = None
@@ -34,7 +37,7 @@ class ServiceUserUpdate(BaseModel):
     """Changes a service user; only the fields sent change (`email: null` returns to a generated address,
     `responsible: null` clears it)."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+    name: Annotated[str, name_of(User.display_name)] | None = None
     description: str | None = Field(default=None, max_length=500)
     email: EmailStr | None = None
     responsible: PrincipalRef | None = None
@@ -70,7 +73,7 @@ class ServiceUserOut(BaseModel):
 class ServiceUserTokenCreate(BaseModel):
     """Issues a token for a service user. The organisation is always the service user's own."""
 
-    name: str = Field(min_length=1, max_length=255)
+    name: Annotated[str, name_of(PersonalAccessToken.name)]
     allowed_project_ids: list[UUID] = []
     requested_expires_at: datetime | None = None
 

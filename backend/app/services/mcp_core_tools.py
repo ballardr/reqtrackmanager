@@ -249,6 +249,8 @@ CORE_MCP_FAMILIES = CoreMcpFamilies(
     mcp_vocabularies={
         "action_types": McpVocabulary(
             label="Action types", summary="The kinds of action a project offers.", list_tool="list_action_types",
+            create_tool="create_action_type", changes={"rename": "rename_action_type", "move": "move_action_type"},
+            delete_tool="delete_action_type",
             retire_typed_tools=True,
         ),
         "stale_policy": McpVocabulary(

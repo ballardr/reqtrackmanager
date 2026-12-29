@@ -19,7 +19,7 @@ Dependencies: `modules.traceability.policy_file` (format constants), `modules.tr
 from __future__ import annotations
 
 import json
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -27,8 +27,10 @@ from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
     PROFILE_DESCRIPTION_MAX_LENGTH,
     PROFILE_NAME_MAX_LENGTH,
+    GovernanceProfile,
 )
 from app.modules.traceability.policy_file import FORMAT, VERSION
+from app.schemas.names import name_of
 
 MAX_PROFILES = 200
 MAX_REACH_ENTRIES = 5000
@@ -88,7 +90,7 @@ class FileProfile(BaseModel):
         owner_project_code: The code of the project that owns the profile, in an `in_effect` file; information only.
     """
 
-    name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
+    name: Annotated[str, name_of(GovernanceProfile.name)]
     description: str = Field(default="", max_length=PROFILE_DESCRIPTION_MAX_LENGTH)
     mode: str = Field(max_length=32)
     target_kind: str = Field(max_length=32)

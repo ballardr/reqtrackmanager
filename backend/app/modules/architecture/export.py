@@ -120,6 +120,7 @@ from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import fit_name, with_bundle_names
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
 from app.services.report_raster import ImageRejectedError
@@ -262,7 +263,7 @@ def _add_rows(
     added: list[tuple[Any, dict[str, Any]]] = []
     for entry in entries:
         name = entry.get("name")
-        if not name or name.lower() in taken:
+        if not isinstance(name, str) or name.lower() in taken:
             continue
         extra = {"symbol_id": symbol_for(entry.get("symbol"))} if vocabulary is ELEMENT_TYPES else {}
         row = vocabulary.model(**owner, **{k: v for k, v in entry.items() if k in columns}, **extra)
@@ -323,8 +324,8 @@ def _import_symbols(
     is, and stored under the importing organisation. An upload is filed in the folder its path names (created when
     missing); a built-in stays at the top level."""
     for entry in entries:
-        name = str(entry.get("name") or "").strip()[:100]
-        if not name or name.lower() in taken:
+        name = fit_name(str(entry.get("name") or "").strip(), ArchitectureSymbol.name)
+        if name.lower() in taken:
             continue
         fields: dict[str, Any]
         key = entry.get("builtin_key")
@@ -373,6 +374,8 @@ def _symbol_lookup(
     organisation only in its own."""
     own = {r.name.casefold(): r.id for r in SYMBOLS.project_rows(db, project_id)} if project_id is not None else {}
     org = {r.name.casefold(): r.id for r in SYMBOLS.org_rows(db, organization_id)}
+    for names in (own, org):
+        with_bundle_names(names, ArchitectureSymbol, key=str.casefold)
 
     def lookup(ref: Any) -> UUID | None:
         if not isinstance(ref, dict) or not ref.get("name"):
@@ -1073,6 +1076,8 @@ def _rule_ids(rule: dict[str, Any], key: str, vocabulary: ArchitectureVocabulary
         *vocabulary.project_rows(db, project.id), *vocabulary.org_rows(db, project.organization_id),
     ]
     by_name = {r.name.casefold(): r.id for r in rows}
+    for model in {type(r) for r in rows}:
+        with_bundle_names(by_name, model, key=str.casefold)
     return [str(by_name[n.casefold()]) for n in rule.get(key, []) if n.casefold() in by_name]
 
 

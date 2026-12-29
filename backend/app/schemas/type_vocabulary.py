@@ -10,19 +10,26 @@ an org type there.
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+
+from app.models.requirement_type import RequirementTypeDefinition
+from app.schemas.names import name_of
+
+#: Every type list's name columns, at both tiers, have one length, so one list's column bounds them all.
+TypeName = Annotated[str, name_of(RequirementTypeDefinition.name)]
 
 
 class OrgTypeCreate(BaseModel):
     """Create payload for an org type."""
-    name: str = Field(min_length=1, max_length=100)
+    name: TypeName
 
 
 class OrgTypeUpdate(BaseModel):
     """Partial update of an org type: rename and/or (de)activate."""
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: TypeName | None = None
     is_active: bool | None = None
 
 
@@ -52,13 +59,13 @@ class EffectiveTypeOut(BaseModel):
 
 class ProjectTypeCreate(BaseModel):
     """Create payload for a project-local type."""
-    name: str = Field(min_length=1, max_length=100)
+    name: TypeName
     display_order: int | None = None
 
 
 class ProjectTypeOverrideUpdate(BaseModel):
     """Partial override of a type in one project: rename, reorder and/or enable/disable."""
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: TypeName | None = None
     display_order: int | None = None
     is_enabled: bool | None = None
 

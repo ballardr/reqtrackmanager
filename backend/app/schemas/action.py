@@ -11,11 +11,14 @@ their many-to-many links to requirements (untyped `ArtefactLink` rows,
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.models.enums import ActionResultValue, RequirementActionOutcome
+from app.models.requirement_action import RequirementAction
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -25,7 +28,7 @@ class RequirementActionCreate(BaseModel):
     itself (see `RequirementActionLinkCreate`/the requirement-scoped
     create-and-link endpoint for that)."""
 
-    title: str
+    title: Annotated[str, name_of(RequirementAction.title)]
     description: str = ""
     action_type_id: UUID
     assignee: PrincipalRef | None = None
@@ -36,7 +39,7 @@ class RequirementActionUpdate(BaseModel):
     """Edit payload. `outcome_status` is the legacy way to record a result: it is applied to every requirement the
     action serves (`services.action_results.apply_legacy_outcome`); omitting it changes no result."""
 
-    title: str
+    title: Annotated[str, name_of(RequirementAction.title)]
     description: str = ""
     action_type_id: UUID
     assignee: PrincipalRef | None = None

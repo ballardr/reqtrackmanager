@@ -28,9 +28,12 @@ from app.services.mcp_core_declare import param as _param
 from app.services.mcp_core_declare import path_param as _path
 
 _TOOLSET = "actions"
+_TYPES_PATH = "/api/v1/projects/{project_id}/action-types"
+_TYPE_PATH = f"{_TYPES_PATH}/{{action_type_id}}"
 
 _PROJECT = _path("project_id", "The project. Find it with `list_projects`.")
 _ACTION = _path("action_id", "The action. Find it with `list_actions`.")
+_TYPE = _path("action_type_id", "The action type. Find it with `list_action_types`.")
 _REQUIREMENT = _path("requirement_id", "The requirement. Find it with `list_requirements`.")
 
 _ASSIGNEE = _body(
@@ -51,7 +54,8 @@ _CREATE_BODY = [
 
 ACTION_MCP_GUIDANCE = (
     "Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the "
-    "requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or "
+    "requirements it serves. Read the project's action types with `list_action_types` (add one with "
+    "`create_action_type` only when asked to: the list applies to the whole project), create with `create_action` (or "
     "`create_and_link_action` to link it at once), and record the result for each requirement the action serves with "
     "`record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome "
     "of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is "
@@ -67,7 +71,49 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             "Lists the kinds of action the project offers, in order (its own, or those of the nearest parent project when "
             "it has none). Use an `id` as the `action_type_id` of an action."
         ),
-        toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/action-types", params=[_PROJECT],
+        toolset=_TOOLSET, method="GET", path_template=_TYPES_PATH, params=[_PROJECT],
+    ),
+    McpToolDefinition(
+        name="create_action_type",
+        description=(
+            "Adds a kind of action to the project, at the end of its list. A project with no type of its own offers its nearest "
+            "parent's: the first type added to it replaces that inherited list in the project, so add every type it is still to "
+            "offer. Entries whose `project_id` is another project are inherited. Needs the right to manage the project; a name in "
+            "use answers 400."
+        ),
+        toolset=_TOOLSET, method="POST", path_template=_TYPES_PATH,
+        params=[_PROJECT, _body("name", "string", "The type's name, for example `Inspection`.", required=True)],
+    ),
+    McpToolDefinition(
+        name="rename_action_type",
+        description=(
+            "Renames one of the project's own action types; its actions keep the type. An inherited type answers 404: rename it in the "
+            "project that owns it. A name in use answers 400, and a type that a governance setting names answers 409 with the reason."
+        ),
+        toolset=_TOOLSET, method="PATCH", path_template=_TYPE_PATH,
+        params=[_PROJECT, _TYPE, _body("name", "string", "The new name.", required=True)],
+    ),
+    McpToolDefinition(
+        name="move_action_type",
+        description="Moves one of the project's own action types one place up or down in the order people choose from.",
+        toolset=_TOOLSET, method="POST", path_template=f"{_TYPE_PATH}/move",
+        params=[_PROJECT, _TYPE, _body("direction", "string", "`up` or `down`.", required=True)],
+    ),
+    McpToolDefinition(
+        name="delete_action_type",
+        description=(
+            "Deletes one of the project's own action types. A type that actions use answers 409 with their number unless "
+            "`reassign_to_id` names the type they change to. The last type of a project without a parent, and a type that a "
+            "governance setting names, are refused (409). Confirm with the person first: it cannot be undone."
+        ),
+        toolset=_TOOLSET, method="DELETE", path_template=_TYPE_PATH,
+        params=[
+            _PROJECT, _TYPE,
+            _param(
+                "reassign_to_id", "uuid", "query",
+                "Another of the project's own types, which the type's actions change to. Find it with `list_action_types`.",
+            ),
+        ],
     ),
     McpToolDefinition(
         name="list_actions",

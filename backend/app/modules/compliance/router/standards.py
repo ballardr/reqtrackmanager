@@ -55,6 +55,7 @@ from app.services import heavy_work, notifications
 from app.services.audit import log_event
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.downloads import filename_safe
+from app.services.import_names import fitting_names
 from app.services.lookups import get_or_404
 from app.services.principals import principal_columns, validate_principal
 
@@ -308,7 +309,9 @@ def import_standard(
     warnings = BundleImportWarnings()
     users = UserResolver(db, current_user, warnings, organization_id=organization_id)
     org = get_or_404(db, Organization, organization_id, "Organisation")
-    standard, skipped = import_standard_data(db, org, data, users, warnings, resolution=resolution)
+    with fitting_names(warnings):
+        standard, skipped = import_standard_data(db, org, data, users, warnings, resolution=resolution)
+        db.flush()
     if skipped or standard is None:
         return StandardImportResult(
             standard=None, skipped=True,

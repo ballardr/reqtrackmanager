@@ -58,6 +58,7 @@ from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 from app.database import Base
 from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.column_info import OPTIONAL_NAME
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.architecture.enums import DISPLAY_NOTE_MAX, NOTE_TITLE_MAX, SYMBOL_LABEL_LENGTH
 
@@ -507,7 +508,7 @@ class ArchitectureConnection(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True
     )
     unique_code: Mapped[str] = mapped_column(String(64))
-    name: Mapped[str] = mapped_column(String(200), default="")
+    name: Mapped[str] = mapped_column(String(200), default="", info=OPTIONAL_NAME)
     connection_type_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("architecture_connection_types.id"), index=True
     )
@@ -744,7 +745,7 @@ class ArchitectureDiagramNote(UUIDPKMixin, TimestampMixin, Base):
     height: Mapped[float] = mapped_column(Float, default=60.0)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     tone: Mapped[str] = mapped_column(String(16), default="neutral", server_default="neutral")
-    title: Mapped[str] = mapped_column(String(NOTE_TITLE_MAX), default="", server_default="")
+    title: Mapped[str] = mapped_column(String(NOTE_TITLE_MAX), default="", server_default="", info=OPTIONAL_NAME)
     text_align: Mapped[str] = mapped_column(String(16), default="left", server_default="left")
     size_mode: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
 
@@ -1073,7 +1074,7 @@ class ArchitectureState(UUIDPKMixin, TimestampMixin, Base):
     entry_action: Mapped[str] = mapped_column(Text, default="")
     exit_action: Mapped[str] = mapped_column(Text, default="")
     activity: Mapped[str] = mapped_column(Text, default="")
-    label: Mapped[str] = mapped_column(String(SYMBOL_LABEL_LENGTH), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(SYMBOL_LABEL_LENGTH), default="", server_default="", info=OPTIONAL_NAME)
     label_position: Mapped[str] = mapped_column(String(16), default="inside", server_default="inside")
     x: Mapped[float] = mapped_column(Float, default=0.0)
     y: Mapped[float] = mapped_column(Float, default=0.0)

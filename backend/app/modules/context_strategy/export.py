@@ -112,6 +112,7 @@ from app.services.bundle_links import export_artefact_links, import_artefact_lin
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions, primed_current_version
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
 from app.services.record_reviews import prime_record_reviews, record_review_entry, restore_record_review
@@ -783,7 +784,10 @@ def import_project_data(
         set_project_submission_policy(db, project, imported_policy)
 
     rows = _import_types(db, project, data, warnings)
-    org_types = {t.name: t for t in db.scalars(select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == organization_id))}
+    org_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == organization_id))},
+        PainPointTypeDefinition,
+    )
     pain_points: dict[str, uuid.UUID] = {}
     for entry in data.get("pain_points", []):
         context = f"Pain Point {entry['ref']}"

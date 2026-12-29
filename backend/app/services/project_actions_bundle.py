@@ -59,6 +59,7 @@ from app.services.bundle_links import export_artefact_links, import_artefact_lin
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.definitions import seed_action_types
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
@@ -225,7 +226,10 @@ def import_project_actions(
     entries = data.get("actions") or []
     if not entries:
         return
-    types = {t.name: t.id for t in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.project_id == project.id))}
+    types = with_bundle_names(
+        {t.name: t.id for t in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.project_id == project.id))},
+        ActionTypeDefinition,
+    )
     ids_by_code: dict[str, uuid.UUID] = {}
     taken: set[str] = set()
     codes: list[str] = []
@@ -233,7 +237,7 @@ def import_project_actions(
     for entry in entries:
         type_name = entry.get("action_type") or "Review"
         if type_name not in types:
-            created = ActionTypeDefinition(project_id=project.id, name=type_name[:100], sort_order=len(types))
+            created = ActionTypeDefinition(project_id=project.id, name=type_name, sort_order=len(types))
             db.add(created)
             db.flush()
             types[type_name] = created.id

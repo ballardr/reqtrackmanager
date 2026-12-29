@@ -1,17 +1,18 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21aq are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21as are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-90 / 94 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21aq built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
+92 / 96 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21as built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
 
 **To resume (2026-12-29):**
 
-- **Phases 21ao, 21ap and 21aq** are built and in the working tree, not committed. A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
-- **Open from 21ap with no phase:** action types can be listed through MCP but not created, renamed or removed.
+- **Phase 21ar** is built and in the working tree, not committed.
+- **Phase 21as** is built and in the working tree, not committed. It has no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
+- **Phases 21ao, 21ap and 21aq** are committed (`4739b0bc`). A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
 - **Phases 21aj, 21ak, 21al and 21am** are committed (`92fe8778`).
 - **Phases 21ag, 21ah and 21ai** are committed (`6d71b614`).
 - **Phases 21ac to 21af** are committed (`41c13df8`). A local database needs migration 0258, and the review stack's images need a rebuild to show them.
@@ -115,6 +116,8 @@
 | 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [x] |
 | 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [x] |
 | 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [x] |
+| 21ar | Review finding 42: an AI can list a project's action types through MCP but cannot create, rename, reorder or remove them | R42 | [x] |
+| 21as | Review finding 43: most names are stored when blank, and many answer a value that is too long with a server error, also in a bundle import | R43 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -1240,6 +1243,139 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Verification to run:** create each link through the API and the Links panel, from both ends; System Architecture off (not offered, no error); an element owned by the organisation, read with and without access; migration up and down with a stored link type; import of a bundle with the old name; the existing assertions on `system_element` in `test_relationship_api.py` updated; Playwright for one link of each kind.
 - **Order:** any time before 21ap, which then covers these links through MCP.
 - **Done (2026-12-29).** As proposed, with migration 0259. Decisions: `docs/decisions.md`.
+
+### Phase 21ar. Review finding 42: action types cannot be changed through MCP (R42)
+
+- **Finding (Decided by: User, 2026-12-29):** found in Phase 21ap; the User asked for the correction.
+- **Before:** the vocabulary `core.action_types` declared only its list, although the routes to create, rename, move and delete a type exist and serve the screens.
+- **Why:** an AI asked to set up a project's actions has to stop and send the person to the screen. Expected outcome: the list is kept through the generic vocabulary tools, with the rights and refusals of the same routes.
+- **Change (Decided by: Agent):**
+  1. Four declared tools over the existing routes, served by `create_vocabulary_entry`, `update_vocabulary_entry` (`rename`, `move`) and `delete_vocabulary_entry`. The number of listed tools does not change.
+  2. The descriptions state that the first type added to a project that inherits its parent's list replaces that list there, that an inherited type is changed in the project that owns it, and that the list is changed only when asked.
+  3. A blank action type name, and one of more than 100 characters, is refused with 422 (the first was stored, the second was a server error).
+- **Verification:** backend tests of the four operations, inheritance and names; the skill references regenerated; a fresh AI session given the task in plain language.
+- **Done (2026-12-29).** The session completed all five steps, and kept the inherited types when it added one to a child project. Decisions: `docs/decisions.md`.
+
+### Phase 21as. Review finding 43: names that are blank or too long (R43)
+
+- **Finding:** found by the Agent on 2026-12-29 in Phase 21ar; built on 2026-12-29. The outcome, the User's four answers and the Agent's choices are in `docs/decisions.md` ("Phase 21as"). The rest of this section is the brief as recorded before the build.
+- **Why:** a record with a blank name cannot be found or chosen in a list, and a server error gives the person or AI no message to act on. **Risk addressed:** unusable records, and a failure that reads as an outage. **Expected outcome:** both are refused with 422 and a sentence that names the field, on every path that stores a name.
+
+**Two separate defects**
+
+| Defect | Cause | Extent |
+| --- | --- | --- |
+| **Too long: 500** | The schema declares no maximum, so PostgreSQL refuses the value (`sqlalchemy.exc.DataError`, `StringDataRightTruncation`). `main.py` has no handler for it. | 53 fields, listed below |
+| **Blank: stored** | The value is not trimmed. `Field(min_length=1)` does not help: three spaces have a length of 3. | The same fields, and probably most of the 107 that do declare both limits |
+
+**Observed** (temporary test through the API, every module on; blank = three spaces, long = 2,000 characters)
+
+| Result | Names |
+| --- | --- |
+| Blank 201, long 500 | Requirement, project, project group, organisation group, project status, stage, link type, action, organisation user's display name, decision, decision template, strategy, pain point, pain point type (organisation and project), guiding principle, compliance standard, compliance evidence, compliance action type, mapping relationship type |
+| Blank refused, long 500 | Organisation (422), personal access token (400) |
+| Blank 201, long 422 | Risk type: proof that a field with both limits still stores a blank name |
+| Both refused | Tag, component and category (name and prefix), dashboard, workflow, action type (since 21ar) |
+| Not established | Custom field (answered 422, possibly for another field of the request), and every field below that is not named in this table |
+| CSV list import (pain point tried) | Both reported as a row error and the other rows applied. No change needed; the message for a long value does not name the column. |
+| **Project bundle import** | **Blank 201, long 500**, for stages, components, action types and guiding principles, and for the `name` form field of `POST /projects/import`. It writes models directly, so a schema limit does not reach it, even for components. The organisation bundle was not tried. |
+
+**Fields with no limit in the schema** (create and update request bodies):
+
+  - `modules.compliance.schemas`: `ComplianceActionTypeCreate.name`, `ComplianceActionTypeUpdate.name`, `ComplianceEvidenceCreate.title`, `ComplianceEvidenceUpdate.title`, `ComplianceMappingRelationshipTypeCreate.name`, `ComplianceMappingRelationshipTypeUpdate.name`, `ComplianceRequiredActionCreate.name`, `ComplianceRequiredActionUpdate.name`, `ComplianceRequirementClarifyRequest.name`, `ComplianceRequirementCreate.name`, `ComplianceRequirementUpdate.name`, `ComplianceStandardCreate.name`, `ComplianceStandardUpdate.name`
+  - `modules.context_strategy.schemas`: `GuidingPrincipleCreate.name`, `GuidingPrincipleUpdate.name`, `PainPointCreate.title`, `PainPointTypeCreate.name`, `PainPointTypeUpdate.name`, `PainPointUpdate.title`, `ProjectPainPointTypeCreate.name`, `ProjectPainPointTypeOverrideUpdate.name`, `StrategyCreate.title`, `StrategyUpdate.title`
+  - `modules.decisions.schemas`: `DecisionCreate.title`, `DecisionTemplateCreate.name`, `DecisionTemplateUpdate.name`, `DecisionUpdate.title`
+  - `modules.traceability.rule_schemas`: `RuleNodeModel.label`, `RuleTargetConditionModel.key`
+  - `schemas.action`: `RequirementActionCreate.title`, `RequirementActionUpdate.title`
+  - `schemas.custom_field`: `CustomFieldDefinitionCreate.name`
+  - `schemas.link_type`: `LinkTypeCreate.forward_name`, `LinkTypeCreate.reverse_name`, `LinkTypeUpdate.forward_name`, `LinkTypeUpdate.reverse_name`
+  - `schemas.org`: `OrgGroupCreate.name`, `OrgUserCreate.display_name`
+  - `schemas.pat`: `PersonalAccessTokenCreate.name`
+  - `schemas.project`: `ProjectCreate.code`, `ProjectCreate.name`, `ProjectGroupCreate.name`, `ProjectStageCreate.name`, `ProjectStageUpdate.name`, `ProjectUpdate.code`, `ProjectUpdate.name`
+  - `schemas.project_status`: `ProjectStatusCreate.name`, `ProjectStatusUpdate.name`
+  - `schemas.requirement`: `RequirementCreate.name`, `RequirementUpdate.name`
+  - `schemas.tags`: `RecordTagAdd.name`, `TagCreate.name`, `TagUpdate.name`
+
+`ProjectCreate.code` and `ProjectUpdate.code` may be checked in the route. Form fields (`name: str = Form(...)` in `routers/projects/core.py` and `routers/orgs/core.py`) are not in the list, because it was read from JSON bodies. A limit on the schema is not proof of a defect or of its absence: some routes check in a service (`_clean_name` in `traceability/rules.py`, `matrices.py`, `profiles.py`, `stakeholders/groups.py`, `services/stage_workflows.py`, `services/report_packs.py`), so try each one.
+
+**Limits of the columns:** 40 tag; 100 every type vocabulary, project status and link type name; 200 workflow, architecture, governance and report names; 255 project, stage, group, component, category, organisation, standard, evidence, token, custom field and display name; 300 decision, risk, pain point, strategy, engagement, stakeholder, persona, need and guiding principle; 500 requirement, action, compliance requirement and required action. Read the model for the exact value.
+
+**What to reuse**
+
+- `schemas/action_type.py` `ActionTypeName`: `Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]`, the pattern used in 21ar.
+- `services/taxonomy.py` `clean_name` (components and categories), and `schemas/org.py` `_name_not_blank`, whose docstring gives a security reason: a blank organisation name defeats "type the name to confirm" on deletion.
+- `services/record_tables.py` lines 965 and 1454 turn a `DataError` into a message without logging the value, which it would quote.
+
+**Proposed change (Decided by: Agent, to confirm with the User)**
+
+1. One core helper for a name of a given length (trimmed, not blank, maximum), used by every field above and by the fields that have limits but do not trim. An update that may omit the name keeps `None` as "unchanged".
+2. A `DataError` handler in `main.py` beside the `OperationalError` one, answering 422 for `StringDataRightTruncation` only, with no value in the answer or the log. It is a safety net for a field that is missed, not the fix.
+3. Bundle imports check names in one shared place (`services/bundle_common.py`), for core sections and module hooks alike.
+4. The screens show the refusal as a sentence. `frontend/src/api/client.ts` line 223 prints FastAPI's list-shaped `detail` as raw JSON today; build the message from each entry's field and `msg`. Name inputs may also take a `maxLength`; only two inputs have one.
+5. A guard test that reads the request bodies of every route, as the script below does, and fails for a name field with no trim or no maximum, or whose maximum is above its column's, unless it is listed with a reason.
+
+**Questions for the User before building**
+
+1. A bundle that holds a blank name (exported before the correction): import it under a placeholder such as "Untitled" with a warning (recommended: a restore must not fail for it), or refuse the bundle?
+2. Records already stored with a blank name: leave them readable and require a name at their next edit (recommended), or rename them in a migration?
+3. Scope: names and titles only (recommended for this phase), or every text column with a length (references, version labels, summaries), which has the same 500 where the schema has no limit and has not been counted?
+
+**Traps**
+
+- Trimming makes " Review" equal to "Review", so a uniqueness check must run on the trimmed value.
+- An update that replaces the whole record sends the stored name again. A record with a blank name then cannot be saved until it has one, even when only another field changed.
+- Tools and tests that send a name with spaces around it get the trimmed one back. The MCP tools read these limits from the routes, so regenerate both skill references if a schema change alters them, and verify any changed tool with an AI session (21ap has run).
+- A module's own schemas are changed in the module; the helper is core.
+- Not names: `TwoFactorVerifyRequest.code`, `TwoFactorStatusUpdate.code` (compared, never stored), and optional labels that may be empty (`ConnectionCreate.name`, `FlowCreate.label`, `NoteIn.title`, `StateCreate.label`, `MatrixLevelModel.label`, `OverviewWidget.title`).
+
+**Verification to run:** the guard test; one parametrised API test over every listed field (blank, spaces, at the limit, one over); project and organisation bundle round trips with each; an update of a record that has a blank name; a story and a Playwright test of the message on one form; `test_perf_dataset.py`, `test_scaling_shapes.py`, `test_write_ceilings.py` and both seed scripts, which create records through these schemas. No migration is expected unless question 2 is answered with one. Record the outcome in `docs/decisions.md`; no SOC 2 policy changes.
+
+**Script that produced the list** (from `backend/`, with `PYTHONPATH=.`, the project virtualenv, `JWT_SECRET` and any `DATABASE_URL`; it opens no connection). A field prints with its minimum, maximum and validators; one with a validator may be checked there.
+
+```python
+import inspect, typing
+import app.main as main
+from annotated_types import MaxLen, MinLen
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, StringConstraints
+
+NAMES = {"name", "title", "forward_name", "reverse_name", "label", "prefix", "code", "display_name", "key"}
+
+def walk(tp):
+    yield tp
+    for arg in typing.get_args(tp):
+        yield from walk(arg)
+
+def routes(items):
+    for item in items:
+        if isinstance(item, APIRoute):
+            yield item
+        elif hasattr(item, "routes"):
+            yield from routes(item.routes)
+
+def limits(field):
+    low = high = None
+    for meta in [*field.metadata, *(m for t in walk(field.annotation) for m in getattr(t, "__metadata__", ()))]:
+        if isinstance(meta, (MinLen, StringConstraints)): low = meta.min_length or low
+        if isinstance(meta, (MaxLen, StringConstraints)): high = meta.max_length or high
+    return low, high
+
+seen = set()
+def visit(model):
+    if model in seen: return
+    seen.add(model)
+    for name, field in model.model_fields.items():
+        for tp in walk(field.annotation):
+            if inspect.isclass(tp) and issubclass(tp, BaseModel): visit(tp)
+        if name in NAMES and str in walk(field.annotation):
+            checks = [k for k, v in model.__pydantic_decorators__.field_validators.items() if name in v.info.fields]
+            print(model.__module__, model.__name__, name, *limits(field), checks)
+
+for route in routes(main.app.routes):
+    for param in route.dependant.body_params:
+        for tp in walk(param.field_info.annotation):
+            if inspect.isclass(tp) and issubclass(tp, BaseModel): visit(tp)
+```
 
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 

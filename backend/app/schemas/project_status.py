@@ -9,15 +9,19 @@ described in `services.definitions`' module docstring with
 
 from __future__ import annotations
 
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
+
+from app.models.project_status import ProjectStatusDefinition
+from app.schemas.names import name_of
 
 
 class ProjectStatusCreate(BaseModel):
     """Payload to create a new project status in an organisation."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectStatusDefinition.name)]
 
 
 class ProjectStatusUpdate(BaseModel):
@@ -25,7 +29,7 @@ class ProjectStatusUpdate(BaseModel):
     renaming never disturbs any project currently on this status, since
     every reference points at the row's id, never its name."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectStatusDefinition.name)]
 
 
 class ProjectStatusOut(BaseModel):

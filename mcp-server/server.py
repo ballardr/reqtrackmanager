@@ -355,7 +355,8 @@ def _detail(response: httpx.Response) -> str:
     changes must be made via a change request") reaches the AI assistant as
     a clean sentence rather than a raw JSON blob. A structured detail (`{"code", "message"}`, such as
     `uploads_disabled` when the deployment has disabled file uploads) is returned as its message followed by its
-    code, so the assistant can tell the user why and stop retrying."""
+    code, so the assistant can tell the user why and stop retrying. A refused request body (`detail` is a list) is
+    returned as the sentences the server writes beside it in `message`."""
     try:
         body = response.json()
     except ValueError:
@@ -363,6 +364,8 @@ def _detail(response: httpx.Response) -> str:
     if isinstance(body, dict) and isinstance(body.get("detail"), str):
         return body["detail"]
     detail = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(detail, list) and isinstance(body.get("message"), str) and body["message"]:
+        return body["message"]
     if isinstance(detail, dict) and isinstance(detail.get("message"), str):
         code = detail.get("code")
         return f"{detail['message']} ({code})" if isinstance(code, str) else detail["message"]

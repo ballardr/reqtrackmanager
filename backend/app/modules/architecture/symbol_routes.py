@@ -82,7 +82,7 @@ async def _store(
         filename, svg = await run_in_threadpool(prepare_symbol_upload, file.filename or "symbol.svg", data, user.id)
     except ImageRejectedError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    wanted = (name or default_name(filename)).strip()[:MAX_NAME]
+    wanted = ((name or "").strip() or default_name(filename))[:MAX_NAME]
     try:
         SYMBOLS.check_new_name(db, project_id=project_id, organization_id=organization_id, name=wanted)
     except ValueError as exc:

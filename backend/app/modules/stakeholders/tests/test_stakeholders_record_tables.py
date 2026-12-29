@@ -274,7 +274,7 @@ def test_a_stakeholder_round_trips_every_personal_field_once_the_policy_allows_i
     assert (got["name"], got["role"], got["target_cadence"], got["interests"]) == ("Pat Renamed", "Chief auditor", "weekly", "Clear evidence")
     assert _import(client, token, project, STAKEHOLDER, text).json()["unchanged"] == 1
     too_long = _import(client, token, project, STAKEHOLDER, _csv(["code", "role"], [code, "x" * 400])).json()
-    assert too_long["failed"] == 1 and "role" in too_long["rows"][0]["message"]
+    assert too_long["failed"] == 1 and too_long["rows"][0]["message"] == "Role can have at most 300 characters."
 
 
 def test_a_member_without_the_export_permission_never_gets_personal_columns_even_when_the_policy_allows_them(world, client):

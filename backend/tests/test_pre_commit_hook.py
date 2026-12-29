@@ -31,6 +31,7 @@ STUBS = {
     "scripts/check_status_wording.py": "status-wording",
     "scripts/check_label_case.py": "label-case",
     "scripts/check_settings_save.py": "settings-save",
+    "scripts/check_list_page_layout.py": "list-page-layout",
     "scripts/check_route_specs.py": "route-specs",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
@@ -57,7 +58,8 @@ def _run_hook(tmp_path: Path, staged: list[str], content: str = "x\n") -> list[s
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(content)
         subprocess.run([*git, "add", path], check=True)
-    subprocess.run(["bash", str(repo / ".githooks" / "pre-commit")], cwd=repo, check=True, capture_output=True)
+    hook = subprocess.run(["bash", str(repo / ".githooks" / "pre-commit")], cwd=repo, check=False, capture_output=True, text=True)
+    assert hook.returncode == 0, hook.stderr
     return sorted(line.strip() for line in log.read_text().splitlines()) if log.exists() else []
 
 
@@ -78,7 +80,7 @@ DOCS = "do" + "cs/"
         ),
         (
             ["frontend/src/a.tsx"],
-            ["comment-style --staged", "doc-links --staged", "module-ownership", "settings-save", "status-wording"],
+            ["comment-style --staged", "doc-links --staged", "list-page-layout", "module-ownership", "settings-save", "status-wording"],
         ),
         (["README.md"], ["doc-links --staged", "status-wording"]),
         ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "module-ownership", "playwright-sync"]),

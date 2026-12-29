@@ -11125,8 +11125,8 @@
   },
   {
    "policy": "data-retention-and-disposal-policy",
-   "title": "Stored report output reaches backups",
-   "statement": "A background report's file lives in the object store, so the object mirror and every backup set taken while it exists contain it (encrypted, like the rest of the mirror). Deleting it on expiry, on request (the delete route; the product no longer shows a button for it) or with the organisation removes it from production and from the mirror at the next run, not from older backup sets; the short retention (7 days by default) bounds how much report content a backup can hold. *Closed in the same change:* custom report run records are now expired by the platform retention (`REPORT_RUN_RECORD_RETENTION_DAYS`) and stored output expires on the organisation's setting.",
+   "title": "Stored report and export output reaches backups",
+   "statement": "The file of a background report or export lives in the object store, so the object mirror and every backup set taken while it exists contain it (encrypted, like the rest of the mirror). Deleting it on expiry, on request (the delete route; the product no longer shows a button for it) or with the organisation removes it from production and from the mirror at the next run, not from older backup sets; the short retention (7 days by default) bounds how much of this content a backup can hold. An export holds a whole project or organisation, so it is the most sensitive file of this kind. *Closed in the same change:* custom report run records are now expired by the platform retention (`REPORT_RUN_RECORD_RETENTION_DAYS`) and stored output expires on the organisation's setting.",
    "type": "Compliance"
   },
   {

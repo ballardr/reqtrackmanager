@@ -82,6 +82,7 @@ from app.services.bundle_common import BundleImportWarnings, UserResolver, impor
 from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -361,6 +362,11 @@ def summarize_org_merge(
     }
 
 
+def _name_key(name: str) -> str:
+    """A vocabulary name as the import compares it: trimmed and lower-case."""
+    return name.strip().lower()
+
+
 def _import_compliance_vocab(db: Session, org: Organization, data: dict[str, Any]) -> None:
     """Creates the organisation's action-type and mapping-relationship-type vocabularies from a bundle, purely additive
     by name for both import and merge: an entry whose name the organisation already has is left alone, because
@@ -426,6 +432,7 @@ def _import_compliance_standards(
         t.name.strip().lower(): t.id
         for t in db.scalars(select(ComplianceActionTypeDefinition).where(ComplianceActionTypeDefinition.organization_id == org.id))
     }
+    with_bundle_names(action_type_id_by_name, ComplianceActionTypeDefinition, key=_name_key)
 
     requirement_id_by_ref: dict[str, UUID] = {}
     pending_parent_links: list[tuple[UUID, str]] = []
@@ -549,6 +556,7 @@ def _import_compliance_requirement_mappings(
             )
         )
     }
+    with_bundle_names(relationship_type_id_by_name, ComplianceMappingRelationshipTypeDefinition, key=_name_key)
     for m in data.get("compliance_requirement_mappings", []):
         from_id = requirement_id_by_ref.get(m.get("from_ref"))
         to_id = requirement_id_by_ref.get(m.get("to_ref"))
@@ -890,6 +898,7 @@ def import_standard_data(
         t.name.strip().lower(): t.id
         for t in db.scalars(select(ComplianceActionTypeDefinition).where(ComplianceActionTypeDefinition.organization_id == org.id))
     }
+    with_bundle_names(action_type_id_by_name, ComplianceActionTypeDefinition, key=_name_key)
     relationship_type_id_by_name = {
         t.name.strip().lower(): t.id
         for t in db.scalars(
@@ -898,6 +907,7 @@ def import_standard_data(
             )
         )
     }
+    with_bundle_names(relationship_type_id_by_name, ComplianceMappingRelationshipTypeDefinition, key=_name_key)
 
     standard = ComplianceStandard(
         organization_id=org.id, reference=reference, name=standard_data["name"],

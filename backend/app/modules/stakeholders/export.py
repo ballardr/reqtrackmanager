@@ -52,6 +52,7 @@ from app.services.bundle_legacy_end import legacy_end_status
 from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
+from app.services.import_names import with_bundle_names
 from app.services.lookups import get_or_404
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.relationships import prime_links
@@ -169,7 +170,10 @@ def import_org_data(
     resolutions: dict[str, str] | None,
 ) -> None:
     """Recreates Persona types, skipping names the org already has."""
-    existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
+    existing_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))},
+        PersonaTypeDefinition,
+    )
     for t in data.get("persona_types", []):
         if t["name"] in existing_types:
             continue
@@ -187,7 +191,10 @@ def import_org_records(
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
     """Recreates org personas with their attachments, skipping same-named ones. Runs after the types exist."""
-    existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
+    existing_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))},
+        PersonaTypeDefinition,
+    )
     existing_names = {
         get_current_persona_version(db, p.id).name
         for p in db.scalars(select(Persona).where(Persona.organization_id == org.id, Persona.scope == PersonaScope.ORGANIZATION))
@@ -297,7 +304,10 @@ def import_project_data(
     persona named in the bundle that the target organisation lacks is skipped
     with a warning."""
     organization_id = project.organization_id
-    org_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == organization_id))}
+    org_types = with_bundle_names(
+        {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == organization_id))},
+        PersonaTypeDefinition,
+    )
     local_types: dict[str, ProjectPersonaType] = {}
     for t in data.get("project_persona_types", []):
         if t.get("org_type_name"):
@@ -323,7 +333,7 @@ def import_project_data(
             if p.get("type_is_project_local"):
                 row = local_types.get(p["type_name"])
             else:
-                org_type = next((t for t in org_types.values() if t.name == p["type_name"]), None)
+                org_type = org_types.get(p["type_name"])
                 row = (
                     PERSONA_TYPES.get_or_create_project_type(db, project.id, organization_id, org_type.id)
                     if org_type else _find_renamed_override(db, project.id, p["type_name"])

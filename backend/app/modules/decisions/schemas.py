@@ -11,12 +11,15 @@ Pydantic request/response models for Decision Management's API.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.modules.decisions.enums import DecisionStatus
+from app.modules.decisions.models import Decision, DecisionTemplateDefinition
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -27,7 +30,7 @@ from app.schemas.project_scope import ProjectScopedRow
 
 
 class DecisionTemplateCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(DecisionTemplateDefinition.name)]
     description: str | None = None
     context_prompt: str | None = None
     options_considered_prompt: str | None = None
@@ -72,7 +75,7 @@ class DecisionCreate(BaseModel):
     `decision_maker` are principals: a user, an organisation group or a
     project group of this project."""
 
-    title: str
+    title: Annotated[str, name_of(Decision.title)]
     decision_statement: str
     decision_type_id: UUID
     decision_date: date | None = None
@@ -96,7 +99,7 @@ class DecisionUpdate(BaseModel):
     `services.requirements.is_locked`'s router-layer enforcement pattern
     exactly (see that router's own module docstring)."""
 
-    title: str
+    title: Annotated[str, name_of(Decision.title)]
     decision_statement: str
     decision_type_id: UUID
     decision_date: date | None = None

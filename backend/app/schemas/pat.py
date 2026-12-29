@@ -10,13 +10,17 @@ routers/system.py). See models/pat.py and docs/decisions.md for the design.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.models.pat import PersonalAccessToken
+from app.schemas.names import name_of
+
 
 class PersonalAccessTokenCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(PersonalAccessToken.name)]
     allowed_organization_ids: list[UUID]
     allowed_project_ids: list[UUID] = []
     requested_expires_at: datetime | None = None

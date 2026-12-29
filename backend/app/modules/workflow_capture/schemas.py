@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -47,6 +47,8 @@ from app.modules.workflow_capture.enums import (
     TypeRule,
     ViewKind,
 )
+from app.modules.workflow_capture.models import Workflow, WorkflowArea, WorkflowLane, WorkflowStage, WorkflowStep
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 from app.schemas.type_vocabulary import (
@@ -59,14 +61,11 @@ from app.schemas.type_vocabulary import (
     ProjectTypeOverrideUpdate,
 )
 
-_NAME = Field(min_length=1, max_length=NAME_MAX)
-_OPTIONAL_NAME = Field(default=None, min_length=1, max_length=NAME_MAX)
-
 
 class WorkflowCreate(BaseModel):
     """A new workflow. It starts as a draft."""
 
-    title: str = _NAME
+    title: Annotated[str, name_of(Workflow.title)]
     purpose: str = Field(default="", max_length=TEXT_MAX)
     description: str = Field(default="", max_length=TEXT_MAX)
     lane_label: LaneLabel = LaneLabel.NAME
@@ -84,7 +83,7 @@ class WorkflowUpdate(BaseModel):
     """Changes to a workflow; an omitted field is unchanged."""
 
     row_version: int
-    title: str | None = _OPTIONAL_NAME
+    title: Annotated[str, name_of(Workflow.title)] | None = None
     purpose: str | None = Field(default=None, max_length=TEXT_MAX)
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     lane_label: LaneLabel | None = None
@@ -102,7 +101,7 @@ class WorkflowUpdate(BaseModel):
 class LaneCreate(BaseModel):
     """A new pool or lane, added after the existing pools, or after the lanes of its pool."""
 
-    name: str = _NAME
+    name: Annotated[str, name_of(WorkflowLane.name)]
     kind: LaneKind = LaneKind.LANE
     pool_id: uuid.UUID | None = None
     area_id: uuid.UUID | None = None
@@ -111,7 +110,7 @@ class LaneCreate(BaseModel):
 class LaneUpdate(BaseModel):
     """Changes to a lane; an omitted field is unchanged, and a null `pool_id` or `area_id` clears it."""
 
-    name: str | None = _OPTIONAL_NAME
+    name: Annotated[str, name_of(WorkflowLane.name)] | None = None
     pool_id: uuid.UUID | None = None
     area_id: uuid.UUID | None = None
     position: int | None = Field(default=None, ge=0)
@@ -120,7 +119,7 @@ class LaneUpdate(BaseModel):
 class AreaCreate(BaseModel):
     """A new area of a service blueprint, added after the existing ones."""
 
-    name: str = _NAME
+    name: Annotated[str, name_of(WorkflowArea.name)]
     line_above: bool = False
     line_label: str = Field(default="", max_length=NAME_MAX)
 
@@ -128,7 +127,7 @@ class AreaCreate(BaseModel):
 class AreaUpdate(BaseModel):
     """Changes to an area; an omitted field is unchanged."""
 
-    name: str | None = _OPTIONAL_NAME
+    name: Annotated[str, name_of(WorkflowArea.name)] | None = None
     line_above: bool | None = None
     line_label: str | None = Field(default=None, max_length=NAME_MAX)
     position: int | None = Field(default=None, ge=0)
@@ -137,13 +136,13 @@ class AreaUpdate(BaseModel):
 class StageCreate(BaseModel):
     """A new stage of a service blueprint, added after the existing ones."""
 
-    name: str = _NAME
+    name: Annotated[str, name_of(WorkflowStage.name)]
 
 
 class StageUpdate(BaseModel):
     """Changes to a stage; an omitted field is unchanged."""
 
-    name: str | None = _OPTIONAL_NAME
+    name: Annotated[str, name_of(WorkflowStage.name)] | None = None
     position: int | None = Field(default=None, ge=0)
 
 
@@ -164,7 +163,7 @@ class StepCreate(BaseModel):
     placed after an event whose role ends the flow is not entered from the order, so that placement needs a connection into
     the step. `flow_role`, `trigger` and `trigger_detail` are for an event only."""
 
-    name: str = _NAME
+    name: Annotated[str, name_of(WorkflowStep.name)]
     description: str = Field(default="", max_length=TEXT_MAX)
     step_type: StepType = StepType.TASK
     flow_role: FlowRole = FlowRole.AUTOMATIC
@@ -184,7 +183,7 @@ class StepUpdate(BaseModel):
     `bpmn_x` and `bpmn_y` are given together, or both null to leave the position to the layout."""
 
     row_version: int
-    name: str | None = _OPTIONAL_NAME
+    name: Annotated[str, name_of(WorkflowStep.name)] | None = None
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     step_type: StepType | None = None
     flow_role: FlowRole | None = None
@@ -793,7 +792,7 @@ class CopyRequest(BaseModel):
 
     source_workflow_id: uuid.UUID
     #: The copy's title; omitted, it is the source's title with " (copy)".
-    title: str | None = _OPTIONAL_NAME
+    title: Annotated[str, name_of(Workflow.title)] | None = None
     #: Which content of the source to copy: the approved version (the default) or the draft revision.
     source: PublishSource | None = None
     #: Whether the copy also replaces the source (a *Supersedes* link, so approving the copy archives the source).
@@ -811,7 +810,7 @@ class BpmnImportRequest(BaseModel):
 
     xml: str = Field(min_length=1, max_length=MAX_BPMN_BYTES)
     #: The new workflow's title; omitted, the file's own name for the process is used.
-    title: str | None = _OPTIONAL_NAME
+    title: Annotated[str, name_of(Workflow.title)] | None = None
 
 
 class DroppedOut(BaseModel):

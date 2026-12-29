@@ -205,7 +205,7 @@ flowchart LR
 
 ## Actions and ordering
 
-The `actions` toolset has tools to list action types and actions, create, edit, complete, withdraw and reinstate an action, and link, unlink or create-and-link it to a requirement. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
+The `actions` toolset has tools to list action types and actions, create, edit, complete, withdraw and reinstate an action, and link, unlink or create-and-link it to a requirement. Action types are added, renamed, reordered and deleted through the [vocabulary tools](#parts-settings-vocabularies-and-reports), with the right to manage the project. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
 
 
 ## Write mode

@@ -28931,7 +28931,7 @@ Three runs of one model show that the guidance works, not that it always will. I
 - `create_record_part` refused the `part_id` that links an existing action to a requirement.
 - Calls often left out `project_id`. The server instructions ask for it on every call; a call without it is still refused with a message that says so.
 
-**Open, not built.** Action types can be listed through MCP but not created, renamed or removed. This predates Phase 20.
+**Left open.** Action types can be listed through MCP but not created, renamed or removed; this predates Phase 20. Closed by Phase 21ar, below.
 
 **Size.** 277 tools, about 69,000 tokens (`docs/mcp-server.md`).
 
@@ -28946,3 +28946,59 @@ Three runs of one model show that the guidance works, not that it always will. I
 | Not run | The complete Storybook and Playwright suites (Phase 24) |
 
 **Defect found by the run and corrected.** A request for a record's link types whose organisation was deleted meanwhile answered 200 with an empty list, not 404. It failed on every run. Since Phase 21y the read commits only when it creates a link type, and that commit was what made the request read its deleted project again. `ensure_org_seeds` expires what the request holds when it finds the organisation gone or without a single link type (a deleted organisation's modules read as disabled, so nothing is wanted for it); an ordinary read is unchanged. Guard: `test_a_project_deleted_meanwhile_is_not_found`.
+
+## Platform review, December 2026 (second review): Phase 21ar, action types through MCP (2026-12-29)
+
+- **User.** The gap found in Phase 21ap is a review finding and is corrected in this plan.
+- **Agent.** The vocabulary `core.action_types` declares create, rename, move and delete over the routes that serve the screens, so the right to manage the project, the refusals and the audit events are those of the routes. The list stays at 277 tools, because the generic vocabulary tools serve them.
+- **Agent.** The description of the create says that the first type of a project that inherits its parent's list replaces that list there. The rule itself is unchanged (hierarchical projects), but an AI that adds one type would otherwise remove the others from the project's choices unnoticed.
+- **Corrected with it.** The routes stored a blank name and answered a name of more than 100 characters with a server error. Both are refused with 422.
+- **Agent.** The same defect was confirmed for most other names and in the project bundle import. It is recorded as Phase 21as and not built, because it changes well over 50 fields across the product and needs the User's agreement.
+
+**Verified with a fresh AI session** (Claude Sonnet 5, no repository context, throwaway database, token revoked and then refused with 401):
+
+| Tool | Task | Result |
+| --- | --- | --- |
+| `create_vocabulary_entry` | Add "Bench test" as a kind of action | Pass |
+| `update_vocabulary_entry` (`move`, `rename`) | Put it first; call it "Bench trial" | Pass |
+| `delete_vocabulary_entry` | Remove it; its action becomes a Review | Pass: the action was reassigned |
+| `create_vocabulary_entry` in a child project | Add a type to those offered today | Pass: the inherited types were added first, then the new one |
+
+**Security review.** Identify: four write tools over existing routes. Verify: each route requires the right to manage the project and records an audit event; an inherited type answers 404 in the child. Remediate: none needed.
+
+## Platform review, December 2026 (second review): Phase 21as, names that are blank or too long (2026-12-29)
+
+A name or title that is blank or longer than its column is refused with 422 and a sentence that names the field, on every path that stores one from a request. A bundle import corrects it and says so.
+
+**Decided by: User**
+
+- A bundle that holds a blank name is imported with the placeholder "Untitled" and a warning.
+- A bundle that holds a name that is too long is imported with the name shortened and a warning. (The Agent had recommended refusing the bundle.)
+- A record already stored with a blank name stays readable and needs a name at its next edit. There is no migration.
+- The scope is names and titles. Any other text column that receives too long a value answers 422 with a general message.
+
+**Decided by: Agent**
+
+- **One rule, bounded by the column.** `name_of(Model.column)` (`schemas/names.py`) trims, refuses a blank and reads the maximum from the model, so a schema cannot accept what its table refuses. `tests/test_name_fields.py` reads the request bodies of every route and fails for a name with no rule. A field checked by its own service, or whose record may have no name, is listed there with the reason.
+- **Imports are corrected at the flush** (`services/import_names.py`), not in each importer, so a module's hook cannot miss the rule. Where a name must be unique, the changed one gets a number, because two blank names in one list would otherwise fail the import. References inside the bundle that use the original name still resolve.
+- **Spaces around a name that is not blank are kept on import**, because other entries of the bundle refer to the record by that exact name.
+- **Parts of a workflow keep their own placeholders** ("Step", for example), with a warning.
+- **`message` is added beside `detail`** in a 422 answer. `detail` keeps FastAPI's list, so an existing client is unaffected. The browser, the MCP server and the row errors of a CSV import show the same sentences.
+- **The safety net covers `StringDataRightTruncation` only.** Any other `DataError` stays a server error, because it is a defect and not a value the person can shorten.
+
+**Security review.** Identify: a refused value may be a secret or personal, and the database driver quotes it in its error. Verify: neither the answer nor the log holds the value (tested), the redaction of secret fields in `detail` is unchanged, and an import warning quotes at most 60 characters of a name to the person who supplied the bundle. The rule that a blank organisation name must be refused, which protects the "type the name to confirm" step of a deletion, still holds. Remediate: none needed. No permission, audit event or SOC 2 policy changes.
+
+**MCP.** No tool is added and no tool's parameters change. Called through a live MCP server, `create_vocabulary_entry` answers a blank name with "Name must not be blank.", an overlong one with "Name can have at most 100 characters.", and stores a name with spaces around it trimmed.
+
+**Checks run**
+
+| Check | Result |
+| --- | --- |
+| Backend suite | 13,117 passed, 23 skipped, 5 failed. The five were corrected and pass; the corrections change tests and the demonstration fixture only, so the complete suite was not run again |
+| MCP server suite, against a temporary backend | 239 passed, 5 skipped |
+| Playwright | The new `name-refusals.spec.ts`: passed twice in a row |
+| Both seed scripts, on an empty database | Completed |
+| Type checks, lint, documentation links, comment style | No findings |
+| Not run | The complete Storybook and Playwright suites (Phase 24) |
+
+**Failures corrected.** Two tests expected the earlier wording or the earlier skipping of a long name. Two failed because the demonstration fixture had not been regenerated after a SOC 2 known gap was reworded. The pre-commit hook test had no stub for the list page check; it now also reports the hook's own message when the hook refuses.

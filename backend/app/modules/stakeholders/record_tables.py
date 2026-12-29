@@ -137,6 +137,7 @@ from app.services.record_tables_core import (
     text_parser,
     uuid_filter,
 )
+from app.services.validation_messages import sentence
 
 MODULE_KEY = "stakeholders"
 LIST_FILTERS = frozenset({"search"})
@@ -157,9 +158,7 @@ def payload_of(model: type[_Payload], values: Mapping[str, Any]) -> _Payload:
     try:
         return model(**values)
     except ValidationError as exc:
-        first = exc.errors()[0]
-        field = ".".join(str(part) for part in first["loc"]) or "value"
-        raise RecordCellError(f"{field}: {first['msg']}") from None
+        raise RecordCellError(sentence(dict(exc.errors()[0]))) from None
 
 
 def _allowed(check: Callable[..., None], *args: Any, **kwargs: Any) -> bool:

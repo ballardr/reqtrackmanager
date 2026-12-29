@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -52,7 +53,7 @@ from app.modules.registry import (
     get_not_copyable_types,
     get_record_copiers,
 )
-from app.services import pubsub
+from app.services import pubsub, validation_messages
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver
 from app.services.placements import (
@@ -244,7 +245,9 @@ def _finish(
 
 
 def _refusal(exc: Exception) -> HTTPException:
-    """A database refusal as the response the person reads; values are never quoted."""
+    """A refusal by the database or by the create payload as the response the person reads; values are never quoted."""
+    if isinstance(exc, ValidationError):
+        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, validation_messages.summary([dict(e) for e in exc.errors()]))
     if isinstance(exc, DataError):
         return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A value is too long to copy; give the copy a shorter title.")
     return HTTPException(status.HTTP_409_CONFLICT, "The copy conflicts with an existing record.")
@@ -343,7 +346,7 @@ def copy_record(
         if commit:
             db.rollback()
         raise
-    except (DataError, IntegrityError) as exc:
+    except (DataError, IntegrityError, ValidationError) as exc:
         if commit:
             db.rollback()
         raise _refusal(exc) from None
@@ -386,6 +389,6 @@ def copy_org_record(
     except HTTPException:
         db.rollback()
         raise
-    except (DataError, IntegrityError) as exc:
+    except (DataError, IntegrityError, ValidationError) as exc:
         db.rollback()
         raise _refusal(exc) from None

@@ -117,6 +117,7 @@ from app.services.record_tables_core import (
     person_parser,
     text_parser,
 )
+from app.services.validation_messages import sentence
 
 ELEMENT_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "roots_only", "folder", "subfolders"})
 CONNECTION_FILTERS = frozenset({"include_archived", "status", "type", "open_only", "search", "folder", "subfolders"})
@@ -137,8 +138,7 @@ def _payload(model: type[BaseModel], values: Mapping[str, Any]) -> Any:
     try:
         return model(**values)
     except ValidationError as exc:
-        first = exc.errors()[0]
-        raise RecordCellError(f"{'.'.join(str(p) for p in first['loc']) or 'value'}: {first['msg']}") from None
+        raise RecordCellError(sentence(dict(exc.errors()[0]))) from None
 
 
 def _rule(call: Callable[[], Any]) -> Any:

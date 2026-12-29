@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -25,6 +26,7 @@ from app.models.organization import Organization, UserOrgRole
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import get_org_creation_choices, run_on_org_created_hooks
+from app.schemas.names import name_of
 from app.schemas.org import (
     MergeConflictOut,
     OrganizationCreate,
@@ -117,7 +119,7 @@ def create_organization(
 
 @router.post("/import", response_model=OrgImportResult, status_code=status.HTTP_201_CREATED)
 def import_organization(
-    name: str | None = Form(None), file: UploadFile = File(...), skip_files: bool = Form(False),
+    name: Annotated[Annotated[str, name_of(Organization.name)] | None, Form()] = None, file: UploadFile = File(...), skip_files: bool = Form(False),
     current_user: User = Depends(require_server_role(ServerRole.SUBSCRIPTION_MANAGER)),
     db: Session = Depends(get_db),
 ):

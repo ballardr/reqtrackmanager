@@ -12,7 +12,7 @@ and cross-artefact links.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
@@ -31,6 +31,7 @@ from app.modules.context_strategy.enums import (
     StrategyStatus,
     StrategyTimeHorizon,
 )
+from app.modules.context_strategy.models import GuidingPrincipleVersion, PainPoint, PainPointTypeDefinition, ProjectPainPointType, StrategyVersion
 from app.modules.context_strategy.service import (
     GuidingPrincipleLinkKind,
     OpenQuestionLinkKind,
@@ -39,6 +40,7 @@ from app.modules.context_strategy.service import (
 )
 from app.modules.context_strategy.strategy_types import clean_prefix
 from app.schemas.file import FileAssetOut
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 from app.schemas.type_vocabulary import (
@@ -61,7 +63,7 @@ class StrategyCreate(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    title: str
+    title: Annotated[str, name_of(StrategyVersion.title)]
     strategy_type_id: UUID | None = None
     objective: str = ""
     current_state: str = ""
@@ -88,7 +90,7 @@ class StrategyUpdate(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
-    title: str
+    title: Annotated[str, name_of(StrategyVersion.title)]
     strategy_type_id: UUID | None = None
     objective: str | None = None
     current_state: str = ""
@@ -274,7 +276,7 @@ PAIN_POINT_TYPE_DEFINITION_MAX = 2000
 
 
 class PainPointTypeCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(PainPointTypeDefinition.name)]
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
 
@@ -294,7 +296,7 @@ class PainPointTypeOut(BaseModel):
 class PainPointTypeUpdate(BaseModel):
     """`definition` of `""` clears it; `None` leaves it unchanged."""
 
-    name: str | None = None
+    name: Annotated[str, name_of(PainPointTypeDefinition.name)] | None = None
     is_active: bool | None = None
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
@@ -321,7 +323,7 @@ class EffectivePainPointTypeOut(BaseModel):
 class ProjectPainPointTypeCreate(BaseModel):
     """Payload for creating a fully project-local Pain Point type (§6.2)."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectPainPointType.name_override)]
     display_order: int | None = None
     definition: str | None = Field(default=None, max_length=PAIN_POINT_TYPE_DEFINITION_MAX)
 
@@ -332,7 +334,7 @@ class ProjectPainPointTypeOverrideUpdate(BaseModel):
     row the first time, if none exists yet) or a project-local type's own
     fields. Only non-`None` fields are changed."""
 
-    name: str | None = None
+    name: Annotated[str, name_of(ProjectPainPointType.name_override)] | None = None
     display_order: int | None = None
     is_enabled: bool | None = None
     definition: str | None = Field(
@@ -372,7 +374,7 @@ class PainPointCreate(BaseModel):
     schema's own docstring for what it may resolve to)."""
 
     pain_point_type_id: UUID
-    title: str
+    title: Annotated[str, name_of(PainPoint.title)]
     description: str = ""
     source: str = ""
     impact: str = ""
@@ -396,7 +398,7 @@ class PainPointUpdate(BaseModel):
     own docstring."""
 
     pain_point_type_id: UUID
-    title: str
+    title: Annotated[str, name_of(PainPoint.title)]
     description: str = ""
     source: str = ""
     impact: str = ""
@@ -563,7 +565,7 @@ class PainPointScoresOut(PainPointScoringSummaryOut):
 
 
 class GuidingPrincipleCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(GuidingPrincipleVersion.name)]
     principle_statement: str
     rationale: str = ""
     priority: GuidingPrinciplePriority = GuidingPrinciplePriority.MEDIUM
@@ -576,7 +578,7 @@ class GuidingPrincipleUpdate(BaseModel):
     `PROPOSED` — see `service.GUIDING_PRINCIPLE_LOCKED_STATUSES`), exact
     mirror of `StrategyUpdate`."""
 
-    name: str
+    name: Annotated[str, name_of(GuidingPrincipleVersion.name)]
     principle_statement: str
     rationale: str = ""
     priority: GuidingPrinciplePriority

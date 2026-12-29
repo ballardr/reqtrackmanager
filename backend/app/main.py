@@ -22,8 +22,8 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from psycopg2.errors import DeadlockDetected
-from sqlalchemy.exc import OperationalError
+from psycopg2.errors import DeadlockDetected, StringDataRightTruncation
+from sqlalchemy.exc import DataError, OperationalError
 from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from app import profiling
@@ -103,7 +103,7 @@ from app.routers import (
     withdrawal,
     ws,
 )
-from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
+from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys, validation_messages
 from app.services.bootstrap import run_bootstrap
 from app.services.client_date import reset_client_date, set_client_date
 from app.services.disk_monitor import run_disk_monitor_loop
@@ -278,6 +278,8 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
     Pydantic's `errors()` includes the raw `input`, so a failed `new_password` constraint would echo the
     attempted password in the response; Pydantic does not redact plain `str` fields, so this is handled
     here. Also stringifies a non-finite float `input`, which would otherwise crash JSON encoding.
+
+    `message` gives the errors as sentences (`services.validation_messages`) beside FastAPI's `detail` list.
     """
     errors = []
     for error in exc.errors():
@@ -289,7 +291,10 @@ async def redact_sensitive_validation_errors(request: Request, exc: RequestValid
             # `inf`/`nan` cannot be JSON-encoded; echoing one would turn a rejected value into a 500.
             error["input"] = str(error["input"])
         errors.append(error)
-    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": jsonable_encoder(errors)})
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": jsonable_encoder(errors), "message": validation_messages.summary(errors)},
+    )
 
 
 @app.exception_handler(ObjectDeletedError)
@@ -343,6 +348,28 @@ async def transaction_lost_a_deadlock(request: Request, exc: OperationalError) -
     logger.warning("Deadlock: %s %s: the request's transaction was rolled back", request.method, request.scope["route"].path)
     detail = "The change conflicted with another change made at the same time and was not saved. Try again."
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": detail})
+
+
+@app.exception_handler(DataError)
+async def value_longer_than_its_column(request: Request, exc: DataError) -> JSONResponse:
+    """Answers a request with a text longer than its database column, for a field whose schema sets no limit.
+
+    Args:
+        request: The refused request.
+        exc: The failed statement.
+
+    Returns:
+        A 422 response; nothing of the request is stored. Neither the response nor the log holds the value, which the
+        database's own message and the statement quote.
+
+    Raises:
+        DataError: Every other data fault, unchanged, which answers 500.
+    """
+    if not isinstance(exc.orig, StringDataRightTruncation):
+        raise exc
+    logger.warning("Value too long for its column: %s %s", request.method, request.scope["route"].path)
+    detail = "A value is longer than its field allows. Shorten it and try again."
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
 
 
 @app.exception_handler(InvalidTokenError)

@@ -8,34 +8,31 @@ C-U-05, C-U-08).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.code_rules import ABSOLUTE_MAX_CODE_LENGTH
+from app.models.custom_role import CustomRoleDefinition
 from app.models.enums import ExternalUserPolicy, OrgRole, ProjectRole
+from app.models.organization import Organization, OrgGroup
+from app.models.user import User
+from app.schemas.names import name_of
 from app.services.branding import FOOTER_POSITIONS
 from app.services.report_colours import palette_problems
 
 
 class OrganizationCreate(BaseModel):
-    name: str = Field(min_length=1)
+    """Payload to create an organisation. A blank name is refused for a security reason besides the usual one: it would
+    reduce `DELETE /orgs/{id}`'s "type the exact name to confirm" gate (`OrganizationDeleteConfirm`) to comparing two
+    empty strings, removing the guard against a stray click."""
+
+    name: Annotated[str, name_of(Organization.name)]
     # `None` means the caller did not specify and resolves to every module's `default_selected` org-creation
     # choice (`app.modules.registry.run_on_org_created_hooks`); an explicit list (including `[]`) is used
     # as given. See `GET /orgs/creation-choices` for the options.
     module_choice_keys: list[str] | None = None
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str) -> str:
-        """Rejects a whitespace-only name (`min_length` alone blocks only an empty string). A blank name would
-        reduce `DELETE /orgs/{id}`'s "type the exact name to confirm" gate (`OrganizationDeleteConfirm`) to
-        comparing two empty strings, removing the guard against a stray click."""
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("Organisation name cannot be blank.")
-        return stripped
 
 
 class OrgCreationChoiceOut(BaseModel):
@@ -52,20 +49,9 @@ class OrgCreationChoiceOut(BaseModel):
 
 class OrganizationRename(BaseModel):
     """Renames an organisation (`PUT /orgs/{id}/name`) — the org's display
-    name is otherwise only ever set once, at creation (`OrganizationCreate`)."""
+    name is otherwise only ever set once, at creation (`OrganizationCreate`), which gives the reason a blank one is refused."""
 
-    name: str = Field(min_length=1)
-
-    @field_validator("name")
-    @classmethod
-    def _name_not_blank(cls, value: str) -> str:
-        """Same non-blank guard as `OrganizationCreate.name` — see that
-        validator's docstring for why a blank name specifically breaks the
-        `DELETE /orgs/{id}` confirmation gate."""
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("Organisation name cannot be blank.")
-        return stripped
+    name: Annotated[str, name_of(Organization.name)]
 
 
 class OrganizationDeleteConfirm(BaseModel):
@@ -834,7 +820,7 @@ class CustomRoleDefinitionCreate(BaseModel):
     both checked server-side, not just implied by this schema's typing.
     """
 
-    name: str = Field(min_length=1, max_length=100)
+    name: Annotated[str, name_of(CustomRoleDefinition.name)]
     description: str = ""
     scope: str
     permissions: list[str] = []
@@ -851,7 +837,7 @@ class CustomRoleDefinitionUpdate(BaseModel):
     server-side `scope`/`permissions` validation as `CustomRoleDefinitionCreate`.
     """
 
-    name: str | None = Field(default=None, min_length=1, max_length=100)
+    name: Annotated[str, name_of(CustomRoleDefinition.name)] | None = None
     description: str | None = None
     scope: str | None = None
     permissions: list[str] | None = None
@@ -893,7 +879,7 @@ class OrgUserCreate(BaseModel):
     """Creates a brand-new user directly within an organisation."""
 
     email: EmailStr
-    display_name: str
+    display_name: Annotated[str, name_of(User.display_name)]
     password: str
     role: OrgRole = OrgRole.MEMBER
 
@@ -1095,7 +1081,7 @@ class OrgRoleAssign(BaseModel):
 
 
 class OrgGroupCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(OrgGroup.name)]
     idp_synced_group_name: str | None = None
     # Meaningful only alongside `idp_synced_group_name` (see `OrgGroup.granted_org_role`). Validated together
     # at the router layer: a create payload may set `idp_synced_group_name` without `granted_org_role` (sync

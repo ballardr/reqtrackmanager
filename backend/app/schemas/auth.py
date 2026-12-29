@@ -8,13 +8,15 @@ and self-service profile fields (C-U-16, C-U-18).
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models.enums import OrgRole, ProjectRole
 from app.models.notification import DigestMode
+from app.models.user import User
+from app.schemas.names import name_of
 from app.security import MIN_PASSWORD_LENGTH
 from app.services.password_policy import validate_new_password
 
@@ -38,7 +40,7 @@ class SignupRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=MIN_PASSWORD_LENGTH)
-    display_name: str = Field(min_length=1, max_length=255)
+    display_name: Annotated[str, name_of(User.display_name)]
     given_name: str | None = Field(default=None, max_length=255)
     family_name: str | None = Field(default=None, max_length=255)
     invite_token: str | None = None
@@ -183,7 +185,7 @@ class UserPreferencesUpdate(BaseModel):
 
     landing_preference: str | None = Field(default=None, description="'auto', 'overview', or a project id")
     theme_preference: str | None = Field(default=None, pattern="^(light|dark|system)$")
-    display_name: str | None = Field(default=None, max_length=255)
+    display_name: Annotated[str, name_of(User.display_name)] | None = None
     given_name: str | None = Field(default=None, max_length=255)
     family_name: str | None = Field(default=None, max_length=255)
     pronouns: str | None = Field(default=None, max_length=50)

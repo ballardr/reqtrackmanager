@@ -9,12 +9,14 @@ contract described in `services.definitions`' module docstring with
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.models.enums import LinkFlow, LinkNestingScope
+from app.models.requirement_link_type import RequirementLinkTypeDefinition
+from app.schemas.names import name_of
 
 
 class LinkTypeCreate(BaseModel):
@@ -22,8 +24,8 @@ class LinkTypeCreate(BaseModel):
     names are required up front — a link type with only one name defined
     would render blank/wrong when read from the other direction."""
 
-    forward_name: str
-    reverse_name: str
+    forward_name: Annotated[str, name_of(RequirementLinkTypeDefinition.forward_name)]
+    reverse_name: Annotated[str, name_of(RequirementLinkTypeDefinition.reverse_name)]
     flow: LinkFlow = LinkFlow.NONE
     allowed_source_types: list[str] | None = None
     allowed_target_types: list[str] | None = None
@@ -39,8 +41,8 @@ class LinkTypeUpdate(BaseModel):
     restriction; present, they replace it (`null` or empty = any artefact type).
     `nesting_scope` left out keeps the current value."""
 
-    forward_name: str
-    reverse_name: str
+    forward_name: Annotated[str, name_of(RequirementLinkTypeDefinition.forward_name)]
+    reverse_name: Annotated[str, name_of(RequirementLinkTypeDefinition.reverse_name)]
     flow: LinkFlow | None = None
     allowed_source_types: list[str] | None = None
     allowed_target_types: list[str] | None = None

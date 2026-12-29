@@ -8,7 +8,7 @@ project), including a profile's lifecycle policy and the approval, review and ba
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -25,9 +25,10 @@ from app.modules.traceability.enums import (
 from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
     PROFILE_DESCRIPTION_MAX_LENGTH,
-    PROFILE_NAME_MAX_LENGTH,
     REQUIRED_GROUP_NAME_MAX_LENGTH,
+    GovernanceProfile,
 )
+from app.schemas.names import name_of
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.stale_policy import StaleReasonOut, StaleRowOut, StaleTypeOut
 
@@ -61,7 +62,7 @@ class ProfileCreate(BaseModel):
         targets: The reached projects of a `selected_projects` profile.
     """
 
-    name: str = Field(min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
+    name: Annotated[str, name_of(GovernanceProfile.name)]
     description: str = Field(default="", max_length=PROFILE_DESCRIPTION_MAX_LENGTH)
     mode: ProfileMode
     target_kind: ProfileTargetKind = ProfileTargetKind.ALL_PROJECTS
@@ -71,7 +72,7 @@ class ProfileCreate(BaseModel):
 class ProfileUpdate(BaseModel):
     """Changes a profile's name, description or mode; a field left out is unchanged."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=PROFILE_NAME_MAX_LENGTH)
+    name: Annotated[str, name_of(GovernanceProfile.name)] | None = None
     description: str | None = Field(default=None, max_length=PROFILE_DESCRIPTION_MAX_LENGTH)
     mode: ProfileMode | None = None
 

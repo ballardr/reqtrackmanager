@@ -63,6 +63,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin
+from app.models.column_info import OPTIONAL_NAME
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.workflow_capture.constants import NAME_MAX
 
@@ -418,7 +419,7 @@ class WorkflowFlow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="CASCADE"), index=True
     )
     flow_kind: Mapped[str] = mapped_column(String(16), default="sequence", server_default="sequence")
-    label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="")
+    label: Mapped[str] = mapped_column(String(NAME_MAX), default="", server_default="", info=OPTIONAL_NAME)
 
 
 class WorkflowFile(UUIDPKMixin, Base):

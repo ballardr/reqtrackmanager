@@ -9,7 +9,7 @@ C-U-03, C-U-11).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -21,7 +21,8 @@ from app.models.enums import (
     StagePhaseKind,
     StageReviewResponseChoice,
 )
-from app.models.project import MAX_REPORT_NAME_LENGTH
+from app.models.project import MAX_REPORT_NAME_LENGTH, Project, ProjectGroup, ProjectStage
+from app.schemas.names import name_of
 
 # The module-role grant-marker shape is defined in `schemas.org` (see `ModuleRoleGrantOut`) and imported
 # here, as `orgs.py` imports `MoveDirection` from this module.
@@ -110,7 +111,7 @@ class ProjectCreationModulesOut(BaseModel):
 
 class ProjectCreate(BaseModel):
     organization_id: UUID
-    name: str
+    name: Annotated[str, name_of(Project.name)]
     summary: str = ""
     #: Short display name for reports (`{{project_report_name}}`); blank means "use the project name".
     report_name: str | None = None
@@ -248,7 +249,7 @@ class ProjectUpdate(BaseModel):
     resulting `role_inheritance_mode` is not `MIRROR_ROLE`, so a client never needs to clear it explicitly.
     """
 
-    name: str | None = None
+    name: Annotated[str, name_of(Project.name)] | None = None
     # Changing the code is allowed only under manual assignment; references pasted elsewhere stop matching
     # once the code changes (`services.codes.change_project_code`).
     code: str | None = None
@@ -452,12 +453,12 @@ class ModuleFilterOptionOut(BaseModel):
 
 
 class ProjectStageCreate(BaseModel):
-    name: str
+    name: Annotated[str, name_of(ProjectStage.name)]
     workflow_id: UUID | None = None  # default: the project's default workflow
 
 
 class ProjectStageUpdate(BaseModel):
-    name: str | None = None  # absent keeps the name
+    name: Annotated[str, name_of(ProjectStage.name)] | None = None  # absent keeps the name
     workflow_id: UUID | None = None  # moves the stage to the start of another workflow while it is still open
     #: Sent (even as null) to set or clear the owner reminded about the stage's phase schedule; absent leaves it unchanged.
     owner: PrincipalRef | None = None
@@ -626,7 +627,7 @@ class ProjectGroupCreate(BaseModel):
     /{project_id}/groups/{group_id}/roles`, symmetric with how `OrgGroup`
     (org groups) is already created bare."""
 
-    name: str
+    name: Annotated[str, name_of(ProjectGroup.name)]
 
 
 class ProjectGroupMemberAdd(BaseModel):

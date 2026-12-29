@@ -93,6 +93,7 @@ from app.services.external_references import EXTERNAL_SYSTEMS
 from app.services.files import read_file, resolve_bundle_files
 from app.services.group_audit import GroupRef, GroupSource, record, record_manager
 from app.services.group_membership import Member
+from app.services.import_names import fit_name, fitting_names
 from app.services.imported_people import people_section
 from app.services.invites import create_pending_invite
 from app.services.lookups import present
@@ -156,9 +157,9 @@ def _import_custom_roles(db: Session, org: Organization, entries: list[dict[str,
     }
     scopes = {"org", "project", *get_all_registered_entity_scopes()}
     for entry in entries:
-        name = str(entry.get("name", "")).strip()[:100]
+        name = fit_name(str(entry.get("name") or "").strip(), CustomRoleDefinition.name)
         scope = str(entry.get("scope", ""))
-        if not name or scope not in scopes:
+        if scope not in scopes:
             continue
         role = existing.get(name)
         if role is not None and not replace:
@@ -598,7 +599,8 @@ def _import_org_groups(
     chosen_names: set[str] = set()
     db.flush()  # the memberships `_import_members` just added must be visible to the role check below
     for g in data.get("org_groups", []):
-        group = existing_by_name.get(g["name"].strip().lower()) if merge_by_name else None
+        group_name = fit_name(g["name"], OrgGroup.name)
+        group = existing_by_name.get(group_name.strip().lower()) if merge_by_name else None
         existing_member_ids: set[UUID] = set()
         if group is None:
             # `idp_synced_group_name` is unique per org (partial index): on a merge, a name another group
@@ -622,9 +624,9 @@ def _import_org_groups(
                         f"Group '{g['name']}' was imported without its granted role — "
                         f"'{granted_org_role_raw}' isn't a recognised organisation role."
                     )
-            unique_name = org_group_names.unique_name_for(db, org.id, g["name"], chosen_names)
-            if unique_name != g["name"]:
-                warnings.add(f"Group '{g['name']}' was imported as '{unique_name}' because the name is already used by another group.")
+            unique_name = org_group_names.unique_name_for(db, org.id, group_name, chosen_names)
+            if unique_name != group_name:
+                warnings.add(f"Group '{group_name}' was imported as '{unique_name}' because the name is already used by another group.")
             group = OrgGroup(
                 organization_id=org.id, name=unique_name, idp_synced_group_name=idp_synced_group_name,
                 # Meaningless (and, on merge, unenforced) without a synced
@@ -799,6 +801,7 @@ def _import_projects(
             if resolutions[f"project:{ref}"] == "skip":
                 continue
             name = f"{source_name} (imported)"
+        name = fit_name(name, Project.name)
         project = new_project_from_bundle_data(db, org.id, name, None, project_data)
         db.add(project)
         db.flush()
@@ -832,11 +835,23 @@ def import_org_bundle(
     """
     _manifest, data, file_bytes_by_ref, project_data_by_ref = _parse_org_bundle(zip_bytes)
     warnings = BundleImportWarnings()
+    with fitting_names(warnings):
+        org = _create_from_bundle(
+            db, name, data, file_bytes_by_ref, project_data_by_ref, current_user, warnings, skip_files=skip_files,
+        )
+    return org, warnings.messages
+
+
+def _create_from_bundle(
+    db: Session, name: str | None, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes],
+    project_data_by_ref: dict[str, dict[str, Any]], current_user: User, warnings: BundleImportWarnings, *, skip_files: bool,
+) -> Organization:
+    """`import_org_bundle` for a parsed bundle: creates and commits the organisation and everything in it."""
     file_bytes_by_ref = resolve_bundle_files(db, None, file_bytes_by_ref, skip_files=skip_files, warn=warnings.add)
 
     imported_visibility = member_role_visibility.import_organization_values(data)
     org = Organization(
-        name=name if name else data.get("name", "Imported Organisation"),
+        name=name if name else fit_name(data.get("name", "Imported Organisation"), Organization.name),
         accent_color_hex=_hex_or_none(data.get("accent_color_hex")), header_title=data.get("header_title"),
         logo_band_color_hex=_hex_or_none(data.get("logo_band_color_hex")),
         logo_band_text_color_hex=_hex_or_none(data.get("logo_band_text_color_hex")),
@@ -948,7 +963,7 @@ def import_org_bundle(
     configuration_enforcement.reconcile_organization(db, org.id, actor=current_user)
     db.commit()
     db.refresh(org)
-    return org, warnings.messages
+    return org
 
 
 def _import_module_content(
@@ -1080,6 +1095,24 @@ def merge_org_bundle(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Invalid resolution value for: {', '.join(invalid)}.")
 
     warnings = BundleImportWarnings()
+    with fitting_names(warnings):
+        summary = _merge_into(
+            db, target_org, manifest, data, file_bytes_by_ref, project_data_by_ref, conflicts, resolutions, current_user,
+            warnings, skip_files=skip_files,
+        )
+    return warnings.messages, summary
+
+
+def _merge_into(
+    db: Session, target_org: Organization, manifest: dict[str, Any], data: dict[str, Any], file_bytes_by_ref: dict[str, bytes],
+    project_data_by_ref: dict[str, dict[str, Any]], conflicts: list[dict[str, Any]], resolutions: dict[str, str],
+    current_user: User, warnings: BundleImportWarnings, *, skip_files: bool,
+) -> dict[str, int]:
+    """`merge_org_bundle` for a parsed bundle whose conflicts are all resolved: writes, audits and commits the merge.
+
+    Returns:
+        The summary counts.
+    """
     file_bytes_by_ref = resolve_bundle_files(
         db, target_org.id, file_bytes_by_ref, skip_files=skip_files, warn=warnings.add,
     )
@@ -1155,4 +1188,4 @@ def merge_org_bundle(
     configuration_enforcement.reconcile_organization(db, target_org.id, actor=current_user)
     db.commit()
     db.refresh(target_org)
-    return warnings.messages, summary
+    return summary

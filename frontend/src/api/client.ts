@@ -219,8 +219,11 @@ async function rawRequest(path: string, options: RequestInit = {}, timeoutMs?: n
     let body: unknown;
     try {
       body = await response.json();
-      const parsed = body as { detail?: unknown };
-      message = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail ?? body);
+      const parsed = body as { detail?: unknown; message?: unknown };
+      if (typeof parsed.detail === "string") message = parsed.detail;
+      // A refused request body has a list of errors in `detail` and the same errors as sentences in `message`.
+      else if (Array.isArray(parsed.detail) && typeof parsed.message === "string" && parsed.message) message = parsed.message;
+      else message = JSON.stringify(parsed.detail ?? body);
       if (parsed.detail && typeof parsed.detail === "object" && !Array.isArray(parsed.detail)) {
         detail = parsed.detail;
         if (typeof (parsed.detail as { message?: unknown }).message === "string") message = (parsed.detail as { message: string }).message;
