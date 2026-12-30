@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { moveItem } from "../../components/reorderSlots";
+import { chooseMove } from "../../testing/rowDrag";
 import { buildUser, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { RequirementTree } from "./RequirementTree";
 import type { ComplianceActionType, ComplianceRequiredAction, ComplianceRequirement } from "./types";
@@ -66,30 +68,16 @@ function mockRequirementTreeApis(initialRequirements: ComplianceRequirement[], i
     if (path.includes("/required-actions/") && path.endsWith("/move")) {
       const [reqId, actionId] = path.split(`${REQUIREMENTS_BASE}/`)[1].split("/required-actions/");
       const id = actionId.replace("/move", "");
-      const direction = (body as { direction: "up" | "down" }).direction;
-      const list = (actionsByReq[reqId] ?? []).sort((a, b) => a.sort_order - b.sort_order);
-      const idx = list.findIndex((a) => a.id === id);
-      const swapWith = direction === "up" ? idx - 1 : idx + 1;
-      if (swapWith >= 0 && swapWith < list.length) {
-        const tmp = list[idx].sort_order;
-        list[idx].sort_order = list[swapWith].sort_order;
-        list[swapWith].sort_order = tmp;
-      }
-      actionsByReq[reqId] = list;
+      const list = [...(actionsByReq[reqId] ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+      actionsByReq[reqId] = moveItem(list, list.findIndex((a) => a.id === id), (body as { position: number }).position - 1)
+        .map((a, order) => ({ ...a, sort_order: order }));
       return list.find((a) => a.id === id);
     }
     if (path.endsWith("/move")) {
       const reqId = path.split(`${REQUIREMENTS_BASE}/`)[1].replace("/move", "");
-      const direction = (body as { direction: "up" | "down" }).direction;
       const item = requirements.find((r) => r.id === reqId)!;
       const siblings = siblingsOf(item.parent_requirement_id);
-      const idx = siblings.findIndex((r) => r.id === reqId);
-      const swapWith = direction === "up" ? idx - 1 : idx + 1;
-      if (swapWith >= 0 && swapWith < siblings.length) {
-        const tmp = siblings[idx].sort_order;
-        siblings[idx].sort_order = siblings[swapWith].sort_order;
-        siblings[swapWith].sort_order = tmp;
-      }
+      moveItem(siblings, siblings.indexOf(item), (body as { position: number }).position - 1).forEach((r, order) => { r.sort_order = order; });
       return item;
     }
     if (path.includes("/required-actions")) {
@@ -245,8 +233,8 @@ export const ReorderMovesRequirementDown: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Access control")).toBeInTheDocument());
 
-    await userEvent.click(canvas.getByRole("button", { name: "Move Access control down" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${REQUIREMENTS_BASE}/req-1/move`, { direction: "down" }));
+    await chooseMove(canvasElement, "Access control", "Move down");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${REQUIREMENTS_BASE}/req-1/move`, { position: 2 }));
 
     // Top-level requirements render as `<li>` siblings of one `<ul>` — check
     // DOM order directly rather than relying on an ARIA list role, which
@@ -319,10 +307,10 @@ export const RequiredActionAddEditMoveAndDelete: Story = {
     await expect(await canvas.findByText("Sign-off by CISO")).toBeInTheDocument();
 
     // Move it up ahead of "Annual review".
-    await userEvent.click(canvas.getByRole("button", { name: "Move required action Sign-off by CISO up" }));
+    await chooseMove(canvasElement, "Sign-off by CISO", "Move up");
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `${REQUIREMENTS_BASE}/req-1/required-actions/act-2/move`,
-      { direction: "up" }
+      { position: 1 }
     ));
 
     // Edit "Annual review".

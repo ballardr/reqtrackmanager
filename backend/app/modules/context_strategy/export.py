@@ -383,7 +383,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     Its records carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id)
-        .order_by(PainPointTypeDefinition.sort_order)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all()
     out: dict[str, Any] = {
         "pain_point_types": [

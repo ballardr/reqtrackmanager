@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GitPullRequest, MessageSquare, Plus, TriangleAlert } from "lucide-react";
+import { GitPullRequest, MessageSquare, Plus, TriangleAlert } from "lucide-react";
 import { MarkdownSummary } from "../components/MarkdownSummary";
 import { RequirementListCode } from "../components/RequirementListCode";
 import { Tooltip } from "../components/Tooltip";
@@ -63,6 +63,8 @@ import { addSortParams, TIME_SORT_KEYS, useListSort } from "../hooks/useListSort
 import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
 import { addSharedListFilters } from "../utils/listFilterParams";
 import { InlineSelect } from "../components/LabeledSelect";
+import { flatRows, movableRows, placeOf } from "../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../components/RowReorder";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
 import { LEGACY_STATUS_PARAMS } from "../utils/legacyStatus";
 
@@ -289,12 +291,32 @@ export function RequirementsPage() {
     })();
   }, [projectId, user]);
 
-  async function move(id: string, direction: "up" | "down") {
+  // The requirements are put in order among those of their component and category, by a person who may edit them. The
+  // handles are unavailable where the rows drawn are not that order, or the order is not open to change.
+  const canEdit = canManageProject || myRoles.includes("stakeholder");
+  const orderRows = flatRows((requirements ?? []).map((r) => r.id));
+  const byId = new Map((requirements ?? []).map((r) => [r.id, r]));
+  const orderGroup = (id: string) => {
+    const r = byId.get(id);
+    return r && !r.from_project_id ? `${r.component_id} ${r.category_id}` : null;
+  };
+  const hasGrips = canEdit && movableRows(orderRows, { nest: false, groupOf: orderGroup }).size > 0;
+  const narrowed = filterParams().size > 0;
+  const moveBlockedReason = headerSort
+    ? strings.requirements.moveNeedsOrder
+    : narrowed
+      ? strings.reorder.clearFilters
+      : stages.find((s) => s.is_current)?.phase_kind !== "open" ? strings.requirements.moveNeedsOpenStage : undefined;
+
+  async function move(moved: RowMove) {
+    const name = byId.get(moved.id)?.name ?? "";
+    const position = placeOf(orderRows, moved, orderGroup);
     try {
-      await api.post(`/api/v1/projects/${projectId}/requirements/${id}/move`, { direction });
+      await api.post(`/api/v1/projects/${projectId}/requirements/${moved.id}/move`, { position });
+      showToast(strings.reorder.moved(name, position));
       reload();
     } catch (err) {
-      showToast(toErrorMessage(err, strings.common.error), "error");
+      showToast(toErrorMessage(err, strings.reorder.failed(name)), "error");
     }
   }
 
@@ -410,6 +432,7 @@ export function RequirementsPage() {
 
   /** Every column the list can draw; the person chooses the optional ones (`useOptionalColumns`). */
   const columns: DirectoryColumn<Requirement>[] = [
+    ...(hasGrips ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (r: Requirement) => <ReorderGrip id={r.id} /> }] : []),
     {
       key: "unique_code", label: "ID", sortable: true,
       render: (r) => <span className="text-muted"><RequirementListCode requirement={r} componentIds={tagFilter.components} categoryIds={tagFilter.categories} /></span>,
@@ -453,19 +476,6 @@ export function RequirementsPage() {
           render: (r: Requirement) => <ReferencesCell references={referenced[r.id]} />,
         } as DirectoryColumn<Requirement>]
       : []),
-    {
-      key: "order", label: <span className="sr-only">{strings.requirements.sortComponentOrder}</span>,
-      render: (r) => !r.from_project_id && (
-        <div className="row" style={{ gap: "var(--space-1)" }}>
-          <button className="btn" onClick={() => move(r.id, "up")} title={strings.common.up} aria-label={strings.common.up}>
-            <ArrowUp />
-          </button>
-          <button className="btn" onClick={() => move(r.id, "down")} title={strings.common.down} aria-label={strings.common.down}>
-            <ArrowDown />
-          </button>
-        </div>
-      ),
-    },
   ];
   const shown = useOptionalColumns("requirements", columns, { empty: usePageListEmpty(requirements), records: { projectId, artefactType: "requirement", rows: requirements, rowId: (r) => r.id } });
 
@@ -652,6 +662,11 @@ export function RequirementsPage() {
 
             {!requirements && <Spinner />}
             {requirements && requirements.length === 0 && <p className="text-muted">{strings.requirements.empty}</p>}
+            <RowReorder
+              rows={orderRows} nest={false} groupOf={orderGroup} menuOnly={viewMode === "tiles"} enabled={!moveBlockedReason}
+              disabledReason={moveBlockedReason} noun={strings.reorder.row} labelOf={(id) => byId.get(id)?.name ?? ""}
+              onMove={(moved) => void move(moved)}
+            >
             {requirements && requirements.length > 0 && viewMode === "tiles" && (
               <TileGrid>
                 {requirements.map((r) => (
@@ -665,16 +680,7 @@ export function RequirementsPage() {
                         <span className="text-muted" style={{ fontSize: "0.8rem" }}>
                           <RequirementListCode requirement={r} componentIds={tagFilter.components} categoryIds={tagFilter.categories} />
                         </span>
-                        {!r.from_project_id && (
-                          <div className="row" style={{ gap: "var(--space-1)" }}>
-                            <button className="btn" onClick={() => move(r.id, "up")} title={strings.common.up} aria-label={strings.common.up}>
-                              <ArrowUp />
-                            </button>
-                            <button className="btn" onClick={() => move(r.id, "down")} title={strings.common.down} aria-label={strings.common.down}>
-                              <ArrowDown />
-                            </button>
-                          </div>
-                        )}
+                        {hasGrips && <ReorderGrip id={r.id} />}
                       </div>
                     }
                   >
@@ -718,6 +724,7 @@ export function RequirementsPage() {
                 emptyState={null}
               />
             )}
+            </RowReorder>
             {requirements && (
               <LoadMoreButton
                 loaded={requirements.length}

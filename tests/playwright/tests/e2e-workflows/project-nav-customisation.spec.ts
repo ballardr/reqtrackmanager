@@ -100,7 +100,8 @@ test.describe("project nav: personal order, More, per-project override", () => {
     });
 
     await test.step("move Actions up one place and Project history to More, then save for all projects", async () => {
-      await editor(page).getByRole("button", { name: "Move Actions up" }).click();
+      await editor(page).getByRole("button", { name: "Move Actions", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Move up" }).click();
       await editor(page).getByRole("button", { name: "Move Project history to More" }).click();
       await saveEditor(page);
       await expect(page.getByText("Navigation saved")).toBeVisible();

@@ -256,7 +256,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """The org's Stakeholder types and groups. Org stakeholders carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(StakeholderTypeDefinition).where(StakeholderTypeDefinition.organization_id == org.id)
-        .order_by(StakeholderTypeDefinition.sort_order)
+        .order_by(StakeholderTypeDefinition.sort_order, StakeholderTypeDefinition.id)
     ).all()
     return {
         "stakeholder_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types],

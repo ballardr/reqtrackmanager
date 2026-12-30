@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { applySectionOrder, moveSection, resolveSectionOrder } from "./sectionOrder";
+import { applySectionOrder, resolveSectionOrder } from "./sectionOrder";
 
 const BUILTIN = ["details", "scoring", "demand", "comments"];
 
@@ -40,15 +40,5 @@ export const TheFirstNonEmptyLayerWinsAndLayersNeverMerge: Story = {
     await expect(resolveSectionOrder(BUILTIN, ["comments"], ["demand"])).toEqual(["comments", "details", "scoring", "demand"]);
     await expect(resolveSectionOrder(BUILTIN, [], ["demand"])).toEqual(["demand", "details", "scoring", "comments"]);
     await expect(resolveSectionOrder(BUILTIN, undefined, null)).toEqual(BUILTIN);
-  },
-};
-
-export const MovingSwapsWithTheNeighbourAndStopsAtTheEnds: Story = {
-  render: () => <div>Move</div>,
-  play: async () => {
-    await expect(moveSection(BUILTIN, "scoring", -1)).toEqual(["scoring", "details", "demand", "comments"]);
-    await expect(moveSection(BUILTIN, "details", -1)).toEqual(BUILTIN);
-    await expect(moveSection(BUILTIN, "comments", 1)).toEqual(BUILTIN);
-    await expect(moveSection(BUILTIN, "nope", 1)).toEqual(BUILTIN);
   },
 };

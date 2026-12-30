@@ -81,7 +81,7 @@ flowchart LR
     E --> F[Download, until the date shown]
 ```
 
-- **Recent exports**, below the button, lists your own large exports with their state, size and the date until which each can be downloaded. Only the person who asked for an export can download it, and only while they may still export that project or organisation.
+- **Recent exports**, below the button, lists your own large exports with their state, size and the date until which each can be downloaded. Only the person who requested an export can download it, and only while they may still export that project or organisation.
 - The file is kept as long as the organisation keeps background reports (seven days unless changed), then deleted. It counts towards the organisation's storage. When the organisation is at its [storage limit](../workflows/server-administration.md#limits-for-each-organisation), a large export is refused; a finished file that does not fit is not kept, and you are notified. Delete files or earlier exports to free space, or ask the server administrator to raise the limit. A small export is not stored, so the limit does not affect it.
 - An export that is waiting for its turn can be cancelled. One that expired or failed can be generated again, with the data of that moment.
 - Asking again while the same export is being prepared shows that one instead of starting another.

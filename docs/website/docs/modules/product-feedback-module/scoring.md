@@ -4,7 +4,7 @@ sidebar_position: 43
 
 # Scoring
 
-A request's score is **derived**, never typed in. You choose a level on each criterion and the module works out a score under each scoring model your organisation has switched on. It uses the same configurable scoring mechanism as [Pain Points](../context-strategy-module/pain-point-scoring.md) and [Risks](../risk-management-module/scoring.md). Request scoring is a *solution* score: Ease and Effort describe building the thing, which is why it differs from Pain point scoring.
+A request's score is **derived**, never entered. You choose a level on each criterion and the module calculates a score under each scoring model your organisation has switched on. It uses the same configurable scoring mechanism as [Pain Points](../context-strategy-module/pain-point-scoring.md) and [Risks](../risk-management-module/scoring.md). Request scoring is a *solution* score: Ease and Effort describe building the thing, which is why it differs from Pain point scoring.
 
 ## Criteria and models
 

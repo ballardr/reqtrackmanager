@@ -87,12 +87,16 @@ test.describe("Governance", () => {
       await expect(page.getByRole("row", { name: new RegExp(project.name) }).getByText("Enforced")).toBeVisible();
     });
 
-    await test.step("the project sees the profile as Enforced with no choice to make", async () => {
+    await test.step("the project sees the profile as Enforced, with its switch on and unavailable", async () => {
       await page.goto(projectAdminUrl(project.id));
       await selectProjectAdminGroup(page, "Profiles", "Governance");
       const row = page.getByRole("row", { name: new RegExp(profileName) });
       await expect(row.getByText("Enforced").first()).toBeVisible();
-      await expect(row.getByText("Not a choice")).toBeVisible();
+      const applies = row.getByRole("switch", { name: `${profileName} applies to this project` });
+      await expect(applies).toHaveAttribute("aria-checked", "true");
+      await expect(applies).toHaveAttribute("aria-disabled", "true");
+      await applies.focus();
+      await expect(page.getByRole("tooltip", { name: "Only an organisation administrator can exempt a project." })).toBeVisible();
     });
 
     await test.step("the project's review policy shows the interval", async () => {
@@ -936,13 +940,17 @@ test.describe("Project-owned profiles", () => {
       await expect(page.getByRole("table", { name: "Profiles this project owns" }).getByText(profileName)).toBeVisible();
     });
 
-    await test.step("the nested project sees it as defined by the project, and cannot choose it away", async () => {
+    await test.step("the nested project sees it as defined by the project, and cannot opt out of it", async () => {
       await page.goto(projectAdminUrl(child!.id));
       await selectProjectAdminGroup(page, "Profiles", "Governance");
       const table = page.getByRole("table", { name: "Governance profiles that reach this project" });
       const row = table.getByRole("row", { name: new RegExp(profileName) });
       await expect(row.getByText(project.name)).toBeVisible();
-      await expect(row.getByText("Not a choice")).toBeVisible();
+      const applies = row.getByRole("switch", { name: `${profileName} applies to this project` });
+      await expect(applies).toHaveAttribute("aria-checked", "true");
+      await expect(applies).toHaveAttribute("aria-disabled", "true");
+      await applies.focus();
+      await expect(page.getByRole("tooltip", { name: "Only an organisation administrator can exempt a project." })).toBeVisible();
     });
 
     await test.step("the organisation stops projects defining profiles, after seeing what stops applying", async () => {

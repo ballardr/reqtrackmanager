@@ -215,15 +215,25 @@ def _require_artefact_type(value: str, field_name: str = "artefact_type") -> str
 _RECORD_CODE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+")
 
 
-def _require_direction(value: str) -> str:
-    """Validates a reorder direction: "up" or "down".
+def _move_body(position: int | None, direction: str | None) -> dict:
+    """The body of a move among siblings: a 1-based `position`, or a `direction` ("up" or "down").
+
+    Args:
+        position: The place the item takes, 1 being the first.
+        direction: One place earlier or later.
 
     Raises:
-        ValueError: For anything else, before a request is made.
+        ValueError: If neither or both are given, or the one given is not a valid value, before a request is made.
     """
-    if value not in ("up", "down"):
+    if (position is None) == (direction is None):
+        raise ValueError("Send either 'position' or 'direction', not both.")
+    if position is not None:
+        if position < 1:
+            raise ValueError("'position' counts from 1.")
+        return {"position": position}
+    if direction not in ("up", "down"):
         raise ValueError("'direction' must be \"up\" or \"down\".")
-    return value
+    return {"direction": direction}
 
 
 def _require_structure_text(value: str, field_name: str) -> str:
@@ -2631,22 +2641,25 @@ if MCP_WRITES_ENABLED:
         return response.json()
 
     @mcp.tool
-    async def move_component(project_id: str | None = None, *, component_id: str, direction: str) -> dict:
-        """Moves a component one place up or down in the display order. Needs the project manager role.
+    async def move_component(
+        project_id: str | None = None, *, component_id: str, position: int | None = None, direction: str | None = None
+    ) -> dict:
+        """Changes a component's place in the project's order of components. Send `position` (a repeated call leaves the
+        same order) or `direction` (each call moves again). Needs the project manager role.
 
         Args:
             project_id: The project's UUID (from `list_projects`).
             component_id: The component's UUID (from `list_components`).
-            direction: "up" or "down".
+            position: The 1-based place the component takes, 1 being the first. Send this or `direction`.
+            direction: "up" or "down": one place earlier or later. Send this or `position`.
 
         Returns:
             The component after the move (its new `sort_order`).
         """
         pid = _require_project_id(project_id)
         cid = _require_uuid(component_id, "component_id")
-        response = await _call_backend(
-            "POST", f"/api/v1/projects/{pid}/components/{cid}/move", json={"direction": _require_direction(direction)}
-        )
+        body = _move_body(position, direction)
+        response = await _call_backend("POST", f"/api/v1/projects/{pid}/components/{cid}/move", json=body)
         return response.json()
 
     @mcp.tool
@@ -2719,23 +2732,26 @@ if MCP_WRITES_ENABLED:
         return response.json()
 
     @mcp.tool
-    async def move_category(project_id: str | None = None, *, category_id: str, direction: str) -> dict:
-        """Moves a category one place up or down among the categories of its component (to another component, use
-        `move_category_to_component`). Needs the project manager role.
+    async def move_category(
+        project_id: str | None = None, *, category_id: str, position: int | None = None, direction: str | None = None
+    ) -> dict:
+        """Changes a category's place among the categories of its component (to another component, use
+        `move_category_to_component`). Send `position` (a repeated call leaves the same order) or `direction` (each call
+        moves again). Needs the project manager role.
 
         Args:
             project_id: The project's UUID (from `list_projects`).
             category_id: The category's UUID (from `list_categories`).
-            direction: "up" or "down".
+            position: The 1-based place the category takes, 1 being the first. Send this or `direction`.
+            direction: "up" or "down": one place earlier or later. Send this or `position`.
 
         Returns:
             The category after the move (its new `sort_order`).
         """
         pid = _require_project_id(project_id)
         cid = _require_uuid(category_id, "category_id")
-        response = await _call_backend(
-            "POST", f"/api/v1/projects/{pid}/categories/{cid}/move", json={"direction": _require_direction(direction)}
-        )
+        body = _move_body(position, direction)
+        response = await _call_backend("POST", f"/api/v1/projects/{pid}/categories/{cid}/move", json=body)
         return response.json()
 
     @mcp.tool
@@ -5039,8 +5055,11 @@ def _family_described(family: _FamilySpec) -> dict:
     return described
 
 
-async def _modules_enabled(project_id: str | None) -> frozenset[str] | None:
-    """The modules on for a project (the explicit one, else the connection's default), `None` when none is known."""
+async def _modules_enabled(project_id: str | None, organization_id: str | None = None) -> frozenset[str] | None:
+    """The modules on for a project (the explicit one, else the connection's default), or for `organization_id` when no
+    project is given; `None` when neither is known."""
+    if organization_id and not project_id:
+        return await _fetch_enabled_modules("organization", _require_uuid(organization_id, "organization_id"))
     resolved = project_id or _default_scope()[1]
     if not resolved:
         return None
@@ -5349,7 +5368,9 @@ def _setting_arguments(
 
 
 @mcp.tool
-async def list_settings(project_id: str | None = None, *, setting: str | None = None) -> ToolResult:
+async def list_settings(
+    project_id: str | None = None, organization_id: str | None = None, *, setting: str | None = None,
+) -> ToolResult:
     """Lists the settings of the project's and the organisation's modules that `get_setting` and `update_setting` reach:
     a policy, a scoring scheme, a module's configuration.
 
@@ -5359,12 +5380,13 @@ async def list_settings(project_id: str | None = None, *, setting: str | None = 
 
     Args:
         project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+        organization_id: The organisation's UUID, in place of `project_id`, to leave out the modules that are off for it.
         setting: One setting's key, to see its fields.
 
     Returns:
         One entry per setting: `setting` (the key), `label`, `summary`, `module`, `scope`, `target` and `operations`.
     """
-    enabled = await _modules_enabled(project_id)
+    enabled = await _modules_enabled(project_id, organization_id)
     wanted = [_family_or_error("setting", setting)] if setting else sorted(
         _families["setting"].values(), key=lambda item: (item.module, item.key)
     )
@@ -5464,24 +5486,26 @@ def _vocabulary_arguments(
 
 
 @mcp.tool
-async def list_vocabularies(project_id: str | None = None, *, vocabulary: str | None = None) -> ToolResult:
+async def list_vocabularies(
+    project_id: str | None = None, organization_id: str | None = None, *, vocabulary: str | None = None,
+) -> ToolResult:
     """Lists the vocabularies (lists of named entries a project or organisation keeps: action types, risk types, stages,
     governance profiles) that `list_vocabulary_entries` and the entry tools reach.
 
     Without `vocabulary` each entry says what the list is, its scope and the operations it offers. With `vocabulary` the
     entry also gives the fields of each operation and change as JSON Schema. A vocabulary whose `scope` is `organization`
-    is reached with `organization_id` on the entry tools, not `project_id`; this tool takes only the project, to leave out
-    the modules that are off for it.
+    is reached with `organization_id` on the entry tools, not `project_id`.
 
     Args:
         project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+        organization_id: The organisation's UUID, in place of `project_id`, to leave out the modules that are off for it.
         vocabulary: One vocabulary's key, to see its fields.
 
     Returns:
         One entry per vocabulary: `vocabulary` (the key), `label`, `summary`, `module`, `scope`, `owner` (the identifier
         some lists are kept under), `operations` and `changes`.
     """
-    enabled = await _modules_enabled(project_id)
+    enabled = await _modules_enabled(project_id, organization_id)
     wanted = [_family_or_error("vocabulary", vocabulary)] if vocabulary else sorted(
         _families["vocabulary"].values(), key=lambda item: (item.module, item.key)
     )

@@ -126,7 +126,7 @@ test.describe("requirements list filters and view-mode persistence", () => {
     // requirements exist can shift; ID (`unique_code`) has no null-fallback display (unlike Name on the CR side), so
     // comparing displayed text against its own sorted copy is a faithful check.
     await test.step("column-header sorting: ID ascending then descending", async () => {
-      const idHeader = page.getByRole("button", { name: "ID" });
+      const idHeader = page.getByRole("button", { name: "ID", exact: true });
       const idHeaderCell = page.locator("th", { has: idHeader });
 
       // The first `td.text-muted` in each row is always the ID cell,

@@ -32,7 +32,7 @@ Every report is generated when you open it, so it always reflects the data as of
 
 ## Following a figure
 
-The headline figures are links. Click one to see exactly what it counted, instead of working it out from a table.
+The headline figures are links. Click one to see exactly what it counted, instead of deriving it from a table.
 
 | Hover a figure to see where it leads |
 | --- |

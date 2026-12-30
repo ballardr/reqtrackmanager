@@ -3,24 +3,28 @@
  *
  * The create/edit dialog for a stage workflow: its name and its ordered phases, each with a free-text name and a kind
  * that carries the behaviour (open, review, locked, on hold, closed). The phases are one grid, one line per phase
- * (order, name, kind, a row actions menu), in the aligned-rows pattern of docs/ux-style-guide.md; Save is in the dialog
+ * (a drag handle, order, name, kind, a row actions menu), in the aligned-rows pattern of docs/ux-style-guide.md; Save is in the dialog
  * header. `StageWorkflowsPanel` uses it for both tiers. The caller saves; an existing phase keeps its `id` so a stage
  * following it is not detached.
  */
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { StagePhaseKind, StageWorkflow, StageWorkflowPhaseWrite } from "../api/types";
 import { STAGE_PHASE_KIND_LABEL, STAGE_PHASE_KINDS } from "../api/types";
 import { useStrings } from "../context/TerminologyContext";
+import { useRowKeys } from "../hooks/useRowKeys";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { FieldCaption, FieldHelp } from "./FieldHelp";
 import { FormActions } from "./FormActions";
 import { InlineTextInput, TextField } from "./FormFields";
 import { InlineSelect } from "./LabeledSelect";
 import { Modal } from "./Modal";
+import { flatRows, moveItem } from "./reorderSlots";
+import { ReorderGrip, RowReorder } from "./RowReorder";
 
-/** Column tracks: order number, name (takes the spare width), kind (as wide as its longest option), row menu. */
+/** Column tracks: order number, name (takes the spare width), kind (as wide as its longest option), row menu; the drag
+ * handle has a track of its own before them once there are two statuses to put in order. */
 const PHASE_TRACKS = "2.5rem minmax(7rem, 1fr) fit-content(10rem) 2.25rem";
 
 /** The values the dialog saves. */
@@ -50,25 +54,19 @@ export function StageWorkflowEditor({
   );
   const setPhase = (index: number, change: Partial<StageWorkflowPhaseWrite>) =>
     setPhases((list) => list.map((p, i) => (i === index ? { ...p, ...change } : p)));
-  const movePhase = (index: number, delta: number) =>
-    setPhases((list) => {
-      const target = index + delta;
-      if (target < 0 || target >= list.length) return list;
-      const next = [...list];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
+  const rowKeys = useRowKeys(phases.length);
+  const hasGrips = phases.length > 1;
+  const movePhase = (from: number, position: number) => {
+    rowKeys.moved(from, position);
+    setPhases((list) => moveItem(list, from, position));
+  };
   const valid = name.trim() !== "" && phases.length > 0 && phases.every((p) => p.name.trim() !== "");
   const rowItems = (index: number): ActionMenuItem[] => {
     const s = strings.stageWorkflows;
-    const items: ActionMenuItem[] = [];
-    if (index > 0) items.push({ label: s.moveUp, icon: <ArrowUp />, onSelect: () => movePhase(index, -1) });
-    if (index < phases.length - 1) items.push({ label: s.moveDown, icon: <ArrowDown />, onSelect: () => movePhase(index, 1) });
-    items.push({
+    return [{
       label: s.remove, icon: <Trash2 />, danger: true, disabled: phases.length === 1, title: phases.length === 1 ? s.lastPhaseTitle : undefined,
-      onSelect: () => setPhases((list) => list.filter((_, i) => i !== index)),
-    });
-    return items;
+      onSelect: () => { rowKeys.removed(index); setPhases((list) => list.filter((_, i) => i !== index)); },
+    }];
   };
   return (
     <Modal title={workflow ? strings.stageWorkflows.editWorkflow : strings.stageWorkflows.newWorkflow} onClose={onCancel} size="lg">
@@ -81,7 +79,16 @@ export function StageWorkflowEditor({
               <Plus /> {strings.stageWorkflows.addPhase}
             </button>
           </div>
-          <div className="definition-grid" role="group" aria-label={strings.stageWorkflows.phases} style={{ gridTemplateColumns: PHASE_TRACKS }}>
+          <RowReorder
+            rows={flatRows(rowKeys.keys)} nest={false} enabled noun="status"
+            labelOf={(id) => phases[rowKeys.keys.indexOf(id)]?.name || `${strings.stageWorkflows.phase} ${rowKeys.keys.indexOf(id) + 1}`}
+            onMove={(move) => movePhase(rowKeys.keys.indexOf(move.id), move.position)}
+          >
+          <div
+            className="definition-grid" role="group" aria-label={strings.stageWorkflows.phases}
+            style={{ gridTemplateColumns: hasGrips ? `2.25rem ${PHASE_TRACKS}` : PHASE_TRACKS }}
+          >
+            {hasGrips && <div className="definition-grid__head" />}
             <div className="definition-grid__head">{strings.stageWorkflows.order}</div>
             <div className="definition-grid__head">{strings.stageWorkflows.phase}</div>
             <div className="definition-grid__head">
@@ -92,7 +99,8 @@ export function StageWorkflowEditor({
             </div>
             <div className="definition-grid__head" />
             {phases.map((phase, index) => (
-              <div key={phase.id ?? `new-${index}`} className="definition-grid__row">
+              <div key={rowKeys.keys[index]} className="definition-grid__row" data-reorder-row="">
+                {hasGrips && <div className="definition-grid__grip"><ReorderGrip id={rowKeys.keys[index]} /></div>}
                 <div className="definition-grid__cell text-muted">{index + 1}</div>
                 <div className="definition-grid__cell">
                   <InlineTextInput
@@ -116,6 +124,7 @@ export function StageWorkflowEditor({
               </div>
             ))}
           </div>
+          </RowReorder>
         </div>
         <FormActions
           error={error} onCancel={onCancel} saveDisabled={!valid}

@@ -35,7 +35,7 @@ const EFFECT_LABEL: Record<Effect, string> = {
 
 type Choice = "opted_in" | "opted_out" | "none";
 
-const CHOICE_LABEL: Record<Choice, string> = { opted_in: "Opted in", opted_out: "Opted out", none: "No choice" };
+const CHOICE_LABEL: Record<Choice, string> = { opted_in: "Opted in", opted_out: "Opted out", none: "Not set" };
 
 /** A project the profile does not reach is never listed, so its outcome is not offered. */
 const OUTCOMES = (Object.keys(PROFILE_OUTCOME_LABEL) as ProfileOutcome[]).filter((outcome) => outcome !== "not_targeted");
@@ -44,7 +44,7 @@ const OUTCOME_OPTIONS = OUTCOMES.map((value) => ({ value, label: PROFILE_OUTCOME
 const OUTCOME_HELP = [
   "What the profile does for the project.",
   "Enforced: binds the project.",
-  "Exempt: the project is excused from an Enforced profile.",
+  "Exempt: the project is exempt from an Enforced profile.",
   "Applies by default: in effect until the project opts out.",
   "Opted out: the project declined a Default profile.",
   "Opted in: the project chose an Opt-in profile.",
@@ -63,7 +63,7 @@ const CHOICE_HELP = [
   "What the project has chosen for this profile.",
   "Opted in: the project chose it.",
   "Opted out: the project declined it.",
-  "No choice: nothing stored.",
+  "Not set: the project has recorded no choice.",
 ].join("\n");
 
 export const IMPACT_SORT_KEYS = ["impact_project", "impact_outcome", "impact_applies", "impact_choice"] as const;

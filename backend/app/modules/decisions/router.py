@@ -63,7 +63,7 @@ def list_decision_templates(
     return db.scalars(
         select(DecisionTemplateDefinition)
         .where(DecisionTemplateDefinition.organization_id == organization_id)
-        .order_by(DecisionTemplateDefinition.sort_order)
+        .order_by(DecisionTemplateDefinition.sort_order, DecisionTemplateDefinition.id)
     ).all()
 
 

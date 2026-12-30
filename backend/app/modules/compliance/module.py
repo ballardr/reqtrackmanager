@@ -143,6 +143,14 @@ COMPLIANCE_MODULE_KEY = "compliance"
 _ROUTER_PREFIX = f"/api/v1/orgs/{{organization_id}}/modules/{COMPLIANCE_MODULE_KEY}"
 _PROJECT_ROUTER_PREFIX = f"/api/v1/projects/{{project_id}}/modules/{COMPLIANCE_MODULE_KEY}"
 
+# The body of every tool that changes an item's place among its siblings.
+_MOVE_PARAMS: tuple[dict, ...] = (
+    {"name": "position", "type": "integer", "required": False, "in": "body",
+     "description": "The 1-based place the item takes, 1 being the first; a repeated call leaves the same order. Send this or `direction`."},
+    {"name": "direction", "type": "string", "required": False, "in": "body",
+     "description": "`up` or `down`: one place earlier or later; each call moves again. Send this or `position`."},
+)
+
 # Mirrors `export.ORG_MERGE_RESOLUTION_CHOICES`; defined locally so `ModuleOrgBundleHooks` is built from a static literal
 # with no import-cycle risk.
 _ORG_MERGE_RESOLUTION_CHOICES = {"compliance_standard": frozenset({"skip", "import_as_copy"})}
@@ -1086,7 +1094,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_requirement",
-            description="Reorders a requirement up or down among its siblings in a draft standard version.",
+            description="Changes a requirement's place among its siblings in a draft standard version, by `position` or by `direction`.",
             method="POST",
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
@@ -1098,7 +1106,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "standard_id", "type": "uuid", "required": True, "in": "path", "description": "The standard."},
                 {"name": "version_id", "type": "uuid", "required": True, "in": "path", "description": "The draft version."},
                 {"name": "requirement_id", "type": "uuid", "required": True, "in": "path", "description": "The requirement to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1166,7 +1174,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_required_action",
-            description="Reorders a required action up or down among its siblings in a draft standard version.",
+            description="Changes a required action's place among its siblings in a draft standard version, by `position` or by `direction`.",
             method="POST",
             path_template=(
                 f"{_ROUTER_PREFIX}/standards/{{standard_id}}/versions/{{version_id}}/requirements/"
@@ -1179,7 +1187,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "version_id", "type": "uuid", "required": True, "in": "path", "description": "The draft version."},
                 {"name": "requirement_id", "type": "uuid", "required": True, "in": "path", "description": "The requirement."},
                 {"name": "action_id", "type": "uuid", "required": True, "in": "path", "description": "The required action to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1195,13 +1203,13 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_action_type",
-            description="Reorders a compliance action type up or down in its organisation's list.",
+            description="Changes a compliance action type's place in its organisation's list, by `position` or by `direction`.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/action-types/{{action_type_id}}/move",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
                 {"name": "action_type_id", "type": "uuid", "required": True, "in": "path", "description": "The action type to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(
@@ -1241,13 +1249,13 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         McpToolDefinition(
             name="move_mapping_relationship_type",
-            description="Reorders a mapping relationship type up or down in its organisation's list.",
+            description="Changes a mapping relationship type's place in its organisation's list, by `position` or by `direction`.",
             method="POST",
             path_template=f"{_ROUTER_PREFIX}/mapping-relationship-types/{{relationship_type_id}}/move",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path", "description": "The organisation."},
                 {"name": "relationship_type_id", "type": "uuid", "required": True, "in": "path", "description": "The relationship type to move."},
-                {"name": "direction", "type": "string", "required": True, "in": "body", "description": "'up' or 'down'."},
+                *_MOVE_PARAMS,
             ],
         ),
         McpToolDefinition(

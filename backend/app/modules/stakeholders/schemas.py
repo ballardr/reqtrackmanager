@@ -845,10 +845,6 @@ class PromptUpdate(BaseModel):
     response_notes: str | None = None
 
 
-class PromptMove(BaseModel):
-    direction: Literal["up", "down"]
-
-
 class PromptOut(BaseModel):
     id: UUID
     engagement_id: UUID

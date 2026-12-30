@@ -715,7 +715,7 @@ Lists the settings of the project's and the organisation's modules that `get_set
 
 Toolset: `module_settings`
 
-Parameters: `project_id` (string), `setting` (string)
+Parameters: `project_id` (string), `organization_id` (string), `setting` (string)
 
 ## `list_stages` (read)
 
@@ -739,7 +739,7 @@ Lists the vocabularies (lists of named entries a project or organisation keeps: 
 
 Toolset: `module_settings`
 
-Parameters: `project_id` (string), `vocabulary` (string)
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary` (string)
 
 ## `list_vocabulary_entries` (read)
 
@@ -759,11 +759,11 @@ Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (stri
 
 ## `move_category` (write)
 
-Moves a category one place up or down among the categories of its component (to another component, use `move_category_to_component`). Needs the project manager role.
+Changes a category's place among the categories of its component (to another component, use `move_category_to_component`). Send `position` (a repeated call leaves the same order) or `direction` (each call moves again). Needs the project manager role.
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `category_id*` (string), `direction*` (string)
+Parameters: `project_id` (string), `category_id*` (string), `position` (integer), `direction` (string)
 
 ## `move_category_to_component` (write)
 
@@ -775,11 +775,11 @@ Parameters: `project_id` (string), `category_id*` (string), `component_id*` (str
 
 ## `move_component` (write)
 
-Moves a component one place up or down in the display order. Needs the project manager role.
+Changes a component's place in the project's order of components. Send `position` (a repeated call leaves the same order) or `direction` (each call moves again). Needs the project manager role.
 
 Toolset: `requirements`
 
-Parameters: `project_id` (string), `component_id*` (string), `direction*` (string)
+Parameters: `project_id` (string), `component_id*` (string), `position` (integer), `direction` (string)
 
 ## `parse_report_layout_text` (read)
 

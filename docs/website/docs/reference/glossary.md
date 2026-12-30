@@ -100,7 +100,7 @@ A diamond in a state machine diagram. The conditions (guards) on its outgoing tr
 
 #### Close the loop
 
-Recording that the people who asked for an [enhancement request](#enhancement-request) were told its outcome once it was delivered or rejected. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
+Recording that the requesters of an [enhancement request](#enhancement-request) were told its outcome once it was delivered or rejected. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
 
 #### Commercial licence
 
@@ -680,7 +680,7 @@ Following a record to be told of its new comments. A person subscribes from the 
 
 #### Weighted demand
 
-The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
+The sum of the weights of the distinct people and Personas who requested an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
 
 #### Workflow
 

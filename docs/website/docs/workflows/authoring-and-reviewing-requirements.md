@@ -17,7 +17,7 @@ From a project's **Requirements** page (or **New requirement** on the Overview p
 | Status, target version, and category filters; click a status badge to filter, click again to clear |
 | ![Requirements list showing status badges, filters, and search](../../static/img/screenshots/requirements-list.png) |
 
-While the project's current stage is still in scoping, requirements within a component/category can be reordered with the up/down arrows.
+While the project's current stage has an open status, requirements within a component/category can be reordered with [the drag handle](../core-features/search-filtering-and-view-mode.md#changing-the-order-of-a-list).
 
 ## Reviewing and editing a requirement
 

@@ -420,7 +420,7 @@ class ManifestNavEntryOut(BaseModel):
 ). `model_config`'s `from_attributes=True` lets
     `ModuleFrontendManifestOut(**vars(manifest))` (below) construct this
     list directly from the dataclass's own tuple of `ModuleNavEntry`
-    instances, without every call site needing to convert them by hand."""
+    instances, without every call site needing to convert them itself."""
 
     model_config = {"from_attributes": True}
 
@@ -708,7 +708,7 @@ class ModuleRoleDefinitionOut(BaseModel):
     so a disabled or non-entitled module's role is absent, as the frontend renders what is returned; unlike the
     modules list there is no disabled state for a role option, only present or absent.
 
-    Defined once here, not in `schemas/project.py`, because more than one router needs it (as `MoveDirection`).
+    Defined once here, not in `schemas/project.py`, because more than one router needs it (as `OrderMove`).
     """
 
     module_key: str

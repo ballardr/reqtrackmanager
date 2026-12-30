@@ -80,6 +80,8 @@ import { ProjectMembersTable } from "../components/ProjectMembersTable";
 import { GroupAccessSource } from "../components/AccessSource";
 import { BackLink } from "../components/BackLink";
 import { RecordHeader } from "../components/RecordHeader";
+import { flatRows } from "../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../components/RowReorder";
 import { ProjectGroupsTable, type ProjectGroupSortKey } from "../components/ProjectGroupsTable";
 import type { ResourceMenuGroupDef } from "../components/ResourceMenu";
 import { ResourceMenu } from "../components/ResourceMenu";
@@ -300,7 +302,7 @@ function ProjectAdminSettings() {
   // An id, not a boolean, so at most one group's panel is open at a time.
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
   const [inUseGroup, setInUseGroup] = useState<{ id: string; usage: PrincipalUsage } | null>(null);
-  // Guards the two field groups above against `reload()`, which runs after every unrelated mutation (33 call sites) and is not
+  // Guards the two field groups above against `reload()`, which runs after membership and settings changes and is not
   // awaited: a still-running `reload()` could overwrite the user's edit with the last-saved value before Save (the race
   // OrgAdminPage.tsx's advancedDirtyRef guards; docs/decisions.md). Separate refs because `saveSettings()` and
   // `saveTerminology()` are independent saves.
@@ -381,7 +383,7 @@ function ProjectAdminSettings() {
     setActionTypes(at);
 
     // The page's other data sources are independent GETs (keyed on `projectId`/`p.organization_id`), batched into one
-    // `Promise.all` so `reload()`, which runs after nearly every mutation, is not a serial network waterfall (docs/decisions.md).
+    // `Promise.all` so `reload()` is not a serial network waterfall (docs/decisions.md).
     const [
       orgUsers, orgGroups, orgForOrgSettings, orgProjectStatuses,
       orgProjects, memberSources, memberTableGroups, effectiveMembers, groupRoles,
@@ -439,9 +441,27 @@ function ProjectAdminSettings() {
     setAvailableModuleRoles(availableModuleRoles);
   }
 
+  /** Reads the stages and the workflows they follow again: all a change to either can alter on this page. */
+  async function reloadStages() {
+    const [loadedStages, loadedWorkflows] = await Promise.all([
+      api.get<ProjectStage[]>(`/api/v1/projects/${projectId}/stages`),
+      api.get<StageWorkflow[]>(`/api/v1/projects/${projectId}/stage-workflows`),
+    ]);
+    setStages(loadedStages);
+    setStageWorkflows(loadedWorkflows);
+  }
+
+  async function reloadCustomFields() {
+    setCustomFields(await api.get<CustomFieldDefinition[]>(`/api/v1/projects/${projectId}/custom-fields`));
+  }
+
+  async function reloadActionTypes() {
+    setActionTypes(await api.get<ActionTypeDefinition[]>(`/api/v1/projects/${projectId}/action-types`));
+  }
+
   const stageMove = usePhaseMove(
     { title: strings.admin.completeStage, cascade: strings.admin.cascadeToRequirements, cascadeHelp: strings.help.cascadeToRequirementsStage },
-    "move", () => void reload(),
+    "move", () => void reloadStages(),
   );
 
   // A whole-module enablement change cascades into the sub-components' effective state (whole-module-disabled always wins,
@@ -527,13 +547,13 @@ function ProjectAdminSettings() {
       options: draft.fieldType === "list" ? draft.options.split(",").map((s) => s.trim()).filter(Boolean) : null,
       required: draft.required,
     }), "add", "custom field"))) return false;
-    reload();
+    void reloadCustomFields();
     return true;
   }
 
   async function deleteCustomField(fieldId: string) {
     if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/custom-fields/${fieldId}`), "delete", "custom field"))) return;
-    reload();
+    void reloadCustomFields();
   }
 
   /** Whether the project's settings on screen differ from the stored ones. */
@@ -660,7 +680,7 @@ function ProjectAdminSettings() {
       return;
     }
     setCreatingWorkflow(false);
-    reload();
+    void reloadStages();
   }
 
   /** Creates a stage from the dialog; resolves true when it exists (failure is toasted by `run`). */
@@ -668,13 +688,22 @@ function ProjectAdminSettings() {
     if (!name.trim()) return false;
     const body = { name, workflow_id: workflowId || undefined };
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages`, body), "add", "{stage}"))) return false;
-    reload();
+    void reloadStages();
     return true;
   }
 
-  /** Moves a stage one place earlier or later in the project's stage order (failure is toasted by `run`). */
-  async function moveStageOrder(stageId: string, direction: "up" | "down") {
-    if (await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/move`, { direction }), "move", "{stage}")) reload();
+  const stageName = (id: string) => stages?.find((s) => s.id === id)?.name ?? "";
+
+  /** Puts a stage at another place of the project's stage order. */
+  async function moveStageOrder(move: RowMove) {
+    const position = move.position + 1;
+    try {
+      await api.post(`/api/v1/projects/${projectId}/stages/${move.id}/move`, { position });
+      showToast(strings.reorder.moved(stageName(move.id), position));
+      void reloadStages();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.reorder.failed(stageName(move.id))), "error");
+    }
   }
 
   /** Moves a stage to a phase of its workflow; a closed phase first asks whether to complete its requirements. */
@@ -687,19 +716,19 @@ function ProjectAdminSettings() {
   async function changeStageWorkflow(stage: ProjectStage, workflowId: string) {
     if (!workflowId || workflowId === stage.workflow_id) return;
     if (!(await run(() => api.patch(`/api/v1/projects/${projectId}/stages/${stage.id}`, { name: stage.name, workflow_id: workflowId }), "change", "{stage} workflow"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function setReviewDeadline(stageId: string, isoDeadline: string) {
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/review-deadline`, {
       review_deadline: isoDeadline || null,
     }), "set", "review deadline"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function respondToStageReview(stageId: string, response: "approved" | "rejected") {
     if (!(await run(() => api.post(`/api/v1/projects/${projectId}/stages/${stageId}/review-response`, { response }), "respond", "{stage} review"))) return;
-    reload();
+    void reloadStages();
   }
 
   async function renameStage(stageId: string, name: string) {
@@ -712,7 +741,7 @@ function ProjectAdminSettings() {
         return next;
       });
       showToast(strings.mutation.success("{stage}", strings.mutation.past.rename));
-      reload();
+      void reloadStages();
     } catch (err) {
       setStructureError(err instanceof Error ? err.message : strings.common.error);
     }
@@ -723,24 +752,24 @@ function ProjectAdminSettings() {
   async function deleteStage(stageId: string, reassignTo: string) {
     await api.delete(`/api/v1/projects/${projectId}/stages/${stageId}?reassign_to=${reassignTo}`);
     showToast(strings.mutation.success("{stage}", strings.mutation.past.delete));
-    reload();
+    void reloadStages();
   }
 
   async function addActionType(name: string) {
     await api.post(`/api/v1/projects/${projectId}/action-types`, { name });
     showToast(strings.mutation.success("action type", strings.mutation.past.add));
-    reload();
+    void reloadActionTypes();
   }
 
-  async function moveActionType(id: string, direction: "up" | "down") {
-    await api.post(`/api/v1/projects/${projectId}/action-types/${id}/move`, { direction });
-    reload();
+  async function moveActionType(id: string, position: number) {
+    await api.post(`/api/v1/projects/${projectId}/action-types/${id}/move`, { position });
+    void reloadActionTypes();
   }
 
   async function renameActionType(id: string, name: string) {
     await api.patch(`/api/v1/projects/${projectId}/action-types/${id}`, { name });
     showToast(strings.mutation.success("action type", strings.mutation.past.rename));
-    reload();
+    void reloadActionTypes();
   }
 
   /** Plain delete first (no `reassign_to_id`, §4.0's shared contract); a 409 means it is in use and `DefinitionList` opens the
@@ -748,7 +777,7 @@ function ProjectAdminSettings() {
   async function deleteActionType(id: string, reassignToId?: string) {
     await api.delete(`/api/v1/projects/${projectId}/action-types/${id}${reassignToId ? `?reassign_to_id=${reassignToId}` : ""}`);
     showToast(strings.mutation.success("action type", strings.mutation.past.delete));
-    reload();
+    void reloadActionTypes();
   }
 
   /** Creates a project group named `newGroupName` (`POST /projects/{id}/groups`); a group is created with no role. */
@@ -1388,18 +1417,24 @@ function ProjectAdminSettings() {
       <div className="stack">
         {structureError && <div style={{ color: "var(--color-danger)" }}>{structureError}</div>}
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stageWorkflows" headingActions title={strings.stageWorkflows.heading} defaultCollapsed={false}>
-          {projectId && <StageWorkflowsPanel scope={{ kind: "project", projectId }} onChanged={reload} />}
+          {projectId && <StageWorkflowsPanel scope={{ kind: "project", projectId }} onChanged={() => void reloadStages()} />}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.stages" title={strings.admin.stages} defaultCollapsed={false}>
         {stageMove.progress}
-        {stages.map((s, index) => {
+        <RowReorder
+          rows={flatRows(stages.map((s) => s.id))} nest={false} enabled noun={strings.reorder.row} labelOf={stageName}
+          onMove={(move) => void moveStageOrder(move)}
+        >
+        <div className="stack">
+        {stages.map((s) => {
           const nameEdit = stageNameEdits[s.id] ?? s.name;
           const otherStages = stages.filter((other) => other.id !== s.id);
           return (
-          <div key={s.id} className="stack" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
+          <div key={s.id} className="stack" data-reorder-row="" style={{ borderBottom: "1px solid var(--color-border)", paddingBottom: "var(--space-3)" }}>
             <div className="row" style={{ justifyContent: "space-between" }}>
               <div className="row">
+                <ReorderGrip id={s.id} />
                 <InlineTextInput
                   maxWidth={220} value={nameEdit} ariaLabel={`${strings.admin.name}: ${s.name}`}
                   onChange={(next) => setStageNameEdits((m) => ({ ...m, [s.id]: next }))}
@@ -1420,8 +1455,6 @@ function ProjectAdminSettings() {
                 <ActionMenu
                   triggerLabel={strings.admin.stageActionsFor(s.name)}
                   items={[
-                    { label: strings.admin.moveStageUp, disabled: index === 0, onSelect: () => void moveStageOrder(s.id, "up") },
-                    { label: strings.admin.moveStageDown, disabled: index === stages.length - 1, onSelect: () => void moveStageOrder(s.id, "down") },
                     {
                       label: strings.admin.deleteStage, danger: true, disabled: otherStages.length === 0,
                       title: otherStages.length === 0 ? strings.admin.deleteLastOneHint : undefined,
@@ -1479,6 +1512,8 @@ function ProjectAdminSettings() {
           </div>
           );
         })}
+        </div>
+        </RowReorder>
         <div>
           <button className="btn btn-primary" onClick={() => setCreatingStage(true)}>
             <Plus /> {strings.admin.newStage}
@@ -1488,13 +1523,13 @@ function ProjectAdminSettings() {
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.componentPhases" title={strings.componentPhases.heading} defaultCollapsed={false}>
           {projectId && project && (
-            <ComponentPhasesPanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={reload} />
+            <ComponentPhasesPanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={() => void reloadStages()} />
           )}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.stagesPhases.phaseSchedule" title={strings.phaseSchedule.heading} defaultCollapsed={false}>
           {projectId && project && (
-            <PhaseSchedulePanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={reload} />
+            <PhaseSchedulePanel projectId={projectId} organizationId={project.organization_id} orgUsers={orgUsers} onChanged={() => void reloadStages()} />
           )}
         </CollapsibleSection>
 
@@ -1505,7 +1540,7 @@ function ProjectAdminSettings() {
       <div className="stack">
         {structureError && <div style={{ color: "var(--color-danger)" }}>{structureError}</div>}
         <CollapsibleSection sectionKey="projectAdmin.structure.componentsCategories" title={strings.admin.componentsAndCategories} defaultCollapsed={false}>
-          {projectId && <StructurePanel projectId={projectId} onChanged={reload} />}
+          {projectId && <StructurePanel projectId={projectId} />}
         </CollapsibleSection>
 
         <CollapsibleSection sectionKey="projectAdmin.structure.requirementAliases" title={strings.requirementAliases.settings.heading}>

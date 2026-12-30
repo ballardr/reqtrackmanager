@@ -293,7 +293,7 @@ def org_link_types(ctx: PerfProjectContext) -> list[RequirementLinkTypeDefinitio
                 RequirementLinkTypeDefinition.organization_id == ctx.organization_uuid,
                 RequirementLinkTypeDefinition.project_id.is_(None),
                 RequirementLinkTypeDefinition.dedicated_endpoint.is_(False),
-            ).order_by(RequirementLinkTypeDefinition.sort_order)
+            ).order_by(RequirementLinkTypeDefinition.sort_order, RequirementLinkTypeDefinition.id)
         ))
         ctx.org_state["_link_types"] = cached
     return cached
@@ -502,7 +502,7 @@ def project_type_ids(ctx: PerfProjectContext, project_type_model: Any, org_type_
     org_types = list(db.scalars(
         select(org_type_model.id)
         .where(org_type_model.organization_id == ctx.organization_uuid, org_type_model.is_active.is_(True))
-        .order_by(org_type_model.sort_order)
+        .order_by(org_type_model.sort_order, org_type_model.id)
     ))
     rows = [
         {"id": uuid_from(ctx.rng), "project_id": ctx.project_uuid, "org_type_id": org_type, "is_enabled": True,

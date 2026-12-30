@@ -3,12 +3,14 @@ import { useState } from "react";
 import { expect, fireEvent, fn, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
+import { chooseMove, dragGripTo, touchDragGripTo } from "../testing/rowDrag";
 import { requiredCaptions } from "../testing/requiredMarkers";
 import { openAddDialog } from "../testing/storybook-helpers";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { CellText } from "./CellText";
 import { DefinitionList } from "./DefinitionList";
+import { moveItem } from "./reorderSlots";
 
 interface Named {
   id: string;
@@ -18,9 +20,17 @@ interface Named {
 function SingleFieldHarness({
   initialItems,
   onDeleteConflictFor,
+  layout,
+  moveBlockedReason,
+  orderGroup,
+  moveFails = false,
 }: {
   initialItems: Named[];
   onDeleteConflictFor?: string;
+  layout?: "stack" | "grid";
+  moveBlockedReason?: string;
+  orderGroup?: (item: Named) => string | null;
+  moveFails?: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   return (
@@ -28,16 +38,13 @@ function SingleFieldHarness({
       items={items}
       fields={[{ key: "name", getValue: (i) => i.name, placeholder: "Name", maxWidth: 220 }]}
       getReassignLabel={(i) => i.name}
-      onMove={fn(async (id, direction) => {
-        setItems((prev) => {
-          const idx = prev.findIndex((i) => i.id === id);
-          const swapWith = direction === "up" ? idx - 1 : idx + 1;
-          if (swapWith < 0 || swapWith >= prev.length) return prev;
-          const next = [...prev];
-          [next[idx], next[swapWith]] = [next[swapWith], next[idx]];
-          return next;
-        });
+      onMove={fn(async (id, position) => {
+        if (moveFails) throw new Error("The list has changed.");
+        setItems((prev) => moveItem(prev, prev.findIndex((i) => i.id === id), position - 1));
       })}
+      layout={layout}
+      moveBlockedReason={moveBlockedReason}
+      orderGroup={orderGroup}
       onRename={fn(async (id, values) => {
         setItems((prev) => prev.map((i) => (i.id === id ? { ...i, name: values.name } : i)));
       })}
@@ -80,8 +87,7 @@ export const RenameReorderAndDelete: Story = {
     // Reorder: move "Feature" up, ahead of "Bug".
     const rows = () => canvas.getAllByRole("textbox");
     await expect(rows()[0]).toHaveValue("Bug");
-    const upButtons = canvas.getAllByRole("button", { name: "Move up" });
-    await userEvent.click(upButtons[1]);
+    await chooseMove(canvasElement, "Feature", "Move up");
     await waitFor(async () => expect(rows()[0]).toHaveValue("Feature"));
 
     // Rename: edit "Chore" and save via the pencil button that appears once dirty.
@@ -97,6 +103,110 @@ export const RenameReorderAndDelete: Story = {
     await userEvent.click(deleteButtons[0]);
     await waitFor(async () => expect(rows()).toHaveLength(2));
   },
+};
+
+const THREE: Named[] = [{ id: "1", name: "Bug" }, { id: "2", name: "Feature" }, { id: "3", name: "Chore" }];
+const names = (canvasElement: HTMLElement) => within(canvasElement).getAllByRole("textbox").map((el) => (el as HTMLInputElement).value);
+const gripOf = (canvasElement: HTMLElement, name: string) => within(canvasElement).getByRole("button", { name: `Move ${name}` });
+
+/** In both layouts a drag puts the row where the line is: here the first row lands below the last. */
+const dragsFirstToLast = (layout: "stack" | "grid"): Story => ({
+  render: () => <SingleFieldHarness initialItems={THREE} layout={layout} />,
+  play: async ({ canvasElement }) => {
+    const last = within(canvasElement).getByDisplayValue("Chore").getBoundingClientRect();
+    await dragGripTo(gripOf(canvasElement, "Bug"), last.left + 10, last.bottom + 10);
+    await waitFor(() => expect(names(canvasElement)).toEqual(["Feature", "Chore", "Bug"]));
+    await expect(await screen.findByText("Moved Bug to position 3.")).toBeInTheDocument();
+  },
+});
+export const DragsARowInAStack: Story = dragsFirstToLast("stack");
+export const DragsARowInAGrid: Story = dragsFirstToLast("grid");
+
+/** A finger that rests on the handle lifts the row, so a swipe over the list still scrolls. */
+export const DragsARowWithAFinger: Story = {
+  render: () => <SingleFieldHarness initialItems={THREE} layout="grid" />,
+  play: async ({ canvasElement }) => {
+    const first = within(canvasElement).getByDisplayValue("Bug").getBoundingClientRect();
+    await touchDragGripTo(gripOf(canvasElement, "Chore"), first.left + 10, first.top - 4);
+    await waitFor(() => expect(names(canvasElement)).toEqual(["Chore", "Bug", "Feature"]));
+  },
+};
+
+/** Space lifts a row, the arrow keys choose its place and Space drops it. */
+export const MovesARowWithTheKeyboard: Story = {
+  render: () => <SingleFieldHarness initialItems={THREE} layout="grid" />,
+  play: async ({ canvasElement }) => {
+    gripOf(canvasElement, "Chore").focus();
+    await userEvent.keyboard("[Space]");
+    await waitFor(() => expect(canvasElement.querySelector("[data-reorder-live]")).toHaveTextContent("Picked up Chore."));
+    await userEvent.keyboard("[ArrowUp]");
+    await userEvent.keyboard("[ArrowUp]");
+    await userEvent.keyboard("[Space]");
+    await waitFor(() => expect(names(canvasElement)).toEqual(["Chore", "Bug", "Feature"]));
+  },
+};
+
+/** A list of one row draws no handle and keeps no column for one. */
+export const ASingleRowHasNoHandle: Story = {
+  render: () => <SingleFieldHarness initialItems={[THREE[0]]} layout="grid" />,
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector(".definition-grid__grip")).toBeNull();
+  },
+};
+
+/** While the list is narrowed the handle is unavailable and says why. */
+export const TheHandleSaysWhyItIsUnavailable: Story = {
+  render: () => <SingleFieldHarness initialItems={THREE} layout="grid" moveBlockedReason="Clear the search and filters to change the order." />,
+  play: async ({ canvasElement }) => {
+    const grip = within(canvasElement).getByRole("button", { name: "Move Bug: Clear the search and filters to change the order." });
+    await expect(grip).toHaveAttribute("aria-disabled", "true");
+    grip.focus();
+    await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Clear the search and filters to change the order."));
+    await userEvent.click(grip);
+    await expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  },
+};
+
+/** Rows in separate runs move only within their own, and a row with no run draws no handle. */
+export const RowsMoveOnlyWithinTheirRun: Story = {
+  render: () => (
+    <SingleFieldHarness
+      layout="grid" orderGroup={(item) => (item.id === "0" ? null : item.id <= "2" ? "first" : "second")}
+      initialItems={[{ id: "0", name: "Fixed" }, ...THREE, { id: "4", name: "Task" }]}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: "Move Fixed" })).not.toBeInTheDocument();
+    await userEvent.click(gripOf(canvasElement, "Feature"));
+    await expect(await screen.findByRole("menuitem", { name: "Move up" })).toBeInTheDocument();
+    await expect(screen.queryByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
+  },
+};
+
+/** A refused move leaves the order as it was and says so. */
+export const ARefusedMoveIsReported: Story = {
+  render: () => <SingleFieldHarness initialItems={THREE} moveFails />,
+  play: async ({ canvasElement }) => {
+    await chooseMove(canvasElement, "Feature", "Move up");
+    await expect(await screen.findByText("The list has changed.")).toBeInTheDocument();
+    await expect(names(canvasElement)).toEqual(["Bug", "Feature", "Chore"]);
+  },
+};
+
+/** Long names keep the handle, the field and the buttons inside the list on a phone and on a desktop. */
+export const LongNamesWithHandles: Story = {
+  render: () => (
+    <>
+      {[360, 900].map((width) => (
+        <TextStress
+          key={width} width={width}
+          render={(long) => <SingleFieldHarness initialItems={THREE.map((i) => ({ ...i, name: stressText(long, i.name) }))} layout="grid" />}
+        />
+      ))}
+    </>
+  ),
+  play: async ({ canvasElement }) => expectStressStable(canvasElement),
 };
 
 export const DeleteLastItemIsDisabled: Story = {
@@ -324,7 +434,7 @@ export const DerivedOrderWithFloorAndOptionalField: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
     await expect(canvas.getAllByRole("button", { name: /At least 2 are required/ })).toHaveLength(2);
     // The optional guidance field may stay blank (no `*`); weight is a number input.
     const dialog = await openAddDialog(canvas, "Add level");

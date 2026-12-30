@@ -200,6 +200,7 @@ from app.modules.context_strategy.submission_policy import (
     set_project_submission_policy,
 )
 from app.schemas.file import FileAssetOut
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import HiddenTypeOut, RestoreTypesOut, RestoreTypesRequest
 from app.services import approval_separation
 from app.services import module_attachments as att
@@ -216,7 +217,12 @@ from app.services.rbac import (
 )
 from app.services.relationships import get_all_links
 from app.services.tags import TagFilter
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/modules/context_strategy", tags=["context-strategy-project"])
 
@@ -651,6 +657,21 @@ def override_project_pain_point_type(
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.post("/pain-point-types/{type_ref_id}/move", response_model=list[EffectivePainPointTypeOut])
+def move_project_pain_point_type(
+    project_id: UUID, type_ref_id: UUID, payload: OrderMove,
+    current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
+):
+    """Moves a Pain Point type in this project's list, one place up or down or to a position, and returns the list.
+    Needs the manager role; the organisation's order is unchanged."""
+    project = db.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
+    move_project_type(db, PAIN_POINT_TYPE_HIDING, project, type_ref_id, payload, current_user, "project_pain_point_type")
+    return resolve_effective_pain_point_types(db, project_id, project.organization_id)
 
 
 @router.delete("/pain-point-types/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 
 export interface AlignedRow {
   id: string;
-  /** The leading marker, e.g. the row number. */
+  /** The leading marker, e.g. the row number, after the row's `ReorderGrip` in a list a person puts in order. */
   lead?: ReactNode;
   /** The row's main text. */
   main: ReactNode;
@@ -29,7 +29,7 @@ export function AlignedRows({ rows, ordered = false, ariaLabel }: { rows: Aligne
   return (
     <Tag className="aligned-rows" aria-label={ariaLabel}>
       {rows.map((row) => (
-        <li key={row.id}>
+        <li key={row.id} data-reorder-row="">
           <span>{row.lead}</span>
           <span>{row.main}</span>
           <span className="aligned-rows__actions">{row.actions}</span>

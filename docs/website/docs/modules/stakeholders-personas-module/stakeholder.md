@@ -4,7 +4,7 @@ sidebar_position: 25
 
 # Stakeholder
 
-A Stakeholder is a specific person or group with a stake in the project: a regulator, a customer, a sponsor, a service team. Recording one gives the reasoning behind a Requirement an owner, so intent isn't lost between the people who asked for something and the Requirement that was written.
+A Stakeholder is a specific person or group with a stake in the project: a regulator, a customer, a sponsor, a service team. Recording one gives the reasoning behind a Requirement an owner, so intent isn't lost between the people who requested something and the Requirement that was written.
 
 Because a Stakeholder record holds contact details about an identifiable person, it is treated as personal data — see [Permanent deletion](#permanent-deletion).
 

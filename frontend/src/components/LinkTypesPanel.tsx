@@ -162,8 +162,8 @@ export function LinkTypesPanel({ scope }: { scope: LinkTypesScope }) {
     await reload();
   }
 
-  async function moveLinkType(id: string, direction: "up" | "down") {
-    await api.post(`${base}/${id}/move`, { direction });
+  async function moveLinkType(id: string, position: number) {
+    await api.post(`${base}/${id}/move`, { position });
     await reload();
   }
 
@@ -419,7 +419,7 @@ export function LinkTypesPanel({ scope }: { scope: LinkTypesScope }) {
         addInHeading
         items={editable}
         shown={shown}
-        moveBlockedReason={narrowed ? strings.orgAdmin.linkTypeMoveBlocked : undefined}
+        moveBlockedReason={narrowed ? strings.reorder.clearFilters : undefined}
         fields={[
           { key: "forward", getValue: (i) => i.forward_name, placeholder: strings.orgAdmin.forwardName, ariaLabel: strings.orgAdmin.forwardName },
           { key: "reverse", getValue: (i) => i.reverse_name, placeholder: strings.orgAdmin.reverseName, ariaLabel: strings.orgAdmin.reverseName },

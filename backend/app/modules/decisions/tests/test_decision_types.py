@@ -110,7 +110,7 @@ def test_a_type_chosen_from_the_organisation_list_is_stored_as_the_projects_own_
     assert decision["decision_type_id"] != org_type["id"]
     assert decision["decision_type_name"] == "Design"
     again = _by_name(_project_types(client, token, project["id"]), "Design")
-    assert again["id"] == decision["decision_type_id"] and again["source"] == "project_override"
+    assert again["id"] == decision["decision_type_id"] and again["source"] == "org"
 
 
 def test_a_request_that_loses_the_race_to_create_the_projects_row_uses_the_winners_row(client, admin_token, monkeypatch):
@@ -389,4 +389,4 @@ def test_the_migration_keeps_the_list_each_project_saw(client, admin_token):
     shown = client.get(f"{_base(project['id'])}/{decision_id}", headers=auth_headers(token)).json()
     assert shown["decision_type_name"] == "Custom"
     design = _by_name(_project_types(client, token, project["id"]), "Design")
-    assert design["id"] == str(design_row) and design["source"] == "project_override"
+    assert design["id"] == str(design_row) and design["source"] == "org"

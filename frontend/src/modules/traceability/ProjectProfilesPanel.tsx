@@ -6,10 +6,10 @@
  *
  * Responsibilities:
  * - Read the project's profiles (`projectGovernanceApi.profiles`) and draw them as a sortable table, Enforced first.
- * - Offer one switch per Default or Opt-in profile that saves at once with a toast: a Default profile applies until the
- *   project opts out, an Opt-in profile applies once the project opts in. Clearing the choice is a switch back to the
- *   profile's own default.
- * - Draw an Enforced profile with its outcome only, since only the organisation lifts it.
+ * - Draw one switch per profile that says whether it applies. For a Default or Opt-in profile it saves at once with a
+ *   toast: a Default profile applies until the project opts out, an Opt-in profile applies once the project opts in.
+ *   Clearing the choice is a switch back to the profile's own default. For an Enforced profile it is unavailable, on or,
+ *   where the organisation has exempted the project, off.
  * - List the groups each profile requires, and show what a choice would do to the project's access before saving it.
  * - Open a profile's name in a side panel (`ProfilePolicyPanel`) that reads it as it applies to the project.
  *
@@ -17,8 +17,8 @@
  *   project's whole governance setup travels in one file (`SetupFileExportModal`, `SetupFileImportModal`). This is the
  *   entry for every project, including one that may not own profiles.
  *
- * Design decisions: the switch is unavailable (with its reason in a tooltip) for a person without the right to manage the
- * project's governance. What each mode means is in the column's `(?)` help and the tooltips, never in permanent text.
+ * Design decisions: the switch is unavailable (with its reason in a tooltip) for an Enforced profile and for a person
+ * without the right to manage the project's governance, so every row answers the column's question the same way. What each mode means is in the column's `(?)` help and the tooltips, never in permanent text.
  *
  * Dependencies: `projectGovernanceApi`, `DirectoryTable`, `ToggleSwitch`, `Tooltip`, `useAccessConfirm`.
  */
@@ -72,7 +72,7 @@ const SORT_VALUES: Record<string, (row: ProjectProfile) => SortValue> = {
   owner: (row) => ownerText(row),
   mode: (row) => MODE_ORDER[row.mode],
   outcome: (row) => PROFILE_OUTCOME_LABEL[row.outcome],
-  choice: (row) => (row.can_choose ? (row.applies ? 1 : 0) : null),
+  choice: (row) => (row.applies ? 1 : 0),
   groups: (row) => groupsText(row),
 };
 
@@ -106,7 +106,11 @@ function choiceFor(profile: ProjectProfile, apply: boolean): boolean | null {
  * @param canManage Whether the caller may record the project's choices.
  */
 function unavailableReason(profile: ProjectProfile, canManage: boolean): string | null {
-  if (!profile.can_choose) return "An Enforced profile applies to every project it targets. Only the organisation can lift it.";
+  if (!profile.can_choose) {
+    return profile.applies
+      ? "This profile is enforced. Only an organisation administrator can exempt a project."
+      : "The organisation has exempted this project from this profile.";
+  }
   if (!canManage) return "Changing a profile choice needs the right to manage this project's governance.";
   return null;
 }
@@ -187,7 +191,6 @@ export function ProjectProfilesPanel({ projectId }: { projectId: string }) {
       key: "choice", label: "Applies to this project", sortable: true,
       headerAction: <FieldHelp label="Applies to this project" help={GOVERNANCE_HELP.profileChoice} />,
       render: (row) => {
-        if (!row.can_choose) return <span className="text-muted">Not a choice</span>;
         const reason = unavailableReason(row, data?.can_manage === true);
         return (
           <ToggleSwitch

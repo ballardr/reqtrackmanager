@@ -1515,6 +1515,12 @@ jobs:
       - name: Check every unavailable switch says why
         working-directory: .
         run: python3 scripts/check_unavailable_reason.py
+      - name: Check the order of rows is changed with the drag handle
+        working-directory: .
+        run: python3 scripts/check_row_order.py
+      - name: Check text a person reads uses formal terms
+        working-directory: .
+        run: python3 scripts/check_formal_wording.py
       - name: Check every module screen is opened by a browser specification
         working-directory: .
         run: python3 scripts/check_route_specs.py

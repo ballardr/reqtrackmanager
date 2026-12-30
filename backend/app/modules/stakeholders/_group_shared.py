@@ -41,6 +41,7 @@ from app.modules.stakeholders.service import (
     hidden_stakeholder_ids,
     list_project_visible_stakeholders,
 )
+from app.schemas.project import OrderMove
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.ended_filter import live_versioned
@@ -221,16 +222,15 @@ def update_group(
     return groups_out(db, ctx, [group])[0]
 
 
-def move_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, direction: str, actor: User) -> StakeholderGroupOut:
-    """Swaps the group's sort order with its neighbour among its siblings."""
+def move_group(db: Session, ctx: GroupContext, group_id: uuid.UUID, move: OrderMove, actor: User) -> StakeholderGroupOut:
+    """Moves the group among its siblings; a move that leaves the order as it was records nothing."""
     group = _get_group(db, ctx, group_id)
-    if direction not in ("up", "down"):
-        raise HTTPException(422, "direction must be 'up' or 'down'.")
-    move_ordered(
+    result = move_ordered(
         db, StakeholderGroup, grp.sibling_filters(group.scope, ctx.organization_id, ctx.project_id, group.parent_group_id),
-        group.id, direction,
+        group.id, move,
     )
-    _log(db, ctx, actor, group.id, "reordered", direction=direction)
+    if result.moved:
+        _log(db, ctx, actor, group.id, "reordered", **result.detail)
     db.commit()
     db.refresh(group)
     return groups_out(db, ctx, [group])[0]

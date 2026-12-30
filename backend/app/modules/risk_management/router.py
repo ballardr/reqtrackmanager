@@ -21,7 +21,7 @@ from app.models.user import User
 from app.modules.risk_management import _shared as sh
 from app.modules.risk_management.models import RiskTypeDefinition
 from app.modules.risk_management.service import RISK_MODULE_KEY, RISK_SUBCOMPONENT_KEY, RISK_TYPES
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import OrgTypeCreate, OrgTypeOut, OrgTypeUpdate
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
@@ -38,7 +38,7 @@ def list_risk_types(organization_id: UUID, current_user: User = Depends(_require
     needs to see and re-activate them)."""
     return db.scalars(
         select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == organization_id)
-        .order_by(RiskTypeDefinition.sort_order)
+        .order_by(RiskTypeDefinition.sort_order, RiskTypeDefinition.id)
     ).all()
 
 
@@ -61,19 +61,21 @@ def create_risk_type(
 
 @router.post("/risk-types/{type_id}/move", response_model=OrgTypeOut)
 def move_risk_type(
-    organization_id: UUID, type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Moves a type up or down one place. Needs `risk_type_admin`."""
+    """Changes a type's place, by one place or to a position. Needs `risk_type_admin`."""
     sh.require_risk_type_admin(db, current_user, organization_id=organization_id)
     sh.get_org_type(db, organization_id, type_id)
     result = move_ordered(
-        db, RiskTypeDefinition, [RiskTypeDefinition.organization_id == organization_id], type_id, payload.direction,
+        db, RiskTypeDefinition, [RiskTypeDefinition.organization_id == organization_id], type_id, payload,
     )
-    log_event(db, entity_type="risk_type_definition", entity_id=type_id, action="reordered", actor_id=current_user.id,
-              organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="risk_type_definition", entity_id=type_id, action="reordered", actor_id=current_user.id,
+                  organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/risk-types/{type_id}", response_model=OrgTypeOut)

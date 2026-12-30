@@ -12,6 +12,9 @@
  * - `slotAfterKey`: the slot an arrow key leads to from the current one (or from the row's own place).
  * - `menuMoves`: the one-step moves a menu offers (up, down, into the row above, out of the parent) as slots.
  * - `movableRows`: the rows that have at least one slot, so a row with nowhere to go draws no grip.
+ * - `placeOf`: a move as the place, counted from 1, that a request names.
+ * - `reorderRowsOf`: the rows of a `FolderTreeList`.
+ * - `flatRows` and `moveItem`: the rows of a list with no levels, and that list with one item at its new place.
  *
  * Design decisions:
  * - Pure and order-based, like `treeGuides`: no DOM, no record types. The caller maps a slot back to its own move.
@@ -24,6 +27,7 @@
  *
  * External dependencies: none.
  */
+import type { FolderNode } from "../utils/reportFolders";
 
 /** A visible row of the list, in display order. */
 export interface ReorderRow {
@@ -58,9 +62,14 @@ export interface ReorderGeometry {
   xOf: (depth: number) => number;
 }
 
-/** The rules a list gives its moves, by mover (`RowReorder` takes the same three). */
+/** The rules a list gives its moves, by mover (`RowReorder` takes the same ones). */
 export interface MoveRules {
   nest?: boolean;
+  /** Whether a row of a tree only changes place among the children of its own parent; it then never changes level. */
+  siblingsOnly?: boolean;
+  /** For siblings that stand in several runs, each with an order of its own (an organisation's rows, then the project's):
+   * the run a row belongs to, or `null` for a row that cannot be moved. A row lands only within its run. */
+  groupOf?: (id: string) => string | null;
   allowParent?: (moverId: string, parentId: string | null) => boolean;
   allowSlot?: (moverId: string, parentId: string | null, position: number) => boolean;
 }
@@ -143,6 +152,45 @@ export function slotsFor(rows: readonly ReorderRow[], moverId: string, options: 
     }
   }
   return slots;
+}
+
+/**
+ * @param rows The visible rows in display order.
+ * @param moverId The id of the row being moved.
+ * @param rules The list's rules, as `RowReorder` takes them.
+ * @returns The places that row can land under those rules.
+ */
+export function slotsOfRow(rows: readonly ReorderRow[], moverId: string, rules: MoveRules = {}): ReorderSlot[] {
+  const { nest, siblingsOnly, groupOf, allowParent, allowSlot } = rules;
+  const parent = rows.find((r) => r.id === moverId)?.parentId ?? null;
+  const own = siblingsOnly || groupOf ? parent : undefined;
+  const group = groupOf?.(moverId);
+  if (group === null) return [];
+  const run = groupOf ? rows.filter((r) => r.parentId === parent).map((r) => groupOf(r.id) === group) : undefined;
+  return slotsFor(rows, moverId, {
+    // The place above the first child of a parent is a place inside that parent, so siblings need the nested places too.
+    nest: siblingsOnly || nest,
+    allowParent: own !== undefined || allowParent
+      ? (parentId) => (own === undefined || parentId === own) && (!allowParent || allowParent(moverId, parentId))
+      : undefined,
+    allowSlot: run || allowSlot
+      ? (parentId, position) => (!run || run[position]) && (!allowSlot || allowSlot(moverId, parentId, position))
+      : undefined,
+  });
+}
+
+/**
+ * @param rows The visible rows in display order.
+ * @param move The row that moves and its position among its siblings (`RowMove`).
+ * @param groupOf The runs of the list (`MoveRules.groupOf`); omit it for siblings in one order.
+ * @returns The row's new place among its siblings, or among those of its own run, counted from 1.
+ */
+export function placeOf(
+  rows: readonly ReorderRow[], move: { id: string; parentId: string | null; position: number }, groupOf?: (id: string) => string | null,
+): number {
+  if (!groupOf) return move.position + 1;
+  const group = groupOf(move.id);
+  return move.position - rows.filter((r) => r.parentId === move.parentId).findIndex((r) => groupOf(r.id) === group) + 1;
 }
 
 /**
@@ -262,14 +310,51 @@ export function menuMoves(slots: readonly ReorderSlot[], rows: readonly ReorderR
 /**
  * @param rows The visible rows in display order.
  * @param rules The list's nesting and landing rules, as `RowReorder` takes them.
- * @returns The ids of the rows that have at least one place to go, found with the function the drag uses (`slotsFor`) so
- *   a grip is drawn exactly where a move exists.
+ * @returns The ids of the rows that have at least one place to go, found with the function the drag uses (`slotsOfRow`) so
+ *   a grip is drawn exactly where a move exists. A row that moves only among its siblings needs just another sibling.
  */
 export function movableRows(rows: readonly ReorderRow[], rules: MoveRules = {}): Set<string> {
-  const { nest, allowParent, allowSlot } = rules;
-  return new Set(rows.filter((row) => slotsFor(rows, row.id, {
-    nest,
-    allowParent: allowParent ? (parentId) => allowParent(row.id, parentId) : undefined,
-    allowSlot: allowSlot ? (parentId, position) => allowSlot(row.id, parentId, position) : undefined,
-  }).length > 0).map((row) => row.id));
+  const { nest, siblingsOnly, groupOf, allowParent, allowSlot } = rules;
+  if (!allowParent && !allowSlot && (siblingsOnly || groupOf || (nest === false && rows.every((r) => r.depth === 0)))) {
+    const groups = rows.map((r) => (groupOf ? groupOf(r.id) : ""));
+    const peers = new Map<string, number>();
+    const peersOf = (i: number) => JSON.stringify([rows[i].parentId, groups[i]]);
+    rows.forEach((_, i) => peers.set(peersOf(i), (peers.get(peersOf(i)) ?? 0) + 1));
+    return new Set(rows.filter((_, i) => groups[i] !== null && (peers.get(peersOf(i)) ?? 0) > 1).map((r) => r.id));
+  }
+  return new Set(rows.filter((row) => slotsOfRow(rows, row.id, rules).length > 0).map((row) => row.id));
+}
+
+/**
+ * @param ids The ids of a list with no levels, in display order.
+ * @returns Its rows for `RowReorder` (with `nest={false}`).
+ */
+export function flatRows(ids: readonly string[]): ReorderRow[] {
+  return ids.map((id) => ({ id, parentId: null, depth: 0, childCount: 0, expanded: true }));
+}
+
+/**
+ * @param items An ordered list.
+ * @param from The index of the item that moves.
+ * @param position Its index once it has moved (`RowMove.position`).
+ * @returns The list in its new order; the given one is not changed.
+ */
+export function moveItem<T>(items: readonly T[], from: number, position: number): T[] {
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(position, 0, moved);
+  return next;
+}
+
+/**
+ * @param nodes A tree listed in the given order (`order="given"` of `FolderTreeList`).
+ * @param expanded The ids of the open folders.
+ * @returns Its visible rows as `RowReorder` takes them.
+ */
+export function reorderRowsOf<T>(nodes: readonly FolderNode<T>[], expanded: ReadonlySet<string>, depth = 0, parentId: string | null = null): ReorderRow[] {
+  return nodes.flatMap((node) => {
+    const open = node.kind !== "folder" || expanded.has(node.id);
+    const row = { id: node.id, parentId, depth, childCount: node.children.length, expanded: open };
+    return open ? [row, ...reorderRowsOf(node.children, expanded, depth + 1, node.id)] : [row];
+  });
 }

@@ -396,9 +396,9 @@ export function moveRequirement(
   standardId: string,
   versionId: string,
   requirementId: string,
-  direction: "up" | "down"
+  position: number
 ): Promise<ComplianceRequirement> {
-  return api.post(`${requirementsBase(orgId, standardId, versionId)}/${requirementId}/move`, { direction });
+  return api.post(`${requirementsBase(orgId, standardId, versionId)}/${requirementId}/move`, { position });
 }
 
 // --- Required actions -------------------------------------------------------------
@@ -434,9 +434,9 @@ export function deleteRequiredAction(
 }
 
 export function moveRequiredAction(
-  orgId: string, standardId: string, versionId: string, requirementId: string, actionId: string, direction: "up" | "down"
+  orgId: string, standardId: string, versionId: string, requirementId: string, actionId: string, position: number
 ): Promise<ComplianceRequiredAction> {
-  return api.post(`${requiredActionsBase(orgId, standardId, versionId, requirementId)}/${actionId}/move`, { direction });
+  return api.post(`${requiredActionsBase(orgId, standardId, versionId, requirementId)}/${actionId}/move`, { position });
 }
 
 // --- Action types (org-scoped vocabulary) ---------------------------------------
@@ -453,8 +453,8 @@ export function renameActionType(orgId: string, id: string, name: string): Promi
   return api.patch(`${base(orgId)}/action-types/${id}`, { name });
 }
 
-export function moveActionType(orgId: string, id: string, direction: "up" | "down"): Promise<ComplianceActionType> {
-  return api.post(`${base(orgId)}/action-types/${id}/move`, { direction });
+export function moveActionType(orgId: string, id: string, position: number): Promise<ComplianceActionType> {
+  return api.post(`${base(orgId)}/action-types/${id}/move`, { position });
 }
 
 export function deleteActionType(orgId: string, id: string, reassignToId?: string): Promise<void> {
@@ -480,8 +480,8 @@ export function updateMappingRelationshipType(
   return api.patch(`${base(orgId)}/mapping-relationship-types/${id}`, { name, implies_equivalence: impliesEquivalence });
 }
 
-export function moveMappingRelationshipType(orgId: string, id: string, direction: "up" | "down"): Promise<ComplianceMappingRelationshipType> {
-  return api.post(`${base(orgId)}/mapping-relationship-types/${id}/move`, { direction });
+export function moveMappingRelationshipType(orgId: string, id: string, position: number): Promise<ComplianceMappingRelationshipType> {
+  return api.post(`${base(orgId)}/mapping-relationship-types/${id}/move`, { position });
 }
 
 export function deleteMappingRelationshipType(orgId: string, id: string, reassignToId?: string): Promise<void> {

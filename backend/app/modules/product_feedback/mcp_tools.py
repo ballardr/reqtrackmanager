@@ -118,7 +118,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="get_request_demand",
             description=(
-                "Who asked for a request: distinct requesters (Stakeholders and Personas, including those reached "
+                "The requesters of a request: the distinct Stakeholders and Personas (including those reached "
                 "through linked Engagements and requests merged into it), the engagements it was raised in, the "
                 "requester count and weighted demand (the count and weight cover every requester). Requesters come "
                 "heaviest first, a page at a time: pass offset to read on when requester_count exceeds what came back. "

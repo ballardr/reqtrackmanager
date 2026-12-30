@@ -89,7 +89,7 @@ export function ToggleSwitch({
   if (!unavailableReason) return pill;
   // The press reaches the tooltip, which pins the reason, and stops there.
   return (
-    <span onClick={(e) => e.stopPropagation()} style={{ display: "inline-flex", flexShrink: 0 }}>
+    <span className="switch-reason" onClick={(e) => e.stopPropagation()} style={{ display: "inline-flex", flexShrink: 0 }}>
       <Tooltip label={unavailableReason} wrap pinnable bubbleId={reasonId}>{pill}</Tooltip>
     </span>
   );

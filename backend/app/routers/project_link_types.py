@@ -47,7 +47,7 @@ from app.schemas.link_type import (
     ProjectLinkTypeOut,
     ProjectLinkTypesOut,
 )
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.link_authoring import linkable_types_for_project
 from app.services.link_nesting import count_cross_links_violating, related_projects
@@ -249,25 +249,27 @@ def get_project_link_type_nesting_impact(
 @router.post("/link-types/{link_type_id}/move", response_model=LinkTypeOut)
 def move_project_link_type(
     link_type_id: UUID,
-    payload: MoveDirection,
+    payload: OrderMove,
     project: Project = Depends(require_project_manage),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Moves one of this project's own link types up or down among its own types."""
+    """Changes the place of one of this project's own link types among them, by one place or to a position."""
     assert_not_locked(db, project)
     get_own_link_type(db, project, link_type_id)
     result = move_ordered(
         db, RequirementLinkTypeDefinition, [RequirementLinkTypeDefinition.project_id == project.id],
-        link_type_id, payload.direction,
+        link_type_id, payload,
     )
-    log_event(
-        db, entity_type="requirement_link_type_definition", entity_id=link_type_id, action="reordered",
-        actor_id=current_user.id, organization_id=project.organization_id, project_id=project.id,
-        detail={"direction": payload.direction, "scope": "project"},
-    )
+    if result.moved:
+        log_event(
+            db, entity_type="requirement_link_type_definition", entity_id=link_type_id, action="reordered",
+            actor_id=current_user.id, organization_id=project.organization_id, project_id=project.id,
+            detail={**result.detail, "scope": "project"},
+        )
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.put("/link-types/{link_type_id}/visibility", response_model=ProjectLinkTypeOut)

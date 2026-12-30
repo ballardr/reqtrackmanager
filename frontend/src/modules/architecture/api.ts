@@ -128,8 +128,8 @@ function vocabulary<Row, Values>(path: string) {
     projectCreate: (projectId: string, values: Values) => api.post<Row>(`${projectBase(projectId)}/${path}`, values),
     projectUpdate: (projectId: string, id: string, values: Partial<Values>) =>
       api.patch<Row>(`${projectBase(projectId)}/${path}/${id}`, values),
-    projectMove: (projectId: string, id: string, direction: "up" | "down") =>
-      api.post<Row>(`${projectBase(projectId)}/${path}/${id}/move`, { direction }),
+    projectMove: (projectId: string, id: string, position: number) =>
+      api.post<Row>(`${projectBase(projectId)}/${path}/${id}/move`, { position }),
     /** Deletes a project-owned row, or hides an organisation default in the project. */
     projectDelete: (projectId: string, id: string) => api.delete<void>(`${projectBase(projectId)}/${path}/${id}`),
     projectHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/${path}/hidden`),
@@ -139,8 +139,8 @@ function vocabulary<Row, Values>(path: string) {
     orgCreate: (organizationId: string, values: Values) => api.post<Row>(`${orgBase(organizationId)}/${path}`, values),
     orgUpdate: (organizationId: string, id: string, values: Partial<Values>) =>
       api.patch<Row>(`${orgBase(organizationId)}/${path}/${id}`, values),
-    orgMove: (organizationId: string, id: string, direction: "up" | "down") =>
-      api.post<Row>(`${orgBase(organizationId)}/${path}/${id}/move`, { direction }),
+    orgMove: (organizationId: string, id: string, position: number) =>
+      api.post<Row>(`${orgBase(organizationId)}/${path}/${id}/move`, { position }),
     orgDelete: (organizationId: string, id: string) => api.delete<void>(`${orgBase(organizationId)}/${path}/${id}`),
   };
 }
@@ -199,8 +199,8 @@ export const symbolApi = {
   projectUsage: (projectId: string, id: string) => api.get<SymbolUsage>(`${projectBase(projectId)}/symbols/${id}/usage`),
   projectRename: (projectId: string, id: string, name: string) =>
     api.patch<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}`, { name }),
-  projectMove: (projectId: string, id: string, direction: "up" | "down") =>
-    api.post<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}/move`, { direction }),
+  projectMove: (projectId: string, id: string, position: number) =>
+    api.post<ArchitectureSymbol>(`${projectBase(projectId)}/symbols/${id}/move`, { position }),
   projectDelete: (projectId: string, id: string) => api.delete<void>(`${projectBase(projectId)}/symbols/${id}`),
   projectHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/symbols/hidden`),
   projectRestore: (projectId: string, orgTypeIds?: string[]) =>
@@ -213,8 +213,8 @@ export const symbolApi = {
   orgUsage: (organizationId: string, id: string) => api.get<SymbolUsage>(`${orgBase(organizationId)}/symbols/${id}/usage`),
   orgRename: (organizationId: string, id: string, name: string) =>
     api.patch<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}`, { name }),
-  orgMove: (organizationId: string, id: string, direction: "up" | "down") =>
-    api.post<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}/move`, { direction }),
+  orgMove: (organizationId: string, id: string, position: number) =>
+    api.post<ArchitectureSymbol>(`${orgBase(organizationId)}/symbols/${id}/move`, { position }),
   orgDelete: (organizationId: string, id: string) => api.delete<void>(`${orgBase(organizationId)}/symbols/${id}`),
 };
 

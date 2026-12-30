@@ -90,4 +90,4 @@ By default any project member can submit a request. A project administrator can 
 
 ## Where this fits
 
-See [Demand and merging](./demand-and-merging.md) for who asked, and [Reports](./reports.md) for the cross-request views. Requests travel in the project and organisation [bundles](../../core-features/zip-export-import.md), including the section-order default and the lists of external systems and channels.
+See [Demand and merging](./demand-and-merging.md) for the requesters, and [Reports](./reports.md) for the cross-request views. Requests travel in the project and organisation [bundles](../../core-features/zip-export-import.md), including the section-order default and the lists of external systems and channels.

@@ -179,17 +179,10 @@ function TypesList({ scope, kind }: { scope: TypesScope; kind: TypesKind }) {
         getReassignLabel={(item) => item.name}
         isReadOnly={isOrgDefault}
         minItems={0}
-        onMove={async (id, direction) => {
-          if (isOrgDefault(find(id) as TypeRow)) {
-            showToast("Organisation defaults keep the organisation's order. Reorder the project's own types instead.", "error");
-            return;
-          }
-          try {
-            await (scope.kind === "project" ? calls.projectMove(scopeId, id, direction) : calls.orgMove(scopeId, id, direction));
-            reload();
-          } catch (err) {
-            showToast(toErrorMessage(err, `Could not reorder the ${noun}s.`), "error");
-          }
+        orderGroup={(item) => (isOrgDefault(item) ? null : "own")}
+        onMove={async (id, position) => {
+          await (scope.kind === "project" ? calls.projectMove(scopeId, id, position) : calls.orgMove(scopeId, id, position));
+          reload();
         }}
         onRename={async (id, values) => {
           await (scope.kind === "project"

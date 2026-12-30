@@ -54,10 +54,12 @@ from app.modules.context_strategy.models import (
 )
 from app.modules.registry import LinkTypeSeed
 from app.schemas.principal import PrincipalRef
+from app.schemas.project import OrderMove
 from app.services import approval_separation, definition_suppression
 from app.services.audit import log_event
 from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
+from app.services.ordering import OrderedMove, move_effective
 from app.services.rbac import lock_row_for_update
 from app.services.record_notices import queue_creation_notice
 from app.services.relationships import create_link, get_link_between, get_links_from
@@ -472,15 +474,15 @@ class EffectivePainPointType:
     `resolve_effective_pain_point_types` (never stored).
 
     Attributes:
-        id: A `PainPointTypeDefinition.id` (`source == "org"`) or a
-            `ProjectPainPointType.id` (`"project_override"`/`"project_local"`);
+        id: The `ProjectPainPointType.id`, or the `PainPointTypeDefinition.id` while the project has no row for the type;
             passed back as `pain_point_type_id` and resolved by
             `get_or_create_project_pain_point_type`.
         name: Effective display name.
         display_order: Effective picker order.
         is_enabled: Effective state; a disabled type is listed but rejected
             when selected.
-        source: `"org"`, `"project_override"` or `"project_local"`.
+        source: `"org"` (shown as the organisation set it, wherever the project placed it), `"project_override"` (the
+            project changed its name, definition or enabled state) or `"project_local"`.
         definition: The project's own text, else the organisation's, else `None`.
     """
 
@@ -511,7 +513,7 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
     org_types = db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id, PainPointTypeDefinition.is_active.is_(True))
-        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.name, PainPointTypeDefinition.id)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all()
     overrides = {
         row.org_type_id: row
@@ -545,7 +547,11 @@ def resolve_effective_pain_point_types(db: Session, project_id: uuid.UUID, organ
                         else org_type.sort_order
                     ),
                     is_enabled=override.is_enabled,
-                    source="project_override",
+                    source=(
+                        "project_override"
+                        if override.name_override is not None or override.definition_override is not None or not override.is_enabled
+                        else "org"
+                    ),
                     definition=(
                         override.definition_override if override.definition_override is not None else org_type.definition
                     ),
@@ -659,7 +665,7 @@ def list_hidden_pain_point_types(
     return list(db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id, PainPointTypeDefinition.id.in_(hidden))
-        .order_by(PainPointTypeDefinition.sort_order)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all())
 
 
@@ -677,13 +683,22 @@ def restore_hidden_pain_point_types(
 
 
 class _PainPointTypeHiding:
-    """Adapts the Pain Point type functions to `services.type_vocabulary_routes.HideableVocabulary`."""
+    """Adapts the Pain Point type functions to the protocols of `services.type_vocabulary_routes`."""
 
     label = "Pain Point type"
 
     @staticmethod
     def remove_type(db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID):
         return remove_pain_point_type(db, project_id, organization_id, type_ref_id)
+
+    @staticmethod
+    def move_type(
+        db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID, move: OrderMove,
+    ) -> OrderedMove:
+        return move_effective(
+            db, entries=resolve_effective_pain_point_types(db, project_id, organization_id),
+            project_model=ProjectPainPointType, project_id=project_id, type_ref_id=type_ref_id, move=move,
+        )
 
     @staticmethod
     def list_hidden(db: Session, project_id: uuid.UUID, organization_id: uuid.UUID):

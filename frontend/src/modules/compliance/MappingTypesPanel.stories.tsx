@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../../api/client";
+import { moveItem } from "../../components/reorderSlots";
 import {withToast, openAddDialog } from "../../testing/storybook-helpers";
 import { MappingTypesPanel } from "./MappingTypesPanel";
 import type { ComplianceMappingRelationshipType } from "./types";
@@ -29,14 +30,7 @@ function mockMappingTypeApis(initial: ComplianceMappingRelationshipType[]) {
     }
     if (path.includes("/move")) {
       const id = path.split("/mapping-relationship-types/")[1].split("/move")[0];
-      const direction = (body as { direction: "up" | "down" }).direction;
-      const idx = items.findIndex((i) => i.id === id);
-      const swapWith = direction === "up" ? idx - 1 : idx + 1;
-      if (swapWith >= 0 && swapWith < items.length) {
-        const next = [...items];
-        [next[idx], next[swapWith]] = [next[swapWith], next[idx]];
-        items = next;
-      }
+      items = moveItem(items, items.findIndex((i) => i.id === id), (body as { position: number }).position - 1);
       return items.find((i) => i.id === id);
     }
     throw new Error(`unmocked POST: ${path}`);

@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { chooseMove } from "../../testing/rowDrag";
 import { buildUser, withAuth, withToast } from "../../testing/storybook-helpers";
 import { PROJECT_ID } from "./requestFixtures";
 import { SubmissionPolicyPanel } from "./SubmissionPolicyPanel";
@@ -47,7 +48,7 @@ export const TheDefaultSectionOrderSavesAndResets: Story = {
     const canvas = within(canvasElement);
     const reset = await canvas.findByRole("button", { name: "Use the built-in order" });
     await expect(reset).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Move Demand up" }));
+    await chooseMove(canvasElement, "Demand", "Move up");
     await userEvent.click(canvas.getByRole("button", { name: "Save Product feedback settings" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       expect.stringContaining("/product_feedback/settings"),

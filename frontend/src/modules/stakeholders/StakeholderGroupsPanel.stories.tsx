@@ -233,7 +233,7 @@ export const DeleteConfirmStatesWhatIsRemoved: Story = {
   },
 };
 
-/** A row's menu holds Edit, Add group under, Move up, Move down and Delete; the ends of a level cannot move further. */
+/** A row's menu holds Edit, Add group under and Delete. */
 export const RowMenuHoldsTheGroupActions: Story = {
   beforeEach: () => {
     mockReads(ORG_BASE, GROUPS);
@@ -243,13 +243,25 @@ export const RowMenuHoldsTheGroupActions: Story = {
     const canvas = within(canvasElement);
     await openMenu(canvas, "Client");
     const menu = within(document.body);
-    for (const name of ["Edit", "Add group under Client", "Move up", "Move down", "Delete"]) {
+    for (const name of ["Edit", "Add group under Client", "Delete"]) {
       await expect(menu.getByRole("menuitem", { name })).toBeInTheDocument();
     }
-    // Client is first of two roots, so it cannot move up.
-    await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+  },
+};
+
+/** A group moves among its siblings from its drag handle; the first of two roots offers Move down only. */
+export const TheHandleMovesAGroupAmongItsSiblings: Story = {
+  beforeEach: () => {
+    mockReads(ORG_BASE, GROUPS);
+    spyOn(api, "post").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const menu = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Move Client" }));
+    await expect(await menu.findByRole("menuitem", { name: "Move down" })).toBeInTheDocument();
+    await expect(menu.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
     await pick("Move down");
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${ORG_BASE}/stakeholder-groups/client/move`, { direction: "down" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${ORG_BASE}/stakeholder-groups/client/move`, { position: 2 }));
   },
 };
 

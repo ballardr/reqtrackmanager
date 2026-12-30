@@ -92,7 +92,7 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
     own_types = list(
         db.scalars(
             select(ActionTypeDefinition).where(ActionTypeDefinition.project_id == project.id)
-            .order_by(ActionTypeDefinition.sort_order)
+            .order_by(ActionTypeDefinition.sort_order, ActionTypeDefinition.id)
         )
     )
     actions = list(

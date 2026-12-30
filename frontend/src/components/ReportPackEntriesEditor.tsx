@@ -30,6 +30,8 @@ import { FAMILY_FORMATS, layoutFormats, newUid, type LayoutChoice } from "../uti
 import { FileNameField } from "./FileNameField";
 import { JsonObjectField } from "./JsonObjectField";
 import { LabeledSelect } from "./LabeledSelect";
+import { flatRows, moveItem } from "./reorderSlots";
+import { ReorderGrip, RowReorder } from "./RowReorder";
 
 /** An entry in the editor's draft, with a client-only id that is dropped when the pack is saved. */
 export interface DraftEntry {
@@ -70,28 +72,35 @@ export function ReportPackEntriesEditor({
   function patch(uid: string, change: Partial<LayoutPackEntry> | Partial<ReportPackReportEntry>) {
     onChange(entries.map((d) => (d.uid === uid ? { ...d, entry: { ...d.entry, ...change } as ReportPackEntry } : d)));
   }
-  function move(index: number, by: -1 | 1) {
-    const next = [...entries];
-    const target = index + by;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    onChange(next);
+  /** An entry's number and what it runs, as the drag handle names it. */
+  function labelOf(uid: string): string {
+    const index = entries.findIndex((d) => d.uid === uid);
+    const entry = entries[index]?.entry;
+    if (!entry) return "";
+    const runs = entry.kind === "layout" ? entry.name : reports.find((r) => r.module_key === entry.module_key && r.report === entry.report)?.title;
+    return runs ? `${text.entryLabel(index + 1)}, ${runs}` : text.entryLabel(index + 1);
   }
 
   return (
     <div className="stack">
       <p className="text-muted" style={{ margin: 0 }}>{text.entriesIntro}</p>
       {entries.length === 0 && <p className="text-muted">{text.noEntries}</p>}
+      <RowReorder
+        rows={flatRows(entries.map((d) => d.uid))} nest={false} enabled={!disabled} noun="report" labelOf={labelOf}
+        onMove={(move) => onChange(moveItem(entries, entries.findIndex((d) => d.uid === move.id), move.position))}
+      >
+      <div className="stack">
       {entries.map((draft, index) => {
         const entry = draft.entry;
         return (
-          <section key={draft.uid} className="card stack" aria-label={text.entryLabel(index + 1)}>
+          <section key={draft.uid} className="card stack" data-reorder-row="" aria-label={text.entryLabel(index + 1)}>
             <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{text.entryLabel(index + 1)}</strong>
+              <span className="row-lead">
+                {!disabled && <ReorderGrip id={draft.uid} size="md" />}
+                <strong>{text.entryLabel(index + 1)}</strong>
+              </span>
               {!disabled && (
                 <div className="row">
-                  <button type="button" className="btn" disabled={index === 0} onClick={() => move(index, -1)}>{text.moveUp}</button>
-                  <button type="button" className="btn" disabled={index === entries.length - 1} onClick={() => move(index, 1)}>{text.moveDown}</button>
                   <button type="button" className="btn btn-danger" onClick={() => onChange(entries.filter((d) => d.uid !== draft.uid))}>
                     {text.removeEntry}
                   </button>
@@ -185,6 +194,8 @@ export function ReportPackEntriesEditor({
           </section>
         );
       })}
+      </div>
+      </RowReorder>
       {!disabled && (
         <div className="row">
           <button

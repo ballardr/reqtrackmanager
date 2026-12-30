@@ -24,7 +24,8 @@
  * - The geometry is measured from the rendered rows each time the pointer moves, so a row that is taller than its
  *   neighbours, a page that scrolls while dragging and a panel opened under a row need no special case.
  * - The rows are found through the grips, which register their row (`tr` or `[data-reorder-row]`), so the control wraps any
- *   table or list without the caller passing refs.
+ *   table or list without the caller passing refs. A row that only groups the cells of a grid (`display: contents`) has no
+ *   box of its own, so its place is the box around its cells.
  *
  * External dependencies: `@dnd-kit/core`, `Popover`, `ActionMenuList`, `Tooltip`, `reorderSlots`.
  */
@@ -43,7 +44,7 @@ import { CellText } from "./CellText";
 import { Popover } from "./Popover";
 import { Tooltip } from "./Tooltip";
 import {
-  menuMoves, movableRows, slotAfterKey, slotAtPoint, slotPoint, slotsFor, type MenuMove, type ReorderGeometry, type ReorderRow, type ReorderSlot,
+  menuMoves, movableRows, slotAfterKey, slotAtPoint, slotPoint, slotsOfRow, type MenuMove, type ReorderGeometry, type ReorderRow, type ReorderSlot,
   type SlotKey,
 } from "./reorderSlots";
 
@@ -82,6 +83,8 @@ interface Registered {
 
 interface ReorderContextValue {
   enabled: boolean;
+  /** Whether the grips offer the menu alone. */
+  menuOnly: boolean;
   /** The rows that have a place to go; any other row draws no grip. */
   movable: ReadonlySet<string>;
   disabledReason: string;
@@ -105,6 +108,16 @@ function pointOf(event: Event): { x: number; y: number } | null {
   return null;
 }
 
+/** The box of a row, or the box around its cells when the row itself has none (`display: contents`). */
+function rowBox(row: HTMLElement): DOMRect {
+  if (getComputedStyle(row).display !== "contents") return row.getBoundingClientRect();
+  const boxes = [...row.children].map((cell) => cell.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+  if (boxes.length === 0) return row.getBoundingClientRect();
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  return new DOMRect(left, top, Math.max(...boxes.map((box) => box.right)) - left, Math.max(...boxes.map((box) => box.bottom)) - top);
+}
+
 /** The words that place a slot, for the announcements: "after Review the pictures", "first in Register". */
 function describeSlot(slot: ReorderSlot, rows: readonly ReorderRow[], moverId: string, labelOf: (id: string) => string): string {
   const siblings = rows.filter((r) => r.parentId === slot.parentId && r.id !== moverId);
@@ -123,6 +136,11 @@ function describeSlot(slot: ReorderSlot, rows: readonly ReorderRow[], moverId: s
  * @param enabled Whether the rows can be moved now; false draws every grip unavailable.
  * @param disabledReason Why the rows cannot be moved now, shown in the grips' tooltip.
  * @param nest Whether a row may become a child of another (default true); a flat list passes false.
+ * @param siblingsOnly Whether a row of a tree only changes place among the children of its own parent (default false).
+ * @param groupOf For siblings that stand in several runs, each with an order of its own: the run of a row, or `null` for a row
+ *   that cannot be moved. A row lands only within its run (`placeOf` counts its place there).
+ * @param menuOnly Whether the grip only opens the menu of one-step moves, for rows laid out in more than one column (tiles),
+ *   where a line between two rows has no meaning.
  * @param allowParent Whether `moverId` may become a child of `parentId` (`null` is the top level); a refusal removes those places.
  * @param allowSlot Whether `moverId` may land at `position` under `parentId`; a refusal removes that place.
  * @param noun What a row is called in the announcements and the menu ("step").
@@ -131,12 +149,15 @@ function describeSlot(slot: ReorderSlot, rows: readonly ReorderRow[], moverId: s
  * @param children The list, with a `ReorderGrip` in each row.
  */
 export function RowReorder({
-  rows, enabled, disabledReason = "", nest = true, allowParent, allowSlot, noun, labelOf, onMove, children,
+  rows, enabled, disabledReason = "", nest = true, siblingsOnly = false, groupOf, menuOnly = false, allowParent, allowSlot, noun, labelOf, onMove, children,
 }: {
   rows: readonly ReorderRow[];
   enabled: boolean;
   disabledReason?: string;
   nest?: boolean;
+  siblingsOnly?: boolean;
+  groupOf?: (id: string) => string | null;
+  menuOnly?: boolean;
   allowParent?: (moverId: string, parentId: string | null) => boolean;
   allowSlot?: (moverId: string, parentId: string | null, position: number) => boolean;
   noun: string;
@@ -148,7 +169,7 @@ export function RowReorder({
   const elements = useRef(new Map<string, Registered>());
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const endedAt = useRef(0);
-  const live = useLatest({ rows, nest, allowParent, allowSlot, labelOf, noun, onMove });
+  const live = useLatest({ rows, nest, siblingsOnly, groupOf, allowParent, allowSlot, labelOf, noun, onMove });
   const [activeId, setActiveId] = useState<string | null>(null);
   const activeRef = useLatest(activeId);
   const targetRef = useRef<ReorderSlot | null>(null);
@@ -159,12 +180,8 @@ export function RowReorder({
   const pickedUp = useRef("");
 
   const slotsOf = (id: string): ReorderSlot[] => {
-    const { rows: current, nest: canNest, allowParent: allow, allowSlot: allowAt } = live.current;
-    return slotsFor(current, id, {
-      nest: canNest,
-      allowParent: allow ? (parentId) => allow(id, parentId) : undefined,
-      allowSlot: allowAt ? (parentId, position) => allowAt(id, parentId, position) : undefined,
-    });
+    const { rows: current, nest: canNest, siblingsOnly: siblings, groupOf: runOf, allowParent: allow, allowSlot: allowAt } = live.current;
+    return slotsOfRow(current, id, { nest: canNest, siblingsOnly: siblings, groupOf: runOf, allowParent: allow, allowSlot: allowAt });
   };
 
   const register = (id: string, element: HTMLElement | null) => {
@@ -177,7 +194,10 @@ export function RowReorder({
     const host = wrapper.current;
     const current = live.current.rows;
     if (!host || current.length === 0) return null;
-    const boxes = current.map((r) => elements.current.get(r.id)?.row.getBoundingClientRect());
+    const boxes = current.map((r) => {
+      const row = elements.current.get(r.id)?.row;
+      return row ? rowBox(row) : undefined;
+    });
     if (boxes.some((b) => !b)) return null;
     const rects = boxes as DOMRect[];
     const boundaries = [rects[0].top, ...rects.slice(1).map((rect, i) => (rects[i].bottom + rect.top) / 2), rects[rects.length - 1].bottom];
@@ -215,6 +235,14 @@ export function RowReorder({
     return () => moving.forEach((e) => e.classList.remove("row-reorder__moving"));
   }, [activeId, rows]);
 
+  // Escape ends a lift and nothing else: a dialog around the list listens on the window and would close with it.
+  useEffect(() => {
+    if (!activeId) return undefined;
+    const keep = (event: KeyboardEvent) => { if (event.key === "Escape") event.stopPropagation(); };
+    document.addEventListener("keydown", keep);
+    return () => document.removeEventListener("keydown", keep);
+  }, [activeId]);
+
   // The drag library starts listening for arrow keys in a timer it sets as the row is picked up. This one is set after it,
   // so the row is announced as movable only when a key press moves it.
   useEffect(() => {
@@ -251,9 +279,9 @@ export function RowReorder({
     slotsRef.current = slotsOf(id);
     choose(null, null);
     setActiveId(id);
-    const { nest: canNest, labelOf: name } = live.current;
+    const { nest: canNest, siblingsOnly: siblings, labelOf: name } = live.current;
     pickedUp.current = `Picked up ${name(id)}. ${keyboard
-      ? `Use Up and Down to choose where it goes${canNest ? ", Right and Left to change its parent" : ""}. Space drops it and Escape cancels.`
+      ? `Use Up and Down to choose where it goes${canNest && !siblings ? ", Right and Left to change its parent" : ""}. Space drops it and Escape cancels.`
       : "Drag to the place it should go."}`;
   }
 
@@ -298,8 +326,8 @@ export function RowReorder({
     return moves.map((m) => ({ label: labels[m.kind], key: m.kind, onSelect: () => move({ id, parentId: m.slot.parentId, position: m.slot.position }) }));
   };
 
-  const movable = movableRows(rows, { nest, allowParent, allowSlot });
-  const context: ReorderContextValue = { enabled, movable, disabledReason, labelOf, activeId, endedAt, register, menuFor };
+  const movable = movableRows(rows, { nest, siblingsOnly, groupOf, allowParent, allowSlot });
+  const context: ReorderContextValue = { enabled, menuOnly, movable, disabledReason, labelOf, activeId, endedAt, register, menuFor };
 
   return (
     <ReorderContext.Provider value={context}>
@@ -337,13 +365,14 @@ export function RowReorder({
  * `data-reorder-row`).
  *
  * @param id The row's id, as in `RowReorder`'s `rows`.
+ * @param size `md` where the row's other buttons are full size, so neighbouring buttons share a height (default `sm`).
  */
-export function ReorderGrip({ id }: { id: string }) {
+export function ReorderGrip({ id, size = "sm" }: { id: string; size?: "sm" | "md" }) {
   const context = useContext(ReorderContext);
   if (!context) throw new Error("ReorderGrip needs a RowReorder around it.");
-  const { enabled, movable, disabledReason, labelOf, register, menuFor, activeId, endedAt } = context;
+  const { enabled, menuOnly, movable, disabledReason, labelOf, register, menuFor, activeId, endedAt } = context;
   const hasMove = movable.has(id);
-  const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled: !enabled || !hasMove });
+  const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled: !enabled || menuOnly || !hasMove });
   const button = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState(false);
   const name = labelOf(id);
@@ -367,8 +396,8 @@ export function ReorderGrip({ id }: { id: string }) {
         <button
           ref={attach}
           type="button"
-          className="btn btn-icon btn-sm row-reorder__grip"
-          {...(enabled ? { ...listeners, "aria-describedby": attributes["aria-describedby"], "aria-roledescription": attributes["aria-roledescription"] } : {})}
+          className={`btn btn-icon${size === "sm" ? " btn-sm" : ""} row-reorder__grip${menuOnly ? " row-reorder__grip--menu" : ""}`}
+          {...(enabled && !menuOnly ? { ...listeners, "aria-describedby": attributes["aria-describedby"], "aria-roledescription": attributes["aria-roledescription"] } : {})}
           aria-label={label}
           aria-disabled={!enabled || undefined}
           aria-haspopup={enabled ? "menu" : undefined}

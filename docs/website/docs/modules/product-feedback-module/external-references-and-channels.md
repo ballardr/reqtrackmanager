@@ -25,7 +25,7 @@ External references are a [sub-component](./overview.md#enabling-the-module). Wi
 
 ## Request channels
 
-The channel records the route each requester used, set per requester from the [Demand section](./demand-and-merging.md#channel-per-ask). Out of the box: Engagement, Support ticket, Call, Chat, Conversation, Email, Survey, Internal and Other. The channel mix shows in the [Close the loop](./reports.md#close-the-loop-f3) report and the export.
+The channel records the route each requester used, set per requester from the [Demand section](./demand-and-merging.md#channel-per-ask). By default: Engagement, Support ticket, Call, Chat, Conversation, Email, Survey, Internal and Other. The channel mix shows in the [Close the loop](./reports.md#close-the-loop-f3) report and the export.
 
 ## Managing the two lists
 

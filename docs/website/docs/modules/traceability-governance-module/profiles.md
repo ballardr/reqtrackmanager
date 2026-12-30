@@ -70,7 +70,7 @@ flowchart TD
     I -->|no| A["Available"]
 ```
 
-Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch; an Enforced profile shows no choice. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
+Enforced, Default and opted-in profiles apply. A project with **Manage project governance** chooses for a Default or Opt-in profile with the **Applies to this project** switch. For an Enforced profile the switch is unavailable: on, or off where the organisation has exempted the project; its tooltip gives the reason. A choice or exemption left from an earlier mode is ignored and kept, so changing a profile's mode back restores it.
 
 The **Overview** tab opens with **What this profile sets**: each kind of policy with how many rows the profile holds and a button that adds to it, such as **Add a rule for a record type**. The **Rules** tab is the second tab. A project's **Governance overview** offers the same button for the project's own rules.
 
@@ -96,7 +96,7 @@ Every profile change, and every change to its policy, rules and matrices, is rec
 | The log in which every change to a profile is one event |
 | ![The Audit log page of Organisation Administration listing events with their time, person, kind and subject](../../../static/img/screenshots/governance-audit-log.png) |
 
-A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot choose away an Enforced profile.
+A profile travels in the organisation's export with its targets, exemptions and policy. A project's choices travel in its own export, and a project created from a [template](../../core-features/project-templates.md) copies them. An import never relaxes an Enforced profile: a project import carries no exemption and cannot opt out of an Enforced profile.
 
 ## Profiles a project owns
 

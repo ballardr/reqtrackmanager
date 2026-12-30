@@ -4,11 +4,11 @@ sidebar_position: 44
 
 # Relationships and closing the loop
 
-A request connects to the problem behind it, the Requirement that delivers it, and the people who asked. All of these are ordinary [links](../../core-features/links-and-traceability.md), added from the request's **Links** panel or the create form's **Link to** field.
+A request connects to the problem behind it, the Requirement that delivers it, and its requesters. All of these are ordinary [links](../../core-features/links-and-traceability.md), added from the request's **Links** panel or the create form's **Link to** field.
 
 | Link | From a request to | Meaning |
 | --- | --- | --- |
-| **Requested by** | A Stakeholder, a Persona or an Engagement | Who asked, and where the ask was raised. This is what [demand](./demand-and-merging.md) counts. |
+| **Requested by** | A Stakeholder, a Persona or an Engagement | The requester, and where the request was raised. This is what [demand](./demand-and-merging.md) counts. |
 | **Addresses** | A Pain Point | The problem this solution is for. |
 | **Realised by** | A Requirement | The Requirement that delivers it. |
 
@@ -36,7 +36,7 @@ When an accepted request's linked Requirements are all complete, the request sho
 
 ## Closing the loop
 
-People who asked should hear the outcome. Once a request is **Completed** (delivered) or **Rejected**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
+Requesters should be told the outcome. Once a request is **Completed** (delivered) or **Rejected**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
 
 - **Nothing is sent.** The module does not email requesters, and external people never receive anything from it; this records that someone told them.
 - A requester added after the request was closed shows as still to tell.

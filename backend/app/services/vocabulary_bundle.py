@@ -46,7 +46,7 @@ def _extras(vocabulary: TypeVocabulary, row: dict[str, Any]) -> dict[str, Any]:
 def export_org_list(db: Session, org: Organization, vocabulary: TypeVocabulary) -> list[dict[str, Any]]:
     """The organisation's entries of `vocabulary` in order."""
     model = vocabulary.org_model
-    rows = db.scalars(select(model).where(model.organization_id == org.id).order_by(model.sort_order)).all()
+    rows = db.scalars(select(model).where(model.organization_id == org.id).order_by(model.sort_order, model.id)).all()
     return [
         {"name": r.name, "sort_order": r.sort_order, "is_active": r.is_active, **{c: getattr(r, c) for c in vocabulary.extra_columns}}
         for r in rows

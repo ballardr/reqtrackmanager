@@ -60,7 +60,7 @@ Plus these write tools, only when write mode is enabled. A requirement's `owner`
 | --- | --- |
 | `create_requirement` | Creates a new requirement (always starts in "draft"), with its links if given |
 | `update_requirement` | Edits an unlocked requirement's content — a partial update; cannot touch `status` |
-| `create_component` / `update_component` / `move_component` / `delete_component` | Structures a project: adds, renames or re-prefixes, reorders (`up` or `down`) and deletes a component. Delete only when it has no categories and no placed records. Needs the project manager role; the prefix is unique and forms the requirement code, and may be left out on create (it is then suggested from the name) |
+| `create_component` / `update_component` / `move_component` / `delete_component` | Structures a project: adds, renames or re-prefixes, reorders (to a `position`, or one place by `direction`) and deletes a component. Delete only when it has no categories and no placed records. Needs the project manager role; the prefix is unique and forms the requirement code, and may be left out on create (it is then suggested from the name) |
 | `create_category` / `update_category` / `move_category` / `move_category_to_component` / `delete_category` | The same for a category under one component; `move_category_to_component` moves a category with its requirements under another component, leaving their existing codes unchanged. `delete_category` succeeds only when no requirement and no placed record is in the category (otherwise it is refused with the counts), so move requirements first with `update_requirement` |
 | `create_artefact_link` | Links an artefact to another record of the same project, from either end — subject to the organisation's link restrictions and the caller's own permissions |
 | `delete_artefact_link` | Removes a link touching an artefact (irreversible; links with a fixed meaning such as supersession are excluded) |
@@ -205,7 +205,7 @@ flowchart LR
 
 ## Actions and ordering
 
-The `actions` toolset has tools to list action types and actions, create, edit, complete, withdraw and reinstate an action, and link, unlink or create-and-link it to a requirement. Action types are added, renamed, reordered and deleted through the [vocabulary tools](#parts-settings-vocabularies-and-reports), with the right to manage the project. `move_requirement` (in `requirements`) reorders a requirement in its list, by `direction` or by position. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
+The `actions` toolset has tools to list action types and actions, create, edit, complete, withdraw and reinstate an action, and link, unlink or create-and-link it to a requirement. Action types are added, renamed, reordered and deleted through the [vocabulary tools](#parts-settings-vocabularies-and-reports), with the right to manage the project. `move_requirement` (in `requirements`) reorders a requirement in its list, to a `position` or one place by `direction`. Each tool proxies one screen operation, so its role, lock and open-stage rules apply unchanged.
 
 
 ## Write mode

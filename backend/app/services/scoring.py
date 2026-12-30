@@ -586,7 +586,7 @@ def _band_rows(db: Session, organization_id: UUID, project_id: UUID | None, sche
         select(ScoringBand).where(
             ScoringBand.organization_id == organization_id, project_clause,
             ScoringBand.scheme_key == scheme_key, ScoringBand.model_key == model_key,
-        ).order_by(ScoringBand.sort_order)
+        ).order_by(ScoringBand.sort_order, ScoringBand.id)
     ).all())
 
 

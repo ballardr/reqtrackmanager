@@ -219,17 +219,19 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
 
 def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[UUID, FileAsset]]:
     """The bundle's content apart from the links between records, stamping each record it writes for them."""
-    stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)))
+    stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order, ProjectStage.id)))
     stage_phases = export_stage_phases(db, stages)
     components = list(
-        db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order))
+        db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id)
+            .order_by(ProjectComponent.sort_order, ProjectComponent.id))
     )
     categories = list(db.scalars(
         select(ProjectCategory).where(ProjectCategory.project_id == project.id)
         .order_by(ProjectCategory.sort_order, ProjectCategory.name, ProjectCategory.id)
     ))
     definitions = list(
-        db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id).order_by(CustomFieldDefinition.sort_order))
+        db.scalars(select(CustomFieldDefinition).where(CustomFieldDefinition.project_id == project.id)
+            .order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.id))
     )
     groups = list(db.scalars(select(ProjectGroup).where(ProjectGroup.project_id == project.id).order_by(ProjectGroup.name, ProjectGroup.id)))
     requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project.id).order_by(Requirement.unique_code)))

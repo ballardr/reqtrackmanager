@@ -56,7 +56,7 @@ export interface StructureApi {
   createCategory(projectId: string, componentId: string, values: NodeValues): Promise<Category>;
   update(projectId: string, kind: StructureKind, id: string, values: NodeValues): Promise<void>;
   /** Moves a node one place up or down among its siblings. */
-  move(projectId: string, kind: StructureKind, id: string, direction: "up" | "down"): Promise<void>;
+  move(projectId: string, kind: StructureKind, id: string, position: number): Promise<void>;
   /** Moves a category under another component, last among its categories. */
   moveCategoryTo(projectId: string, categoryId: string, componentId: string): Promise<void>;
   /** Deletes a node; a category still in use answers 409 unless `reassignTo` names its replacement. */
@@ -83,8 +83,8 @@ export const structureApi: StructureApi = {
   update: async (projectId, kind, id, values) => {
     await api.patch(`${base(projectId)}/${segment(kind)}/${id}`, values);
   },
-  move: async (projectId, kind, id, direction) => {
-    await api.post(`${base(projectId)}/${segment(kind)}/${id}/move`, { direction });
+  move: async (projectId, kind, id, position) => {
+    await api.post(`${base(projectId)}/${segment(kind)}/${id}/move`, { position });
   },
   moveCategoryTo: async (projectId, categoryId, componentId) => {
     await api.post(`${base(projectId)}/categories/${categoryId}/move-to`, { component_id: componentId });

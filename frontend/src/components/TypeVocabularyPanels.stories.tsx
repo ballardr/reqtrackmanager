@@ -3,6 +3,7 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { CollapsibleSection } from "./CollapsibleSection";
 import { ApiError } from "../api/client";
+import { moveItem } from "./reorderSlots";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import {withToast, openAddDialog } from "../testing/storybook-helpers";
@@ -24,13 +25,8 @@ function orgApi(initial: OrgTypeRow[]) {
     async create(_orgId: string, name: string) {
       items = [...items, { id: `type-${items.length + 1}`, name, is_active: true }];
     },
-    async move(_orgId: string, id: string, direction: "up" | "down") {
-      const idx = items.findIndex((i) => i.id === id);
-      const swap = direction === "up" ? idx - 1 : idx + 1;
-      if (swap < 0 || swap >= items.length) return;
-      const next = [...items];
-      [next[idx], next[swap]] = [next[swap], next[idx]];
-      items = next;
+    async move(_orgId: string, id: string, position: number) {
+      items = moveItem(items, items.findIndex((i) => i.id === id), position - 1);
     },
     async update(_orgId: string, id: string, values: { name?: string; is_active?: boolean }) {
       items = items.map((i) => (i.id === id ? { ...i, ...values } : i));
@@ -74,6 +70,9 @@ function projectApi(initial: EffectiveTypeRow[]) {
             }
           : i,
       );
+    },
+    async move(_projectId: string, id: string, position: number) {
+      items = moveItem(items, items.findIndex((i) => i.id === id), position - 1);
     },
     async delete(_projectId: string, id: string) {
       const row = items.find((i) => i.id === id);

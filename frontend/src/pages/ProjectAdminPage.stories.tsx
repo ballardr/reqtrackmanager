@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, mocked, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
 import type { MemberRole, ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
@@ -25,6 +25,7 @@ import type {
   ProjectStage,
   ProjectStatusDefinition,
 } from "../api/types";
+import { chooseMove } from "../testing/rowDrag";
 import {
   buildActionType,
   buildProject,
@@ -511,8 +512,7 @@ export const StagesTabAddAndTransition: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Actions for Scoping" }));
     const menu = within(await within(document.body).findByRole("menu"));
     await expect(menu.getByRole("menuitem", { name: "Delete this stage" })).toBeDisabled();
-    await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
-    await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeDisabled();
+    await expect(canvas.queryByRole("button", { name: "Move Scoping" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Status of Scoping" }), "Review");
     await waitFor(() =>
@@ -631,9 +631,8 @@ export const StagesTabDeleteReassignsViaDialog: Story = {
   },
 };
 
-/** A stage moves earlier or later from its actions menu: the first cannot move up, the last cannot move down, and the
- * move is sent as a direction to the stage's move route. */
-export const StagesTabReorderFromTheActionsMenu: Story = {
+/** A stage moves earlier or later from its drag handle, and the move is sent as the place it takes. */
+export const StagesTabReorderFromTheHandle: Story = {
   beforeEach: () => {
     mockProjectAdminApis({
       stages: [
@@ -646,14 +645,10 @@ export const StagesTabReorderFromTheActionsMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Workflows and statuses" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Scoping" }));
-    await expect(await within(document.body).findByRole("menuitem", { name: "Move up" })).toBeDisabled();
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.click(await canvas.findByRole("button", { name: "Actions for Design" }));
-    await expect(await within(document.body).findByRole("menuitem", { name: "Move down" })).toBeDisabled();
-    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Move up" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s2/move`, { direction: "up" }));
+    mocked(api.get).mockClear();
+    await chooseMove(canvasElement, "Design", "Move up");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/projects/${PROJECT_ID}/stages/s2/move`, { position: 1 }));
+    await waitFor(() => expect(readsSince()).toEqual(["stage-workflows", "stages"]));
   },
 };
 
@@ -731,6 +726,9 @@ export const StructureTabDeleteBlockedWhileComponentHasCategories: Story = {
 };
 
 /** Add category opens the side panel with the prefix suggested from the name, and Save creates it under that component. */
+/** The paths `api.get` was asked for since its calls were last cleared, without the project's prefix. */
+const readsSince = () => mocked(api.get).mock.calls.map(([path]) => String(path).replace(`/api/v1/projects/${PROJECT_ID}/`, "")).sort();
+
 export const StructureTabAddCategory: Story = {
   beforeEach: () => {
     mockProjectAdminApis();
@@ -744,6 +742,7 @@ export const StructureTabAddCategory: Story = {
     const panel = within(await within(document.body).findByRole("dialog", { name: "Add category to Authentication" }));
     await userEvent.type(panel.getByRole("textbox", { name: "Name" }), "Sessions");
     await waitFor(() => expect(panel.getByRole("textbox", { name: "Prefix" })).toHaveValue("SES"));
+    mocked(api.get).mockClear();
     await userEvent.click(panel.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -751,6 +750,8 @@ export const StructureTabAddCategory: Story = {
         expect.objectContaining({ name: "Sessions", prefix: "SES", component_id: "c1" })
       )
     );
+    // Only the tree and its counts are read again, not the members, groups and modules of the whole page.
+    await waitFor(() => expect(readsSince()).toEqual(["categories", "components", "structure-counts"]));
   },
 };
 
@@ -1387,6 +1388,7 @@ export const ActionTypesTabAddAndReorder: Story = {
     await waitFor(() => expect(canvas.getByDisplayValue("Review")).toBeInTheDocument());
     const dialog = await openAddDialog(canvas, "New action type");
     await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Inspection");
+    mocked(api.get).mockClear();
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -1394,6 +1396,7 @@ export const ActionTypesTabAddAndReorder: Story = {
         { name: "Inspection" }
       )
     );
+    await waitFor(() => expect(readsSince()).toEqual(["action-types"]));
   },
 };
 

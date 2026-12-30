@@ -16,7 +16,7 @@
  *   `RequirementClarifyModal`, a mandatory-note-gated sibling of the edit form. A clarified requirement shows a small `.badge`
  *   with the clarification count and, on hover or click, the latest note.
  */
-import { ArrowDown, ArrowUp, Link2, MessageSquareText, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link2, MessageSquareText, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { toErrorMessage, useToast } from "../../context/ToastContext";
@@ -24,6 +24,8 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
 import { Modal } from "../../components/Modal";
+import { flatRows, type ReorderRow } from "../../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../../components/RowReorder";
 import { SidePanel } from "../../components/SidePanel";
 import { Spinner } from "../../components/Spinner";
 import { TreeToggle } from "../../components/TreeToggle";
@@ -42,6 +44,9 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { COMPLIANCE_HELP } from "./help";
 import { MarkdownView } from "../../components/MarkdownView";
 import { markdownPlainText } from "../../utils/markdownPlain";
+import { t } from "../../i18n/strings";
+
+const strings = t();
 
 interface Props {
   orgId: string;
@@ -161,12 +166,14 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
     }
   }
 
-  async function handleMoveRequirement(requirementId: string, direction: "up" | "down") {
+  async function handleMoveRequirement(move: RowMove) {
+    const name = requirements?.find((r) => r.id === move.id)?.name ?? "";
     try {
-      await complianceApi.moveRequirement(orgId, standardId, versionId, requirementId, direction);
+      await complianceApi.moveRequirement(orgId, standardId, versionId, move.id, move.position + 1);
+      showToast(strings.reorder.moved(name, move.position + 1));
       await reload();
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not reorder requirement."), "error");
+      showToast(toErrorMessage(err, strings.reorder.failed(name)), "error");
     }
   }
 
@@ -221,13 +228,15 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
     }
   }
 
-  async function handleMoveAction(requirementId: string, actionId: string, direction: "up" | "down") {
+  async function handleMoveAction(requirementId: string, move: RowMove) {
+    const name = actionsByRequirement[requirementId]?.find((a) => a.id === move.id)?.name ?? "";
     try {
-      await complianceApi.moveRequiredAction(orgId, standardId, versionId, requirementId, actionId, direction);
+      await complianceApi.moveRequiredAction(orgId, standardId, versionId, requirementId, move.id, move.position + 1);
+      showToast(strings.reorder.moved(name, move.position + 1));
       const actions = await complianceApi.listRequiredActions(orgId, standardId, versionId, requirementId);
       setActionsByRequirement((prev) => ({ ...prev, [requirementId]: actions }));
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not reorder required action."), "error");
+      showToast(toErrorMessage(err, strings.reorder.failed(name)), "error");
     }
   }
 
@@ -257,6 +266,12 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
   if (requirements === null) return <Spinner />;
 
   const tree = complianceApi.buildRequirementTree(requirements);
+  // The children of a requirement are always drawn; its toggle opens its required actions.
+  const rowsUnder = (nodes: ComplianceRequirementNode[], depth = 0): ReorderRow[] => nodes.flatMap((node) => [
+    { id: node.id, parentId: node.parent_requirement_id, depth, childCount: node.children.length, expanded: true },
+    ...rowsUnder(node.children, depth + 1),
+  ]);
+  const orderRows = rowsUnder(tree);
 
   const searchLower = search.trim().toLowerCase();
   const filteredRequirements = requirements.filter((r) => {
@@ -270,13 +285,14 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
     return true;
   });
 
-  function renderNode(node: ComplianceRequirementNode, siblings: ComplianceRequirementNode[], index: number) {
+  function renderNode(node: ComplianceRequirementNode) {
     const isExpanded = expandedIds.has(node.id);
     const actions = actionsByRequirement[node.id];
     return (
       <li key={node.id} style={{ marginLeft: node.depth === 0 ? 0 : "1.25rem" }}>
-        <div className="card stack" style={{ padding: "var(--space-3) var(--space-4)", marginBottom: "var(--space-2)" }}>
+        <div className="card stack" data-reorder-row="" style={{ padding: "var(--space-3) var(--space-4)", marginBottom: "var(--space-2)" }}>
           <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+            {isDraft && <ReorderGrip id={node.id} />}
             <TreeToggle expanded={isExpanded} name={node.name} onToggle={() => toggleExpand(node.id)} />
             <div className="stack" style={{ gap: "0.1rem", flex: 1, marginLeft: "var(--space-3)" }}>
               <strong className="row" style={{ gap: "var(--space-2)" }}>
@@ -308,18 +324,6 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
                   <button className="btn" title="Edit" aria-label={`Edit ${node.name}`} onClick={() => setEditingRequirement({ parentId: node.parent_requirement_id, requirement: node })}>
                     <Pencil />
                   </button>
-                  <button className="btn" disabled={index === 0} title="Move up" aria-label={`Move ${node.name} up`} onClick={() => handleMoveRequirement(node.id, "up")}>
-                    <ArrowUp />
-                  </button>
-                  <button
-                    className="btn"
-                    disabled={index === siblings.length - 1}
-                    title="Move down"
-                    aria-label={`Move ${node.name} down`}
-                    onClick={() => handleMoveRequirement(node.id, "down")}
-                  >
-                    <ArrowDown />
-                  </button>
                   <button className="btn btn-danger" title="Delete" aria-label={`Delete ${node.name}`} onClick={() => setDeletingRequirement(node)}>
                     <Trash2 />
                   </button>
@@ -335,10 +339,15 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
               ) : actions.length === 0 ? (
                 <p className="text-muted" style={{ margin: 0 }}>No required actions yet.</p>
               ) : (
+                <RowReorder
+                  rows={flatRows(actions.map((a) => a.id))} nest={false} enabled noun="required action"
+                  labelOf={(id) => actions.find((a) => a.id === id)?.name ?? ""} onMove={(move) => void handleMoveAction(node.id, move)}
+                >
                 <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-                  {actions.map((action, actionIndex) => (
-                    <li key={action.id} className="row" style={{ justifyContent: "space-between", padding: "var(--space-1) 0" }}>
-                      <span>
+                  {actions.map((action) => (
+                    <li key={action.id} className="row" data-reorder-row="" style={{ justifyContent: "space-between", padding: "var(--space-1) 0" }}>
+                      {isDraft && <ReorderGrip id={action.id} />}
+                      <span style={{ flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" }}>
                         {action.name}
                         {action.is_mandatory && <span className="text-muted"> (mandatory)</span>}
                         <span className="text-muted"> — {actionTypes.find((t) => t.id === action.action_type_id)?.name ?? "—"}</span>
@@ -347,24 +356,6 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
                         <div className="row">
                           <button className="btn" title="Edit" aria-label={`Edit required action ${action.name}`} onClick={() => setEditingAction({ requirementId: node.id, action })}>
                             <Pencil />
-                          </button>
-                          <button
-                            className="btn"
-                            disabled={actionIndex === 0}
-                            title="Move up"
-                            aria-label={`Move required action ${action.name} up`}
-                            onClick={() => handleMoveAction(node.id, action.id, "up")}
-                          >
-                            <ArrowUp />
-                          </button>
-                          <button
-                            className="btn"
-                            disabled={actionIndex === actions.length - 1}
-                            title="Move down"
-                            aria-label={`Move required action ${action.name} down`}
-                            onClick={() => handleMoveAction(node.id, action.id, "down")}
-                          >
-                            <ArrowDown />
                           </button>
                           <button
                             className="btn btn-danger"
@@ -379,6 +370,7 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
                     </li>
                   ))}
                 </ul>
+                </RowReorder>
               )}
               {isDraft && (
                 <button
@@ -396,7 +388,7 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
         </div>
         {node.children.length > 0 && (
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {node.children.map((child, childIndex) => renderNode(child, node.children, childIndex))}
+            {node.children.map(renderNode)}
           </ul>
         )}
       </li>
@@ -420,7 +412,12 @@ export function RequirementTree({ orgId, standardId, versionId, isDraft, isPubli
         tree.length === 0 ? (
           <p className="text-muted">No requirements defined for this version yet.</p>
         ) : (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{tree.map((node, index) => renderNode(node, tree, index))}</ul>
+          <RowReorder
+            rows={orderRows} siblingsOnly enabled noun="requirement" labelOf={(id) => requirements.find((r) => r.id === id)?.name ?? ""}
+            onMove={(move) => void handleMoveRequirement(move)}
+          >
+            <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{tree.map(renderNode)}</ul>
+          </RowReorder>
         )
       ) : (
         <div className="side-grid">

@@ -15,6 +15,9 @@ Fails when text a person reads calls a stage workflow position a "phase". The wo
 
 A literal is judged only when it reads as text (it has a space or starts with a capital letter), is not an
 address (contains `/`) and is not an identifier (`phase-review`). Text inside backticks is never judged.
+`frontend_texts`, `python_texts`, `markdown_texts` and `text_files` read those texts for any wording check
+(`check_formal_wording` uses them too); the `*_findings` functions judge them.
+
 A use of the word in another sense (a stage called "Phase", a project named for a delivery phase) carries
 `phase-wording-ok: <reason>` on its line or the line above. The baseline is empty.
 
@@ -26,7 +29,7 @@ import io
 import re
 import sys
 import tokenize
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
 
@@ -81,6 +84,25 @@ def _blank_comments(source: str) -> str:
     return re.sub(r"(?m)(^|[^:\"'`])//.*$", lambda m: m.group(1) + " " * (len(m.group(0)) - len(m.group(1))), source)
 
 
+def frontend_texts(source: str) -> list[tuple[int, str]]:
+    """Returns `(line, text)` for each text literal and JSX text of a TypeScript source, comments excluded.
+
+    Args:
+        source: The content of one `.ts` or `.tsx` file.
+    """
+    code = _blank_comments(source)
+    found = []
+    for match in _LITERAL.finditer(code):
+        body = match.group(0)[1:-1]
+        if reads_as_text(body):
+            found.append((code.count("\n", 0, match.start()) + 1, body))
+    for match in _JSX_TEXT.finditer(code):
+        body = match.group(1)
+        if body.strip() and "=>" not in body and not re.search(r"[(){};=]", body):
+            found.append((code.count("\n", 0, match.start()) + 1, body))
+    return found
+
+
 def frontend_findings(source: str) -> list[tuple[int, str]]:
     """Returns `(line, text)` for each text literal or JSX text of a TypeScript source that says "phase".
 
@@ -88,20 +110,46 @@ def frontend_findings(source: str) -> list[tuple[int, str]]:
         source: The content of one `.ts` or `.tsx` file.
     """
     lines = source.splitlines()
-    code = _blank_comments(source)
+    return [(line, body.strip()[:100]) for line, body in frontend_texts(source) if uses_the_word(body) and not _marked(lines, line)]
+
+
+def python_texts(source: str, path: str = "") -> list[tuple[int, str]]:
+    """Returns `(line, text)` for each text literal, route docstring and schema docstring of a Python source.
+
+    Args:
+        source: The content of one `.py` file.
+        path: The file's repository-relative path; a class docstring under `schemas/` or `routers/` is read.
+    """
+    tree = ast.parse(source)
+    plain_docs: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
+            continue
+        first = node.body[0] if node.body else None
+        if not (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)):
+            continue
+        is_route = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+            isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in _ROUTE_VERBS for d in node.decorator_list
+        )
+        is_schema = isinstance(node, ast.ClassDef) and ("/schemas/" in path or "/routers/" in path)
+        if not (is_route or is_schema):
+            plain_docs.update(range(first.value.lineno, first.value.end_lineno + 1))
     found = []
-    for match in _LITERAL.finditer(code):
-        body = match.group(0)[1:-1]
-        if reads_as_text(body) and uses_the_word(body):
-            line = code.count("\n", 0, match.start()) + 1
-            if not _marked(lines, line):
-                found.append((line, body.strip()[:100]))
-    for match in _JSX_TEXT.finditer(code):
-        body = match.group(1)
-        if body.strip() and uses_the_word(body) and "=>" not in body and not re.search(r"[(){};=]", body):
-            line = code.count("\n", 0, match.start()) + 1
-            if not _marked(lines, line):
-                found.append((line, body.strip()[:100]))
+    for token in tokenize.generate_tokens(io.StringIO(source).readline):
+        row = token.start[0]
+        if row in plain_docs:
+            continue
+        if token.type == tokenize.STRING:
+            match = re.match(r"^([rRbBuU]*)('''|\"\"\"|'|\")(.*)(\2)$", token.string, re.S)
+            if not match or "f" in match.group(1).lower():
+                continue
+            body = match.group(3)
+        elif token.type == tokenize.FSTRING_MIDDLE:
+            body = token.string
+        else:
+            continue
+        if reads_as_text(body):
+            found.append((row, body))
     return found
 
 
@@ -110,43 +158,29 @@ def python_findings(source: str, path: str = "") -> list[tuple[int, str]]:
 
     Args:
         source: The content of one `.py` file.
-        path: The file's repository-relative path; a class docstring under `schemas/` or `routers/` is judged.
+        path: The file's repository-relative path, as for `python_texts`.
     """
-    tree = ast.parse(source)
     lines = source.splitlines()
-    plain_docs: set[int] = set()
-    api_docs: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
-            continue
-        first = node.body[0] if node.body else None
-        if not (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)):
-            continue
-        rows = set(range(first.value.lineno, first.value.end_lineno + 1))
-        is_route = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
-            isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in _ROUTE_VERBS for d in node.decorator_list
-        )
-        is_schema = isinstance(node, ast.ClassDef) and ("/schemas/" in path or "/routers/" in path)
-        (api_docs if is_route or is_schema else plain_docs).update(rows)
+    return [
+        (line, " ".join(body.split())[:100])
+        for line, body in python_texts(source, path)
+        if uses_the_word(body) and not _marked(lines, line)
+    ]
+
+
+def markdown_texts(source: str) -> list[tuple[int, str]]:
+    """Returns `(line, text)` for each line of a Markdown file outside code fences, without tags and link targets.
+
+    Args:
+        source: The content of one `.md` or `.mdx` file.
+    """
     found = []
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if token.type == tokenize.STRING:
-            row = token.start[0]
-            if row in plain_docs:
-                continue
-            match = re.match(r"^([rRbBuU]*)('''|\"\"\"|'|\")(.*)(\2)$", token.string, re.S)
-            if not match or "f" in match.group(1).lower():
-                continue
-            body = match.group(3)
-        elif token.type == tokenize.FSTRING_MIDDLE:
-            row = token.start[0]
-            if row in plain_docs:
-                continue
-            body = token.string
-        else:
-            continue
-        if reads_as_text(body) and uses_the_word(body) and not _marked(lines, row):
-            found.append((row, " ".join(body.split())[:100]))
+    fenced = False
+    for number, line in enumerate(source.splitlines(), start=1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        elif not fenced:
+            found.append((number, re.sub(r"\]\([^)]*\)", "]", re.sub(r"<[^>]+>", " ", line))))
     return found
 
 
@@ -157,17 +191,34 @@ def markdown_findings(source: str) -> list[tuple[int, str]]:
         source: The content of one `.md` or `.mdx` file.
     """
     lines = source.splitlines()
-    found = []
-    fenced = False
-    for number, line in enumerate(lines, start=1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-            continue
-        text = _PLAN_PHASE.sub(" ", re.sub(r"\]\([^)]*\)", "]", re.sub(r"<[^>]+>", " ", line)))
-        if fenced or not uses_the_word(text) or _marked(lines, number):
-            continue
-        found.append((number, line.strip()[:100]))
-    return found
+    return [
+        (number, lines[number - 1].strip()[:100])
+        for number, text in markdown_texts(source)
+        if uses_the_word(_PLAN_PHASE.sub(" ", text)) and not _marked(lines, number)
+    ]
+
+
+def text_files(root: Path = ROOT) -> Iterator[tuple[Path, Callable[[str], list[tuple[int, str]]]]]:
+    """Yields each file whose text a person reads, with the reader of its texts.
+
+    Args:
+        root: The repository root.
+    """
+    for path in sorted((root / "frontend" / "src").rglob("*.ts*")):
+        if path.suffix in {".ts", ".tsx"}:
+            yield path, frontend_texts
+    for base in ("backend/app", "mcp-server"):
+        for path in sorted((root / base).rglob("*.py")):
+            rel = path.relative_to(root).as_posix()
+            if "/tests/" in rel or "/.venv/" in rel or "/alembic/" in rel or path.name.startswith("test_"):
+                continue
+            yield path, partial(python_texts, path="/" + rel)
+    docs = [root / name for name in DOC_FILES]
+    for tree in DOC_TREES:
+        docs += sorted((root / tree).rglob("*.md")) + sorted((root / tree).rglob("*.mdx"))
+    for path in docs:
+        if path.is_file() and "node_modules" not in path.parts:
+            yield path, markdown_texts
 
 
 def violations(root: Path = ROOT) -> list[str]:
@@ -177,29 +228,16 @@ def violations(root: Path = ROOT) -> list[str]:
         root: The repository root.
     """
     found: list[str] = []
-
-    def add(path: Path, judge: Callable[[str], list[tuple[int, str]]]) -> None:
+    for path, _texts in text_files(root):
         source = path.read_text(encoding="utf-8")
         if not MENTION.search(source):
-            return
-        for line, text in judge(source):
-            found.append(f"{path.relative_to(root).as_posix()}:{line}: {text}")
-
-    for path in sorted((root / "frontend" / "src").rglob("*.ts*")):
-        if path.suffix in {".ts", ".tsx"}:
-            add(path, frontend_findings)
-    for base in ("backend/app", "mcp-server"):
-        for path in sorted((root / base).rglob("*.py")):
-            rel = path.relative_to(root).as_posix()
-            if "/tests/" in rel or "/.venv/" in rel or "/alembic/" in rel or path.name.startswith("test_"):
-                continue
-            add(path, partial(python_findings, path="/" + rel))
-    docs = [root / name for name in DOC_FILES]
-    for tree in DOC_TREES:
-        docs += sorted((root / tree).rglob("*.md")) + sorted((root / tree).rglob("*.mdx"))
-    for path in docs:
-        if path.is_file() and "node_modules" not in path.parts:
-            add(path, markdown_findings)
+            continue
+        rel = path.relative_to(root).as_posix()
+        if path.suffix == ".py":
+            findings = python_findings(source, "/" + rel)
+        else:
+            findings = markdown_findings(source) if path.suffix in {".md", ".mdx"} else frontend_findings(source)
+        found += [f"{rel}:{line}: {text}" for line, text in findings]
     return found
 
 

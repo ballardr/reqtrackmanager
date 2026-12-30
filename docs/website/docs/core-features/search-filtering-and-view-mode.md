@@ -94,16 +94,26 @@ The Projects list offers **tile**, **list**, and (for an organisation with hiera
 
 A tile shows what the table row shows: the code, the name, the status and every column selected under **Columns**, with the same row menu and selection box. Filters apply to every view, and sorting to tiles and lists. A requirement tile shows the first three lines of its description as plain words, with equations drawn and no formatting marks. A list opens as a table until you choose tiles. Each page remembers its own view-mode choice independently — switching Projects to list view doesn't change what Requirements shows, and the choice persists across visits rather than resetting to a default every time the page loads.
 
+## Changing the order of a list
+
+A list whose order is set by people (requirement types, components, stages, the columns of a report table) has a **drag handle** at the start of each row.
+
+- **Drag** the handle to a new place; a line shows where the row lands. On a touch screen, hold the handle for a moment first.
+- **Select** the handle for a menu with **Move up** and **Move down**.
+- **With the keyboard**, focus the handle and press **Space**, choose the place with the arrow keys, and press **Space** again. **Escape** cancels.
+
+The handle is unavailable while the list is searched, filtered or sorted differently, and its tooltip says how to return to the list's own order. A list of one row has no handle.
+
 ## Project navigation order
 
 The **Project** section of the left navigation (Overview, Requirements, Actions, and any enabled module's pages) can be reordered per user. Select the sliders icon beside the section label (in the icon-only rail, the **Customise navigation** row at the bottom of the section) to open the editor:
 
-- **Reorder** with the up/down buttons on each row.
+- **Reorder** by dragging the handle at the start of a row (see [Changing the order of a list](#changing-the-order-of-a-list)).
 - **Move to More** for rarely used items. They sit behind a **More** disclosure (a popup when the rail is icon-only) and are never removed. **Overview** and **Project admin** cannot be moved into More, so there is always a way to reach admin.
 - **Apply to**: *All projects* saves your personal default; *Only this project* saves a layout for that project alone. **Remove this project's own layout** drops the override.
 - The page you are on is always shown, even if its link is under More.
 - A module you enable later appears in its default position rather than being hidden.
-- Out of the box the section runs Overview, the core work items, any module pages, then **Project history** and **Project admin** last. A module page whose part of the module is switched off for the project (for example Pain Points under Context & Strategy) is not listed, and returns as soon as it is switched back on.
+- By default the section runs Overview, the core work items, any module pages, then **Project history** and **Project admin** last. A module page whose part of the module is switched off for the project (for example Pain Points under Context & Strategy) is not listed, and returns as soon as it is switched back on.
 
 The choice is stored with your account, so it follows you across devices.
 

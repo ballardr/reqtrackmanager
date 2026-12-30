@@ -17,7 +17,7 @@ from app.models.user import User
 from app.modules.compliance.models import ComplianceActionTypeDefinition, ComplianceRequiredAction
 from app.modules.compliance.router._shared import _require_manage, _require_view
 from app.modules.compliance.schemas import ComplianceActionTypeCreate, ComplianceActionTypeOut, ComplianceActionTypeUpdate
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
 from app.services.ordering import move_ordered
@@ -66,24 +66,26 @@ def list_action_types(
     return db.scalars(
         select(ComplianceActionTypeDefinition)
         .where(ComplianceActionTypeDefinition.organization_id == organization_id)
-        .order_by(ComplianceActionTypeDefinition.sort_order)
+        .order_by(ComplianceActionTypeDefinition.sort_order, ComplianceActionTypeDefinition.id)
     ).all()
 
 
 @router.post("/action-types/{action_type_id}/move", response_model=ComplianceActionTypeOut)
 def move_action_type(
-    organization_id: UUID, action_type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, action_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Moves an action type up/down in display order."""
+    """Changes an action type's place in display order, by one place or to a position."""
     result = move_ordered(
         db, ComplianceActionTypeDefinition,
-        [ComplianceActionTypeDefinition.organization_id == organization_id], action_type_id, payload.direction,
+        [ComplianceActionTypeDefinition.organization_id == organization_id], action_type_id, payload,
     )
-    log_event(db, entity_type="compliance_action_type_definition", entity_id=action_type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="compliance_action_type_definition", entity_id=action_type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/action-types/{action_type_id}", response_model=ComplianceActionTypeOut)

@@ -171,12 +171,17 @@ test.describe("project admin: project-level link types", () => {
     });
 
     await test.step("one search narrows both lists, and the order waits until it is cleared", async () => {
+      const own = page.getByRole("region", { name: "Link types of this project" });
+      // One type alone has no order to change, so it draws no handle.
+      await expect(own.getByRole("button", { name: /^Move / })).toHaveCount(0);
+      const secondName = `E2E Second verb ${Date.now()}`;
+      await addDefinition(page, "New link type", { "Forward name": secondName, "Reverse name": `${secondName} reverse` }, own);
+      await expect(own.getByRole("button", { name: `Move ${ownName}`, exact: true })).toBeVisible();
       const search = page.getByPlaceholder("Search by either name");
       await search.fill(ownName);
       await expect(available.getByText("No link types match the search and filters.")).toBeVisible();
-      const own = page.getByRole("region", { name: "Link types of this project" });
-      await own.getByRole("button", { name: "Move up" }).hover();
-      await expect(page.getByRole("tooltip")).toHaveText("Clear the search and filters to change the order.");
+      await own.getByRole("button", { name: `Move ${ownName}: Clear the search and filters to change the order.` }).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(`Move ${ownName}: Clear the search and filters to change the order.`);
       await search.fill("");
       await expect(available.getByRole("row", { name: /^Related to/ })).toBeVisible();
     });

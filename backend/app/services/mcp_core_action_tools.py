@@ -95,9 +95,16 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     ),
     McpToolDefinition(
         name="move_action_type",
-        description="Moves one of the project's own action types one place up or down in the order people choose from.",
+        description=(
+            "Changes the place of one of the project's own action types in the order people choose from. Send `position` "
+            "(a repeated call leaves the same order) or `direction` (each call moves again)."
+        ),
         toolset=_TOOLSET, method="POST", path_template=f"{_TYPE_PATH}/move",
-        params=[_PROJECT, _TYPE, _body("direction", "string", "`up` or `down`.", required=True)],
+        params=[
+            _PROJECT, _TYPE,
+            _body("position", "integer", "The 1-based place the type takes, 1 being the first. Send this or `direction`."),
+            _body("direction", "string", "`up` or `down`: one place earlier or later. Send this or `position`."),
+        ],
     ),
     McpToolDefinition(
         name="delete_action_type",
@@ -253,7 +260,8 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="move_requirement",
         description=(
-            "Moves a requirement one place up or down among the requirements of its component and category. Allowed only "
+            "Changes a requirement's place among the requirements of its component and category. Send `position` (a repeated "
+            "call leaves the same order) or `direction` (each call moves again). Allowed only "
             "while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a "
             "stakeholder, manager or administrator role. This changes the requirement's `sort_order` (read it from the "
             "answer to see the new position; moving the first one up, or the last one down, succeeds and changes nothing), "
@@ -263,7 +271,11 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
         toolset="requirements", method="POST", path_template="/api/v1/projects/{project_id}/requirements/{requirement_id}/move",
         params=[
             _PROJECT, _REQUIREMENT,
-            _body("direction", "string", "`up` (earlier) or `down` (later).", required=True),
+            _body(
+                "position", "integer",
+                "The 1-based place the requirement takes in its component and category, 1 being the first. Send this or `direction`.",
+            ),
+            _body("direction", "string", "`up` or `down`: one place earlier or later. Send this or `position`."),
         ],
     ),
 )

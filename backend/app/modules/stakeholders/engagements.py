@@ -431,7 +431,7 @@ def list_prompts(db: Session, engagement_id: uuid.UUID) -> list[EngagementPrompt
     """The engagement's session prompts in order."""
     return list(db.scalars(
         select(EngagementPrompt).where(EngagementPrompt.engagement_id == engagement_id)
-        .order_by(EngagementPrompt.sort_order, EngagementPrompt.created_at)
+        .order_by(EngagementPrompt.sort_order, EngagementPrompt.id)
     ).all())
 
 

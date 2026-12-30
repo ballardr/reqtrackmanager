@@ -31,20 +31,3 @@ export function resolveSectionOrder(builtin: readonly string[], ...layers: (read
   const layer = layers.find((l) => l && l.length > 0);
   return applySectionOrder(builtin, layer);
 }
-
-/**
- * Moves one key a step up or down.
- *
- * @param order The current order.
- * @param key The key to move.
- * @param direction -1 for up, 1 for down.
- * @returns A new array; the same order when the key is at that end.
- */
-export function moveSection(order: readonly string[], key: string, direction: -1 | 1): string[] {
-  const from = order.indexOf(key);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= order.length) return [...order];
-  const next = [...order];
-  [next[from], next[to]] = [next[to], next[from]];
-  return next;
-}

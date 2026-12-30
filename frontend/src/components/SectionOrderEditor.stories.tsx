@@ -3,6 +3,7 @@ import { useState } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { SectionOrderEditor, type SectionOption } from "./SectionOrderEditor";
+import { chooseMove } from "../testing/rowDrag";
 
 const SECTIONS: SectionOption[] = [
   { key: "details", label: "Details" }, { key: "scoring", label: "Scoring" }, { key: "demand", label: "Demand" },
@@ -20,15 +21,13 @@ type Story = StoryObj<typeof Harness>;
 
 const names = (canvas: ReturnType<typeof within>) => canvas.getAllByRole("listitem").map((li: HTMLElement) => li.textContent?.replace(/^\d+/, "").trim());
 
-/** Moving a section swaps it with its neighbour; the first cannot go up and the last cannot go down. */
+/** A section moves one place from its handle's menu. */
 export const MovesASectionUpAndDown: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Move Details up" })).toBeDisabled();
-    await expect(canvas.getByRole("button", { name: "Move Demand down" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Move Demand up" }));
+    await chooseMove(canvasElement, "Demand", "Move up");
     await expect(names(canvas)).toEqual(["Details", "Demand", "Scoring"]);
-    await userEvent.click(canvas.getByRole("button", { name: "Move Details down" }));
+    await chooseMove(canvasElement, "Details", "Move down");
     await expect(names(canvas)).toEqual(["Demand", "Details", "Scoring"]);
   },
 };

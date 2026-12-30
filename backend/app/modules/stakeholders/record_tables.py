@@ -992,7 +992,8 @@ def _prepare_engagements(db: Session, project: Project, records: list[Engagement
     facilitators: dict[uuid.UUID, list[EngagementFacilitator]] = {}
     if ids:
         for row in db.scalars(
-            select(EngagementFacilitator).where(EngagementFacilitator.engagement_id.in_(ids)).order_by(EngagementFacilitator.sort_order)
+            select(EngagementFacilitator).where(EngagementFacilitator.engagement_id.in_(ids))
+                .order_by(EngagementFacilitator.sort_order, EngagementFacilitator.id)
         ):
             facilitators.setdefault(row.engagement_id, []).append(row)
     prepared.people = PrincipalCells.load(

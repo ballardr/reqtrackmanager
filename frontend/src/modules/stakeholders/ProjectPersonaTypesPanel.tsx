@@ -14,6 +14,7 @@ const api = {
   createLocal: (projectId: string, name: string, displayOrder?: number) =>
     projectPersonaApi.createLocalType(projectId, name, displayOrder),
   override: projectPersonaApi.overrideType,
+  move: projectPersonaApi.moveType,
   delete: projectPersonaApi.deleteType,
   listHidden: projectPersonaApi.listHiddenTypes,
   restore: projectPersonaApi.restoreTypes,

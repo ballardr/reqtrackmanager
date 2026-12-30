@@ -485,7 +485,7 @@ def get_report_run(
 def download_report_run(
     run_id: UUID, request: Request, current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> Response:
-    """The stored file of a `ready` run, for the person who asked for it, until it expires.
+    """The stored file of a `ready` run, for the person who requested it, until it expires.
 
     Raises:
         HTTPException: 404 not the caller's, not ready, expired, or the caller lost access since it was produced.

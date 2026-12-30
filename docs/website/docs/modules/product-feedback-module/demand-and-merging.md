@@ -4,7 +4,7 @@ sidebar_position: 42
 
 # Demand and merging
 
-**Demand** is how much weight stands behind a request. It comes from who asked, not from a number someone types in, so it stays honest as people are added and duplicates are merged.
+**Demand** is how much weight stands behind a request. It comes from the requesters, not from a number someone enters, so it stays honest as people are added and duplicates are merged.
 
 ## Requesters
 

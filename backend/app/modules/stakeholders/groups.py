@@ -63,7 +63,7 @@ def load_groups(
         else ((StakeholderGroup.scope == StakeholderScope.ORGANIZATION) & (StakeholderGroup.organization_id == organization_id))
         | ((StakeholderGroup.scope == StakeholderScope.PROJECT) & (StakeholderGroup.project_id == project_id))
     )
-    return {g.id: g for g in db.scalars(query.order_by(StakeholderGroup.sort_order, StakeholderGroup.name))}
+    return {g.id: g for g in db.scalars(query.order_by(StakeholderGroup.sort_order, StakeholderGroup.id))}
 
 
 def ancestor_chain(groups: dict[uuid.UUID, StakeholderGroup], group_id: uuid.UUID) -> list[StakeholderGroup]:

@@ -1,16 +1,17 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21as are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21bb are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-99 / 105 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21az built, 21ba and 21bb open; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phases 21ba and 21bb, when the user asks for the queued findings to be built, then Phase 22 (documentation), when the user ends the review.
+101 / 105 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21bb built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
 
-**To resume (2026-12-29):**
+**To resume (2026-12-30):**
 
-- **Phases 21aw, 21ax, 21ay and 21az** are built and in the working tree, not committed. They have no migration and change the frontend only: the review stack's frontend image needs a rebuild to show them.
+- **Phases 21ba and 21bb** are built and in the working tree, not committed. They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show them.
+- **Phases 21aw, 21ax, 21ay and 21az** are committed (`2736fc4c`). They have no migration and change the frontend only.
 - **Phases 21at, 21au and 21av** are committed (`86c665a2`). They have no migration. The review stack's backend and frontend images need a rebuild to show them.
 - **Phases 21ar and 21as** are committed (`b1676bd0`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
 - **Phases 21ao, 21ap and 21aq** are committed (`4739b0bc`). A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
@@ -126,8 +127,8 @@
 | 21ax | Review finding 48: the Elements list has a second row of tabs (List, Tree) and view buttons (tiles, list) under it; every view of a list is chosen with one set of buttons, also on Risks (Register, Matrix) | R48 | [x] |
 | 21ay | Review finding 49: the Link types settings open with four paragraphs of explanation above the list; the list, long and with badges that do not line up, becomes a compact table with search and filters whose headings carry the help, and other settings pages with a long permanent explanation follow | R49 | [x] |
 | 21az | Review finding 50: a module switch that cannot be changed gives no reason when a person points at it; every unavailable switch states its reason in a tooltip | R50 | [x] |
-| 21ba | Review finding 51: the type lists in settings, and every other list a person puts in order, use up and down buttons or menu rows; they use the shared drag handle, as the style guide requires | R51 | [ ] |
-| 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [ ] |
+| 21ba | Review finding 51: the type lists in settings, and every other list a person puts in order, use up and down buttons or menu rows; they use the shared drag handle, as the style guide requires | R51 | [x] |
+| 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
@@ -1575,6 +1576,7 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 
 ### Phase 21ba. Review finding 51: every ordered list is put in order with the drag handle (R51)
 
+- **Done 2026-12-30:** see `docs/decisions.md` ("Phases 21ba and 21bb").
 - **Finding (found by the Agent on the Decision types screenshot; Decided by: User, 2026-12-29, to change it):** each row of a type list has an up button and a down button. The style guide says that the order of rows is changed with one control, the grip of `RowReorder`.
 - **Why:** two buttons on every row take width and repeat down the page, and moving a type from last to first takes one click for each row it passes. **Risk addressed:** a second way to do one thing, against a rule already written. **Expected outcome:** one handle at the start of each row, one action for any distance, by mouse, touch and keyboard.
 
@@ -1622,6 +1624,7 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 
 ### Phase 21bb. Review finding 52: "Not a choice" and other informal wording (R52)
 
+- **Done 2026-12-30:** see `docs/decisions.md` ("Phases 21ba and 21bb").
 - **Finding (Decided by: User, 2026-12-29, screenshot of Project admin, Governance, Profiles):** the "Applies to this project" column reads "Not a choice" for an Enforced profile. This is not the formal language the product requires.
 - **Why:** the text is informal and does not answer the column's question, whether the profile applies. **Risk addressed:** a compliance screen that reads as unprofessional and leaves its reader to infer the state. **Expected outcome:** every row answers in the same way, and an unavailable switch says why.
 
@@ -1650,6 +1653,7 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 - **From Phases 21aj to 21am:** the text is written. Remaining: retake the Coverage and requirement hierarchy screenshots (the Rules card and the Hierarchy tab are gone) and add one of the Rules tab's diagram.
 - **From Phases 21at to 21av:** the text is written. Remaining: retake the screenshots of the organisation settings pages with type lists, of Limits and Status, of Actions, Files, Reviews due, Projects and Favourites in their table view, and of the trace map.
 - **From Phases 21aw to 21az:** the text is written. Remaining: retake the Coverage, Matrices and Rules tabs, Elements, Risks (list and matrix view), Link types (organisation and project) and the Modules page of a project.
+- **From Phases 21ba and 21bb:** the text is written. Remaining: retake every screenshot that shows an ordered list (the type lists of organisation and project settings, Structure, stages, Requirements, Compliance requirements, stakeholder groups, the section and report layout editors, project navigation, Dashboards) and the project's Profiles page.
 - **Outcome:** `docs/website/` pages updated: creating a project (modules step), governance (far-end conditions, required modules and checks, refusing at link time), Decisions and Strategy page groups, service users and tokens, MCP generic record tools and presets (with the VS Code example), the glossary terms (Withdrawn and Abandoned with their reasons, the stale policy, and how each differs from Archived and Rejected), button chrome in the style guide; screenshots refreshed without the demonstration banner. `README.md`, `docs/solution-architecture.md`, `docs/modules.md` (the new seams), `docs/mcp-server.md` and `docs/ux-style-guide.md` updated; the governance map of Phase 16 and the interface coverage report linked from the site's reference section; `docs/decisions.md` entries tagged; the SOC 2 policies and control matrix checked for the areas touched (access control, change management) with the Known Gaps sections updated if a gap closes. The System Architecture module gains its Known limitations and MCP pages (F14 of the consistency report); the consistency report is re-generated and ends the plan as an accurate description, with every remaining difference listed with its reason. The two performance pages are reviewed if a list, search or export path changed. `python scripts/check_doc_links.py` passes; every Mermaid diagram is parsed with `scripts/mermaid_parse.mjs`.
 
 ### Phase 23. Security review

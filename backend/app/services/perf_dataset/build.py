@@ -82,7 +82,7 @@ def _requirement_link_types(db: Session, org: OrgPlan) -> list[tuple[uuid.UUID, 
             RequirementLinkTypeDefinition.project_id.is_(None),
             RequirementLinkTypeDefinition.dedicated_endpoint.is_(False),
         )
-        .order_by(RequirementLinkTypeDefinition.sort_order)
+        .order_by(RequirementLinkTypeDefinition.sort_order, RequirementLinkTypeDefinition.id)
     ).all()
     usable = []
     for row in rows:

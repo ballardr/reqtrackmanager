@@ -313,11 +313,12 @@ ADDITIONAL_PLACES_KEY = "additional_places"
 
 def _requirement_columns(db: Session, project: Project) -> list[RecordColumn]:
     levels, statuses = label_map(RequirementLevel), label_map(RequirementStatus)
-    components = db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id).order_by(ProjectComponent.sort_order)).all()
+    components = db.scalars(select(ProjectComponent).where(ProjectComponent.project_id == project.id)
+        .order_by(ProjectComponent.sort_order, ProjectComponent.id)).all()
     category_prefixes = sorted({
         c.prefix for c in db.scalars(select(ProjectCategory).where(ProjectCategory.project_id == project.id))
     })
-    stages = db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)).all()
+    stages = db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order, ProjectStage.id)).all()
     type_choices = tuple(e.name for e in REQUIREMENT_TYPES.resolve_effective(db, project.id, project.organization_id) if e.is_enabled)
 
     def version(t: _RequirementTable, r: Requirement) -> RequirementVersion:
@@ -391,7 +392,7 @@ def _custom_field_definitions(db: Session, project_id: uuid.UUID) -> list[Custom
     return list(db.scalars(
         select(CustomFieldDefinition)
         .where(CustomFieldDefinition.project_id == project_id, CustomFieldDefinition.entity_kind == CustomFieldEntityKind.REQUIREMENT)
-        .order_by(CustomFieldDefinition.sort_order)
+        .order_by(CustomFieldDefinition.sort_order, CustomFieldDefinition.id)
     ).all())
 
 

@@ -70,7 +70,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """`ModuleOrgBundleHooks.export`: the organisation's Decision templates and Decision types."""
     templates = db.scalars(
         select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id)
-        .order_by(DecisionTemplateDefinition.sort_order)
+        .order_by(DecisionTemplateDefinition.sort_order, DecisionTemplateDefinition.id)
     ).all()
     return {
         "decision_templates": [

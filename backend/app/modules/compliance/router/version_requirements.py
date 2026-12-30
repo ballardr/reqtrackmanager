@@ -39,7 +39,7 @@ from app.modules.compliance.schemas import (
     ComplianceRequirementUpdate,
 )
 from app.modules.compliance.service import COMPLIANCE_STANDARD_CONTENT_MANAGE_PERMISSION
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
 from app.services.rbac import require_permission
@@ -309,10 +309,10 @@ def delete_requirement(
     response_model=ComplianceRequirementOut,
 )
 def move_requirement(
-    organization_id: UUID, standard_id: UUID, version_id: UUID, requirement_id: UUID, payload: MoveDirection,
+    organization_id: UUID, standard_id: UUID, version_id: UUID, requirement_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Moves a requirement up/down among its siblings — same
+    """Changes a requirement's place among its siblings, by one place or to a position — same
     `standard_version_id` AND same `parent_requirement_id`. 409 if the
     owning version is no longer a draft (see `_require_draft_version`'s
     docstring for why reordering is treated as a content mutation too)."""
@@ -324,9 +324,11 @@ def move_requirement(
             ComplianceRequirement.standard_version_id == version.id,
             ComplianceRequirement.parent_requirement_id == requirement.parent_requirement_id,
         ],
-        requirement_id, payload.direction,
+        requirement_id, payload,
     )
-    log_event(db, entity_type="compliance_requirement", entity_id=requirement_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="compliance_requirement", entity_id=requirement_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row

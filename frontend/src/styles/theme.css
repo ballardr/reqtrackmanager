@@ -2475,6 +2475,13 @@ a.figure-projects-link:hover {
   overflow-wrap: anywhere;
 }
 
+/* The row's drag handle, beside the first line of its fields. */
+.definition-grid__grip {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+}
+
 .definition-grid__cell > .input,
 .definition-grid__cell > select,
 .definition-grid__cell > textarea {
@@ -2749,7 +2756,7 @@ td .cell-text--words {
   }
 
   /* A second text field (a definition) keeps a readable width and sends the row's controls to the next line instead. */
-  .definition-list--columns .definition-grid__cell:nth-child(2):not(.definition-grid__column) {
+  .definition-list--columns .definition-grid__cell:nth-child(2 of .definition-grid__cell):not(.definition-grid__column) {
     flex-basis: 14rem;
   }
 
@@ -2868,6 +2875,11 @@ td {
   text-align: left;
   padding: var(--space-3) 0.6rem;
   border-bottom: 1px solid var(--color-border);
+}
+/* A control or a pill sits on the text baseline of its line by default, which leaves room under it for descenders and draws
+   it higher than the words of the other cells. */
+td > :is(button, .badge, .tooltip-trigger, .switch-reason) {
+  vertical-align: middle;
 }
 
 /* Sortable column headers — the button fills the `<th>`'s
@@ -3201,6 +3213,9 @@ td:has(.tree-row) {
   -webkit-touch-callout: none;
   user-select: none;
 }
+.row-reorder__grip--menu {
+  cursor: pointer;
+}
 .row-reorder__grip[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.5;
@@ -3209,7 +3224,19 @@ td:has(.tree-row) {
 [data-reordering="true"] {
   cursor: grabbing;
 }
-.row-reorder__moving {
+/* What a row starts with: its drag handle and, where it has one, its number. */
+.row-lead {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+/* The handle's place in a row that cannot be moved, so the names line up. */
+.row-lead--slot {
+  min-width: 2rem;
+}
+/* On the cells: a row that only groups the cells of a grid has no box to fade. */
+.row-reorder__moving > * {
   opacity: 0.45;
 }
 .row-reorder__line {

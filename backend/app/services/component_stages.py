@@ -226,7 +226,7 @@ def project_tracks(db: Session, project: Project) -> list[Track]:
         .order_by(ProjectComponent.sort_order, ProjectComponent.name)
     ).all())
     stages = list(db.scalars(
-        select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)
+        select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order, ProjectStage.id)
     ).all())
     rows = {
         (r.component_id, r.stage_id): r

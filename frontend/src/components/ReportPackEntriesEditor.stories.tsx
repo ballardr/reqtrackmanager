@@ -85,7 +85,8 @@ export const ChoosingATableLayoutOffersItsFormats: Story = {
 export const ReorderingKeepsEachBoxWithItsReport: Story = {
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(await within(canvasElement).findByRole("region", { name: "Report 2" })).getByRole("button", { name: "Move up" }));
+    await userEvent.click(within(await within(canvasElement).findByRole("region", { name: "Report 2" })).getByRole("button", { name: /^Move / }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move up" }));
     const first = within(await within(canvasElement).findByRole("region", { name: "Report 1" }));
     await expect(first.getByRole("combobox", { name: /^Report/ })).toHaveValue("decisions|d1");
     const second = within(await within(canvasElement).findByRole("region", { name: "Report 2" }));

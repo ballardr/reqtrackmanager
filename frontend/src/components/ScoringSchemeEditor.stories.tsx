@@ -58,7 +58,7 @@ export const ShowsAxesAndDefaults: Story = {
     await expect(canvas.getByText("Severity")).toBeInTheDocument();
     await expect(canvas.getByText("Frequency")).toBeInTheDocument();
     // Levels are weight-ordered, not manually reordered.
-    await expect(canvas.queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
     // On an organisation page the module default is not a state to show: no pill, and no reset while nothing is custom.
     await expect(canvas.queryByText("Module default")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Reset to module default" })).toBeNull();

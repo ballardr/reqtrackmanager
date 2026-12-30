@@ -28,6 +28,7 @@ const projectApi = {
   list: projectWorkflowTypeApi.list,
   createLocal: projectWorkflowTypeApi.createLocal,
   override: projectWorkflowTypeApi.override,
+  move: projectWorkflowTypeApi.move,
   delete: projectWorkflowTypeApi.delete,
   listHidden: projectWorkflowTypeApi.listHidden,
   restore: projectWorkflowTypeApi.restore,

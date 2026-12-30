@@ -42,6 +42,8 @@ export const projectDecisionTypeApi = {
     projectId: string, typeRefId: string,
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
   ) => api.put<unknown>(`${projectBase(projectId)}/decision-types/${typeRefId}`, values),
+  move: (projectId: string, typeRefId: string, position: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types/${typeRefId}/move`, { position }),
   delete: (projectId: string, typeRefId: string) =>
     api.delete<void>(`${projectBase(projectId)}/decision-types/${typeRefId}`),
   listHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/decision-types/hidden`),
@@ -53,8 +55,8 @@ export const projectDecisionTypeApi = {
 export const orgDecisionTypeApi = {
   list: (orgId: string) => api.get<OrgTypeRow[]>(`${orgBase(orgId)}/decision-types`),
   create: (orgId: string, name: string) => api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types`, { name }),
-  move: (orgId: string, typeId: string, direction: "up" | "down") =>
-    api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}/move`, { direction }),
+  move: (orgId: string, typeId: string, position: number) =>
+    api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}/move`, { position }),
   update: (orgId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
     api.patch<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}`, values),
   delete: (orgId: string, typeId: string) => api.delete<void>(`${orgBase(orgId)}/decision-types/${typeId}`),

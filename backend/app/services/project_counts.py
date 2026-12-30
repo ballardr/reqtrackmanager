@@ -134,7 +134,7 @@ def project_stage_progress(db: Session, project_id: UUID, own_requirement_count:
         One row per stage.
     """
     stages = db.scalars(
-        select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order)
+        select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order, ProjectStage.id)
     ).all()
     stage_phases = phase_index(db, {s.phase_id for s in stages})
     # One query for every baselined stage: items captured and how many of them are now completed (the

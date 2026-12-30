@@ -110,7 +110,7 @@ export const GOVERNANCE_HELP = {
   requiredGroupName: "The name of the group each project gets, for example Safety team. Where a project already has a group of this name, the new group takes the profile's name after it.",
   requiredGroupRoles: "The roles every member of the group holds in each project. Add a project role, such as Member, for members to open the project.",
   profileRequiredGroups: "The groups the profile requires this project to hold, with their roles. Their members are managed under Groups; their roles cannot be changed there.",
-  profileChoice: "Opt out of a Default profile, or opt in to an Opt-in profile. An Enforced profile cannot be chosen away.",
+  profileChoice: "Opt out of a Default profile, or opt in to an Opt-in profile. A project cannot opt out of an Enforced profile.",
 
   lifecycleRequired: "The optional states that every record of the type must pass through in the projects this profile applies to. A project cannot turn them off.",
   lifecycleSkip: "Forbids moving a record past intermediate steps in the projects this profile applies to.",

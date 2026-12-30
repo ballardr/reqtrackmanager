@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { chooseMove } from "../testing/rowDrag";
 import { buildBlockCatalogue, buildFieldCatalogue } from "../testing/reportLayoutFixtures";
 import type { NameInScope } from "../utils/reportLayoutTree";
 import { ReportLayoutColumnsEditor, ReportLayoutJoinsEditor } from "./ReportLayoutColumnsEditor";
@@ -61,9 +62,7 @@ export const ColumnsMoveAndAreRemoved: Story = {
   args: { initial: [{ field: "code" }, { field: "title" }, { field: "status" }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Move column Code up" })).toBeDisabled();
-    await expect(canvas.getByRole("button", { name: "Move column Status down" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("button", { name: "Move column Title up" }));
+    await chooseMove(canvasElement, "Title", "Move up");
     await waitFor(() => expect(valueOf(canvasElement).map((c: { field: string }) => c.field)).toEqual(["title", "code", "status"]));
     await userEvent.click(canvas.getByRole("button", { name: "Remove column Title" }));
     await waitFor(() => expect(valueOf(canvasElement).map((c: { field: string }) => c.field)).toEqual(["code", "status"]));

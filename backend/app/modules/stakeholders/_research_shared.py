@@ -39,6 +39,7 @@ from app.modules.stakeholders.schemas import (
     PromptUpdate,
 )
 from app.modules.stakeholders.service import get_current_persona_version
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.external_references import forget_record_references
 from app.services.ordering import move_ordered
@@ -104,12 +105,14 @@ def update_prompt(
 
 
 def move_prompt(
-    db: Session, engagement: Engagement, prompt_id: uuid.UUID, direction: str, actor: User, project: Project
+    db: Session, engagement: Engagement, prompt_id: uuid.UUID, move: OrderMove, actor: User, project: Project
 ) -> list[PromptOut]:
-    """Moves a prompt one place up or down (a no-op at the end), audit-logs and returns the new order."""
+    """Moves a prompt one place up or down (a no-op at the end) or to a position, audit-logs a change of place and returns
+    the order."""
     _get_prompt(db, engagement, prompt_id)
-    move_ordered(db, EngagementPrompt, [EngagementPrompt.engagement_id == engagement.id], prompt_id, direction)
-    log(db, engagement.id, actor, project.id, "prompt_moved", prompt_id=prompt_id)
+    result = move_ordered(db, EngagementPrompt, [EngagementPrompt.engagement_id == engagement.id], prompt_id, move)
+    if result.moved:
+        log(db, engagement.id, actor, project.id, "prompt_moved", prompt_id=prompt_id, **result.detail)
     db.commit()
     return list_prompts(db, engagement)
 

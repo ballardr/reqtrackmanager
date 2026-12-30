@@ -29,7 +29,7 @@ Requesters, Pain Points and Requirements are linked with the **core link tools**
 | "Which requests have no Pain Point?" | `product_feedback_get_unlinked_requests_report` |
 | "Which requests are still unscored on Ease?" | `product_feedback_list_requests` (`missing_axis`) |
 | "Which open requests address no Pain Point?" | `product_feedback_list_requests` (`pain_points`) |
-| "Who asked for ENH-001, and how?" | `product_feedback_get_request_demand` |
+| "Who are the requesters of ENH-001, and how did each ask?" | `product_feedback_get_request_demand` |
 | "Merge ENH-004 into ENH-001." | `product_feedback_merge_request` |
 | "Who still needs to hear about the delivered requests?" | `product_feedback_list_open_loops` |
 | "Mark Priya's ask as told." | `product_feedback_mark_requesters_informed` |

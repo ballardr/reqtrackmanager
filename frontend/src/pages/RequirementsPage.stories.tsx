@@ -4,6 +4,7 @@ import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/tes
 import { api } from "../api/client";
 import type { ArtefactLinkCandidate, ArtefactLinkTypeOption } from "../api/artefactLinks";
 import type { Category, Component, ProjectStage } from "../api/types";
+import { chooseMove, dragGripTo } from "../testing/rowDrag";
 import {
   buildFileAsset, buildProjectListItem, buildRequirement, buildStageWorkflow, buildUser,
   withRouter, withStatefulAuth, withTerminology, withToast,
@@ -44,6 +45,9 @@ function mockRequirementsListApis(
     withTags?: boolean;
     /** The project has a parent the viewer can open; a widened list then adds the parent's requirement. */
     withParent?: boolean;
+    /** Both requirements are in one component and category, so they have an order. */
+    oneOrder?: boolean;
+    stages?: ProjectStage[];
   } = {},
 ) {
   const comps = opts.components ?? components;
@@ -60,7 +64,7 @@ function mockRequirementsListApis(
     if (path.includes("/categories")) return cats;
     if (path.endsWith("/stage-workflows")) return [buildStageWorkflow()];
     if (path.endsWith("/requirement-types")) return buildRequirementTypes();
-    if (path.includes("/stages")) return stages;
+    if (path.includes("/stages")) return opts.stages ?? stages;
     if (path.includes("custom-fields")) return [];
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { organization_id: "org-1", name: "Atlas Platform" };
     // The unpaginated project requirements list is distinct from the paginated
@@ -75,7 +79,7 @@ function mockRequirementsListApis(
   spyOn(api, "getPage").mockImplementation(async (path: string) => {
     const items = [
       buildRequirement({ id: "r1", unique_code: "AUTH-LOG-001", name: "Reset password", component_id: "c1", category_id: "cat1", target_stage_id: "s1" }),
-      buildRequirement({ id: "r2", unique_code: "RPT-EXP-002", name: "Nightly export", component_id: "c2", category_id: "cat2", target_stage_id: "s1", status: "approved" }),
+      buildRequirement({ id: "r2", unique_code: "RPT-EXP-002", name: "Nightly export", component_id: opts.oneOrder ? "c1" : "c2", category_id: opts.oneOrder ? "cat1" : "cat2", target_stage_id: "s1", status: "approved" }),
     ];
     if (path.includes("project_scope=parents")) {
       items.push(buildRequirement({
@@ -314,7 +318,7 @@ export const ComponentAndTargetVersionRangeFiltersAreSent: Story = {
 };
 
 /** A project with a parent offers the scope filter; widening it adds the parent's requirement, labelled with its
- * project, qualified by its code and read-only here (no bulk checkbox, no reorder buttons), and sends `project_scope`. */
+ * project, qualified by its code and read-only here (no bulk checkbox, no drag handle), and sends `project_scope`. */
 export const WideningTheScopeAddsTheParentsRequirements: Story = {
   beforeEach: () => mockRequirementsListApis("manager", { withParent: true }),
   play: async ({ canvasElement }) => {
@@ -327,7 +331,7 @@ export const WideningTheScopeAddsTheParentsRequirements: Story = {
     await expect(within(row).getByText("From Platform")).toBeInTheDocument();
     await expect(within(row).getByText("PLAT-PLAT-001")).toBeInTheDocument();
     await expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
-    await expect(within(row).queryByRole("button", { name: "Move up" })).not.toBeInTheDocument();
+    await expect(within(row).queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
     await waitFor(() => {
       const paths = (api.getPage as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
       expect(paths.some((p) => p.includes("project_scope=parents"))).toBe(true);
@@ -681,18 +685,83 @@ export const ReasoningFieldGrowsWithContent: Story = {
   },
 };
 
+const handleOf = (canvasElement: HTMLElement, name: string) => within(canvasElement).findByRole("button", { name: `Move ${name}` });
+
+/** In the list a requirement is dragged to its place among those of its component and category; the tiles offer the same
+ * moves from the handle's menu. */
+export const ARequirementMovesFromItsHandle: Story = {
+  beforeEach: () => {
+    mockRequirementsListApis("manager", { oneOrder: true });
+    spyOn(api, "post").mockResolvedValue(undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await chooseMove(canvasElement, "Reset password", "Move down");
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/r1/move`, { position: 2 }));
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    const first = (await handleOf(canvasElement, "Reset password")).closest("tr")!.getBoundingClientRect();
+    await dragGripTo(await handleOf(canvasElement, "Nightly export"), first.left + 20, first.top + 2);
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`/api/v1/projects/${PROJECT_ID}/requirements/r2/move`, { position: 1 }));
+  },
+};
+
+/** Requirements of different components have no order between them, so neither draws a handle. */
+export const ARequirementAloneInItsCategoryHasNoHandle: Story = {
+  beforeEach: () => mockRequirementsListApis("manager"),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Reset password");
+    await userEvent.click(canvas.getByRole("button", { name: "List view" }));
+    await canvas.findByRole("link", { name: "Reset password" });
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+  },
+};
+
+/** A sorted list is not in the order a move changes, so the handles say how to return to it. */
+export const TheHandlesAreUnavailableWhileSorted: Story = {
+  beforeEach: () => mockRequirementsListApis("manager", { oneOrder: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "List view" }));
+    await handleOf(canvasElement, "Reset password");
+    await userEvent.click(canvas.getByRole("button", { name: "Name" }));
+    const handle = await handleOf(canvasElement, "Reset password: Sort by component and category to change the order.");
+    await expect(handle).toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/** A narrowed list hides some of the places a requirement could take. */
+export const TheHandlesAreUnavailableWhileFiltered: Story = {
+  beforeEach: () => mockRequirementsListApis("manager", { oneOrder: true }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await handleOf(canvasElement, "Reset password");
+    await userEvent.type(canvas.getByRole("textbox", { name: /^Search/ }), "e");
+    await expect(await handleOf(canvasElement, "Reset password: Clear the search and filters to change the order.")).toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+/** The order is fixed once the current stage leaves an open status. */
+export const TheHandlesAreUnavailableOutsideAnOpenStage: Story = {
+  beforeEach: () => mockRequirementsListApis("manager", { oneOrder: true, stages: stages.map((s) => ({ ...s, phase_kind: "review" })) }),
+  play: async ({ canvasElement }) => {
+    const handle = await within(canvasElement).findByRole("button", { name: /^Move Reset password: The order can be changed only while the current .* is in an open status\.$/ });
+    await expect(handle).toHaveAttribute("aria-disabled", "true");
+  },
+};
+
 /** A failed reorder shows an error toast rather than an unhandled rejection
  * with no visible feedback. */
 export const MoveFailureShowsToast: Story = {
   beforeEach: () => {
-    mockRequirementsListApis("manager");
+    mockRequirementsListApis("manager", { oneOrder: true });
     spyOn(api, "post").mockRejectedValue(new Error("Something went wrong."));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Reset password")).toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "List view" }));
-    await userEvent.click(canvas.getAllByRole("button", { name: "Move down" })[0]);
+    await chooseMove(canvasElement, "Reset password", "Move down");
     await waitFor(() => expect(within(document.body).getByText("Something went wrong.")).toBeInTheDocument());
   },
 };

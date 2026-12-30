@@ -44,8 +44,8 @@ export function MappingTypesPanel({ orgId }: { orgId: string }) {
         items={items}
         fields={[{ key: "name", getValue: (item) => item.name, placeholder: "Relationship type name", ariaLabel: "Relationship type name" }]}
         getReassignLabel={(item) => item.name}
-        onMove={async (id, direction) => {
-          await complianceApi.moveMappingRelationshipType(orgId, id, direction);
+        onMove={async (id, position) => {
+          await complianceApi.moveMappingRelationshipType(orgId, id, position);
           await reload();
         }}
         onRename={async (id, values) => {

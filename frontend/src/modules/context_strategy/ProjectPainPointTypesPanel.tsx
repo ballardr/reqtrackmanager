@@ -16,6 +16,7 @@ const api = {
   createLocal: (projectId: string, name: string, displayOrder?: number, definition?: string) =>
     projectPainPointApi.createLocalType(projectId, name, displayOrder, definition),
   override: projectPainPointApi.overrideType,
+  move: projectPainPointApi.moveType,
   delete: projectPainPointApi.deleteType,
   listHidden: projectPainPointApi.listHiddenTypes,
   restore: projectPainPointApi.restoreTypes,

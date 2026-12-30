@@ -109,7 +109,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """The org's Persona types. Org personas carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id)
-        .order_by(PersonaTypeDefinition.sort_order)
+        .order_by(PersonaTypeDefinition.sort_order, PersonaTypeDefinition.id)
     ).all()
     return {"persona_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types]}
 

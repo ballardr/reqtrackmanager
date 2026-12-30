@@ -65,6 +65,7 @@ from app.modules.stakeholders.service import (
     suggest_cadence,
 )
 from app.schemas.file import FileAssetOut
+from app.schemas.project import OrderMove
 from app.schemas.type_vocabulary import (
     EffectiveTypeOut,
     HiddenTypeOut,
@@ -80,7 +81,12 @@ from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
 from app.services.tags import TagFilter
-from app.services.type_vocabulary_routes import list_hidden_types, remove_project_type, restore_hidden_types
+from app.services.type_vocabulary_routes import (
+    list_hidden_types,
+    move_project_type,
+    remove_project_type,
+    restore_hidden_types,
+)
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/modules/stakeholders", tags=["stakeholders-project"])
 
@@ -169,6 +175,19 @@ def override_project_stakeholder_type(
     db.commit()
     db.refresh(row)
     return row
+
+
+@router.post("/stakeholder-types/{type_ref_id}/move", response_model=list[EffectiveTypeOut])
+def move_project_stakeholder_type(
+    project_id: UUID, type_ref_id: UUID, payload: OrderMove, current_user: User = Depends(_require_view),
+    db: Session = Depends(get_db),
+):
+    """Moves a type in this project's list, one place up or down or to a position, and returns the list. The
+    organisation's order is unchanged."""
+    project = _project(db, project_id)
+    _require_manage(db, current_user, project)
+    move_project_type(db, STAKEHOLDER_TYPES, project, type_ref_id, payload, current_user, "project_stakeholder_type")
+    return STAKEHOLDER_TYPES.resolve_effective(db, project_id, project.organization_id)
 
 
 @router.delete("/stakeholder-types/{type_ref_id}", status_code=status.HTTP_204_NO_CONTENT)

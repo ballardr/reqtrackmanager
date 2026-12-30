@@ -896,22 +896,27 @@ export function OrgAdminPage() {
     reload();
   }
 
+  /** Reads the project statuses again: all a change to one can alter on this page. */
+  async function reloadProjectStatuses() {
+    setProjectStatuses(await api.get<ProjectStatusDefinition[]>(`/api/v1/orgs/${orgId}/project-statuses`));
+  }
+
   async function addProjectStatus(name: string) {
     if (!orgId) return;
     await api.post(`/api/v1/orgs/${orgId}/project-statuses`, { name });
     showToast(strings.mutation.success("{project} status", strings.mutation.past.add));
-    reload();
+    void reloadProjectStatuses();
   }
 
-  async function moveProjectStatus(id: string, direction: "up" | "down") {
-    await api.post(`/api/v1/orgs/${orgId}/project-statuses/${id}/move`, { direction });
-    reload();
+  async function moveProjectStatus(id: string, position: number) {
+    await api.post(`/api/v1/orgs/${orgId}/project-statuses/${id}/move`, { position });
+    void reloadProjectStatuses();
   }
 
   async function renameProjectStatus(id: string, name: string) {
     await api.patch(`/api/v1/orgs/${orgId}/project-statuses/${id}`, { name });
     showToast(strings.mutation.success("{project} status", strings.mutation.past.rename));
-    reload();
+    void reloadProjectStatuses();
   }
 
   /** Plain delete first (no `reassign_to_id`, §4.0's server contract): 204 is done, 409 means the status is in use and `DefinitionList` opens
@@ -919,7 +924,7 @@ export function OrgAdminPage() {
   async function deleteProjectStatus(id: string, reassignToId?: string) {
     await api.delete(`/api/v1/orgs/${orgId}/project-statuses/${id}${reassignToId ? `?reassign_to_id=${reassignToId}` : ""}`);
     showToast(strings.mutation.success("{project} status", strings.mutation.past.delete));
-    reload();
+    void reloadProjectStatuses();
   }
 
   useEffect(() => {

@@ -50,9 +50,11 @@ test.describe("Column choice on lists", () => {
       headers: adminHeaders, data: { name: "Performance", prefix: "PERF", component_id: component.id },
     })).json();
     const name = `Boot within 30 seconds ${suffix}`;
-    expect((await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/requirements`, {
-      headers: adminHeaders, data: { name, component_id: component.id, category_id: category.id },
-    })).ok()).toBeTruthy();
+    for (const each of [name, `Shut down within 5 seconds ${suffix}`]) {
+      expect((await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/requirements`, {
+        headers: adminHeaders, data: { name: each, component_id: component.id, category_id: category.id },
+      })).ok()).toBeTruthy();
+    }
 
     await page.goto(`/projects/${project.id}/requirements`);
     await page.getByRole("button", { name: "List view" }).click();
@@ -60,7 +62,7 @@ test.describe("Column choice on lists", () => {
     await expect(table.getByText(name)).toBeVisible();
     for (const header of ["ID", "Name", "Status", "Target · level", "Component · category"]) await expect(table.getByRole("columnheader", { name: header })).toBeVisible();
     await expect(table.getByRole("checkbox", { name: /^Select all/ })).toBeVisible();
-    await expect(table.getByRole("button", { name: "Move up" }).or(table.getByRole("button", { name: "Up" })).first()).toBeVisible();
+    await expect(table.getByRole("button", { name: `Move ${name}`, exact: true })).toBeVisible();
 
     await chooseColumn(page, "Component and category", false);
     await expect(table.getByRole("columnheader", { name: "Component · category" })).toHaveCount(0);

@@ -56,7 +56,7 @@ def _tier(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None)
     where = StageWorkflow.project_id.is_(None) if project_id is None else StageWorkflow.project_id == project_id
     return list(
         db.scalars(
-            select(StageWorkflow).where(StageWorkflow.organization_id == organization_id, where).order_by(StageWorkflow.sort_order)
+            select(StageWorkflow).where(StageWorkflow.organization_id == organization_id, where).order_by(StageWorkflow.sort_order, StageWorkflow.id)
         ).all()
     )
 

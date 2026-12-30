@@ -111,7 +111,7 @@ from app.modules.context_strategy.service import (
 )
 from app.modules.context_strategy.submission_policy import get_org_submission_policy, set_org_submission_policy
 from app.schemas.file import FileAssetOut
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services import module_attachments as att
 from app.services.audit import log_event
 from app.services.comment_reaction_routes import add_reaction_routes
@@ -511,25 +511,27 @@ def list_pain_point_types(
     return db.scalars(
         select(PainPointTypeDefinition)
         .where(PainPointTypeDefinition.organization_id == organization_id)
-        .order_by(PainPointTypeDefinition.sort_order)
+        .order_by(PainPointTypeDefinition.sort_order, PainPointTypeDefinition.id)
     ).all()
 
 
 @router.post("/pain-point-types/{pain_point_type_id}/move", response_model=PainPointTypeOut)
 def move_pain_point_type(
-    organization_id: UUID, pain_point_type_id: UUID, payload: MoveDirection,
+    organization_id: UUID, pain_point_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Moves a Pain Point type up/down in display order (§6.2 "Reorder types")."""
+    """Changes a Pain Point type's place in display order, by one place or to a position (§6.2 "Reorder types")."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     result = move_ordered(
         db, PainPointTypeDefinition, [PainPointTypeDefinition.organization_id == organization_id],
-        pain_point_type_id, payload.direction,
+        pain_point_type_id, payload,
     )
-    log_event(db, entity_type="pain_point_type_definition", entity_id=pain_point_type_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="pain_point_type_definition", entity_id=pain_point_type_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/pain-point-types/{pain_point_type_id}", response_model=PainPointTypeOut)

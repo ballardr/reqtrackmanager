@@ -97,9 +97,11 @@ def minimal_body(route: APIRoute) -> Any:
 
 
 def _example(schema: dict, defs: dict) -> Any:
-    """A minimal valid JSON value for a JSON schema (required object fields only)."""
+    """A minimal valid JSON value for a JSON schema: its own example, else the required object fields only."""
     if "$ref" in schema:
         return _example(defs[schema["$ref"].rsplit("/", 1)[-1]], defs)
+    if schema.get("examples"):
+        return schema["examples"][0]
     for key in ("anyOf", "oneOf"):
         if key in schema:
             options = [o for o in schema[key] if o.get("type") != "null"]

@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { ActionMenu } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { ReorderGrip } from "../../components/RowReorder";
 import type { DirectoryTableSelection } from "../../components/RowSelectBox";
 import type { SortState } from "../../components/sortState";
 import { SymbolImage } from "./SymbolImage";
@@ -24,6 +25,7 @@ import type { SymbolLibraryRow } from "./types";
  * @param urlFor The API path of a symbol's content.
  * @param organizationLabel What the organisation is called (its badge in a project).
  * @param actions What the rows' menus offer, or `null` where the person may not change the library (no menu).
+ * @param movable Whether a symbol can be put in order here: the rows then start with their drag handle (inside a `RowReorder`).
  * @param sort The current sort.
  * @param onSort Called with a sortable column's key on a header click.
  * @param selection The row selection for the bulk move, or `undefined` where the person may not change the library.
@@ -33,12 +35,13 @@ import type { SymbolLibraryRow } from "./types";
  * @param onLoadMore Loads the next page.
  */
 export function SymbolLibraryTable({
-  rows, urlFor, organizationLabel, actions, sort, onSort, selection, onShowUsage, emptyState, total, onLoadMore,
+  rows, urlFor, organizationLabel, actions, movable, sort, onSort, selection, onShowUsage, emptyState, total, onLoadMore,
 }: {
   rows: SymbolLibraryRow[];
   urlFor: (id: string) => string;
   organizationLabel: string;
   actions: SymbolRowActionContext | null;
+  movable: boolean;
   sort: SortState | null;
   onSort: (key: string) => void;
   selection?: DirectoryTableSelection<SymbolLibraryRow>;
@@ -48,6 +51,7 @@ export function SymbolLibraryTable({
   onLoadMore: () => void;
 }) {
   const columns: DirectoryColumn<SymbolLibraryRow>[] = [
+    ...(movable ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (r: SymbolLibraryRow) => <ReorderGrip id={r.id} /> }] : []),
     { key: "preview", label: <span className="sr-only">Drawing</span>, render: (r) => <SymbolImage src={urlFor(r.id)} alt={`Drawing of ${r.name}`} /> },
     {
       key: "name", label: "Name", sortable: true,

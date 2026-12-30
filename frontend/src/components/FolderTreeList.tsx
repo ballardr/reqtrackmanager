@@ -128,6 +128,8 @@ function flatten<T>(
  * @param renderItemActions The trailing controls of an item's row (a favourite star), after the last column.
  * @param renderFolderActions The trailing controls of a folder's row (the setup list's New folder, Rename and Delete).
  * @param folderBadge The small count shown beside a folder's name.
+ * @param renderGrip The drag handle of a row (`ReorderGrip`), first in its Name cell, for a list in a person's own order that
+ *   stands inside a `RowReorder`; `reorderRowsOf` gives that control its rows.
  * @param checks Tick boxes before each row's icon, to choose rows (the setup list's copy mode); none when omitted.
  * @param emptyText Shown instead of the grid when there is nothing to list.
  * @param order `"sorted"` (default) sorts each level by the Name column or a sortable column; `"given"` keeps the order of
@@ -135,7 +137,7 @@ function flatten<T>(
  * @param emptyFolderText The row shown in an open folder with nothing in it (default "Empty folder").
  */
 export function FolderTreeList<T>({
-  nodes, label, expanded, onToggle, folderIcon, itemView, onOpenItem, isSelected, columns = [], renderItemActions, renderFolderActions, folderBadge, checks, emptyText,
+  nodes, label, expanded, onToggle, folderIcon, itemView, onOpenItem, isSelected, columns = [], renderItemActions, renderFolderActions, folderBadge, renderGrip, checks, emptyText,
   order = "sorted", emptyFolderText,
 }: {
   nodes: FolderNode<T>[];
@@ -150,6 +152,7 @@ export function FolderTreeList<T>({
   renderItemActions?: (item: T) => ReactNode;
   renderFolderActions?: (node: FolderNode<T>) => ReactNode;
   folderBadge?: (node: FolderNode<T>) => string;
+  renderGrip?: (node: FolderNode<T>) => ReactNode;
   checks?: FolderTreeChecks<T>;
   emptyText?: string;
   order?: "sorted" | "given";
@@ -184,7 +187,8 @@ export function FolderTreeList<T>({
   }
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-ftl-row]");
-    if (!target) return;
+    // The drag handle has keys of its own: Space lifts the row and the arrows place it.
+    if (!target || (event.target as HTMLElement).closest(".row-reorder__grip")) return;
     const id = target.dataset.ftlRow as string;
     const index = focusable.findIndex((r) => r.node.id === id);
     const row = focusable[index];
@@ -259,6 +263,7 @@ export function FolderTreeList<T>({
         const common = {
           role: "row" as const,
           "data-ftl-row": node.id,
+          "data-reorder-row": renderGrip ? "" : undefined,
           "aria-level": depth + 1,
           "aria-posinset": row.position,
           "aria-setsize": row.setSize,
@@ -275,6 +280,7 @@ export function FolderTreeList<T>({
               className={`folder-tree-row folder-tree-folder${band}${folderSelected ? " folder-tree-selected" : ""}`}
             >
               <div role="gridcell" className="folder-tree-name folder-tree-name-cell" style={indent}>
+                {renderGrip?.(node)}
                 {checks && <RowCheck node={node} checks={checks} />}
                 <button
                   type="button" className="folder-tree-toggle" tabIndex={-1} aria-expanded={open}
@@ -300,6 +306,7 @@ export function FolderTreeList<T>({
         return (
           <div key={node.id} {...common} aria-selected={selected} className={`folder-tree-row${band}${selected ? " folder-tree-selected" : ""}`}>
             <div role="gridcell" className="folder-tree-name folder-tree-name-cell" style={indent}>
+              {renderGrip?.(node)}
               {checks && <RowCheck node={node} checks={checks} />}
               <span className="folder-tree-chevron-gap" aria-hidden="true" />
               <span role="img" aria-label={view.iconLabel} title={view.iconLabel} className="folder-tree-type-icon">{view.icon}</span>

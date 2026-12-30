@@ -143,7 +143,8 @@ def clone_project(
 
     # The template's own workflows come along (the organisation's are shared already); stages and their
     # phases are lifecycle state and are not copied, so the first stage starts in the default workflow.
-    for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.project_id == source.id).order_by(StageWorkflow.sort_order)).all():
+    for workflow in db.scalars(select(StageWorkflow).where(StageWorkflow.project_id == source.id)
+        .order_by(StageWorkflow.sort_order, StageWorkflow.id)).all():
         write_workflow(
             db, organization_id=source.organization_id, project_id=new_project.id, name=workflow.name,
             phases=[PhaseInput(name=p.name, kind=p.kind) for p in phases_of(db, workflow.id)],

@@ -142,7 +142,7 @@ The calendar draws the expected dates on month grids, so overlapping or missing 
 | **Drag to change dates** | A project manager can switch it on (it starts off every visit). |
 | **Previous**, **Today**, **Next** | Move by the span. |
 
-A click, or Enter on the keyboard, opens the expected dates of every status of a stage or track, as the calendar button in the table does. With **Drag to change dates** on, the few pixels inside each end of a bar are its edge: drag one to change the start or the end, or drag the rest of the bar to move it, then release to save. The held edge is enlarged and the days it covers are highlighted, so bars that meet can be told apart; Escape abandons a drag. A component's whole range is worked out from its stages, so only a stage or a stage's bar inside a component can be dragged. Rows with no expected dates are counted above the calendar and are not drawn.
+A click, or Enter on the keyboard, opens the expected dates of every status of a stage or track, as the calendar button in the table does. With **Drag to change dates** on, the few pixels inside each end of a bar are its edge: drag one to change the start or the end, or drag the rest of the bar to move it, then release to save. The held edge is enlarged and the days it covers are highlighted, so bars that meet can be told apart; Escape abandons a drag. A component's whole range is calculated from its stages, so only a stage or a stage's bar inside a component can be dragged. Rows with no expected dates are counted above the calendar and are not drawn.
 
 ## Renaming and deleting stages
 

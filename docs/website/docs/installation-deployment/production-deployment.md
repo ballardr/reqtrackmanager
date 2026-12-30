@@ -46,7 +46,7 @@ The full list of backend environment variables — with defaults and which are a
 
 ## Beyond the two obvious containers
 
-- **The bundled storage service** ([SeaweedFS](https://github.com/seaweedfs/seaweedfs)) is the default file-storage backend (`STORAGE_BACKEND=s3`) — an S3-compatible object store so file attachments and shared resources work out of the box. Point `STORAGE_S3_ENDPOINT_URL` at real AWS S3 (or another S3-compatible provider) instead if you'd rather not self-host it, or set `STORAGE_BACKEND=local` to use the backend container's own filesystem — see [Storage, database, and migrations](./storage-database-and-migrations.md).
+- **The bundled storage service** ([SeaweedFS](https://github.com/seaweedfs/seaweedfs)) is the default file-storage backend (`STORAGE_BACKEND=s3`) — an S3-compatible object store so file attachments and shared resources work by default. Point `STORAGE_S3_ENDPOINT_URL` at real AWS S3 (or another S3-compatible provider) instead if you'd rather not self-host it, or set `STORAGE_BACKEND=local` to use the backend container's own filesystem — see [Storage, database, and migrations](./storage-database-and-migrations.md).
 - **OAuth/OIDC SSO** is per-organisation, not global: each organisation configures its own identity provider (issuer URL, client ID/secret) under its admin settings, so a single deployment can serve organisations with completely different IdPs — or none at all, staying on native email/password login. There's no bundled identity provider in the production stack; the dev/eval stack's Keycloak instance exists purely so SSO login can be tested end-to-end and should never be pointed at from a real deployment.
 - **The MCP server** (`mcp-server`, port 8100) is optional but on by default — it holds no credentials of its own and does no authorization itself, only forwarding whatever access token the calling AI assistant already has. Leave it running (nothing reaches it without a valid token) or stop the container if you don't want to expose it at all.
 
@@ -61,7 +61,7 @@ flowchart TD
 
 ## Optional: EPS and PDF logos
 
-Report layouts can use PNG, JPEG, GIF, WebP and SVG pictures out of the box. EPS and PDF logos need a separate, optional container, because reading them means running Ghostscript and poppler on uploaded files, which is kept away from the application on purpose. If you do not want the extra container, do nothing: the upload dialog simply does not offer EPS or PDF.
+Report layouts can use PNG, JPEG, GIF, WebP and SVG pictures by default. EPS and PDF logos need a separate, optional container, because reading them means running Ghostscript and poppler on uploaded files, which is kept away from the application on purpose. If you do not want the extra container, do nothing: the upload dialog simply does not offer EPS or PDF.
 
 To turn it on, add this to `.env` and run `docker compose up -d`:
 
@@ -93,7 +93,7 @@ Each image is tagged three ways:
 
 - **`latest`** — always the most recent build from `main`. What `IMAGE_TAG` defaults to.
 - **`<git sha>`** — the exact commit it was built from, for pinning to a specific build without needing a release version.
-- **a SemVer** (e.g. `1.4.0`) — computed automatically from the commit graph by [GitVersion](https://gitversion.net/): every merge to `main` is a release, so the version increments without anyone pushing a git tag by hand.
+- **a SemVer** (e.g. `1.4.0`) — computed automatically from the commit graph by [GitVersion](https://gitversion.net/): every merge to `main` is a release, so the version increments without anyone pushing a git tag manually.
 
 `deployments/full/docker-compose.yml` declares both `image:` (pointing at these published tags) and `build:` (a local Dockerfile build) for `backend`/`frontend`/`mcp-server`, so:
 

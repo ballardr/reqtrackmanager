@@ -26,7 +26,7 @@ from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.modules import registry
 from app.schemas.action_type import ActionTypeCreate, ActionTypeOut, ActionTypeUpdate
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services import record_subtypes
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
@@ -79,17 +79,19 @@ def list_action_types(
 
 @router.post("/{action_type_id}/move", response_model=ActionTypeOut)
 def move_action_type(
-    project_id: UUID, action_type_id: UUID, payload: MoveDirection,
+    project_id: UUID, action_type_id: UUID, payload: OrderMove,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Moves an action type up/down in display order."""
-    result = move_ordered(db, ActionTypeDefinition, [ActionTypeDefinition.project_id == project.id], action_type_id, payload.direction)
-    log_event(db, entity_type="action_type_definition", entity_id=action_type_id, action="reordered",
-              actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
-              detail={"direction": payload.direction})
+    """Changes an action type's place in display order, by one place or to a position."""
+    result = move_ordered(db, ActionTypeDefinition, [ActionTypeDefinition.project_id == project.id], action_type_id, payload)
+    if result.moved:
+        log_event(db, entity_type="action_type_definition", entity_id=action_type_id, action="reordered",
+                  actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
+                  detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 def _require_name_free(db: Session, project: Project, name: str) -> None:

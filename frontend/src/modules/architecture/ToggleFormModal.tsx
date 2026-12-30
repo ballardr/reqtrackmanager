@@ -2,7 +2,7 @@
  * Module: modules/architecture/ToggleFormModal
  *
  * Create and edit dialog for a diagram view switch: its name, whether it starts on, the rule that adds elements and
- * connections to it (element types, connection types, domains, tags) and the elements and connections chosen by hand. The
+ * connections to it (element types, connection types, domains, tags) and the elements and connections selected manually. The
  * rule and the hand-picked members together decide what the switch hides when it is off. Saving stores the diagram's whole set
  * of switches, so the dialog returns one switch and the editor merges it.
  */
@@ -30,8 +30,8 @@ function toggled<T>(list: T[], item: T): T[] {
 /**
  * @param initial The switch being edited; omit to create.
  * @param domains The project's domains, which the rule may match by.
- * @param elements Elements that may be chosen by hand.
- * @param connections Connections that may be chosen by hand.
+ * @param elements Elements that may be selected manually.
+ * @param connections Connections that may be selected manually.
  * @param onSave Called with the switch to store.
  */
 export function ToggleFormModal({
@@ -90,7 +90,7 @@ export function ToggleFormModal({
           />
           <TextField helpNotNeeded label="Tags" value={tagText} onChange={setTagText} hint="Separate tags with commas" />
           <FormGridFull>
-            <FieldCaption label="Chosen by hand" help={ARCHITECTURE_HELP.toggleMembers} />
+            <FieldCaption label="Selected manually" help={ARCHITECTURE_HELP.toggleMembers} />
           </FormGridFull>
           <MultiSelectDropdown
             triggerLabel="Elements" emptyLabel="No elements" filterable summaryLimit={2}

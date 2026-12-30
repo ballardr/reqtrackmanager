@@ -32,7 +32,7 @@ You can copy a record when you may create records of that kind in the project. I
 
 ## Copying against another record
 
-A **change request** and a **traceability exception** can be copied for a different record. **Copy** opens a small dialog with one field, the code of the requirement (for a change request) or of the record (for an exception) the copy is raised against; leave it empty to keep the original's. A change request copy is checked like a request raised by hand, so the requirement must be approved. The copy is a draft: it is submitted and decided afresh, and the original's votes, tasks, comments and decision are not carried.
+A **change request** and a **traceability exception** can be copied for a different record. **Copy** opens a small dialog with one field, the code of the requirement (for a change request) or of the record (for an exception) the copy is raised against; leave it empty to keep the original's. A change request copy is checked like a request raised manually, so the requirement must be approved. The copy is a draft: it is submitted and decided afresh, and the original's votes, tasks, comments and decision are not carried.
 
 ## Records that cannot be copied
 

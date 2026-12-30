@@ -186,11 +186,11 @@ Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `t
 
 #### `move_requirement` (write)
 
-Moves a requirement one place up or down among the requirements of its component and category. Allowed only while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a stakeholder, manager or administrator role. This changes the requirement's `sort_order` (read it from the answer to see the new position; moving the first one up, or the last one down, succeeds and changes nothing), not its stage or component. List tools order by code unless asked otherwise, so the move shows in `sort_order`, not in the order of a list.
+Changes a requirement's place among the requirements of its component and category. Send `position` (a repeated call leaves the same order) or `direction` (each call moves again). Allowed only while the current stage is in an open status (409 otherwise) and not for an archived requirement; needs a stakeholder, manager or administrator role. This changes the requirement's `sort_order` (read it from the answer to see the new position; moving the first one up, or the last one down, succeeds and changes nothing), not its stage or component. List tools order by code unless asked otherwise, so the move shows in `sort_order`, not in the order of a list.
 
 Toolset: `requirements`
 
-Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `direction*` (string, in body)
+Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `position` (integer, in body), `direction` (string, in body)
 
 #### `confirm_still_needed` (write)
 
@@ -394,9 +394,9 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_move_requirement` (write)
 
-Reorders a requirement up or down among its siblings in a draft standard version.
+Changes a requirement's place among its siblings in a draft standard version, by `position` or by `direction`.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `direction*` (string, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `position` (integer, in body), `direction` (string, in body)
 
 #### `compliance_create_required_action` (write)
 
@@ -418,9 +418,9 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_move_required_action` (write)
 
-Reorders a required action up or down among its siblings in a draft standard version.
+Changes a required action's place among its siblings in a draft standard version, by `position` or by `direction`.
 
-Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path), `direction*` (string, in body)
+Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path), `position` (integer, in body), `direction` (string, in body)
 
 #### `compliance_create_requirement_mapping` (write)
 
@@ -902,7 +902,7 @@ Read workflow: `list_records` for record type `enhancement_request` (filter `sta
 
 Write workflow: `create_request` (only a title is needed) -> `update_request` (owner, description) -> `transition_request`. Link it to the Pain Point it addresses and the Requirement that realises it with the core link tools (see Problem and delivery).
 
-Demand: record who asked by linking the request to a Stakeholder, a Persona or an Engagement with the core link tools (link type `Requested by`). `product_feedback_get_request_demand` returns the distinct requesters (heaviest first, 50 at a time: use `offset` to read on) (an Engagement counts its participants and covered personas; someone reached twice counts once), the count and the weighted demand (a Stakeholder's Influence level, a Persona's weight; unweighted counts 1). `get_request` and `list_requests` carry `requester_count` and `weighted_demand`. Duplicates: `merge_request` marks a request a duplicate of another (same project, still open) and adds its requesters to the canonical request's demand; `unmerge_request` restores it. A request in a merge cannot be moved out of the inbox.
+Demand: record the requesters by linking the request to a Stakeholder, a Persona or an Engagement with the core link tools (link type `Requested by`). `product_feedback_get_request_demand` returns the distinct requesters (heaviest first, 50 at a time: use `offset` to read on) (an Engagement counts its participants and covered personas; someone reached twice counts once), the count and the weighted demand (a Stakeholder's Influence level, a Persona's weight; unweighted counts 1). `get_request` and `list_requests` carry `requester_count` and `weighted_demand`. Duplicates: `merge_request` marks a request a duplicate of another (same project, still open) and adds its requesters to the canonical request's demand; `unmerge_request` restores it. A request in a merge cannot be moved out of the inbox.
 
 Problem and delivery: link a request to the Pain Point it answers (link type `Addresses`) and to the Requirement that delivers it (`Realised by`) with the core link tools; `get_request` carries `pain_point_count` and `requirement_count`, and a request with `pain_point_count` 0 is flagged as a solution with no stated problem (a warning, never a block). An Engagement that evidenced the request is a `Requested by` link to that Engagement. Closing the loop: when a request is `completed` or `rejected`, `product_feedback_get_request_close_the_loop` lists its requesters and whether each was told; `product_feedback_list_open_loops` lists every closed request with someone still to tell. Nothing is sent to anyone: tell the person by your usual means, then `mark_requesters_informed` (409 until the request is completed or rejected; `informed=false` withdraws). `suggest_delivered` is only a prompt that an accepted request's Requirements are all complete; moving it to `completed` stays a person's decision.
 
@@ -942,7 +942,7 @@ Reached through the generic tools instead of a typed tool (see SKILL.md):
 
 #### `product_feedback_get_request_demand` (read)
 
-Who asked for a request: distinct requesters (Stakeholders and Personas, including those reached through linked Engagements and requests merged into it), the engagements it was raised in, the requester count and weighted demand (the count and weight cover every requester). Requesters come heaviest first, a page at a time: pass offset to read on when requester_count exceeds what came back. Add requesters with the core link tools (link type 'Requested by').
+The requesters of a request: the distinct Stakeholders and Personas (including those reached through linked Engagements and requests merged into it), the engagements it was raised in, the requester count and weighted demand (the count and weight cover every requester). Requesters come heaviest first, a page at a time: pass offset to read on when requester_count exceeds what came back. Add requesters with the core link tools (link type 'Requested by').
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `limit` (integer, in query), `offset` (integer, in query)
 

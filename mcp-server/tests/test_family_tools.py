@@ -413,6 +413,23 @@ async def test_list_vocabularies_gives_the_scope_the_operations_and_with_a_key_t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("tool", "key"), [("list_vocabularies", "vocabulary"), ("list_settings", "setting")])
+async def test_the_listing_tools_take_an_organisation_in_place_of_a_project(monkeypatch, tool, key):
+    """An organisation vocabulary or setting is looked up with the same argument its other tools take."""
+    asked: list[tuple[str, str]] = []
+
+    async def only_other(scope: str, scope_id: str) -> frozenset[str]:
+        asked.append((scope, scope_id))
+        return frozenset({"other"})
+
+    monkeypatch.setattr(srv, "_fetch_enabled_modules", only_other)
+    _load()
+    entries = await _call(tool, organization_id=ORG)
+    assert asked == [("organization", ORG)]
+    assert not [entry for entry in entries if entry[key].startswith("fixture.")]
+
+
+@pytest.mark.asyncio
 async def test_retired_typed_tools_are_unlisted_and_every_family_call_still_works():
     _load(retire=True)
     names = {tool.name for tool in await srv.mcp.list_tools()}

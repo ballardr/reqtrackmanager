@@ -4,7 +4,7 @@ sidebar_position: 58
 
 # Status and enforcement
 
-Every record that a [traceability rule](./traceability-rules.md) applies to has a status. It is computed from the current links each time it is read, so it needs no refresh and cannot be set by hand.
+Every record that a [traceability rule](./traceability-rules.md) applies to has a status. It is computed from the current links each time it is read, so it needs no refresh and cannot be set manually.
 
 ## Record status
 

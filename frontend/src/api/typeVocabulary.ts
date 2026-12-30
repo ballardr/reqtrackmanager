@@ -20,8 +20,8 @@ export interface ProjectTypeOverride {
 
 /**
  * @param url The list's address for one project (`/api/v1/projects/{id}/external-systems`).
- * @returns The project-tier calls: the effective list, add an entry of the project's own, override one, delete or hide
- *   one (an organisation default is hidden), list the hidden ones and restore them.
+ * @returns The project-tier calls: the effective list, add an entry of the project's own, override one, put
+ *   one at a position, delete or hide one (an organisation default is hidden), list the hidden ones and restore them.
  */
 export function projectVocabularyApi(url: (projectId: string) => string) {
   return {
@@ -30,6 +30,8 @@ export function projectVocabularyApi(url: (projectId: string) => string) {
       api.post<unknown>(url(projectId), { name, display_order: displayOrder ?? null, ...(urlTemplate ? { url_template: urlTemplate } : {}) }),
     override: (projectId: string, typeRefId: string, values: ProjectTypeOverride) =>
       api.put<unknown>(`${url(projectId)}/${typeRefId}`, values),
+    move: (projectId: string, typeRefId: string, position: number) =>
+      api.post<EffectiveTypeRow[]>(`${url(projectId)}/${typeRefId}/move`, { position }),
     delete: (projectId: string, typeRefId: string) => api.delete<void>(`${url(projectId)}/${typeRefId}`),
     listHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${url(projectId)}/hidden`),
     restore: (projectId: string, orgTypeIds?: string[]) =>
@@ -39,15 +41,15 @@ export function projectVocabularyApi(url: (projectId: string) => string) {
 
 /**
  * @param url The list's address for one organisation (`/api/v1/orgs/{id}/external-systems`).
- * @returns The organisation-tier calls: list, add, move up or down, change (name, active flag, link pattern) and delete.
+ * @returns The organisation-tier calls: list, add, put at a position, change (name, active flag, link pattern) and delete.
  */
 export function orgVocabularyApi(url: (organizationId: string) => string) {
   return {
     list: (organizationId: string) => api.get<OrgTypeRow[]>(url(organizationId)),
     create: (organizationId: string, name: string, urlTemplate?: string) =>
       api.post<OrgTypeRow>(url(organizationId), { name, ...(urlTemplate ? { url_template: urlTemplate } : {}) }),
-    move: (organizationId: string, typeId: string, direction: "up" | "down") =>
-      api.post<OrgTypeRow>(`${url(organizationId)}/${typeId}/move`, { direction }),
+    move: (organizationId: string, typeId: string, position: number) =>
+      api.post<OrgTypeRow>(`${url(organizationId)}/${typeId}/move`, { position }),
     update: (organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; url_template?: string | null }) =>
       api.patch<OrgTypeRow>(`${url(organizationId)}/${typeId}`, values),
     delete: (organizationId: string, typeId: string) => api.delete<void>(`${url(organizationId)}/${typeId}`),

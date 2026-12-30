@@ -31,7 +31,7 @@ from app.schemas.project import (
     ComponentCreate,
     ComponentOut,
     ComponentUpdate,
-    MoveDirection,
+    OrderMove,
     PrefixSuggestion,
     StructureComponentCounts,
     StructureCountsOut,
@@ -154,23 +154,25 @@ def create_component(
 @router.get("/{project_id}/components", response_model=list[ComponentOut])
 def list_components(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)):
     return db.scalars(
-        select(ProjectComponent).where(ProjectComponent.project_id == project_id).order_by(ProjectComponent.sort_order)
+        select(ProjectComponent).where(ProjectComponent.project_id == project_id).order_by(ProjectComponent.sort_order, ProjectComponent.id)
     ).all()
 
 
 @router.post("/{project_id}/components/{component_id}/move", response_model=ComponentOut)
 def move_component(
-    project_id: UUID, component_id: UUID, payload: MoveDirection,
+    project_id: UUID, component_id: UUID, payload: OrderMove,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Moves a component up/down in display order (C-E-01)."""
-    result = move_ordered(db, ProjectComponent, [ProjectComponent.project_id == project.id], component_id, payload.direction)
-    log_event(db, entity_type="project_component", entity_id=component_id, action="reordered",
-              actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
-              detail={"direction": payload.direction})
+    """Changes a component's place in display order, by one place or to a position (C-E-01)."""
+    result = move_ordered(db, ProjectComponent, [ProjectComponent.project_id == project.id], component_id, payload)
+    if result.moved:
+        log_event(db, entity_type="project_component", entity_id=component_id, action="reordered",
+                  actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
+                  detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/{project_id}/components/{component_id}", response_model=ComponentOut)
@@ -278,28 +280,33 @@ def create_category(
 
 @router.get("/{project_id}/categories", response_model=list[CategoryOut])
 def list_categories(project_id: UUID, current_user: User = Depends(require_project_view), db: Session = Depends(get_db)):
+    """The project's categories, those of each component together and in the components' order."""
     return db.scalars(
-        select(ProjectCategory).where(ProjectCategory.project_id == project_id).order_by(ProjectCategory.sort_order)
+        select(ProjectCategory).join(ProjectComponent, ProjectComponent.id == ProjectCategory.component_id)
+        .where(ProjectCategory.project_id == project_id)
+        .order_by(ProjectComponent.sort_order, ProjectComponent.id, ProjectCategory.sort_order, ProjectCategory.id)
     ).all()
 
 
 @router.post("/{project_id}/categories/{category_id}/move", response_model=CategoryOut)
 def move_category(
-    project_id: UUID, category_id: UUID, payload: MoveDirection,
+    project_id: UUID, category_id: UUID, payload: OrderMove,
     project: Project = Depends(require_project_manage), current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Moves a category up/down in display order among its siblings under
+    """Changes a category's place, by one place or to a position, among its siblings under
     the same parent component (C-E-02) — never reorders across components."""
     category = db.get(ProjectCategory, category_id)
     if category is None or category.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Category not found.")
-    result = move_ordered(db, ProjectCategory, [ProjectCategory.component_id == category.component_id], category_id, payload.direction)
-    log_event(db, entity_type="project_category", entity_id=category_id, action="reordered",
-              actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
-              detail={"direction": payload.direction})
+    result = move_ordered(db, ProjectCategory, [ProjectCategory.component_id == category.component_id], category_id, payload)
+    if result.moved:
+        log_event(db, entity_type="project_category", entity_id=category_id, action="reordered",
+                  actor_id=current_user.id, project_id=project.id, organization_id=project.organization_id,
+                  detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row
 
 
 @router.patch("/{project_id}/categories/{category_id}", response_model=CategoryOut)

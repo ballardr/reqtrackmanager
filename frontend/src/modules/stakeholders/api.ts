@@ -169,8 +169,8 @@ function buildOrgTypeApi(segment: string) {
   return {
     list: (organizationId: string) => api.get<OrgType[]>(url(organizationId)),
     create: (organizationId: string, name: string) => api.post<OrgType>(url(organizationId), { name }),
-    move: (organizationId: string, typeId: string, direction: "up" | "down") =>
-      api.post<OrgType>(`${url(organizationId, typeId)}/move`, { direction }),
+    move: (organizationId: string, typeId: string, position: number) =>
+      api.post<OrgType>(`${url(organizationId, typeId)}/move`, { position }),
     update: (organizationId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
       api.patch<OrgType>(url(organizationId, typeId), values),
     delete: (organizationId: string, typeId: string) => api.delete<void>(url(organizationId, typeId)),
@@ -188,6 +188,8 @@ function buildProjectTypeCalls(segment: string) {
       projectId: string, typeRefId: string,
       values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
     ) => api.put<unknown>(url(projectId, typeRefId), values),
+    moveType: (projectId: string, typeRefId: string, position: number) =>
+      api.post<unknown>(`${url(projectId, typeRefId)}/move`, { position }),
     deleteType: (projectId: string, typeRefId: string) => api.delete<void>(url(projectId, typeRefId)),
     listHiddenTypes: (projectId: string) => api.get<HiddenDefinition[]>(`${url(projectId)}/hidden`),
     restoreTypes: (projectId: string, orgTypeIds?: string[]) =>
@@ -275,8 +277,8 @@ function buildGroupApi(base: (id: string) => string) {
     create: (id: string, values: StakeholderGroupFieldValues) => api.post<StakeholderGroup>(url(id), values),
     update: (id: string, groupId: string, values: Partial<StakeholderGroupFieldValues>) =>
       api.patch<StakeholderGroup>(url(id, groupId), values),
-    move: (id: string, groupId: string, direction: "up" | "down") =>
-      api.post<StakeholderGroup>(`${url(id, groupId)}/move`, { direction }),
+    move: (id: string, groupId: string, position: number) =>
+      api.post<StakeholderGroup>(`${url(id, groupId)}/move`, { position }),
     /** Deletes the group: its memberships go (never the stakeholders) and its children move up. */
     delete: (id: string, groupId: string) => api.delete<void>(url(id, groupId)),
     listMembers: (id: string, groupId: string, directOnly = false) =>
@@ -476,8 +478,8 @@ export const projectResearchApi = {
   updatePrompt: (projectId: string, engagementId: string, promptId: string, values: { prompt?: string; response_notes?: string }) =>
     api.patch<EngagementPrompt>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}`, values),
   /** Moves a prompt one place; resolves to the reordered list. */
-  movePrompt: (projectId: string, engagementId: string, promptId: string, direction: "up" | "down") =>
-    api.post<EngagementPrompt[]>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}/move`, { direction }),
+  movePrompt: (projectId: string, engagementId: string, promptId: string, position: number) =>
+    api.post<EngagementPrompt[]>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}/move`, { position }),
   deletePrompt: (projectId: string, engagementId: string, promptId: string) =>
     api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/prompts/${promptId}`),
 

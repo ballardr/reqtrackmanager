@@ -198,12 +198,12 @@ class ArchitectureVocabulary(ABC):
     def org_rows(self, db: Session, organization_id: uuid.UUID) -> list:
         """The organisation's rows in picker order."""
         m = self.model
-        return list(db.scalars(select(m).where(m.organization_id == organization_id).order_by(m.sort_order, m.name)))
+        return list(db.scalars(select(m).where(m.organization_id == organization_id).order_by(m.sort_order, m.id)))
 
     def project_rows(self, db: Session, project_id: uuid.UUID) -> list:
         """The rows a project owns, in picker order."""
         m = self.model
-        return list(db.scalars(select(m).where(m.project_id == project_id).order_by(m.sort_order, m.name)))
+        return list(db.scalars(select(m).where(m.project_id == project_id).order_by(m.sort_order, m.id)))
 
     def has_own_configuration(self, db: Session, project_id: uuid.UUID) -> bool:
         """Whether the project configures its list: it owns a row or has hidden a default."""

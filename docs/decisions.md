@@ -29078,3 +29078,68 @@ A name or title that is blank or longer than its column is refused with 422 and 
 **Failures corrected.** "Adds an organisation type, hides it in one project and adds it back" (Decision types) read the project's types while the type was still being stored: it took the text typed in the dialog for the saved row. The trace shows the read 73 ms before the answer. It now waits for the dialog to close. The report fonts test failed because the temporary stack had no fonts folder.
 
 **Timeouts under an overloaded computer.** Three System Architecture tests exceeded their 30 s limit in a run made while the complete Storybook suite was also running (load average 310). No single request took more than 2.7 s then. Run without Storybook, the same files pass, with the new view test split from the longest of them so that its length does not grow.
+
+## Platform review, December 2026 (second review): Phases 21ba and 21bb, one drag handle for every ordered list, formal wording (2026-12-30)
+
+**Decided by: User**
+
+- Every list a person puts in order uses the drag handle, not only the type lists (21ba).
+- "Not a choice" on the project's Profiles page is replaced, and other informal wording with it (21bb).
+- The proposals of both phases are built as written.
+
+**Decided by: Agent**
+
+- **A move names a place, counted from 1.** Every move endpoint takes `position` or, as shipped, `direction`. A move to the place a record already has changes nothing and writes no audit event; a position beyond the end is refused with 400. One move is one transaction and one audit event.
+- **A project's type list has its own move endpoint.** A type that was only moved keeps the source "Org default"; "overridden" means that the project changed its name or settings. A move of an inherited list copies the list into the project first, and only when the order changes.
+- **The order is changed among siblings only** in Structure, stakeholder groups and Compliance requirements. A new parent stays a separate action.
+- **Requirements move by dragging in the table only.** Tiles stand in several columns, so there the handle opens its menu of one-step moves.
+- **An Enforced profile shows its switch**, on or (for an exempt project) off, unavailable with the reason. The column sorts by whether the profile applies.
+- **The wording check lists phrases.** It cannot find every informal phrase, so the style guide's checklist keeps the line for a reviewer.
+- **`list_vocabularies` and `list_settings` take `organization_id` too.** Their description said that they take a project only, and an AI session sent the organisation all the same, because every other tool of the family takes it.
+
+**Defects corrected with them**
+
+- Moving a requirement could change nothing when two shared an order number, and read each sibling's version in turn. Order numbers are now settled first and the versions read at once.
+- A control or a pill in a table cell stood 2.8 px higher than the words beside it, because it sat on the text's baseline. One rule for `td` corrects every table, and a story measures it.
+- **Project settings read the whole page again after every small change:** 22 requests, among them the members, groups and modules, for a renamed category. Structure now reads 3 (components, categories, counts), stages 2, action types and custom fields 1 each, and the organisation's project statuses 1. The browser test that builds and deletes a small tree went from 330 requests to 143. Stories count the reads.
+
+- **A project's categories are listed by component,** in the components' order. Categories of different components share order numbers, so the flat list had no defined order between them.
+- **The API schema of a move carries examples,** because "exactly one of `direction` and `position`" cannot be read from its fields. The access sweeps of System Architecture and Workflow Capture build their requests from it.
+
+**Guards.** `scripts/check_row_order.py` (a Move up or Move down control outside `RowReorder`) and `scripts/check_formal_wording.py` (informal phrases on screens, in API and MCP descriptions and in the documentation) are new, run in the pre-commit hook and in CI, and have tests.
+
+**Security review.** Identify: new move endpoints for a project's types, `position` on the existing ones, two MCP tools that accept an organisation. Verify: each new endpoint has the permission of the override it replaces, a type or parent of another project or organisation is answered with 404, `position` is a bounded whole number, each move writes its audit event, and the MCP tools read the enabled modules with the caller's own token. Remediate: none needed.
+
+**MCP verification.** A fresh AI session without the repository received tasks in plain language, against a temporary stack with its own data. Its tokens were revoked afterwards and are refused.
+
+| Tool | Task | Result |
+| --- | --- | --- |
+| `move_requirement` | Put a requirement first in its category | Passed |
+| `move_component` | First, last | Passed |
+| `move_category` | First in its component | Passed |
+| `update_vocabulary_entry`, project action types | Second, first, one place up | Passed |
+| `update_vocabulary_entry`, Compliance action types | First, last but one | Passed |
+| `update_vocabulary_entry`, Compliance mapping types | First | Passed |
+| `compliance_move_requirement` | Second in a standard | Passed |
+| `compliance_move_required_action` | First under a requirement | Passed |
+| `product_feedback_get_request_demand` | Name the requesters and the demand | Passed |
+| `update_setting`, a project's profile choice | Leave a Default and an Enforced profile | Passed; the Enforced one is refused with its reason |
+| `list_vocabularies` | Read the fields of an organisation's list | Failed twice with `organization_id`; corrected, passed in a second session |
+| `list_settings` | List an organisation's settings | Passed in the second session, with the same correction |
+
+The stored order of every list was read after each session and matched the tasks.
+
+**Checks run**
+
+| Check | Result |
+| --- | --- |
+| Backend, complete suite | 13,206 of 13,214 passed. The eight others pass after the corrections below, in a run of 697 tests that includes every one that uses components or categories |
+| Storybook, complete suite | 7,521 of 7,523 passed; the two others (a drag handle smaller than the button beside it in the symbol tiles) are corrected and their file passes |
+| Playwright, on a temporary stack: 115 specification files of these screens and their neighbours | 327 of 334 passed; the seven others passed three times each, as described below |
+| MCP server suite, against the temporary stack | Passed (245, 1 skipped) |
+| Type checks, lint and the repository's check scripts | No findings |
+| Not run | The complete Playwright suite (Phase 24) |
+
+**Backend failures corrected.** Five access and lock sweeps did not know the new move body or route. Two scaling probes paired the first component with the first category of any component. The statement ceiling of a requirement's approval is 64 instead of 67, which is what it runs now.
+
+**Playwright failures.** One was caused by this change: a specification looked for a button whose name contains "ID", and the handle "Move Must validate all external input" contains it too; the name is now exact. Two needed parts the temporary stack lacked (the file converter and a logo file). Four, and one in an earlier run, exceeded a limit while the backend suite and the type check ran on the same computer (load average 69 on 12 cores). Measured then, eight reads of a new project's settings page sent at once took about half a second each, and the first read of a new project was no slower than the second. On a quiet computer the same tests take 8 to 17 s of their 30 s. The structure test, whose requests this change more than halved, is also split into independent tests; no limit was changed.

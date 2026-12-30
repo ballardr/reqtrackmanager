@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { chooseMove } from "../../testing/rowDrag";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import {
   buildDemand, buildExternalRef, buildLoop, buildRequest, buildRequestScheme, CHANNEL_CHOICES, ORG_ID, ORG_USERS, PROJECT_ID,
@@ -313,8 +314,8 @@ export const ArrangingTheSectionsIsPersonalAndResettable: Story = {
     const reset = dialog.getByRole("button", { name: "Use the project's order" });
     await expect(reset).toBeDisabled();
     // Evidence sits below Version history, which is not a card shown here, so it takes two moves to pass Scoring.
-    await userEvent.click(dialog.getByRole("button", { name: "Move Evidence up" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Move Evidence up" }));
+    await chooseMove(document.body, "Evidence", "Move up");
+    await chooseMove(document.body, "Evidence", "Move up");
     await waitFor(() => expect(sectionHeadings(canvasElement)).toEqual(["Demand", "External references", "Evidence", "Scoring"]));
     await userEvent.click(reset);
     await waitFor(() => expect(sectionHeadings(canvasElement)).toEqual(["Demand", "External references", "Scoring", "Evidence"]));

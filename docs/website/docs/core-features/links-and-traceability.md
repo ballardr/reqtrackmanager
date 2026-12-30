@@ -12,7 +12,7 @@ Organisation admins manage link types under **Admin → Workflow → Link types*
 
 ### Restrict what a link type can join
 
-Out of the box a link type can join any two kinds of record. Each row states its restriction in brief; open it for its settings, where **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
+By default a link type can join any two kinds of record. Each row states its restriction in brief; open it for its settings, where **Can link from** and **Can link to** limit the kinds of record it may start from and point at, read with the forward name: "Addresses" from *Decision* to *Pain point*. Leave both on **Any artefact** for no restriction.
 
 **Search** finds a link type by either of its names, and the filters narrow the list by **Direction** and by **Restricted** (types limited to certain kinds of record, or not). The order of the list can be changed only while no search or filter is in use.
 

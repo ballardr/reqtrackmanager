@@ -7,7 +7,7 @@
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { dragGripTo } from "../testing/rowDrag";
 import { expectStressStable } from "../testing/stressFixtures";
@@ -15,6 +15,7 @@ import { STRESS_TEXT } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
+import { Modal } from "./Modal";
 import { ReorderGrip, RowReorder, type RowMove } from "./RowReorder";
 import { movableRows } from "./reorderSlots";
 import { TreeRow } from "./TreeRow";
@@ -57,8 +58,8 @@ function applyMove(items: Item[], move: RowMove): Item[] {
   return [...rest.slice(0, at), ...group, ...rest.slice(at)];
 }
 
-function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest = true, editable = false }: {
-  initial?: Item[]; enabled?: boolean; refuse?: string[]; long?: boolean; nest?: boolean; editable?: boolean;
+function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest = true, editable = false, siblingsOnly = false, menuOnly = false }: {
+  initial?: Item[]; enabled?: boolean; refuse?: string[]; long?: boolean; nest?: boolean; editable?: boolean; siblingsOnly?: boolean; menuOnly?: boolean;
 }) {
   const [items, setItems] = useState(initial);
   const rows = items.map((item) => ({
@@ -69,7 +70,7 @@ function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest
   const allowParent = (_mover: string, parent: string | null) => parent === null || !refuse.includes(parent);
   const label = (item: Item) => (long ? `${item.name} ${STRESS_TEXT.name}` : item.name);
   const columns: DirectoryColumn<Item>[] = [
-    ...(movableRows(rows, { nest, allowParent }).size > 0 ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (item: Item) => <ReorderGrip id={item.id} /> }] : []),
+    ...(movableRows(rows, { nest, siblingsOnly, allowParent }).size > 0 ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (item: Item) => <ReorderGrip id={item.id} /> }] : []),
     {
       key: "name", label: "Name", sortable: true,
       render: (item) => {
@@ -91,7 +92,7 @@ function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest
         </p>
       )}
       <RowReorder
-        rows={rows} enabled={enabled} disabledReason="Sort by Name to move rows." nest={nest} noun="row"
+        rows={rows} enabled={enabled} disabledReason="Sort by Name to move rows." nest={nest} siblingsOnly={siblingsOnly} menuOnly={menuOnly} noun="row"
         labelOf={(id) => items.find((i) => i.id === id)?.name ?? ""} allowParent={allowParent}
         onMove={(move) => setItems((current) => applyMove(current, move))}
       >
@@ -307,5 +308,66 @@ export const LongText: Story = {
   render: () => <TextStress render={(long) => <Demo long={long} />} />,
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** In a tree whose rows keep their parent, a row lands only between its own siblings, by menu and by drag. */
+export const SiblingsOnlyKeepsTheParent: Story = {
+  args: { siblingsOnly: true },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(grip(canvasElement, "Build"));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((m) => m.textContent?.trim())).toEqual(["Move up", "Move down"]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => expect(order(canvasElement)).toBe("b a a>a1 a>a2 c"));
+    // Aimed between the two children of Plan, the row goes to the nearest place among its own siblings.
+    await dragGripTo(grip(canvasElement, "Ship"), indentOf(canvasElement, 1), gapBelow(canvasElement, "Gather"));
+    await waitFor(() => expect(order(canvasElement)).not.toContain("a>c"));
+  },
+};
+
+/** Rows laid out as tiles have no line between them, so a drag does nothing and the grip opens the menu of moves. */
+export const AMenuOnlyGripDoesNotDrag: Story = {
+  args: { initial: ITEMS.filter((i) => i.parentId === null), nest: false, menuOnly: true },
+  play: async ({ canvasElement }) => {
+    await dragGripTo(grip(canvasElement, "Plan"), indentOf(canvasElement, 0), gapBelow(canvasElement, "Ship"), false);
+    await expect(canvasElement.querySelector(".row-reorder__line")).toBeNull();
+    fireEvent.mouseUp(document);
+    await expect(order(canvasElement)).toBe("a b c");
+    await userEvent.click(grip(canvasElement, "Plan"));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Move down" }));
+    await waitFor(() => expect(order(canvasElement)).toBe("b a c"));
+  },
+};
+
+const onClose = fn();
+
+/** In a dialog, Escape ends the lift and leaves the dialog open; the name that follows the pointer is drawn above the dialog. */
+export const EscapeInADialogEndsOnlyTheLift: Story = {
+  render: (args) => <Modal title="Order" onClose={onClose}><Demo {...args} /></Modal>,
+  play: async () => {
+    onClose.mockClear();
+    const dialog = await within(document.body).findByRole("dialog", { name: "Order" });
+    grip(dialog, "Ship").focus();
+    await userEvent.keyboard(" ");
+    await waitFor(() => expect(dialog.querySelector("[data-reorder-live]")).toHaveTextContent("Picked up Ship."));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(dialog.querySelector("[data-reorder-live]")).toHaveTextContent("Move cancelled."));
+    await expect(onClose).not.toHaveBeenCalled();
+
+    const x = indentOf(dialog, 0);
+    const y = gapBelow(dialog, "Plan");
+    await dragGripTo(grip(dialog, "Ship"), x, y, false);
+    const chip = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>(".row-reorder__chip");
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    const box = chip.getBoundingClientRect();
+    await expect(Math.abs(box.top - y)).toBeLessThan(60);
+    const topmost = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)[0];
+    await expect(chip.contains(topmost)).toBe(true);
+    fireEvent.mouseUp(document);
+    await waitFor(() => expect(document.querySelector(".row-reorder__chip")).toBeNull());
   },
 };

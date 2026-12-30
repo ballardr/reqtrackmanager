@@ -4,7 +4,7 @@ sidebar_position: 27
 
 # Relationships
 
-Beyond the Persona links and Needs described on their own pages, a Stakeholder or Persona can be related to the project's Pain Points, Requirements, Decisions and architecture elements. These links record traceability for the people side of the project — who feels a problem, who asked for something, who signed it off — independently of formal requirement-to-requirement traceability.
+Beyond the Persona links and Needs described on their own pages, a Stakeholder or Persona can be related to the project's Pain Points, Requirements, Decisions and architecture elements. These links record traceability for the people side of the project — who feels a problem, who requested something, who approved it — independently of formal requirement-to-requirement traceability.
 
 ```mermaid
 flowchart LR

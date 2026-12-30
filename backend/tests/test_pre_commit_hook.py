@@ -35,6 +35,8 @@ STUBS = {
     "scripts/check_long_explanations.py": "long-explanations",
     "scripts/check_unavailable_reason.py": "unavailable-reason",
     "scripts/check_route_specs.py": "route-specs",
+    "scripts/check_row_order.py": "row-order",
+    "scripts/check_formal_wording.py": "formal-wording",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
     "scripts/check_cla.py": "cla",
@@ -74,20 +76,26 @@ DOCS = "do" + "cs/"
     [
         (["notes.txt.bin"], []),
         (["image.png"], []),
-        (["backend/app/x.py"], ["comment-style --staged", "doc-links --staged", "module-ownership", "query-order --staged", "status-wording"]),
+        (
+            ["backend/app/x.py"],
+            ["comment-style --staged", "doc-links --staged", "module-ownership", "query-order --staged", "formal-wording", "status-wording"],
+        ),
         ([DOCS + "guide.md"], ["doc-links --staged"]),
         (
             ["frontend/src/modules/demo/module.ts"],
-            ["comment-style --staged", "doc-links --staged", "label-case", "module-ownership", "route-specs", "status-wording"],
+            [
+                "comment-style --staged", "doc-links --staged", "formal-wording", "label-case", "module-ownership", "route-specs", "row-order",
+                "status-wording",
+            ],
         ),
         (
             ["frontend/src/a.tsx"],
             [
-                "comment-style --staged", "doc-links --staged", "list-page-layout", "long-explanations", "module-ownership", "settings-save",
-                "status-wording", "unavailable-reason",
+                "comment-style --staged", "doc-links --staged", "formal-wording", "list-page-layout", "long-explanations", "module-ownership",
+                "row-order", "settings-save", "status-wording", "unavailable-reason",
             ],
         ),
-        (["README.md"], ["doc-links --staged", "status-wording"]),
+        (["README.md"], ["doc-links --staged", "formal-wording", "status-wording"]),
         ([".github/workflows/ci.yml"], ["comment-style --staged", "doc-links --staged", "module-ownership", "playwright-sync"]),
         (["perf/results/run.json"], ["perf-scrub --tracked"]),
         (["backend/requirements.txt"], ["doc-links --staged", "licences"]),

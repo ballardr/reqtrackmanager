@@ -53,10 +53,12 @@ _SCRIPT = textwrap.dedent(
         await t["create_component"](P, name=" Software ", prefix=" sw ")
         await t["update_component"](P, component_id=C, name="Software", prefix="sw2")
         await t["move_component"](P, component_id=C, direction="down")
+        await t["move_component"](P, component_id=C, position=3)
         out = await t["delete_component"](P, component_id=C)
         await t["create_category"](P, component_id=C, name="Performance", prefix="perf")
         await t["update_category"](P, category_id=K, name="Perf", prefix="prf")
         await t["move_category"](P, category_id=K, direction="up")
+        await t["move_category"](P, category_id=K, position=1)
         await t["move_category_to_component"](P, category_id=K, component_id=%(o)r)
         await t["create_component"](P, name="Power Supply")
         await t["create_category"](P, component_id=C, name="Fuse Block")
@@ -65,6 +67,9 @@ _SCRIPT = textwrap.dedent(
         errors = []
         for label, call in (
             ("direction", t["move_component"](P, component_id=C, direction="sideways")),
+            ("no place", t["move_category"](P, category_id=K)),
+            ("two places", t["move_category"](P, category_id=K, position=1, direction="up")),
+            ("zero", t["move_component"](P, component_id=C, position=0)),
             ("blank name", t["create_component"](P, name="  ", prefix="SW")),
             ("blank prefix", t["create_category"](P, component_id=C, name="x", prefix="")),
             ("bad id", t["delete_category"](P, category_id="nope")),
@@ -93,10 +98,12 @@ def test_the_write_tools_send_the_endpoints_requests_and_validate_first():
         ("POST", f"{base}/components", {"name": "Software", "prefix": "SW"}),
         ("PATCH", f"{base}/components/{COMPONENT}", {"name": "Software", "prefix": "SW2"}),
         ("POST", f"{base}/components/{COMPONENT}/move", {"direction": "down"}),
+        ("POST", f"{base}/components/{COMPONENT}/move", {"position": 3}),
         ("DELETE", f"{base}/components/{COMPONENT}", None),
         ("POST", f"{base}/categories", {"component_id": COMPONENT, "name": "Performance", "prefix": "PERF"}),
         ("PATCH", f"{base}/categories/{CATEGORY}", {"name": "Perf", "prefix": "PRF"}),
         ("POST", f"{base}/categories/{CATEGORY}/move", {"direction": "up"}),
+        ("POST", f"{base}/categories/{CATEGORY}/move", {"position": 1}),
         ("POST", f"{base}/categories/{CATEGORY}/move-to", {"component_id": OTHER_COMPONENT}),
         # A prefix left out is sent as null, so the server suggests one (a create) or keeps the current one (an update).
         ("POST", f"{base}/components", {"name": "Power Supply", "prefix": None}),
@@ -108,7 +115,9 @@ def test_the_write_tools_send_the_endpoints_requests_and_validate_first():
     assert result["deleted"] == [
         {"deleted": True, "component_id": COMPONENT}, {"deleted": True, "category_id": CATEGORY},
     ]
-    assert [label for label, _ in result["errors"]] == ["direction", "blank name", "blank prefix", "bad id"]
+    assert [label for label, _ in result["errors"]] == [
+        "direction", "no place", "two places", "zero", "blank name", "blank prefix", "bad id",
+    ]
 
 
 def test_delete_category_does_not_offer_a_reassignment_target():

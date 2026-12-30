@@ -27,7 +27,7 @@ A Risk records its inherent levels (before treatment) and its residual levels (a
 
 ## From levels to a rating
 
-Out of the box, the rating comes from **bands**: the product of the two weights, as a share of the maximum, falls in Low, Medium, High or Critical.
+By default, the rating comes from **bands**: the product of the two weights, as a share of the maximum, falls in Low, Medium, High or Critical.
 
 | Likelihood ↓ / Consequence → | Insignificant | Minor | Moderate | Major | Catastrophic |
 | --- | --- | --- | --- | --- | --- |

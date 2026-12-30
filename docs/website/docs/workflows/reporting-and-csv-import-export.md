@@ -38,7 +38,7 @@ From a project's **Requirements** page, open the **List actions** menu, choose *
 3. Click **Preview**. Nothing is written yet: the preview shows how many requirements would be created, updated or left unchanged, the before and after of every changed field, and any row that has an error.
 4. Click **Apply**. Valid rows are applied and a message reads "N created, N updated, N failed". Rows that failed (an unrecognised component prefix, say) are listed, and **Download error file** gives you just those rows to fix and import again.
 
-An import goes through the same rules as editing by hand, so an approved requirement still has to change through a change request, and a requirement's status is never set from a file. **List actions → Download import template** gives a CSV with the right column names for the project.
+An import goes through the same rules as editing manually, so an approved requirement still has to change through a change request, and a requirement's status is never set from a file. **List actions → Download import template** gives a CSV with the right column names for the project.
 
 ## Actions and change requests
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.modules.registry import get_module
 from app.services.mcp_core_tools import build_core_mcp_family_manifest, build_core_mcp_tool_manifest
 from tests.conftest import auth_headers, create_component_and_category, create_project
 
@@ -65,11 +66,19 @@ def test_update_action_merges_so_an_omitted_argument_keeps_its_value():
     assert "keeps its current value" in update.description
 
 
-def test_move_tools_publish_the_direction_values():
+def test_move_tools_take_a_position_or_a_direction():
+    """Neither is required alone, since a call sends one of the two, and the direction publishes its values."""
     tools = {tool.name: tool for tool in build_core_mcp_tool_manifest()}
+    compliance = {tool.name: tool for tool in get_module("compliance").mcp_tools}
+    moves = [tools[name] for name in ("move_stage", "move_requirement", "move_action_type")] + [
+        compliance[name] for name in ("move_requirement", "move_required_action", "move_action_type", "move_mapping_relationship_type")
+    ]
+    for tool in moves:
+        params = {p["name"]: p for p in tool.params}
+        assert params["position"]["type"] == "integer" and not params["position"]["required"], tool.name
+        assert not params["direction"]["required"], tool.name
     for name in ("move_stage", "move_requirement", "move_action_type"):
-        direction = next(p for p in tools[name].params if p["name"] == "direction")
-        assert direction.get("enum") == ["up", "down"], name
+        assert next(p for p in tools[name].params if p["name"] == "direction").get("enum") == ["up", "down"], name
 
 
 def test_an_action_is_created_edited_completed_archived_and_restored(client, admin_token, org_id):

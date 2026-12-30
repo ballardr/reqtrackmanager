@@ -178,8 +178,8 @@ export const orgStrategyTypeApi = {
   create(organizationId: string, name: string, _text?: string, extras?: { code_prefix?: string | null }) {
     return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types`, { name, code_prefix: extras?.code_prefix ?? null });
   },
-  move(organizationId: string, typeId: string, direction: "up" | "down") {
-    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}/move`, { direction });
+  move(organizationId: string, typeId: string, position: number) {
+    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}/move`, { position });
   },
   update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; code_prefix?: string | null }) {
     return api.patch<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}`, values);
@@ -204,6 +204,9 @@ export const projectStrategyTypeApi = {
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; code_prefix?: string | null },
   ) {
     return api.put<unknown>(`${projectBase(projectId)}/strategy-types/${typeRefId}`, values);
+  },
+  move(projectId: string, typeRefId: string, position: number) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types/${typeRefId}/move`, { position });
   },
   delete(projectId: string, typeRefId: string) {
     return api.delete<void>(`${projectBase(projectId)}/strategy-types/${typeRefId}`);
@@ -258,9 +261,9 @@ export const orgPainPointTypeApi = {
       name, definition: definition ?? null,
     });
   },
-  move(organizationId: string, painPointTypeId: string, direction: "up" | "down") {
+  move(organizationId: string, painPointTypeId: string, position: number) {
     return api.post<PainPointTypeDefinition>(
-      `${orgBase(organizationId)}/pain-point-types/${painPointTypeId}/move`, { direction }
+      `${orgBase(organizationId)}/pain-point-types/${painPointTypeId}/move`, { position }
     );
   },
   update(organizationId: string, painPointTypeId: string, values: { name?: string; is_active?: boolean; definition?: string }) {
@@ -289,6 +292,9 @@ export const projectPainPointApi = {
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null },
   ) {
     return api.put<ProjectPainPointType>(`${projectBase(projectId)}/pain-point-types/${typeRefId}`, values);
+  },
+  moveType(projectId: string, typeRefId: string, position: number) {
+    return api.post<unknown>(`${projectBase(projectId)}/pain-point-types/${typeRefId}/move`, { position });
   },
   deleteType(projectId: string, typeRefId: string) {
     return api.delete<void>(`${projectBase(projectId)}/pain-point-types/${typeRefId}`);

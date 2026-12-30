@@ -31,7 +31,7 @@ from app.modules.compliance.router._shared import (
     _require_view,
 )
 from app.modules.compliance.schemas import ComplianceRequiredActionCreate, ComplianceRequiredActionOut, ComplianceRequiredActionUpdate
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.services.audit import log_event
 from app.services.ordering import move_ordered
 
@@ -111,7 +111,7 @@ def list_required_actions(
     return db.scalars(
         select(ComplianceRequiredAction)
         .where(ComplianceRequiredAction.requirement_id == requirement.id)
-        .order_by(ComplianceRequiredAction.sort_order)
+        .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
     ).all()
 
 
@@ -189,10 +189,10 @@ def delete_required_action(
 )
 def move_required_action(
     organization_id: UUID, standard_id: UUID, version_id: UUID, requirement_id: UUID, action_id: UUID,
-    payload: MoveDirection,
+    payload: OrderMove,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Moves a required action up/down among its siblings (same
+    """Changes a required action's place among its siblings, by one place or to a position (same
     `requirement_id`). 409 if the owning version is no longer a draft."""
     _, version, _, action = _get_required_action_or_404(
         db, organization_id, standard_id, version_id, requirement_id, action_id
@@ -200,9 +200,11 @@ def move_required_action(
     _require_draft_version(version)
     result = move_ordered(
         db, ComplianceRequiredAction, [ComplianceRequiredAction.requirement_id == requirement_id],
-        action_id, payload.direction,
+        action_id, payload,
     )
-    log_event(db, entity_type="compliance_required_action", entity_id=action_id, action="reordered",
-              actor_id=current_user.id, organization_id=organization_id, detail={"direction": payload.direction})
+    if result.moved:
+        log_event(db, entity_type="compliance_required_action", entity_id=action_id, action="reordered",
+                  actor_id=current_user.id, organization_id=organization_id, detail=result.detail)
     db.commit()
-    return result
+    db.refresh(result.row)
+    return result.row

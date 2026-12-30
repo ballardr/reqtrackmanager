@@ -28,6 +28,9 @@ import type { CollectedLink } from "../../api/artefactLinks";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { placeOf, reorderRowsOf, type ReorderRow } from "../../components/reorderSlots";
+import { ReorderGrip, RowReorder, type RowMove } from "../../components/RowReorder";
+import { t } from "../../i18n/strings";
 import { DEFAULT_LIST_CAP } from "../../components/CappedList";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilteredRows } from "../../components/FilteredRows";
@@ -56,6 +59,7 @@ import { STAKEHOLDER_SCOPE_LABEL } from "./types";
 import { Badge } from "../../components/Badge";
 import { MarkdownView } from "../../components/MarkdownView";
 
+const strings = t();
 const MEMBER_SORT_KEYS = ["name", "membership"] as const;
 
 /** The text of the Membership column: a direct member of the group, or one of a group beneath it. */
@@ -147,18 +151,6 @@ export function StakeholderGroupsPanel({
   const tree = useMemo(() => buildGroupTree(groups ?? []), [groups]);
   const nodes = useMemo(() => groupFolderNodes(tree), [tree]);
   const expanded = useMemo(() => new Set(parentGroupIds(tree).filter((id) => !collapsed.has(id))), [tree, collapsed]);
-  // A group's siblings of its own tier, in order: Move up and Move down act among them.
-  const siblingsById = useMemo(() => {
-    const found = new Map<string, GroupNode[]>();
-    const visit = (level: GroupNode[]) => {
-      for (const n of level) {
-        found.set(n.id, level.filter((g) => g.scope === n.scope));
-        visit(n.children);
-      }
-    };
-    visit(tree);
-    return found;
-  }, [tree]);
   const selected = groups?.find((g) => g.id === selectedId) ?? null;
   const editable = (g: StakeholderGroup) => g.scope === tier;
 
@@ -265,20 +257,26 @@ export function StakeholderGroupsPanel({
     },
   ];
 
+  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? "";
+  /** A group is put in order among its siblings of its own tier, and only where that tier is edited. */
+  const tierOf = (id: string) => {
+    const group = groups.find((g) => g.id === id);
+    return group && editable(group) ? group.scope : null;
+  };
+  function moveGroup(rows: ReorderRow[], move: RowMove) {
+    const position = placeOf(rows, move, tierOf);
+    void act(() => groupApi.move(scopeId, move.id, position), strings.reorder.moved(groupName(move.id), position), "Could not move this group.");
+  }
+
   /** The row's actions menu; a group of the other tier (the organisation's, in a project) has none. */
   function actionsFor(group: GroupNode) {
     return editable(group) ? <ActionMenu triggerLabel={`Actions for ${group.name}`} items={menuFor(group)} /> : null;
   }
 
   function menuFor(group: GroupNode): ActionMenuItem[] {
-    const siblings = siblingsById.get(group.id) ?? [];
-    const index = siblings.findIndex((g) => g.id === group.id);
-    const moveFailed = "Could not move this group.";
     return [
       { label: "Edit", onSelect: () => { setFormError(null); setForm({ initial: group }); } },
       { label: `Add group under ${group.name}`, onSelect: () => { setFormError(null); setForm({ parentId: group.id }); } },
-      { label: "Move up", disabled: index <= 0, onSelect: () => void act(() => groupApi.move(scopeId, group.id, "up"), "Group moved.", moveFailed) },
-      { label: "Move down", disabled: index === siblings.length - 1, onSelect: () => void act(() => groupApi.move(scopeId, group.id, "down"), "Group moved.", moveFailed) },
       { label: "Delete", danger: true, onSelect: () => setDeleting(group) },
     ];
   }
@@ -315,7 +313,12 @@ export function StakeholderGroupsPanel({
       >
         {(matching) => {
           const shown = search.trim() ? groupsWithParents(groups, matching) : { nodes, expanded };
+          const orderRows = reorderRowsOf(shown.nodes, shown.expanded);
           return (
+            <RowReorder
+              rows={orderRows} siblingsOnly groupOf={tierOf} enabled={!search.trim()} disabledReason={strings.reorder.clearSearch}
+              noun="group" labelOf={groupName} onMove={(move) => moveGroup(orderRows, move)}
+            >
             <FolderTreeList<GroupNode>
               nodes={shown.nodes}
               order="given"
@@ -328,9 +331,11 @@ export function StakeholderGroupsPanel({
               isSelected={(g) => g.id === selectedId}
               columns={columns}
               emptyText="No Stakeholder groups yet. Groups classify stakeholders — for example by client or business group — and can be nested."
+              renderGrip={(node) => <ReorderGrip id={node.id} />}
               renderItemActions={actionsFor}
               renderFolderActions={(node) => (node.item ? actionsFor(node.item) : null)}
             />
+            </RowReorder>
           );
         }}
       </FilteredRows>

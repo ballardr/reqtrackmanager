@@ -403,7 +403,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="set_project_governance_profile_choice",
-            description="Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away).",
+            description="Opts the project out of a Default profile or in to an Opt-in profile (a project cannot opt out of an Enforced profile).",
             method="PUT", replaces=True, path_template=f"{_PROJECT}/profiles/{{profile_id}}/choice",
             params=[_PROJECT_ID, _PROFILE_ID, _body("opted_in", "boolean", "true opts in, false opts out, null clears the choice.", nullable=True)],
         ),

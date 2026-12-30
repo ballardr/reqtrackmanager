@@ -83,7 +83,7 @@ def _emails(db: Session, user_ids: set[UUID | None]) -> dict[UUID, str]:
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """`ModuleOrgBundleHooks.export`: the organisation's Risk types."""
     types = db.scalars(
-        select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == org.id).order_by(RiskTypeDefinition.sort_order)
+        select(RiskTypeDefinition).where(RiskTypeDefinition.organization_id == org.id).order_by(RiskTypeDefinition.sort_order, RiskTypeDefinition.id)
     ).all()
     return {"risk_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types]}
 

@@ -46,7 +46,7 @@ export const DefaultProfileHasNoExemptions: Story = {
     await expect(canvas.queryByRole("button", { name: "Add exemption" })).not.toBeInTheDocument();
     await expect(canvas.getAllByText("Opted out").length).toBeGreaterThan(0);
     const impact = canvas.getByRole("table", { name: "Projects reached by this profile" });
-    await expect(within(impact).getByText("No choice")).toBeInTheDocument();
+    await expect(within(impact).getByText("Not set")).toBeInTheDocument();
   },
 };
 

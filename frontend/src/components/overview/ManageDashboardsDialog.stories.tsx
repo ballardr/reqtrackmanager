@@ -3,6 +3,7 @@ import { expect, fn, screen, spyOn, userEvent, waitFor, within } from "storybook
 
 import { api } from "../../api/client";
 import type { OrgDashboard } from "../../api/types";
+import { chooseMove } from "../../testing/rowDrag";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { ManageDashboardsDialog } from "./ManageDashboardsDialog";
 
@@ -40,7 +41,7 @@ export const ListsPagesAndWhoMaySeeThem: Story = {
     await expect(within(dialog).getByText("Executives")).toBeInTheDocument();
     await expect(within(dialog).getAllByText("Every member").length).toBeGreaterThan(0);
     await expect(within(dialog).queryByRole("button", { name: "Delete Overview" })).not.toBeInTheDocument();
-    await expect(within(dialog).queryByRole("button", { name: "Move Overview up" })).not.toBeInTheDocument();
+    await expect(within(dialog).queryByRole("button", { name: "Move Overview" })).not.toBeInTheDocument();
   },
 };
 
@@ -49,7 +50,7 @@ export const MovingAPageSendsTheNewOrder: Story = {
   play: async ({ args }) => {
     const put = spyOn(api, "put").mockResolvedValue(undefined);
     const dialog = await screen.findByRole("dialog", { name: "Dashboards" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Move Leadership up" }));
+    await chooseMove(dialog, "Leadership", "Move up");
     await waitFor(() => expect(put).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/dashboards/order`, { ids: ["p2", "p1"] }));
     await expect(args.onChanged).toHaveBeenCalled();
   },

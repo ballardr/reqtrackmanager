@@ -11,8 +11,8 @@
  * type can be referenced by many projects, so there is no single reassignment target), so a 409 is re-thrown as a plain
  * `Error` telling the admin to disable the type.
  *
- * The project tier's reorder is client-side: its API only sets a row's `display_order`, so `onMove` swaps the two
- * neighbours' values through two override calls. Delete on a row backed by an organisation default hides it in this
+ * Each tier puts a type at a position in one request. The project tier's order is the project's own and leaves the source of
+ * a type as it is: only a name or a setting of the project's own marks it as overridden. Delete on a row backed by an organisation default hides it in this
  * project (Tier-1 confirm; the project's own override row is kept so existing records are unaffected) and "Add
  * organisation defaults" (`RestoreOrgDefaultsButton`) shows them again; delete on a project-only type deletes it, blocked
  * while in use.
@@ -83,7 +83,8 @@ export interface CodePrefixValues {
 export interface OrgTypeVocabularyApi<T extends OrgTypeRow> {
   list(orgId: string): Promise<T[]>;
   create(orgId: string, name: string, text?: string, extras?: CodePrefixValues): Promise<unknown>;
-  move(orgId: string, typeId: string, direction: "up" | "down"): Promise<unknown>;
+  /** Puts a type at a position of the list; 1 is first. */
+  move(orgId: string, typeId: string, position: number): Promise<unknown>;
   update(orgId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string; url_template?: string | null; rank?: string | null; kind?: string | null } & CodePrefixValues): Promise<unknown>;
   delete(orgId: string, typeId: string): Promise<unknown>;
 }
@@ -100,6 +101,8 @@ export interface ProjectTypeVocabularyApi {
       url_template?: string | null; rank?: string | null; kind?: string | null;
     } & CodePrefixValues,
   ): Promise<unknown>;
+  /** Puts a type at a position of this project's list (1 is first), without marking it as overridden. */
+  move(projectId: string, typeRefId: string, position: number): Promise<unknown>;
   /** Deletes a project-only type, or hides an organisation default (any org-backed row's id). */
   delete(projectId: string, typeRefId: string): Promise<unknown>;
   listHidden(projectId: string): Promise<HiddenDefinition[]>;
@@ -266,8 +269,8 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
           ...(withCodePrefix ? [codePrefixColumn<T>(noun, "")] : []),
         ]}
         getReassignLabel={(item) => item.name}
-        onMove={async (id, direction) => {
-          await api.move(orgId, id, direction);
+        onMove={async (id, position) => {
+          await api.move(orgId, id, position);
           reload();
         }}
         onRename={async (id, values) => {
@@ -384,19 +387,9 @@ export function ProjectTypeVocabularyPanel({
           ...(withCodePrefix ? [codePrefixColumn<EffectiveTypeRow>(noun, "Project ")] : []),
         ]}
         getReassignLabel={(item) => item.name}
-        onMove={async (id, direction) => {
-          const idx = items.findIndex((i) => i.id === id);
-          const otherIdx = direction === "up" ? idx - 1 : idx + 1;
-          if (idx === -1 || otherIdx < 0 || otherIdx >= items.length) return;
-          const a = items[idx];
-          const b = items[otherIdx];
-          try {
-            await api.override(projectId, a.id, { display_order: b.display_order });
-            await api.override(projectId, b.id, { display_order: a.display_order });
-            reload();
-          } catch (err) {
-            showToast(toErrorMessage(err, `Could not reorder ${noun} types.`), "error");
-          }
+        onMove={async (id, position) => {
+          await api.move(projectId, id, position);
+          reload();
         }}
         onRename={async (id, values) => {
           const current = items.find((i) => i.id === id);

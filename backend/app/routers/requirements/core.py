@@ -38,7 +38,7 @@ from app.models.enums import (
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
-from app.schemas.project import MoveDirection
+from app.schemas.project import OrderMove
 from app.schemas.requirement import (
     RequirementAliasOut,
     RequirementCreate,
@@ -63,6 +63,7 @@ from app.services.ended_filter import shows_ended
 from app.services.external_reference_surfaces import reference_texts
 from app.services.list_sort import order_records
 from app.services.lookups import project_or_404
+from app.services.ordering import move_detail, reassign_order, target_index
 from app.services.placements import PlacementPair
 from app.services.principals import label_of, validate_principal
 from app.services.project_scope import ProjectScope
@@ -242,7 +243,7 @@ def create_requirement_endpoint(
         # sort_order), the same backfill convention migration 0004 and CSV
         # import use — see RequirementCreate.target_stage_id's docstring.
         default_stage = db.scalar(
-            select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc())
+            select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc(), ProjectStage.id)
         )
         if default_stage is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This project has no stages; target_stage_id is required.")
@@ -586,15 +587,15 @@ def requirement_history(
 
 @router.post("/{requirement_id}/move", response_model=RequirementOut)
 def move_requirement(
-    project_id: UUID, requirement_id: UUID, payload: MoveDirection,
+    project_id: UUID, requirement_id: UUID, payload: OrderMove,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Moves a requirement one place up or down among the requirements of its component and category. Allowed only while
-    the current stage is in an open status (C-E-03).
+    """Moves a requirement among the requirements of its component and category: one place up or down, or to a 1-based
+    `position`. Allowed only while the current stage is in an open status (C-E-03).
 
     Raises:
-        HTTPException: 403 without an editing role; 404 if the requirement is not in the project; 409 outside an open
-            stage, or for an ended requirement.
+        HTTPException: 400 if the position is beyond the last requirement; 403 without an editing role; 404 if the
+            requirement is not in the project; 409 outside an open stage, or for an ended requirement.
     """
     _require_edit_role(db, current_user, project_id)
     if current_stage_kind(db, project_id) != StagePhaseKind.OPEN:
@@ -606,22 +607,21 @@ def move_requirement(
     if get_current_version(db, requirement.id).status in (RequirementStatus.WITHDRAWN, RequirementStatus.ABANDONED):
         raise HTTPException(status.HTTP_409_CONFLICT, "An ended requirement cannot be reordered.")
 
-    siblings = list(db.scalars(
-        select(Requirement).where(
+    versions = db.scalars(
+        select(RequirementVersion).join(Requirement, Requirement.id == RequirementVersion.requirement_id).where(
             Requirement.project_id == project_id, Requirement.component_id == requirement.component_id,
-            Requirement.category_id == requirement.category_id, live_requirement(),
-        ).order_by(Requirement.created_at, Requirement.id)
-    ).all())
-    versions = {r.id: get_current_version(db, r.id) for r in siblings}
-    siblings.sort(key=lambda r: versions[r.id].sort_order)
-    idx = next(i for i, r in enumerate(siblings) if r.id == requirement.id)
-    swap_idx = idx - 1 if payload.direction == "up" else idx + 1
-    if 0 <= swap_idx < len(siblings):
-        a, b = siblings[idx], siblings[swap_idx]
-        versions[a.id].sort_order, versions[b.id].sort_order = versions[b.id].sort_order, versions[a.id].sort_order
+            Requirement.category_id == requirement.category_id, RequirementVersion.valid_to.is_(None), live_requirement(),
+        ).order_by(RequirementVersion.sort_order, Requirement.created_at, Requirement.id)
+    ).all()
+    current = next(i for i, v in enumerate(versions) if v.requirement_id == requirement.id)
+    target = target_index(current, len(versions), payload)
+    if target != current:
+        reassign_order(
+            versions, current, target, lambda v: v.sort_order, lambda v, number: setattr(v, "sort_order", number),
+        )
         log_event(
             db, entity_type="requirement", entity_id=requirement.id, action="moved", actor_id=current_user.id,
-            project_id=project_id, detail={"direction": payload.direction},
+            project_id=project_id, detail=move_detail(payload, target),
         )
         db.commit()
     version = get_current_version(db, requirement.id)

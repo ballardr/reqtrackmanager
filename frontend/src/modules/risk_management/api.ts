@@ -93,6 +93,8 @@ export const riskApi = {
     projectId: string, typeRefId: string,
     values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
   ) => api.put<unknown>(`${projectBase(projectId)}/risk-types/${typeRefId}`, values),
+  moveType: (projectId: string, typeRefId: string, position: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/risk-types/${typeRefId}/move`, { position }),
   deleteType: (projectId: string, typeRefId: string) =>
     api.delete<void>(`${projectBase(projectId)}/risk-types/${typeRefId}`),
   listHiddenTypes: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/risk-types/hidden`),
@@ -104,8 +106,8 @@ export const riskApi = {
 export const orgRiskTypeApi = {
   list: (organizationId: string) => api.get<OrgTypeRow[]>(`${orgBase(organizationId)}/risk-types`),
   create: (organizationId: string, name: string) => api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types`, { name }),
-  move: (organizationId: string, typeId: string, direction: "up" | "down") =>
-    api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}/move`, { direction }),
+  move: (organizationId: string, typeId: string, position: number) =>
+    api.post<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}/move`, { position }),
   update: (organizationId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
     api.patch<OrgTypeRow>(`${orgBase(organizationId)}/risk-types/${typeId}`, values),
   delete: (organizationId: string, typeId: string) => api.delete<void>(`${orgBase(organizationId)}/risk-types/${typeId}`),

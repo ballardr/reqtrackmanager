@@ -3,6 +3,8 @@ import { useState } from "react";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
+import { moveItem } from "../../components/reorderSlots";
+import { chooseMove } from "../../testing/rowDrag";
 import {withToast, openAddDialog } from "../../testing/storybook-helpers";
 import { ActionTypesPanel } from "./ActionTypesPanel";
 import * as complianceApi from "./api";
@@ -28,14 +30,7 @@ function mockActionTypeApis(initial: ComplianceActionType[]) {
     }
     if (path.includes("/move")) {
       const id = path.split("/action-types/")[1].split("/move")[0];
-      const direction = (body as { direction: "up" | "down" }).direction;
-      const idx = items.findIndex((i) => i.id === id);
-      const swapWith = direction === "up" ? idx - 1 : idx + 1;
-      if (swapWith >= 0 && swapWith < items.length) {
-        const next = [...items];
-        [next[idx], next[swapWith]] = [next[swapWith], next[idx]];
-        items = next;
-      }
+      items = moveItem(items, items.findIndex((i) => i.id === id), (body as { position: number }).position - 1);
       return items.find((i) => i.id === id);
     }
     throw new Error(`unmocked POST: ${path}`);
@@ -133,11 +128,11 @@ export const MoveActionTypeDown: Story = {
     const rows = () => canvas.getAllByRole("textbox");
     await expect(rows()[0]).toHaveValue("Review");
 
-    await userEvent.click(canvas.getAllByRole("button", { name: "Move down" })[0]);
+    await chooseMove(canvasElement, "Review", "Move down");
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/orgs/${ORG_ID}/modules/compliance/action-types/at-1/move`,
-      { direction: "down" }
+      { position: 2 }
     ));
     await waitFor(async () => expect(rows()[0]).toHaveValue("Sign-off"));
   },

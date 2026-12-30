@@ -54,7 +54,7 @@ def _clone_requirement_tree(
     source_requirements = db.scalars(
         select(ComplianceRequirement)
         .where(ComplianceRequirement.standard_version_id == source_version_id)
-        .order_by(ComplianceRequirement.sort_order)
+        .order_by(ComplianceRequirement.sort_order, ComplianceRequirement.id)
     ).all()
     children_by_parent: dict[uuid.UUID | None, list[ComplianceRequirement]] = {}
     for req in source_requirements:
@@ -79,7 +79,7 @@ def _clone_requirement_tree(
             old_actions = db.scalars(
                 select(ComplianceRequiredAction)
                 .where(ComplianceRequiredAction.requirement_id == old_req.id)
-                .order_by(ComplianceRequiredAction.sort_order)
+                .order_by(ComplianceRequiredAction.sort_order, ComplianceRequiredAction.id)
             ).all()
             for old_action in old_actions:
                 db.add(

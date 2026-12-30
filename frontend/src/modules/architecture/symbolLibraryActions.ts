@@ -2,7 +2,7 @@
  * Module: modules/architecture/symbolLibraryActions
  *
  * The pure parts of what one symbol of the library page is drawn with, shared by the table and the tile view: where a symbol
- * came from, how a count reads, and the actions of a row (Rename, Move up, Move down and Delete, Hide in a project for an
+ * came from, how a count reads, and the actions of a row (Rename and Delete, Hide in a project for an
  * organisation symbol), each present only where it applies (never disabled).
  */
 import type { ActionMenuItem } from "../../components/ActionMenu";
@@ -23,10 +23,7 @@ export function recordsText(n: number): string {
 export interface SymbolRowActionContext {
   /** Whether the page is a project's. */
   inProject: boolean;
-  /** Whether the list is in the library's own order, unfiltered: the only state where a symbol can be moved up or down. */
-  reorderable: boolean;
   onRename: (row: SymbolLibraryRow) => void;
-  onMove: (row: SymbolLibraryRow, direction: "up" | "down") => void;
   onDelete: (row: SymbolLibraryRow) => void;
 }
 
@@ -35,18 +32,12 @@ export interface SymbolRowActionContext {
  *
  * @param row The symbol.
  * @param context What the page offers.
- * @returns The rows that apply: none for a built-in's rename, none of Move for another tier's symbol in a project.
+ * @returns The rows that apply: no Rename for a built-in or for an organisation symbol in a project.
  */
 export function symbolRowActions(row: SymbolLibraryRow, context: SymbolRowActionContext): ActionMenuItem[] {
   const orgRowInProject = context.inProject && row.tier === "organization";
   const items: ActionMenuItem[] = [];
   if (!row.is_builtin && !orgRowInProject) items.push({ key: "rename", label: "Rename", onSelect: () => context.onRename(row) });
-  if (context.reorderable && !orgRowInProject) {
-    items.push(
-      { key: "up", label: "Move up", onSelect: () => context.onMove(row, "up") },
-      { key: "down", label: "Move down", onSelect: () => context.onMove(row, "down") },
-    );
-  }
   items.push({
     key: "delete", danger: true, onSelect: () => context.onDelete(row),
     label: orgRowInProject ? "Hide symbol in this project" : "Delete symbol",

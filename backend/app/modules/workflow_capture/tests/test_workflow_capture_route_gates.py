@@ -46,9 +46,12 @@ def _route(method: str, path: str) -> APIRoute:
 
 
 def _sample(schema: dict, defs: dict):
-    """A value that satisfies `schema`: the first choice of an enum or union, the shortest string, the smallest number."""
+    """A value that satisfies `schema`: the schema's own example, else the first choice of an enum or union, the shortest string,
+    the smallest number."""
     if "$ref" in schema:
         return _sample(defs[schema["$ref"].rsplit("/", 1)[1]], defs)
+    if schema.get("examples"):
+        return schema["examples"][0]
     if "enum" in schema:
         return schema["enum"][0]
     for key in ("anyOf", "oneOf"):

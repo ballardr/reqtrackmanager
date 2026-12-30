@@ -20,12 +20,15 @@ import { ListPageLayout } from "../../components/ListPageLayout";
 import { LoadMoreButton } from "../../components/LoadMoreButton";
 import { RestoreOrgDefaultsDialog, type HiddenDefinition } from "../../components/RestoreOrgDefaultsButton";
 import { Spinner } from "../../components/Spinner";
+import { flatRows, movableRows, placeOf, type ReorderRow } from "../../components/reorderSlots";
+import { RowReorder, type RowMove } from "../../components/RowReorder";
 import { cycleSort } from "../../components/sortState";
 import { useViewMode, ViewToggle } from "../../components/ViewToggle";
 import { useOrgLabelCapitalized } from "../../context/BrandingContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useUrlChoice, useUrlSort, useUrlText } from "../../hooks/useUrlFilter";
+import { t } from "../../i18n/strings";
 import { blockedError } from "../../utils/blockedError";
 import { orgSymbolUrl, projectSymbolUrl, symbolApi } from "./api";
 import type { TypesScope } from "./ArchitectureTypesPanel";
@@ -44,6 +47,7 @@ import { useFolderListControls } from "./useFolderListControls";
 import { useCanUploadSymbols } from "./useSymbolUpload";
 import { useSymbolLibrary } from "./useSymbolLibrary";
 
+const strings = t();
 const SOURCES = ["builtin", "uploaded"] as const;
 const USED = ["used", "unused"] as const;
 const NO_FOLDERS: SymbolLibraryFolder[] = [];
@@ -96,14 +100,20 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
   const [restoring, setRestoring] = useState(false);
 
   const filtered = Boolean(search.trim() || source || used || fileType || folders.folderPath);
-  const reorderable = canManage && sort === null && !filtered;
+  const moveBlockedReason = filtered ? strings.reorder.clearFilters : sort !== null ? strings.reorder.clearSort : undefined;
 
-  async function move(row: SymbolLibraryRow, direction: "up" | "down") {
+  /** A library puts its own symbols in order; those of the organisation or of a parent project keep the order they have there. */
+  const ownTier = (id: string) => (library.rows?.find((r) => r.id === id)?.tier === (inProject ? "project" : "organization") ? "own" : null);
+  const symbolName = (id: string) => library.rows?.find((r) => r.id === id)?.name ?? "";
+
+  async function move(rows: ReorderRow[], moved: RowMove) {
+    const position = placeOf(rows, moved, ownTier);
     try {
-      await (scope.kind === "project" ? symbolApi.projectMove(scopeId, row.id, direction) : symbolApi.orgMove(scopeId, row.id, direction));
+      await (scope.kind === "project" ? symbolApi.projectMove(scopeId, moved.id, position) : symbolApi.orgMove(scopeId, moved.id, position));
+      showToast(strings.reorder.moved(symbolName(moved.id), position));
       reload();
     } catch (err) {
-      showToast(toErrorMessage(err, "Could not reorder the symbols."), "error");
+      showToast(toErrorMessage(err, strings.reorder.failed(symbolName(moved.id))), "error");
     }
   }
 
@@ -119,7 +129,7 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
   }
 
   const actions: SymbolRowActionContext | null = canManage
-    ? { inProject, reorderable, onRename: setRenaming, onMove: (row, direction) => void move(row, direction), onDelete: setDeleting }
+    ? { inProject, onRename: setRenaming, onDelete: setDeleting }
     : null;
 
   const menuItems = useMemo<ActionMenuItem[]>(() => {
@@ -131,6 +141,8 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
 
   if (library.error) return <div role="alert" style={{ color: "var(--color-danger)" }}>{library.error}</div>;
   const rows = library.rows;
+  const orderRows = flatRows((rows ?? []).map((r) => r.id));
+  const hasGrips = canManage && movableRows(orderRows, { nest: false, groupOf: ownTier }).size > 0;
 
   const emptyState = (
     <p className="text-muted">
@@ -174,11 +186,15 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
               <div>{canManage && folders.bar}</div>
               <ViewToggle mode={viewMode === "tiles" ? "tiles" : "list"} onChange={setViewMode} />
             </div>
+            <RowReorder
+              rows={orderRows} nest={false} groupOf={ownTier} menuOnly={viewMode === "tiles"} enabled={!moveBlockedReason}
+              disabledReason={moveBlockedReason} noun="symbol" labelOf={symbolName} onMove={(moved) => void move(orderRows, moved)}
+            >
             {viewMode === "tiles" ? (
               rows.length === 0 ? emptyState : (
                 <>
                   <SymbolLibraryTiles
-                    rows={rows} urlFor={urlFor} organizationLabel={organizationLabel} actions={actions}
+                    rows={rows} urlFor={urlFor} organizationLabel={organizationLabel} actions={actions} movable={hasGrips}
                     selected={folders.selected} onSelectedChange={folders.setSelected} onShowUsage={setUsageOf}
                   />
                   <LoadMoreButton loaded={rows.length} total={library.total} onClick={library.loadMore} />
@@ -186,7 +202,7 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
               )
             ) : (
               <SymbolLibraryTable
-                rows={rows} urlFor={urlFor} organizationLabel={organizationLabel} actions={actions}
+                rows={rows} urlFor={urlFor} organizationLabel={organizationLabel} actions={actions} movable={hasGrips}
                 sort={sort} onSort={(key) => setSort(cycleSort(sort, key))} onShowUsage={setUsageOf} emptyState={emptyState}
                 total={library.total} onLoadMore={library.loadMore}
                 selection={canManage ? {
@@ -195,6 +211,7 @@ export function SymbolLibraryPanel({ scope }: { scope: TypesScope }) {
                 } : undefined}
               />
             )}
+            </RowReorder>
           </>
         )}
       </ListPageLayout>

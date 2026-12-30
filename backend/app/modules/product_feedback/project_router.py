@@ -325,7 +325,7 @@ def get_request_demand(
     project_id: UUID, request_id: UUID, limit: int = Query(sh.DEMAND_PAGE_SIZE, ge=1, le=sh.DEMAND_PAGE_MAX),
     offset: int = Query(0, ge=0), current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Who asked for the request: its distinct requesters (Stakeholders and Personas, including those reached through
+    """The requesters of the request: the distinct Stakeholders and Personas (including those reached through
     linked Engagements and through requests merged into it), the engagements it was raised in, and the count and
     weighted demand. Requesters are added with the generic "Requested by" link; names the caller may not view are
     withheld but still counted. The requesters come a page at a time (`limit`, `offset`; heaviest first); the totals

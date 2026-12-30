@@ -14,6 +14,7 @@ import {
   type ProjectLinkType,
   type ProjectLinkTypes,
 } from "../api/types";
+import { chooseMove } from "../testing/rowDrag";
 import { gridLayoutViolations } from "../testing/gridStability";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
@@ -637,16 +638,16 @@ export const OrganisationFiltersAndHoldsTheOrder: Story = {
     await userEvent.selectOptions(filters.getByRole("combobox", { name: "Restricted" }), "Restricted");
     await waitFor(() => expect(canvas.queryByDisplayValue("Depends on")).not.toBeInTheDocument());
     const row = within(canvas.getByDisplayValue("Addresses").closest<HTMLElement>(".definition-grid__row")!);
-    const up = row.getByRole("button", { name: "Move up" });
-    up.focus();
-    await waitFor(() => expect(up).toHaveAccessibleDescription("Clear the search and filters to change the order."));
-    await userEvent.click(up);
+    const grip = row.getByRole("button", { name: "Move Addresses: Clear the search and filters to change the order." });
+    await expect(grip).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(grip);
+    await expect(body().queryByRole("menu")).not.toBeInTheDocument();
     await expect(api.post).not.toHaveBeenCalled();
 
     await userEvent.click(canvas.getByRole("button", { name: /Restricted: Restricted/ }));
     await canvas.findByDisplayValue("Depends on");
-    await userEvent.click(within(canvas.getByDisplayValue("Addresses").closest<HTMLElement>(".definition-grid__row")!).getByRole("button", { name: "Move up" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG}/link-types/lt-addresses/move`, { direction: "up" }));
+    await chooseMove(canvasElement, "Addresses", "Move up");
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG}/link-types/lt-addresses/move`, { position: 2 }));
   },
 };
 

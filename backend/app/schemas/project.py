@@ -25,7 +25,7 @@ from app.models.project import MAX_REPORT_NAME_LENGTH, Project, ProjectGroup, Pr
 from app.schemas.names import name_of
 
 # The module-role grant-marker shape is defined in `schemas.org` (see `ModuleRoleGrantOut`) and imported
-# here, as `orgs.py` imports `MoveDirection` from this module.
+# here, as `orgs.py` imports `OrderMove` from this module.
 from app.schemas.org import ModuleRoleGrantOut, ProjectModuleEnablementOut, ProjectModuleSubComponentOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.stage_workflow import UnavailablePhaseOut
@@ -598,22 +598,20 @@ class StructureCountsOut(BaseModel):
     categories: dict[UUID, int]
 
 
-class MoveDirection(BaseModel):
-    direction: Literal["up", "down"]
-
-
-class StageMove(BaseModel):
-    """Moves a stage in the project's stage order: one place `up` or `down`, or to a 1-based `position`.
+class OrderMove(BaseModel):
+    """Moves one item of a person-ordered list: one place `up` or `down`, or to a 1-based `position` among its siblings.
 
     Exactly one of the two is sent. A `position` is idempotent (a retried request leaves the same order), a direction is
-    relative to the order at the time of the request.
+    relative to the order at the time of the request. The schema cannot state the rule by itself, so it carries examples.
     """
+
+    model_config = {"json_schema_extra": {"examples": [{"position": 1}, {"direction": "up"}]}}
 
     direction: Literal["up", "down"] | None = None
     position: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
-    def _exactly_one(self) -> StageMove:
+    def _exactly_one(self) -> OrderMove:
         if (self.direction is None) == (self.position is None):
             raise ValueError("Send either direction or position.")
         return self

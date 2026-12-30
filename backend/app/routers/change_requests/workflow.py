@@ -485,7 +485,7 @@ def decide_change_request(
                 # stage, same as a direct create
                 # (routers/requirements.py::create_requirement_endpoint).
                 default_stage = db.scalar(
-                    select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc())
+                    select(ProjectStage).where(ProjectStage.project_id == project_id).order_by(ProjectStage.sort_order.asc(), ProjectStage.id)
                 )
                 if default_stage is None:
                     raise HTTPException(status.HTTP_400_BAD_REQUEST, "This project has no stages; cannot assign a target.")

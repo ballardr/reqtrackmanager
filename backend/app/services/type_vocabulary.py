@@ -34,8 +34,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
+from app.schemas.project import OrderMove
 from app.services import definition_suppression, record_subtypes
 from app.services.import_names import with_bundle_names
+from app.services.ordering import OrderedMove, move_effective, target_index
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
@@ -50,13 +52,13 @@ class EffectiveType:
     """One row of a project's merged type list.
 
     Attributes:
-        id: Org type id (`source == "org"`) or project type row id
-            (`"project_override"`/`"project_local"`).
+        id: The project type row's id, or the org type's while the project has no row for it.
         name: Effective display name.
         display_order: Effective picker order.
         is_enabled: Disabled types stay listed (so they can be re-enabled)
             but are rejected when selected.
-        source: `"org"`, `"project_override"` or `"project_local"`.
+        source: `"org"` (shown as the organisation set it, wherever the project placed it), `"project_override"` (the
+            project changed its name or settings) or `"project_local"`.
         extras: The vocabulary's `extra_columns` as effective here (an override's value, else the organisation's).
     """
 
@@ -251,7 +253,7 @@ class TypeVocabulary:
         """The organisation's active types in their order: what an organisation-owned record may be typed as."""
         return list(db.scalars(
             select(self.org_model).where(self.org_model.organization_id == organization_id, self.org_model.is_active.is_(True))
-            .order_by(self.org_model.sort_order)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all())
 
     def has_own_configuration(self, db: Session, project_id: uuid.UUID) -> bool:
@@ -351,7 +353,7 @@ class TypeVocabulary:
         project_id = self.configuration_source(db, project_id)
         org_types = db.scalars(
             select(self.org_model).where(self.org_model.organization_id == organization_id, self.org_model.is_active.is_(True))
-            .order_by(self.org_model.sort_order, self.org_model.name, self.org_model.id)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all()
         rows = db.scalars(
             select(self.project_model).where(self.project_model.project_id == project_id)
@@ -373,7 +375,7 @@ class TypeVocabulary:
                 effective.append(EffectiveType(
                     o.id, o.name_override if o.name_override is not None else org_type.name,
                     o.display_order_override if o.display_order_override is not None else org_type.sort_order,
-                    o.is_enabled, "project_override",
+                    o.is_enabled, "project_override" if self._is_changed(o) else "org",
                     {
                         c: getattr(o, c) if getattr(o, c) is not None else getattr(org_type, c)
                         for c in self.extra_columns
@@ -387,6 +389,34 @@ class TypeVocabulary:
                 ))
         effective.sort(key=lambda e: e.display_order)
         return effective
+
+    def _is_changed(self, row) -> bool:
+        """Whether a project's row for an organisation type changes its name or settings; a place alone does not."""
+        return (
+            row.name_override is not None or not row.is_enabled
+            or any(getattr(row, column) is not None for column in self.extra_columns)
+        )
+
+    def move_type(
+        self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID, move: OrderMove,
+    ) -> OrderedMove:
+        """Moves an entry of the project's effective list (`services.ordering.move_effective`). An inherited list is
+        copied into the project first, and only when the move changes its order. Flushed, not committed.
+
+        Raises:
+            LookupError: If the id is no entry of the list.
+            HTTPException: 400 if the position is beyond the last entry.
+        """
+        entries = self.resolve_effective(db, project_id, organization_id)
+        current = next((i for i, e in enumerate(entries) if e.id == type_ref_id), None)
+        if current is not None and target_index(current, len(entries), move) != current:
+            mapping = self.materialize_inherited(db, project_id)
+            if mapping or self.inherit_from_ancestors:
+                type_ref_id = mapping.get(type_ref_id, type_ref_id)
+                entries = self.resolve_effective(db, project_id, organization_id)
+        return move_effective(
+            db, entries=entries, project_model=self.project_model, project_id=project_id, type_ref_id=type_ref_id, move=move,
+        )
 
     def get_or_create_project_type(self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID):
         """Resolves an `EffectiveType.id` to a project row, creating a
@@ -480,7 +510,7 @@ class TypeVocabulary:
         return list(db.scalars(
             select(self.org_model)
             .where(self.org_model.organization_id == organization_id, self.org_model.id.in_(hidden))
-            .order_by(self.org_model.sort_order)
+            .order_by(self.org_model.sort_order, self.org_model.id)
         ).all())
 
     def restore_hidden(
