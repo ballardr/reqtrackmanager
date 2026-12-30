@@ -19,10 +19,12 @@ Design decisions:
 - An end keeps a snapshot of the name it was given (`RecordOutcome.reason_name`), so renaming or deleting a name never
   rewrites history; hence no reason is ever "in use" and deleting one is always allowed.
 - A project with no configuration of its own reads its nearest ancestor's list (`inherit_from_ancestors`), as Decision types.
+- A reason chosen by id is accepted only from the record owner's own lists (`kind_of_reason`), so an id of another
+  organisation or of an unrelated project reads as a reason that does not exist.
 - A bare kind (no name chosen) is always accepted, so a call that names only a kind (the automatic abandon, an MCP call)
   works in an organisation whose list is empty.
 
-Dependencies: `services.type_vocabulary`, `models.record_outcome`.
+Dependencies: `services.type_vocabulary`, `services.project_hierarchy`, `models.record_outcome`.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.record_outcome import EndReasonDefinition, ProjectEndReason
+from app.services.project_hierarchy import get_project_chain_ids
 from app.services.type_vocabulary import TypeVocabulary
 
 END_WITHDRAWN = "withdrawn"
@@ -163,22 +166,29 @@ def seed_org_reasons(db: Session, organization_id: uuid.UUID) -> None:
     db.flush()
 
 
-def kind_of_reason(db: Session, reason_id: uuid.UUID) -> tuple[str, str, str | None] | None:
+def kind_of_reason(
+    db: Session, reason_id: uuid.UUID, organization_id: uuid.UUID, project_id: uuid.UUID | None,
+) -> tuple[str, str, str | None] | None:
     """The kind, current name and Other-limit of a reason by id (an organisation definition, or a project row's own or its
-    organisation definition's kind), or `None` when the id names no reason.
+    organisation definition's kind), or `None` when the id names no reason the record's owner can use: a definition of its
+    organisation, or a row of its project or of an ancestor the project may read its list from.
 
     Args:
         db: Active session (read only).
         reason_id: An organisation definition id or a project row id.
+        organization_id: The organisation that owns the record being ended (its project's organisation for a project record).
+        project_id: The project that owns the record, or `None` for a record the organisation owns.
 
     Returns:
         `(kind, name, end kind a name over Other is limited to)`.
     """
     definition = db.get(EndReasonDefinition, reason_id)
     if definition is not None:
+        if definition.organization_id != organization_id:
+            return None
         return definition.kind, definition.name, definition.end_kind
     row = db.get(ProjectEndReason, reason_id)
-    if row is None:
+    if row is None or project_id is None or row.project_id not in get_project_chain_ids(db, project_id):
         return None
     if row.org_type_id is not None:
         base = db.get(EndReasonDefinition, row.org_type_id)
@@ -190,7 +200,8 @@ def kind_of_reason(db: Session, reason_id: uuid.UUID) -> tuple[str, str, str | N
 
 
 def resolve_reason(
-    db: Session, reason_id: uuid.UUID | None, reason_kind: str | None, end_kind: str,
+    db: Session, reason_id: uuid.UUID | None, reason_kind: str | None, end_kind: str, *,
+    organization_id: uuid.UUID, project_id: uuid.UUID | None,
 ) -> tuple[uuid.UUID | None, str, str]:
     """The reason an end records: `(definition id, kind, name)`.
 
@@ -199,15 +210,17 @@ def resolve_reason(
         reason_id: A reason chosen from the list, or `None`.
         reason_kind: A bare kind, used when no id is given (the name is then the kind's own label).
         end_kind: `withdrawn` or `abandoned`: the reason must serve it.
+        organization_id: The organisation that owns the record being ended.
+        project_id: The project that owns it, or `None` for a record the organisation owns.
 
     Returns:
         The id (`None` for a bare kind), the closed kind and the display name.
 
     Raises:
-        ValueError: When neither is given, the id names no reason, the kind is unknown or the reason does not serve `end_kind`.
+        ValueError: When neither is given, the id names no reason of the record's owner, the kind is unknown or the reason does not serve `end_kind`.
     """
     if reason_id is not None:
-        found = kind_of_reason(db, reason_id)
+        found = kind_of_reason(db, reason_id, organization_id, project_id)
         if found is None:
             raise ValueError("The reason does not exist.")
         kind, name, stored = found

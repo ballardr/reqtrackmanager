@@ -33,11 +33,14 @@ export function overviewSourceTone(source: OverviewSource): BadgeTone | undefine
 
 /**
  * @param changers The people who hold a right.
+ * @param held Whether the viewer holds the right.
  * @returns The people in a sentence fragment: "Ana Ruiz, Ben Hale and 3 others"; "at least 3 others" when not every
- *   candidate was examined; "No one holds this right here" when none was found.
+ *   candidate was examined; "No one holds this right here" when none was found; when the viewer may not see the names,
+ *   that they hold the right themselves, or the right and whom to ask.
  */
-export function changersText(changers: OverviewChangers): string {
+export function changersText(changers: OverviewChangers, held = false): string {
   const { names, more, complete } = changers;
+  if (changers.names_hidden) return held ? `You hold ${changers.right}.` : `Requires ${changers.right}. Ask a project manager.`;
   if (names.length === 0) return complete ? "No one holds this right here" : "No one found among the people examined";
   const rest = more > 0 ? `${complete ? "" : "at least "}${more} ${more === 1 ? "other" : "others"}` : complete ? "" : "possibly others";
   if (rest === "") return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;

@@ -4,6 +4,8 @@
  * Shared Storybook fixtures for the review and baseline policy screens: record types, principals, organisation users,
  * review and baseline responses of a profile and of a project, and a network mock that answers `api.get` by path.
  * Imported by stories only.
+ *
+ * A builder returns its own copy of every nested object, so a story that changes a value leaves the other stories alone.
  */
 import { spyOn } from "storybook/test";
 
@@ -122,16 +124,16 @@ export const CONFIGURATION_SETTING_RESULTS: ConfigurationResult[] = [
 ];
 
 export function buildProfileConfiguration(rows: ConfigurationRequirement[] = CONFIGURATION_ROWS, demands: RuleDemand[] = []): ProfileConfiguration {
-  return {
+  return structuredClone({
     rows, rule_demands: demands, types: CONFIGURATION_TYPES.map((t) => ({ ...t })), modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
     settings: CONFIGURATION_SETTINGS.map((setting) => ({ ...setting })),
-  };
+  });
 }
 
 export function buildProjectConfiguration(
   canManage = true, own: ConfigurationRequirement[] | null = CONFIGURATION_ROWS, demands: RuleDemand[] = [],
 ): ProjectConfiguration {
-  return {
+  return structuredClone({
     rule_demands: demands, types: CONFIGURATION_TYPES.map((t) => ({ ...t })),
     can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
     effective: (own ?? CONFIGURATION_ROWS).map((requirement, index) => ({
@@ -140,7 +142,7 @@ export function buildProjectConfiguration(
     results: canManage ? CONFIGURATION_RESULTS.map((r) => ({ ...r })) : [],
     modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
     settings: CONFIGURATION_SETTINGS.map((setting) => ({ ...setting })),
-  };
+  });
 }
 
 export const LINK_REVIEW_RECORD_TYPES = [
@@ -157,28 +159,28 @@ export const LINK_REVIEW_RULES: LinkReviewRule[] = [
 ];
 
 export function buildProfileLinkReview(rules: LinkReviewRule[] = LINK_REVIEW_RULES): ProfileLinkReview {
-  return { rules, record_types: LINK_REVIEW_RECORD_TYPES.map((t) => ({ ...t })), link_types: LINK_REVIEW_LINK_TYPES.map((t) => ({ ...t })) };
+  return structuredClone({ rules, record_types: LINK_REVIEW_RECORD_TYPES.map((t) => ({ ...t })), link_types: LINK_REVIEW_LINK_TYPES.map((t) => ({ ...t })) });
 }
 
 export function buildProjectLinkReview(canManage = true, own: LinkReviewRule[] | null = LINK_REVIEW_RULES): ProjectLinkReview {
-  return {
+  return structuredClone({
     can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
     effective: (own ?? LINK_REVIEW_RULES).map((rule, index) => ({ rule: { ...rule }, source: own ? "project" : index === 0 ? "Assurance profile" : "parent_project" })),
     record_types: LINK_REVIEW_RECORD_TYPES.map((t) => ({ ...t })), link_types: LINK_REVIEW_LINK_TYPES.map((t) => ({ ...t })),
-  };
+  });
 }
 
 export function buildProfileReview(): ProfileReview {
-  return {
+  return structuredClone({
     types: [
       { artefact_type: "requirement", label: "Requirement", module_key: "", settings: { interval_days: 90, lead_days: 14, default_owner: DANA } },
       { artefact_type: "risk", label: "Risk", module_key: "risk_management", settings: { interval_days: null, lead_days: null, default_owner: null } },
     ],
-  };
+  });
 }
 
 export function buildProjectReview(canManage = true): ProjectReview {
-  return {
+  return structuredClone({
     can_manage: canManage,
     types: [
       {
@@ -197,7 +199,7 @@ export function buildProjectReview(canManage = true): ProjectReview {
         },
       },
     ],
-  };
+  });
 }
 
 export const BASELINE_CHECKS: BaselineCheckOption[] = [
@@ -225,11 +227,11 @@ export const FILLED_BASELINE: BaselineSettings = {
 };
 
 export function buildProfileBaseline(settings: BaselineSettings = FILLED_BASELINE): ProfileBaseline {
-  return { settings, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, subtype_options: SUBTYPE_OPTIONS };
+  return structuredClone({ settings, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, subtype_options: SUBTYPE_OPTIONS });
 }
 
 export function buildProjectBaseline(canManage = true, own: BaselineSettings | null = FILLED_BASELINE): ProjectBaseline {
-  return {
+  return structuredClone({
     can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
     checks: [
       { key: "traceability:required_fields", name: "Required fields", available: true, stage: true, manual: true, manual_approval: false, automated_approval: false, move: true, sources: ["Assurance profile", "project"] },
@@ -240,7 +242,7 @@ export function buildProjectBaseline(canManage = true, own: BaselineSettings | n
       { artefact_type: "risk", field_key: "custom_gone", field_label: null, subtype: null, subtype_available: true, stage: true, manual: false, manual_approval: false, automated_approval: false, move: false, sources: ["Assurance profile"] },
     ],
     notify_managers: true, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, field_options: FIELD_OPTIONS, subtype_options: SUBTYPE_OPTIONS,
-  };
+  });
 }
 
 export const PREVIEW_WITH_FAILURES: BaselinePreview = {

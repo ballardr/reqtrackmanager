@@ -45,7 +45,7 @@ These link types are available when the module that owns the other record is on 
 | **Guided by** | A Guiding Principle |
 | **Constrained by** | A compliance assessment of a requirement of a standard |
 
-An organisation or a project can add further types under **Link types**; see [Links and traceability](../../core-features/links-and-traceability.md). Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). **Create a new record** in the Links panel makes the linked record in the same step, so a Decision can be created from an Open Question.
+An organisation or a project can add further types under **Link types**; see [Links and traceability](../../core-features/links-and-traceability.md). Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and a Decision Owner hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). **Create a new record** in the Links panel makes the linked record in the same step, so a Decision can be created from an Open Question.
 
 ## Where this fits
 

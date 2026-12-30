@@ -55,7 +55,7 @@ Approving a Guiding Principle moves it from **Under review** to **Active** and t
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
+| **Guiding Principle Owner** | Project | Creates, manages and links a project's Guiding Principle records. |
 | **Guiding Principle Approver** | Project | Approves, supersedes, and withdraws a project's Guiding Principle records. |
 | **Organisation Guiding Principle Owner** | Organisation | The organisation-scoped equivalent of Guiding Principle Owner. |
 | **Organisation Guiding Principle Approver** | Organisation | The organisation-scoped equivalent of Guiding Principle Approver. |
@@ -67,7 +67,7 @@ Approving a Guiding Principle moves it from **Under review** to **Active** and t
 | Supports | Strategy | Is supported by |
 | Informs | Requirement | Is informed by |
 
-Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Guiding Principle Owner** role (or its organisation-scoped equivalent). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and a Guiding Principle Owner hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Guiding Principle Owner** role (or its organisation-scoped equivalent). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
 A Guiding Principle can **guide** a [Decision](../decision-management-module/overview.md). See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 

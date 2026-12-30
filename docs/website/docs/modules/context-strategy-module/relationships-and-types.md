@@ -47,7 +47,7 @@ Solid arrows are typed (causal) relationships; dashed arrows are untyped "relate
 
 `Strategy → Contributes to → Strategy` is the mechanism for a project Strategy to reference the organisation Strategy (or another Strategy) it implements a slice of — see [Overview → The chain](./overview.md#the-organisation-strategy--project-strategy--requirements--implementation-chain).
 
-Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role).
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and the role that manages that kind of record (such as Strategy Owner or Pain Point Manager) hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role).
 
 Strategy and Guiding Principle additionally support **Supersedes** / **Is superseded by** the same way Decision Management's own Decisions do: creating the link and having the new record itself reach Approved is what flips the old one's status to Superseded. Pain Point and Open Question have no supersession concept — a Pain Point declared obsolete by another is instead recorded with the untyped **Duplicate of** relationship above.
 

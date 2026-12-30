@@ -211,6 +211,29 @@ def _require_artefact_type(value: str, field_name: str = "artefact_type") -> str
         raise ValueError(f"'{field_name}' must be a lowercase artefact type such as 'requirement', got {value!r}.")
     return value
 
+
+def _path_segment(value: object, field_name: str) -> str:
+    """Encodes a value as exactly one segment of a backend URL path.
+
+    Percent-encoding covers `/`, `?` and `#` but leaves `.` and `..` as they are, and the HTTP client resolves those as dot
+    segments, which would turn the request into one for a different route. They are refused.
+
+    Args:
+        value: The value a caller gave.
+        field_name: The argument's name, for the error message.
+
+    Returns:
+        The encoded segment.
+
+    Raises:
+        ValueError: The value is empty, `.` or `..`.
+    """
+    text = str(value)
+    if text in ("", ".", ".."):
+        raise ValueError(f"{field_name!r} is not a valid value: {text!r}.")
+    return quote(text, safe="")
+
+
 # A record's own code (`REQ-001`, `SYS-PERF-014`); a clause reference such as `A.5.15` is not one.
 _RECORD_CODE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+")
 
@@ -673,7 +696,7 @@ async def get_record_by_code(qualified_code: str, organization_id: str | None = 
     code = qualified_code.strip()
     if not code or "/" in code:
         raise ValueError("qualified_code must look like PROJECT-REQ-001.")
-    response = await _call_backend("GET", f"/api/v1/orgs/{oid}/records/by-code/{code}")
+    response = await _call_backend("GET", f"/api/v1/orgs/{oid}/records/by-code/{_path_segment(code, 'qualified_code')}")
     return response.json()
 
 
@@ -930,7 +953,7 @@ async def copy_record(
     if overrides:
         body["overrides"] = overrides
     response = await _call_backend(
-        "POST", f"/api/v1/projects/{pid}/records/{record_type}/rows/{quote(code.strip(), safe='')}/copy", json=body,
+        "POST", f"/api/v1/projects/{pid}/records/{record_type}/rows/{_path_segment(code.strip(), 'code')}/copy", json=body,
     )
     copied = response.json()
     return await _with_outstanding(copied, pid, record_type, copied.get("id"))
@@ -4115,10 +4138,10 @@ async def _run_module_spec(spec: _ModuleToolSpec, tool_name: str, arguments: dic
                 raise ValueError(f"Missing required argument {param.name!r} for tool {tool_name!r}.")
             continue
         if param.location == "path":
-            # URL-encoded (as in `_get_org_login_info`): the parameters' types are unknown, so every path value is
-            # encoded to rule out path-segment injection (`/`, `..`).
-            path = path.replace("{" + param.name + "}", quote(str(value), safe=""))
-            merge_path = merge_path.replace("{" + param.name + "}", quote(str(value), safe=""))
+            # The parameters' types are unknown here, so every value is held to one path segment.
+            segment = _path_segment(value, param.name)
+            path = path.replace("{" + param.name + "}", segment)
+            merge_path = merge_path.replace("{" + param.name + "}", segment)
         elif param.location == "query":
             query[param.name] = value
         else:
@@ -6093,10 +6116,14 @@ async def _get_org_login_info(slug: str) -> dict | None:
     Returns:
         The `OrgLoginInfoOut` dict, or `None` if no org has this slug.
     """
-    # URL-encoded so a crafted `?org=` value (`/`, `..`, `?`) cannot reshape the path or query string: an unencoded slug
-    # could escape the `/orgs/by-slug/` prefix through dot-segment normalisation or move `/login-info` into the query.
+    # Held to one path segment so a crafted `?org=` value (`/`, `..`, `?`) cannot escape the `/orgs/by-slug/` prefix or move
+    # `/login-info` into the query.
+    try:
+        segment = _path_segment(slug, "org")
+    except ValueError:
+        return None
     async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
-        response = await client.get(f"{REQTRACK_API_URL}/api/v1/orgs/by-slug/{quote(slug, safe='')}/login-info")
+        response = await client.get(f"{REQTRACK_API_URL}/api/v1/orgs/by-slug/{segment}/login-info")
     if response.status_code == 404:
         return None
     response.raise_for_status()

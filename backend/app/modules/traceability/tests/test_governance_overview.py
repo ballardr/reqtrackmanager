@@ -133,15 +133,64 @@ def test_a_profile_rule_counts_under_its_profile(world: Programme) -> None:
 def test_the_people_who_can_change_a_setting_are_named_and_the_caller_is_told_whether_they_can(world: Programme) -> None:
     plain = world._person(world.parent["id"], "member")
 
-    managed = _overview(world, world.parent["id"])
+    managed = _overview(world, world.parent["id"], world.headers)
     plain_view = _overview(world, world.parent["id"], plain["headers"])
 
     approval = _rows(managed)["governance-approval"]
     assert _display_name(world.owner["id"]) in approval["changers"]["names"]
     assert approval["changers"]["right"] == "Manage project governance"
+    assert approval["changers"]["names_hidden"] is False
     assert approval["can_change"] is True
     assert _display_name(plain["id"]) not in approval["changers"]["names"]
     assert _rows(plain_view)["governance-approval"]["can_change"] is False
+
+
+HIDDEN = {"names": [], "more": 0, "complete": True, "names_hidden": True}
+
+
+def _show_roles(world: Programme, project_id: str, value: str = "members") -> None:
+    world.send("PUT", f"/api/v1/projects/{project_id}/member-role-visibility", 200, world.headers, json={"visibility": value})
+
+
+def test_a_member_reads_the_right_and_no_holder_while_member_roles_are_for_managers(world: Programme, monkeypatch) -> None:
+    profile = world.profile("Regulated", mode="enforced")
+    _set_profile(world.client, world.token, world.org_id, profile["id"], REQ, [MEMBER])
+    plain = world._person(world.parent["id"], "member")
+
+    def no_search(*_args, **_kwargs):
+        raise AssertionError("a holder was searched for on behalf of a person who may not see one")
+
+    monkeypatch.setattr(permission_holders, "find_holders", no_search)
+    overview = _overview(world, world.parent["id"], plain["headers"])
+    view = _view(world, world.parent["id"], profile["id"], plain["headers"])
+
+    for row in overview["rows"]:
+        assert {**HIDDEN, "right": row["changers"]["right"]} == row["changers"], row["key"]
+    assert _rows(overview)["governance-approval"]["changers"]["right"] == "Manage project governance"
+    assert overview["organisation_changers"] == {**HIDDEN, "right": "Manage organisation governance"}
+    assert view["changers"] == {**HIDDEN, "right": "Manage organisation governance"}
+
+
+def test_a_member_reads_the_holders_when_the_project_shows_member_roles(world: Programme) -> None:
+    plain = world._person(world.parent["id"], "member")
+    _show_roles(world, world.parent["id"])
+
+    changers = _rows(_overview(world, world.parent["id"], plain["headers"]))["governance-approval"]["changers"]
+
+    assert changers["names_hidden"] is False
+    assert _display_name(world.owner["id"]) in changers["names"]
+
+
+def test_the_holders_of_a_parent_projects_profile_are_shown_only_to_people_with_a_role_there(world: Programme) -> None:
+    own = world.own(world.parent["id"], "Programme policy")
+    _show_roles(world, world.parent["id"])
+    in_child_only = world._person(world.child["id"], "member")
+
+    hidden = _view(world, world.child["id"], own["id"], in_child_only["headers"])
+    shown = _view(world, world.child["id"], own["id"], world.headers)
+
+    assert hidden["changers"] == {**HIDDEN, "right": "Manage project governance"}
+    assert _display_name(world.owner["id"]) in shown["changers"]["names"]
 
 
 def test_a_person_outside_the_project_cannot_read_the_overview(world: Programme) -> None:
@@ -191,7 +240,7 @@ def test_a_profile_that_does_not_reach_the_project_is_not_found(world: Programme
 def test_a_profile_owned_by_the_project_names_its_owner_and_its_managers(world: Programme) -> None:
     own = world.own(world.parent["id"], "Programme policy")
 
-    seen = _view(world, world.parent["id"], own["id"])
+    seen = _view(world, world.parent["id"], own["id"], world.headers)
 
     assert seen["owner_project_name"] == "Programme"
     assert seen["can_open"] is True

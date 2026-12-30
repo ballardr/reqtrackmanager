@@ -18,7 +18,7 @@ export const GOVERNANCE_HELP = {
     "Built-in default: nothing sets it, so the built-in value applies.",
   ].join("\n"),
   overviewLock: "An Enforced profile sets part of this. This project can add to what it sets and cannot remove or relax it; only a person who can change the profile can.",
-  overviewChangers: "The people who hold the right that changes the project's own part of the setting: the first ten by name, then a count. When the setting is locked, the people who can change the Enforced profile are listed beneath.",
+  overviewChangers: "The people who hold the right that changes the project's own part of the setting: the first ten by name, then a count. When the setting is locked, the people who can change the Enforced profile are listed beneath. Names appear only to people who may see member roles in this project; others see the right that is needed.",
   configurationRequirements: "What a project must have set up: a module (or a part of one) switched on, a type name (such as a requirement type) offered, or a configuration check passing, such as a compliance standard being assigned. Each requirement has a level. A requirement at the Blocking level refuses a stage or manual baseline until it is met.",
   configurationModule: "The module that must be on in the project. Only a module the organisation has on is offered.",
   configurationPart: "A part of the module that must also be on. Leave it empty to require the module as a whole.",

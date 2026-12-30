@@ -30,7 +30,7 @@ from app import profiling
 from app.body_limit import BodySizeLimitMiddleware
 from app.concurrency_limit import ConcurrencyLimitMiddleware
 from app.config import get_settings
-from app.database import SessionLocal, engine
+from app.database import NullCharacterError, SessionLocal, engine
 from app.deleted_scope import DeletedScopeMiddleware
 from app.deps import INVALID_TOKEN_CODE, InvalidTokenError, capture_lifecycle_skip
 from app.lookup_cache import LookupReuseMiddleware
@@ -370,6 +370,20 @@ async def value_longer_than_its_column(request: Request, exc: DataError) -> JSON
     logger.warning("Value too long for its column: %s %s", request.method, request.scope["route"].path)
     detail = "A value is longer than its field allows. Shorten it and try again."
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
+
+
+@app.exception_handler(NullCharacterError)
+async def null_character_in_a_text(request: Request, exc: NullCharacterError) -> JSONResponse:
+    """Answers a request with a null character in a text, in its body or its address.
+
+    Args:
+        request: The refused request (unused).
+        exc: The failed statement, whose message holds no value.
+
+    Returns:
+        A 422 response; nothing of the request is stored.
+    """
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": str(exc)})
 
 
 @app.exception_handler(InvalidTokenError)

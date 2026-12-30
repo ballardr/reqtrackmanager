@@ -78,7 +78,8 @@ def claim(db: Session, key: str, interval: timedelta, *, now: datetime | None = 
     if row is None:
         return None
     due = row.last_run_at + interval if row.last_run_at is not None else None
-    return Claim(key=key, counts_from=due if due is not None and now - due <= ON_TIME else now, claimed_at=now)
+    counts_from = due if due is not None and now - due <= ON_TIME else now
+    return Claim(key, counts_from=counts_from, claimed_at=now)
 
 
 def renew(db: Session, held: Claim, *, now: datetime | None = None) -> bool:

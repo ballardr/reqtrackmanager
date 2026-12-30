@@ -7,7 +7,8 @@ profile locks part of it and who can change it.
 Responsibilities:
 - `build_overview`: read each setting through the same resolver its own screen uses and describe it as one row, so the
   page and the screens cannot disagree about what applies or where it comes from.
-- `holders_of`: name the people who hold the right that changes a setting, once per right.
+- `holders_of`, `project_holders`: name the people who hold the right that changes a setting, once per right.
+- `may_see_holders`: whether the caller may be told those names.
 - `profile_row_key`: the row (and section) where a policy kind of a profile is read in a project.
 
 Design decisions:
@@ -16,7 +17,8 @@ Design decisions:
   module turns them into `OverviewSourceOut` once, so a new setting adds a row and needs no new source handling.
 - A row is listed only while the part it belongs to is in effect for the project, as its section is.
 - The people who can change a setting are named by display name and counted beyond the first ten
-  (`services.permission_holders`); nothing a person could not already see in a member list is disclosed.
+  (`services.permission_holders`), and only to a caller who may see who holds which role in the project
+  (`services.member_role_visibility`). Everyone else reads the right alone, and no holder is searched for.
 - Every registered profile contributor appears in `PROFILE_KIND_ROW`, so a policy kind a profile can hold is always
   reachable from the page; a test fails for a kind with no row.
 
@@ -77,12 +79,13 @@ from app.modules.traceability.overview_schemas import (
     ProjectProfileViewOut,
 )
 from app.modules.traceability.schemas import RequiredGroupSummaryOut
-from app.services import configuration_enforcement, permission_holders
+from app.services import configuration_enforcement, member_role_visibility, permission_holders
 from app.services.end_reasons import END_REASONS
 from app.services.rbac import (
     MANAGE_PROJECT_LIFECYCLES,
     can_manage_project_settings,
     get_effective_permissions,
+    get_effective_project_roles,
     permission_satisfied,
 )
 
@@ -192,6 +195,7 @@ class _Rights:
         self.user = user
         self._held = get_effective_permissions(db, user.id, project_id=project.id)
         self._holders: dict[str, OverviewChangersOut] = {}
+        self.names_visible = may_see_holders(db, user, project)
 
     def _atom(self, right: str) -> str | None:
         return {_GOVERNANCE: MANAGE_PROJECT_GOVERNANCE, _TRACEABILITY: MANAGE_PROJECT_TRACEABILITY,
@@ -205,7 +209,9 @@ class _Rights:
         return permission_satisfied(self._held, atom)
 
     def holders(self, right: str) -> OverviewChangersOut:
-        """The people who hold the right in this project."""
+        """The people who hold the right in this project, or the right alone when the caller may not see the names."""
+        if not self.names_visible:
+            return hidden_holders(RIGHT_LABEL[right])
         if right not in self._holders:
             atom = self._atom(right)
             if atom is not None:
@@ -219,6 +225,32 @@ class _Rights:
                     right=RIGHT_LABEL[right], names=list(found.names), more=found.more, complete=found.complete,
                 )
         return self._holders[right]
+
+
+def may_see_holders(db: Session, user: User, project: Project) -> bool:
+    """Whether the caller may be told who holds a right in `project`.
+
+    The member role visibility setting of `project` decides, for a caller who has a role there; whoever manages the
+    project's settings always may. A caller with no role in it (a profile can be owned by a parent project the caller is
+    not a member of) may not, whatever the setting.
+
+    Args:
+        db: Active session (read only).
+        user: The caller.
+        project: The project whose holders would be named.
+    """
+    if can_manage_project_settings(db, user, project):
+        return True
+    return bool(get_effective_project_roles(db, user.id, project.id)) and member_role_visibility.caller_may_see(db, user, project)
+
+
+def hidden_holders(label: str) -> OverviewChangersOut:
+    """The right alone, for a caller who may not see who holds it: no name and no count.
+
+    Args:
+        label: The right in formal words.
+    """
+    return OverviewChangersOut(right=label, names=[], more=0, complete=True, names_hidden=True)
 
 
 def project_holders(db: Session, project: Project, atom: str, label: str) -> OverviewChangersOut:
@@ -275,14 +307,20 @@ def profile_view(
     profile = state.profile
     owner_name = None
     if profile.project_id is None:
-        changers = holders_of(db, project.organization_id, (MANAGE_ORG_GOVERNANCE,))
         can_open = permission_satisfied(
             get_effective_permissions(db, user.id, organization_id=project.organization_id), MANAGE_ORG_GOVERNANCE,
+        )
+        changers = (
+            holders_of(db, project.organization_id, (MANAGE_ORG_GOVERNANCE,))
+            if may_see_holders(db, user, project) else hidden_holders(ORGANISATION_RIGHT_LABEL)
         )
     else:
         owner = db.get(Project, profile.project_id)
         owner_name = None if owner is None else owner.name
-        changers = project_holders(db, owner or project, MANAGE_PROJECT_GOVERNANCE, RIGHT_LABEL[_GOVERNANCE])
+        changers = (
+            project_holders(db, owner or project, MANAGE_PROJECT_GOVERNANCE, RIGHT_LABEL[_GOVERNANCE])
+            if may_see_holders(db, user, owner or project) else hidden_holders(RIGHT_LABEL[_GOVERNANCE])
+        )
         can_open = permission_satisfied(get_effective_permissions(db, user.id, project_id=profile.project_id), MANAGE_PROJECT_GOVERNANCE)
     counts = profiles.contribution_counts(db, project.organization_id, [profile.id]).get(profile.id, [])
     return ProjectProfileViewOut(
@@ -566,6 +604,9 @@ def build_overview(db: Session, project: Project, user: User) -> GovernanceOverv
         ]
     changers = None
     if locked or any(row.locked_by for row in rows):
-        changers = holders_of(db, project.organization_id, (MANAGE_ORG_GOVERNANCE,))
+        changers = (
+            holders_of(db, project.organization_id, (MANAGE_ORG_GOVERNANCE,))
+            if rights.names_visible else hidden_holders(ORGANISATION_RIGHT_LABEL)
+        )
     return GovernanceOverviewOut(rows=rows, locked_settings=locked, organisation_changers=changers)
 

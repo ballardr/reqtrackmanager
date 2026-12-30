@@ -368,7 +368,9 @@ def collect_npm(component: str, policy: dict, with_texts: bool = False) -> list[
         with_texts: Also read each package's licence files from the installed `node_modules` (used when generating).
 
     Returns:
-        Every non-development, non-linked package, one entry per name and version.
+        Every non-development package installed from elsewhere, one entry per name and version. A package whose source is
+        a directory of this repository (its lockfile path is outside `node_modules`) is the project's own work, so it
+        is left out; the packages it depends on are listed.
     """
     project = ROOT / NPM_COMPONENTS[component]
     lock = json.loads((project / "package-lock.json").read_text(encoding="utf-8"))
@@ -376,7 +378,7 @@ def collect_npm(component: str, policy: dict, with_texts: bool = False) -> list[
     direct = set(root.get("dependencies", {}))
     found: dict[tuple[str, str], Package] = {}
     for path, entry in lock["packages"].items():
-        if not path or entry.get("dev") or entry.get("link"):
+        if "node_modules/" not in path or entry.get("dev") or entry.get("link"):
             continue
         name = npm_package_name(path)
         licence = entry.get("license")

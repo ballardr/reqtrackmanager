@@ -25,6 +25,7 @@ flowchart LR
 | Control | What it does |
 | --- | --- |
 | **Add step** | Opens the new step form for the type chosen (common types first, the rest under **More types**). A type can also be dragged onto the drawing |
+| Drag a shape | Moves it. A step belongs to the lane it is drawn in, and is kept in its pool when it is dropped just outside it |
 | Drag from a shape | Draws a connection to another shape. Its kind follows the shapes: a sequence within one pool, a message between two pools, an association with an annotation or data object |
 | Select a connection | Opens its editor: change its kind (a **Failure** connection is the route taken when a task or sub-process fails and is drawn from an error boundary event on the activity), its label, or delete it |
 | **Arrange** | Clears dragged positions |

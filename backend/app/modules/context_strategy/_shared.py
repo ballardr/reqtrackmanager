@@ -100,6 +100,13 @@ PAIN_POINT_DECIDE_PERMISSION = encode_permission(PAIN_POINT_ARTEFACT_TYPE, Permi
 # (`require_open_question_resolve_permission`), standing in for §9.4's "Decision Maker" tier.
 OPEN_QUESTION_RESOLVE_PERMISSION = encode_permission(OPEN_QUESTION_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
 
+# The unscoped `(<type>, link)` atoms the management-level roles carry: whoever manages a type's records may link them to other
+# records, approved ones included, without the project-wide Link editor role.
+STRATEGY_LINK_PERMISSION = encode_permission(STRATEGY_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+GUIDING_PRINCIPLE_LINK_PERMISSION = encode_permission(GUIDING_PRINCIPLE_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+PAIN_POINT_LINK_PERMISSION = encode_permission(PAIN_POINT_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+OPEN_QUESTION_LINK_PERMISSION = encode_permission(OPEN_QUESTION_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+
 _OWNER_ROLE_KEY: dict[StrategyScope, str] = {
     StrategyScope.ORGANIZATION: "org_strategy_owner",
     StrategyScope.PROJECT: "strategy_owner",

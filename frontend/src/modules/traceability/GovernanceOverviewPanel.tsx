@@ -116,7 +116,7 @@ export function GovernanceOverviewPanel({ projectId }: { projectId: string }) {
       key: "changers", label: "Who can change it", sortable: true, optional: true, minWidth: "13rem", help: GOVERNANCE_HELP.overviewChangers,
       render: (row) => (
         <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
-          <CellText lines={3} detail={`Right: ${row.changers.right}`}>{changersText(row.changers)}</CellText>
+          <CellText lines={3} detail={`Right: ${row.changers.right}`}>{changersText(row.changers, row.can_change)}</CellText>
           {row.locked_by.length > 0 && organisation && (
             <CellText lines={2} className="text-muted" detail={`Right: ${organisation.right}`}>{`Enforced part: ${changersText(organisation)}`}</CellText>
           )}

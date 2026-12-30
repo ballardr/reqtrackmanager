@@ -76,7 +76,7 @@ There is no `Rejected` status; a Strategy sent back for rework from `Under revie
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Strategy Owner** | Project | Creates and manages a project's Strategy records. |
+| **Strategy Owner** | Project | Creates, manages and links a project's Strategy records. |
 | **Strategy Approver** | Project | Approves, supersedes, and withdraws a project's Strategy records. |
 | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
@@ -94,7 +94,7 @@ Both compose with roles that already carry equivalent authority elsewhere — an
 
 `Contributes to` is the mechanism for a project Strategy to reference the organisation Strategy (or another Strategy) it implements a slice of. A Strategy is also the target of two relationships built from the other side: [Pain Point](./pain-point.md)'s **Drives** (shown here as "Is driven by") and [Guiding Principle](./guiding-principle.md)'s **Supports** (shown here as "Is supported by"). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
-Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Strategy Owner** role (or its organisation-scoped equivalent).
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and a Strategy Owner hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Strategy Owner** role (or its organisation-scoped equivalent).
 
 A [Decision](../decision-management-module/overview.md) can **support** a Strategy. See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 

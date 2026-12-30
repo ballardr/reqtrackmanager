@@ -22,6 +22,9 @@ Responsibilities:
 
 Design decisions:
 - Plain SQL against table names, never ORM models: a migration must not depend on models later changes remove.
+- Table and column names cannot be bind parameters, so they are formatted into the statement; each comes from the constants
+  below or is a literal of the calling migration (the reason for every `nosemgrep` here). Values that come from rows are
+  always bound.
 - The list here is the only place that knows which tables name a type; `tests/test_record_type_merge.py` reads every column
   of the models whose name ends in a type suffix and fails for one that is neither listed nor named with a reason, so a
   merge cannot leave rows pointing at a type that no longer exists.
@@ -195,6 +198,7 @@ def retype_ids(conn: Connection, old: str, new: str, ids_sql: str | None = None)
             f"UPDATE {spec.table} SET {spec.type_column} = :new "  # noqa: S608 - names come from the constant above
             f"WHERE {spec.type_column} = :old{_id_selection(spec, ids_sql)}"
         )
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         result = conn.execute(text(statement), {"old": old, "new": new})
         counts[f"{spec.table}.{spec.type_column}"] = result.rowcount or 0
     return counts
@@ -229,6 +233,7 @@ def retype_names(
             merge(conn)
         elif spec.rule == "drop" and spec.key:
             same_key = " AND ".join(f"o.{c} IS NOT DISTINCT FROM n.{c}" for c in spec.key)
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(
                 f"DELETE FROM {spec.table} o WHERE o.{spec.type_column} = :old AND EXISTS "  # noqa: S608
                 f"(SELECT 1 FROM {spec.table} n WHERE n.{spec.type_column} = :new AND {same_key})"
@@ -236,6 +241,7 @@ def retype_names(
         subtype_set = ""
         if spec.rule == "sub_type" and spec.subtype_column:
             subtype_set = f", {spec.subtype_column} = COALESCE({spec.subtype_column}, :subtype)"
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         result = conn.execute(text(
             f"UPDATE {spec.table} SET {spec.type_column} = :new{subtype_set} WHERE {spec.type_column} = :old"  # noqa: S608
         ), {"old": old, "new": new, "subtype": subtype})
@@ -461,12 +467,14 @@ def retype_report_layouts(conn: Connection, change: LayoutRetype) -> int:
     """
     changed = 0
     for table in ("report_layout_versions", "report_layout_drafts"):
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         rows = conn.execute(text(f"SELECT id, tree FROM {table} WHERE tree::text LIKE :needle ORDER BY id"), {"needle": f'%"{change.old}"%'}).all()  # noqa: S608
         for row_id, tree in rows:
             rewritten = retype_layout_tree(tree, change)
             if rewritten != tree:
                 canonical = json.dumps(rewritten, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                 conn.execute(
+                    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                     text(f"UPDATE {table} SET tree = CAST(:t AS jsonb), tree_hash = :h WHERE id = :id"),  # noqa: S608
                     {"t": json.dumps(rewritten), "h": hashlib.sha256(canonical.encode("utf-8")).hexdigest(), "id": row_id},
                 )
@@ -568,6 +576,7 @@ class MergeLog:
 
 def fetch_rows(conn: Connection, table: str, type_column: str, value: str) -> list[dict[str, Any]]:
     """Every row of `table` whose type column is `value`, ordered by id."""
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     result = conn.execute(text(f"SELECT * FROM {table} WHERE {type_column} = :v ORDER BY id"), {"v": value})  # noqa: S608
     return [dict(row._mapping) for row in result]
 
@@ -579,12 +588,14 @@ def _key(row: dict[str, Any], columns: Iterable[str]) -> tuple[Any, ...]:
 
 def _delete(conn: Connection, table: str, row_id: Any) -> None:
     """Deletes one row by id."""
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(f"DELETE FROM {table} WHERE id = :i"), {"i": row_id})  # noqa: S608
 
 
 def _set(conn: Connection, table: str, row_id: Any, **values: Any) -> None:
     """Sets columns of one row by id (`values` are bound parameters)."""
     assignments = ", ".join(f"{column} = :{column}" for column in values)
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(f"UPDATE {table} SET {assignments} WHERE id = :_id"), {**values, "_id": row_id})  # noqa: S608
 
 
@@ -660,6 +671,7 @@ def _merge_project_lifecycle(conn: Connection, old: str, new: str, log: MergeLog
         if kept != target["disabled_states"]:
             log.tightened(target, table, f"states turned off for {new} only are turned on again")
             conn.execute(
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 text(f"UPDATE {table} SET disabled_states = CAST(:s AS jsonb) WHERE id = :i"),  # noqa: S608
                 {"s": json.dumps(kept), "i": target["id"]},
             )

@@ -421,3 +421,38 @@ def test_every_type_with_end_state_moves_can_name_its_owner():
         and not any(hasattr(definition.record_model, column) for column in ("project_id", "organization_id"))
     ]
     assert unowned == []
+
+
+def test_an_end_reason_of_another_organisation_or_an_unrelated_project_is_refused(client, admin_token):
+    """A reason id is read only from the record's own organisation and project tree, and a foreign id reads as absent."""
+    org, project, token = _setup(client, admin_token, "Reason Owner Co")
+    pid, record = project["id"], _approved_requirement(client, token, project["id"])
+
+    _, foreign_project, foreign_token = _setup(client, admin_token, "Reason Foreign Co")
+    foreign = _reasons(client, foreign_token, foreign_project["id"])["retired"]
+    sibling = create_project(client, token, org["id"], "Reason sibling project")
+    local = client.post(
+        f"/api/v1/projects/{sibling['id']}/end-reasons", json={"name": "Sibling only", "kind": "retired"}, headers=auth_headers(token),
+    )
+    assert local.status_code == 201, local.text
+
+    for reason_id in (foreign["id"], local.json()["id"]):
+        refused = client.post(_route(pid, record, "withdraw"), json={"reason_id": reason_id}, headers=auth_headers(token))
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["detail"] == "The reason does not exist."
+    assert _status(client, token, pid, record) == "approved"
+
+
+def test_an_end_reason_a_child_project_inherits_from_its_parent_is_accepted(client, admin_token):
+    """A child with no list of its own offers its parent's names, so a parent's own reason ends the child's record."""
+    org, token = create_org_admin_in(client, admin_token, "Reason Parent Co")
+    parent = create_project(client, token, org["id"], "Reason parent", can_be_parent=True)
+    local = client.post(
+        f"/api/v1/projects/{parent['id']}/end-reasons", json={"name": "Parent reason", "kind": "retired"}, headers=auth_headers(token),
+    )
+    assert local.status_code == 201, local.text
+    pid = create_project(client, token, org["id"], "Reason child", parent_project_id=parent["id"])["id"]
+    record = _approved_requirement(client, token, pid)
+    done = client.post(_route(pid, record, "withdraw"), json={"reason_id": local.json()["id"]}, headers=auth_headers(token))
+    assert done.status_code == 200, done.text
+    assert done.json()["outcome"]["reason_name"] == "Parent reason"

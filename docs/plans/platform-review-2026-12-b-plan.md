@@ -6,11 +6,12 @@
 
 ## Status / Resume Here
 
-103 / 105 phases complete. The user closed the review (Phase 21) on 2026-12-30; its findings are the lettered phases 21b to 21bb, all built (21an is the separate query engine plan). Phase 22 (documentation) is done. Next: Phase 23 (security review).
+104 / 105 phases complete. The user closed the review (Phase 21) on 2026-12-30; its findings are the lettered phases 21b to 21bb, all built (21an is the separate query engine plan). Phases 22 (documentation) and 23 (security review) are done. Next: Phase 24 (local CI review).
 
 **To resume (2026-12-30):**
 
-- **Phase 22** is done and in the working tree, not committed; see `docs/decisions.md` ("Phase 22, documentation"), which lists two open points for the user. It has no migration.
+- **Phase 23** is done and in the working tree, not committed; see `docs/decisions.md` ("Phase 23, security review"). It has no migration. The CI dependency scan stays red until Pillow 13.1.0 is released (announced for 2027-01-02) and pinned in `backend/requirements.txt` and `perf/requirements-plots.txt`; Phase 24 pins it.
+- **Phase 22** is committed (`9dc4c3cd`). It has no migration.
 - **Phases 21ba and 21bb** are built and committed (`ab6ccf37`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show them.
 - **Phases 21aw, 21ax, 21ay and 21az** are committed (`2736fc4c`). They have no migration and change the frontend only.
 - **Phases 21at, 21au and 21av** are committed (`86c665a2`). They have no migration. The review stack's backend and frontend images need a rebuild to show them.
@@ -131,7 +132,7 @@
 | 21ba | Review finding 51: the type lists in settings, and every other list a person puts in order, use up and down buttons or menu rows; they use the shared drag handle, as the style guide requires | R51 | [x] |
 | 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [x] |
-| 23 | Security review | all | [ ] |
+| 23 | Security review | all | [x] |
 | 24 | Local CI review | all | [ ] |
 
 A phase that a later decision closes counts as complete, with the decision cited. Phases 18 and 19 follow every phase that adds interface, so new screens are swept too.
@@ -1669,6 +1670,7 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 ### Phase 23. Security review
 
 - **Why and outcome:** per `CLAUDE.md`: open Dependabot and code-scanning alerts, dependency and image scans (`pip-audit`, `npm audit`, Bandit, Semgrep, Gitleaks); dependencies upgraded, never pinned back; and an identify, verify, remediate review of every area touched: authorisation of the new link and module-switch paths (tenant isolation of organisation-owned records at the end of a link, the module step honouring floors and holds), the generic MCP record tools (no bypass of per-route authorisation or the AI-approval gate), the service user token flow, the policy export (Phase 17: organisation isolation, the rights it needs, nothing Restricted in the file), the system actor and automatic abandon of Phase 14 (tenant isolation, audit actor, no bypass of an approval gate), and the migration of Future State data. Outcome recorded in `docs/decisions.md`.
+- **Done 2026-12-30:** seven findings, each fixed with a guard, the weekly OWASP ZAP scan made to complete again, and the Link permission of seven roles; see `docs/decisions.md` ("Phase 23, security review"). Open: Pillow, which has no fixed release. The intermittent CI failures were reviewed afterwards and each fixed at its cause; see "CI flake review" there.
 
 ### Phase 24. Local CI review
 

@@ -31,6 +31,19 @@ function focusIsLost(active: Element | null): boolean {
   return active === null || active === document.body;
 }
 
+/**
+ * Moves the focus to an element of the page in the next frame, once a closing dialog has returned it. A dialog opened before
+ * that frame keeps the focus: taking it out of the dialog would leave the dialog deaf to Escape and Tab.
+ *
+ * @param find Looks the element up when the frame runs, since the close may draw it again.
+ */
+export function focusAfterDialogCloses(find: () => HTMLElement | null | undefined): void {
+  requestAnimationFrame(() => {
+    if (openDialogs.some((dialog) => dialog.current?.contains(document.activeElement))) return;
+    find()?.focus({ preventScroll: true });
+  });
+}
+
 export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose: () => void): void {
   const previouslyFocused = useRef<HTMLElement | null>(null);
 

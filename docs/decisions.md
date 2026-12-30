@@ -28034,7 +28034,7 @@ Recorded in the registry with their reasons: Change Request has no `QuickLinkFie
 - Stale stories from the Archived to Ended rename failed before the harness existed: `RequirementsPage.stories.tsx`, `useUrlFilter.stories.tsx`, `ReportLayoutSourceEditor.stories.tsx`; and `requirement-actions.spec.ts` expected "Pending" and a select that had changed. All four are corrected.
 - `compliance-standards-management.spec.ts` leaves the signed-in person's list-view preference set when its list-view test fails, and the next specifications then fail on the wrong view (the Outstanding-tab specifications and the first test of the file did, in one run). The preference recovers when the test passes; the cause was the discard prompt above, not the specifications.
 - **`A Large Diagram Arranges Quickly` failed once in the last full sweep** (ratio 13.1 against a limit of 12) while an eslint run and a pytest run shared the host. Alone, the guard measures 6.6 to 7.7 (40 ms for 100 boxes, 270 ms for 400). Twelve parallel copies of the story, with and without eight busy processes, failed 3 to 7 copies per run with ratios of 12 to 24: a load spike lands on a 270 ms run more often than on a 40 ms one, and the fastest of three runs does not escape it. The guard measured the same computation at both sizes in one round, so one bad stretch decided the result. `growthRatio` (`testing/timeBudget.ts`) now repeats the round (up to five, stopping at the first under the story's `limit`) and reports the lowest ratio, so a load spike that covers one round no longer fails it while a slower algorithm still raises every round. The limit stays 12. After the change four runs of twelve parallel copies (48 runs) all passed (**Decided by: Agent**). Warming up before timing and alternating the sizes were tried first and made it worse (7 and 3 failures per run), because a warmed small run is faster and raises the ratio.
-- **Open: unreproduced `BlueprintView.stories.tsx` failure.** Twice in the sweeps an Escape press did not close the "Edit stage" dialog ("Long Text Keeps The Editor Within Its Width", "A Click Opens The Editor On The Cell"); an earlier note records the same story family once. Not reproduced in three serial runs, twenty parallel copies of the file or three further full sweeps. Hypotheses, unproven: focus restore racing the staged editor's own focus effect, and Escape handled only when focus is inside the dialog. A reproduction needs a trace of the focused element at the failure; it stays open (this is the same defect the earlier note describes, not a new one).
+- **Open: unreproduced `BlueprintView.stories.tsx` failure.** Twice in the sweeps an Escape press did not close the "Edit stage" dialog ("Long Text Keeps The Editor Within Its Width", "A Click Opens The Editor On The Cell"); an earlier note records the same story family once. Not reproduced in three serial runs, twenty parallel copies of the file or three further full sweeps. Hypotheses, unproven: focus restore racing the staged editor's own focus effect, and Escape handled only when focus is inside the dialog. A reproduction needs a trace of the focused element at the failure; it stays open (this is the same defect the earlier note describes, not a new one). **Resolved 2026-12-30:** see "CI flake review" below.
 
 ### Review (Decided by: Agent)
 
@@ -29228,5 +29228,105 @@ All 188 pictures were taken from one demonstration data set without its banner, 
 
 ### Open
 
-- **Five roles cannot add links.** Decision Owner, Strategy Owner, Guiding Principle Owner and Open Question Owner (and the organisation version of each that has one) hold neither Link nor Manage, and nor does Pain Point Manager, while the equivalent roles of the other modules do. This is access control, so it is not changed without the user's decision. The pages describe the present behaviour.
+- **Five roles could not add links.** Decision Owner, Strategy Owner, Guiding Principle Owner and Open Question Owner (and the organisation version of each that has one) held neither Link nor Manage, and nor did Pain Point Manager, while the equivalent roles of the other modules did. Closed in Phase 23 (**Decided by: User**): each may link its own record type.
 - **The effect of a work limit is not measured.** The sizing page says so. The run needs the development stack stopped: `ONLY="11" perf/run_governance.sh <host-label>`.
+
+## Platform review, December 2026 (second review): Phase 23, security review (2026-12-30)
+
+Alerts, scanners, and an identify, verify, remediate review of every area the platform review touched. No migration.
+
+### Alerts and scans
+
+| Check | Result |
+| --- | --- |
+| Dependabot (12 open alerts) | All addressed on the branch; GitHub closes them when it is merged (table below) |
+| Code scanning and secret scanning alerts | None open |
+| `npm audit` (frontend, documentation site, Playwright) | 0 findings |
+| `pip-audit` | 1 finding, Pillow, with no released fix (below) |
+| Bandit 1.9.4, Semgrep 1.190.0, Gitleaks v8.30.1 | No finding. Over the local working folder Gitleaks also reads git-ignored build output, where it reports 20 items (caches, a Storybook build, the demonstration secrets file); no tracked file is among them |
+| Trivy 0.77.0 (backend, backup, frontend, MCP server, converter, documentation images) | No HIGH or CRITICAL finding with an installable fix |
+| Licence guard, with fresh installs | Passes |
+
+| Dependency | Advisory | Change |
+| --- | --- | --- |
+| `svglib` (backend) | CVE-2026-137952, GHSA-cmj4-5g24-pp37, high | 2.4.0 to 2.6.0 |
+| `es-toolkit` (frontend, documentation site) | CVE-2026-144776, GHSA-mc5p-3gj7-h877, high | 1.54.0 in both |
+| `parse5` (frontend, documentation site) | CVE-2026-133245, GHSA-wp8c-jm64-5g84, high | Patched release in both |
+| `domutils` (documentation site) | CVE-2026-145158, -145164, -145165, -145166, -145167, -145168 (GHSA-pvqx-4ghw-x6gp, GHSA-67qx-9g9r-35qr, GHSA-42h4-gpjh-8xhf, GHSA-5pwf-qwq7-cwxj, GHSA-f3vc-4w2g-4762, GHSA-qx47-vpjg-465w) | 4.1.2 |
+| `postcss-selector-parser` (documentation site) | CVE-2026-144684, GHSA-67xj-gfww-g738, medium | Patched release |
+| `pillow` (backend, performance plots) | CVE-2026-137940, GHSA-rr9w-vmjp-9cg9, medium | **Open.** The advisory concerns `ImageMath`, which the product never calls. The fixed 13.1.0 is announced for 2027-01-02 |
+
+- **Pillow waits for its release, with no ignore entry (Decided by: User).** The `dependency-scan` job stays red until 13.1.0 is pinned, so the finding cannot be forgotten.
+- **Two adapter packages in the documentation site (Decided by: Agent).** The site generator's own packages have no release that uses `domutils` 4 or a maintained HTML minifier. `docs/website/shims/` holds two small adapters over the current releases, so the vulnerable versions leave the tree instead of being accepted. They are the project's own code, so the licence inventory leaves out a package whose source is in this repository and still judges what it depends on (`scripts/licence_inventory.py`).
+- **Scanner pins raised** to the versions in the table. `actions/upload-pages-artifact` is at v5.0.1 and `dorny/test-reporter` at v3.3.3. `gittools/actions` stays at v4.7.2: v5 requires GitVersion 7, a migration of the version rules, and v4 has no advisory (Decided by: Agent).
+- **The weekly OWASP ZAP scan had not completed since 2026-11-16.** Six runs were cancelled at the job's 45-minute limit. The API scan attacked about 1,880 addresses without signing in, so almost every request ended at the sign-in check, and its time grew with the number of routes. The scan is now three parts (Decided by: Agent): attacks on the 31 operations that need no bearer token (about 2 minutes), passive checks of every operation (2.5 minutes), and the front end. The scan step has its own limit, so an overrun fails the run instead of cancelling it. ZAP is raised to 2.17.1.
+- **ZAP, run locally on a temporary stack:** no high-risk alert in the final runs. Its first run reported SQL injection in the sign-in password. That is a false positive: the password reaches only the hash comparison, and the answers differed because the sign-in delay grew between attempts. The scan's stack now sets no delay, and five further runs report nothing. The remaining alerts are low or informational: inline styles in the content security policy, and the cross-origin embedder, opener and resource headers, which are not set because the front end reads the API from another origin.
+- **Unexplained:** in the first two attack runs the scanner stopped answering its own control script. It did not recur in six further runs, and the cause is not known. The workflow fails when a report is missing, so such a run cannot pass.
+- **`nosemgrep` marks** cover 53 statements of three data migrations and their two helper modules. Each statement is assembled from literals in the code, with every value bound; the reason is in each module's documentation.
+
+### Findings of the review
+
+| # | Finding | Severity | Remedy | Guard |
+| --- | --- | --- | --- | --- |
+| 1 | The identifier of an end reason of another organisation, or of an unrelated project, was accepted when a record was withdrawn, rejected or abandoned, so its name could be read and stored across tenants | Medium | `services/end_reasons.py` accepts only the owner organisation's reasons and those of the record's project chain | `test_withdrawal.py` |
+| 2 | A record type, code or slug of `..` in an MCP tool call was resolved by the HTTP client, so the call reached another address of the API. The API still applied that address's own rights | Low | `_path_segment` in `mcp-server/server.py` refuses empty and dot segments and encodes the rest | `test_module_tools.py` |
+| 3 | The API answers behind the governance overview and the profile view named the people who hold a right to every project member, whatever the project's setting for the visibility of members' roles. The screens themselves open only for people who manage the project | Medium | Names only for people the setting allows; others receive the right alone, and no search is run (`may_see_holders`) | `test_governance_overview.py`, stories, `governance-overview.spec.ts` |
+| 4 | The documentation site had no search index: its pages had moved to the site root while the search plugin still read `/docs`, and the build reported success | Defect | `docsRouteBasePath`; the build fails without an index | `check-search-index.mjs` |
+| 5 | A row count in the disaster-recovery statistics quoted a table name by hand | Hardening | The name is quoted by SQLAlchemy | Semgrep |
+| 6 | A null character in a text, in an address or a body, caused a server error on almost every route, signed in or not. Nothing was stored | Low | The database boundary names the error (`NullCharacterError` in `app/database.py`) and every route answers 422 | `test_null_characters.py` |
+| 7 | nginx stated its version in a header and on error pages | Low | `server_tokens off` for the front end and the documentation image | ZAP |
+
+- **Who sees the names (Decided by: User).** "Hide names, show right": one rule for the screen, the API and MCP. For a profile a parent project owns, that project's setting decides, and a person with no role there is not told (Decided by: Agent, because the member list of that project is closed to them). A person who holds the right without being allowed to see roles reads "You hold …" (Decided by: Agent).
+- **Roles that manage a record type may link it (Decided by: User).** Decision Owner, Strategy Owner, Guiding Principle Owner, Open Question Owner and Pain Point Manager carry Link on their own record type, as do Organisation Strategy Owner and Organisation Guiding Principle Owner. This closes the first open point of Phase 22. An organisation role's permission applies in every project its holder can open, so such a holder may also link a **project's** Strategies or Guiding Principles there, as the organisation approver roles already may approve them. It opens no project the holder could not open (`test_link_permission.py`).
+- **Every route is walked** (`test_route_access_walk.py`): more than 2,000 routes are called with no sign-in and, where the address names an organisation or a project, as an administrator of another organisation. 22 routes answer without sign-in, each listed with its reason. None answers the other organisation.
+
+### Checks run
+
+- Backend tests of the changed code: 484 passed, 13 skipped (the picture converter is not reachable from the host), and 200 passed for the null character, the reduced API description and names. The route walk: 3 passed.
+- MCP server tests against a running backend and server: 248 passed, 4 skipped.
+- Storybook of the governance module: 506 passed. `governance-overview.spec.ts`: 6 of 6 with two workers. The documentation site build, type checks, lint and every `scripts/check_*.py`: no finding.
+
+### Examined and not a defect
+
+- **Links:** link-change requests have no limit of their own; they are audited like comments (accepted, Decided by: Agent). The gate, the guard and the review of links, and records of the organisation at the end of a link, keep both ends' view checks.
+- **AI approval gate:** it judges the record's own project; `reopen` through MCP does not reach an approved state without it. Withdraw, archive and reinstate of an organisation's record have no such gate, and no MCP tool reaches them.
+- **Configuration and policy:** enforced settings need the right to the setting; applying a policy file refuses a token and a changed file; a policy file holds nothing classified Restricted.
+- **System actor and automatic abandon:** the actor holds no credential or membership and is left out of the service user list; the job reads one organisation at a time and passes no approval gate.
+- **Future State migration:** the widening of roles is audited per organisation.
+- **Service user tokens, record comments and their files, combined page reads, storage and work limits, background exports:** each applies the gate of the route it stands for.
+
+### Not run
+
+- The complete backend, Storybook and Playwright suites (Phase 24).
+
+### Open
+
+- **A project role of a module does not open the project's settings pages.** A Governance Manager or Traceability Manager who holds no other right over the project has the permission and the API, but `ProjectAdminPage` offers its sections only to people who manage the project's settings. The organisation's pages already offer a delegate the sections their right reaches (`useOrgDelegate`). Found while testing finding 3. It affects every module's project roles and is a design decision for the user; the known limitations page states it.
+- **Pillow 13.1.0** is to be pinned when it is released.
+
+## CI flake review (2026-12-30)
+
+Every intermittent failure of the pipeline since 3 December: the scheduled flake hunt (seven failed runs, all on `main`) and the Playwright tests that passed on a retry in the pull request runs of 17 December. The CI traces were read for each. No timeout, retry count or budget was changed. No migration. **Decided by: Agent** throughout.
+
+| Test | Cause | Outcome |
+|---|---|---|
+| `graphLineHops` "Is Fast On A Many Line Drawing" (four hunts, ratio 10.7 to 16.8 against 10), `diagramArrange` (one hunt) | The line hop drawing crossed every horizontal line with every vertical one, so four times the lines were sixteen times the crossings and the ratio was near its limit by design; one busy stretch decided the arrange story | Already corrected on this branch (separate crossings; repeated rounds). Three copies at once with every CPU busy pass |
+| `workflow-capture` "moves shapes with a drag" (stored lane Analyst, expected Pilot) | **Product defect.** A step dropped just outside its pool is drawn inside the pool's edge, but its lane was looked up at the drop point, where there is none, so it kept its old lane: drawn in one lane, stored in another. The same held for a drop in the band of a pool that belongs to no lane | `BpmnView.move` takes the lane at the drawn place. Three stories, each failing on the earlier code. The specification aims at the lane's middle, since the canvas scale varies |
+| `BlueprintView` Escape (recorded as open on 24 December) | **Product defect.** Closing an element's editor asked for the focus in the next frame. An editor opened before that frame lost the focus to the page, and a dialog without the focus ignores Escape and Tab | `focusAfterDialogCloses` (`dialogA11y.ts`) leaves the focus in an open dialog; used by the Blueprint and the BPMN view. A story holds the frame back and fails on the earlier code |
+| `diagram-connection-speed` (172 ms against 150 ms) | **Slow product path.** The new line and its Selection card were drawn in one render, so the line waited for the card, and the wait grew with a slower processor | The card is drawn in a transition after the line. Figures below. The specification also asserts that the line comes before the card, which no machine speed affects |
+| `GovernanceOverviewPanel` (two stories; found by running the hunt on this branch) | A story changed an object every fixture shared, so the stories after it read its text. Every run with that seed failed | The governance fixture builders return copies. An audit of every fixture builder found one more story changing a shared object (`ProjectConfigurationPanel`), covered by the same change |
+| `watching-tab`, `report-add-block-menu`, `project-admin-action-types`, `GraphCanvasShapes` | Recorded in earlier entries | Already fixed |
+
+Time from the end of the create response to the line, median of five:
+
+| Boxes | Processor | Before | After |
+|---|---|---|---|
+| 2 | Full speed | 92 ms | 20 ms |
+| 2 | One third speed | 274 ms | 69 ms |
+| 60 | Full speed | 113 ms | 29 ms |
+| 60 | One third speed | 366 ms | 121 ms |
+
+The Selection card follows about 30 to 50 ms later than before at full speed, and about 100 to 200 ms later at one third speed.
+
+- **Masked by the shared fixture:** the short half of the governance overview's long-text story was drawn with long text. With its own data it reported the source pills, which stack, as a control off its row. Pills may wrap (style guide), so their container is marked `data-wrap-ok`.
+- **Verification:** the drag and connection specifications six times each with three workers (18 of 18); every architecture and workflow specification with three workers (230 of 230); the whole Storybook suite shuffled with every CPU busy, first with seed 52491430442 (7,532 of 7,534, the two above) and, after the fixes, with seed 51289799808 (7,534 of 7,534).

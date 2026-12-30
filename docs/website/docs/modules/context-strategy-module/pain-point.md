@@ -63,7 +63,7 @@ A new Pain Point starts **Under review**. Reject and Mark duplicate are availabl
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Pain Point Manager** | Project | Classifies and decides Pain Points (reject/accept/complete), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair — this artefact names one "Pain Point Manager / Project Manager" tier rather than a two-tier split. |
+| **Pain Point Manager** | Project | Classifies, decides (reject/accept/complete) and links Pain Points, and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair — this artefact names one "Pain Point Manager / Project Manager" tier rather than a two-tier split. |
 | **Pain Point Type Admin** | Organisation | Manages the organisation's shared Pain Point type vocabulary and its [scoring configuration](./pain-point-scoring.md#configuring-scoring). |
 
 ## Who can submit
@@ -87,7 +87,7 @@ A project follows its own setting; otherwise its parent project's, then the orga
 | Related to *(untyped)* | Strategy (of type Future state) | — |
 | Duplicate of | Pain Point (another one) | Is duplicated by |
 
-A Pain Point has no supersession concept (unlike Strategy/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
+A Pain Point has no supersession concept (unlike Strategy/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and a Pain Point Manager hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
 A [Decision](../decision-management-module/overview.md) can **address** a Pain Point. See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 

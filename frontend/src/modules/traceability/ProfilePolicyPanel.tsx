@@ -95,9 +95,9 @@ export function ProfilePolicyView({ view, projectId }: { view: ProjectProfileVie
         </HeadedSection>
       )}
 
-      <HeadedSection title="Who can change it" help="The people who hold the right that changes this profile: the first ten by name, then a count.">
-        <p style={{ overflowWrap: "anywhere" }}>{changersText(view.changers)}</p>
-        <p className="text-muted">Right: {view.changers.right}.</p>
+      <HeadedSection title="Who can change it" help="The people who hold the right that changes this profile: the first ten by name, then a count. Names appear only to people who may see member roles in the project that owns the profile, or in this project for an organisation profile.">
+        <p style={{ overflowWrap: "anywhere" }}>{changersText(view.changers, view.can_open)}</p>
+        {!view.changers.names_hidden && <p className="text-muted">Right: {view.changers.right}.</p>}
       </HeadedSection>
 
       {view.can_open && <Link to={profilePagePath(view)}>Open the profile page</Link>}

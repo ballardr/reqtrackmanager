@@ -43,6 +43,7 @@ from app.modules.decisions.service import (
     DECISION_APPROVE_PERMISSION,
     DECISION_ARTEFACT_TYPE,
     DECISION_CODE_PREFIX,
+    DECISION_LINK_PERMISSION,
     DECISION_TEMPLATE_PACKS,
     LINK_TYPE_SEEDS,
 )
@@ -293,10 +294,11 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="decision_owner",
             name="Decision Owner",
             description=(
-                "Creates and manages Decision records and this project's Decision types — the module's "
+                "Creates, manages and links Decision records and this project's Decision types — the module's "
                 "management-level role."
             ),
             scope="project",
+            permissions=(DECISION_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="decision_approver",

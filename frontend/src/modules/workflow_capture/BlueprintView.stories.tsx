@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
@@ -385,6 +385,31 @@ export const LongTextKeepsTheEditorWithinItsWidth: Story = {
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(body.queryByRole("dialog", { name: dialog })).not.toBeInTheDocument());
     }
+  },
+};
+
+/** An editor opened before the frame that follows the closing of another keeps the focus, so Escape still closes it. */
+export const AnEditorOpenedAtOnceAfterAnotherKeepsTheFocus: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    const grid = within(await within(canvasElement).findByRole("group", { name: "Service blueprint" }));
+    const lane = grid.getAllByRole("button", { name: /^Lane / })[0];
+    await userEvent.click(lane);
+    const first = await body.findByRole("dialog", { name: /^Edit lane/ });
+    await waitFor(() => expect(first).toContainElement(document.activeElement as HTMLElement));
+    // The frames asked for from here are held until the second editor is open, as on a busy page.
+    const held: FrameRequestCallback[] = [];
+    const frames = spyOn(window, "requestAnimationFrame").mockImplementation((run) => held.push(run));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    await userEvent.click(grid.getAllByRole("button", { name: /^Stage / })[0]);
+    const second = await body.findByRole("dialog", { name: /^Edit stage/ });
+    await waitFor(() => expect(second).toContainElement(document.activeElement as HTMLElement));
+    frames.mockRestore();
+    for (const run of held) run(performance.now());
+    await expect(second).toContainElement(document.activeElement as HTMLElement);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(second).not.toBeInTheDocument());
   },
 };
 

@@ -1368,6 +1368,8 @@ export interface OverviewChangers {
   more: number;
   /** False when not every candidate was examined, so the count is a lower bound. */
   complete: boolean;
+  /** True when the holders are withheld because the viewer may not see member roles in the project. */
+  names_hidden: boolean;
 }
 
 /** One governance setting of the project. */

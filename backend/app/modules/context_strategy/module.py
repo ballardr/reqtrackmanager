@@ -22,6 +22,12 @@ from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy._shared import (
     GUIDING_PRINCIPLE_APPROVE_PERMISSION as _GUIDING_PRINCIPLE_APPROVE_PERMISSION,
 )
+from app.modules.context_strategy._shared import (
+    GUIDING_PRINCIPLE_LINK_PERMISSION,
+    OPEN_QUESTION_LINK_PERMISSION,
+    PAIN_POINT_LINK_PERMISSION,
+    STRATEGY_LINK_PERMISSION,
+)
 from app.modules.context_strategy._shared import OPEN_QUESTION_RESOLVE_PERMISSION as _OPEN_QUESTION_RESOLVE_PERMISSION
 from app.modules.context_strategy._shared import PAIN_POINT_DECIDE_PERMISSION as _PAIN_POINT_DECIDE_PERMISSION
 from app.modules.context_strategy._shared import STRATEGY_APPROVE_PERMISSION as _STRATEGY_APPROVE_PERMISSION
@@ -776,10 +782,11 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="strategy_owner",
             name="Strategy Owner",
             description=(
-                "Creates and manages project-scoped Strategy records — the module's management-level role "
+                "Creates, manages and links project-scoped Strategy records — the module's management-level role "
                 "for a project Strategy."
             ),
             scope="project",
+            permissions=(STRATEGY_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="strategy_approver",
@@ -794,8 +801,9 @@ MODULE_DEFINITION = ModuleDefinition(
         ModuleRoleDefinition(
             role_key="org_strategy_owner",
             name="Organisation Strategy Owner",
-            description="Creates and manages organisation-scoped Strategy records — the org-scoped equivalent of Strategy Owner.",
+            description="Creates, manages and links organisation-scoped Strategy records — the org-scoped equivalent of Strategy Owner.",
             scope="org",
+            permissions=(STRATEGY_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="org_strategy_approver",
@@ -809,13 +817,13 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Pain Point Manager",
             description=(
                 "Reviews Pain Points, changes their classification/type, sets priority, assigns an owner, and "
-                "accepts, rejects and closes them. Also manages this project's own Pain Point types."
+                "accepts, rejects, closes and links them. Also manages this project's own Pain Point types."
             ),
             scope="project",
             # Fine-Grained Access Control: a holder of this flat module role gets the equivalent unscoped
             # `(pain_point, approve_baseline)` permission atom via `get_effective_permissions`, mirroring
             # `strategy_approver` above.
-            permissions=(_PAIN_POINT_DECIDE_PERMISSION,),
+            permissions=(_PAIN_POINT_DECIDE_PERMISSION, PAIN_POINT_LINK_PERMISSION),
         ),
         ModuleRoleDefinition(
             role_key="pain_point_type_admin",
@@ -840,10 +848,11 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="guiding_principle_owner",
             name="Guiding Principle Owner",
             description=(
-                "Creates and manages project-scoped Guiding Principle records — the module's management-level "
+                "Creates, manages and links project-scoped Guiding Principle records — the module's management-level "
                 "role for a project Guiding Principle."
             ),
             scope="project",
+            permissions=(GUIDING_PRINCIPLE_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="guiding_principle_approver",
@@ -859,10 +868,11 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="org_guiding_principle_owner",
             name="Organisation Guiding Principle Owner",
             description=(
-                "Creates and manages organisation-scoped Guiding Principle records — the org-scoped equivalent "
+                "Creates, manages and links organisation-scoped Guiding Principle records — the org-scoped equivalent "
                 "of Guiding Principle Owner."
             ),
             scope="org",
+            permissions=(GUIDING_PRINCIPLE_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="org_guiding_principle_approver",
@@ -875,10 +885,11 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="open_question_owner",
             name="Open Question Owner",
             description=(
-                "Assigns, prioritises, edits and changes the status of Open Questions in this project, including "
+                "Assigns, prioritises, edits, links and changes the status of Open Questions in this project, including "
                 "withdrawing them. Resolving one needs Open Question Resolver."
             ),
             scope="project",
+            permissions=(OPEN_QUESTION_LINK_PERMISSION,),
         ),
         ModuleRoleDefinition(
             role_key="open_question_resolver",

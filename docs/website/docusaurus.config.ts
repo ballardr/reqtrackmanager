@@ -78,6 +78,8 @@ const config: Config = {
         language: ['en'],
         // No blog (see `blog: false` above); stops the plugin warning that `blog/` is missing.
         indexBlog: false,
+        // The docs are served from the site root (`routeBasePath` above); the plugin reads `/docs` otherwise and indexes nothing.
+        docsRouteBasePath: '/',
       },
     ],
     [

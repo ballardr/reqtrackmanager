@@ -310,7 +310,10 @@ def _validated_end(
         HTTPException: 422 for a reason that does not serve the end, a missing note for Revoked, a note that is too long, or
             a successor that is unusable or named for a reason that offers none."""
     try:
-        reason = resolve_reason(db, request.reason_id, request.reason_kind, end_kind)
+        reason = resolve_reason(
+            db, request.reason_id, request.reason_kind, end_kind,
+            organization_id=owner.organization_id, project_id=owner.project_id,
+        )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     kind = reason[1]

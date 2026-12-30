@@ -28,7 +28,7 @@
  * `diagramLines`, so an added box or a flipped switch redraws at once; the server's resolved view (`GET .../view`) gives
  * the boxes, notes and switches on load and stays the authority for the SVG and documents.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { Workflow } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -307,10 +307,13 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
   function connectionCreated(created: ArchitectureConnection, outerId?: string, line?: { source: string; target: string; drawn: DrawnEnds }) {
     const keepDrawnEnds = (l: EditorLayout) => (line ? setDrawnAnchor(l, line.source, line.target, line.drawn) : l);
     editor.addConnection(created, reference.connectionTypes.find((t) => t.id === created.connection_type_id));
-    setConnections((list) => (list.some((c) => c.id === created.id) ? list : [...list, created]));
     if (line) editor.edit(keepDrawnEnds);
-    setFocusNew(created.id);
-    setSelectConnection(created.id);
+    // The Selection card costs more to draw than the line, so the line is painted first and does not wait for it.
+    startTransition(() => {
+      setConnections((list) => (list.some((c) => c.id === created.id) ? list : [...list, created]));
+      setFocusNew(created.id);
+      setSelectConnection(created.id);
+    });
     void (async () => {
       if (outerId) {
         try {

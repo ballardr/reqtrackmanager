@@ -5109,7 +5109,7 @@ flowchart LR
 
 - **Rows come from the same resolvers as the screens,** so the overview cannot disagree with a setting's own page. A row is a `_Spec` (key, name, area, sub-component, reader); a row whose sub-component is off is omitted.
 - **Sources** use one vocabulary: a profile's name, `project`, `ancestor`, `organisation`, `default`. A profile contributor kind maps to its row through `PROFILE_KIND_ROW`; a registry test fails a contributor with no row.
-- **People who can change a setting** are found by `find_holders(db, candidates, holds)`: active users in display-name order, ten names then a count, over at most 300 candidates (`complete=false` means "at least"). Only display names leave the server.
+- **People who can change a setting** are found by `find_holders(db, candidates, holds)`: active users in display-name order, ten names then a count, over at most 300 candidates (`complete=false` means "at least"). Only display names leave the server, and only to a caller who may see member roles in the project whose holders are named (`may_see_holders`, over `services/member_role_visibility`); anyone else receives the right with `names_hidden` and no search is run.
 - **The profile view** is available to any member of a project the profile reaches, shows what it does for that project and nothing about its targets or exemptions elsewhere; a profile that does not reach the project is 404.
 
 ### 4l48. Combined page reads

@@ -17,6 +17,9 @@ left as it is. The pre-checks stop the upgrade with a message when two records w
 The downgrade recreates the Future State tables from the records of the Future state type and gives the Future State roles
 to every holder of the Strategy roles; the Strategy fields `objective`, `priority`, `time_horizon` of those records, the
 `target_date` and `assumptions` of other Strategies, and any other Strategy type are not restored.
+
+Table names, column names and conditions formatted into a statement are literals of this file (the reason for every
+`nosemgrep`); values that come from rows are bound.
 """
 
 import json
@@ -178,6 +181,7 @@ def _assign_types(conn: Connection) -> None:
     """Gives every Strategy version its type: Future state for a copied record, Strategy for the rest. A project record
     names a passthrough row of its project, created here."""
     kind = "CASE WHEN s.id IN (SELECT id FROM future_states) THEN :fs ELSE :st END"
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "INSERT INTO project_strategy_types (id, project_id, org_type_id, is_enabled) "
         f"SELECT gen_random_uuid(), x.project_id, x.org_type_id, true FROM (SELECT DISTINCT s.project_id, t.id AS org_type_id "  # noqa: S608
@@ -185,10 +189,12 @@ def _assign_types(conn: Connection) -> None:
         f"ON t.organization_id = p.organization_id AND t.name = {kind} WHERE s.project_id IS NOT NULL) x "
         "ON CONFLICT DO NOTHING"
     ), {"fs": _SUBTYPE, "st": _STRATEGY_TYPE})
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "UPDATE strategy_versions v SET org_strategy_type_id = t.id FROM strategies s, strategy_type_definitions t "  # noqa: S608
         f"WHERE s.id = v.strategy_id AND s.organization_id IS NOT NULL AND t.organization_id = s.organization_id AND t.name = {kind}"
     ), {"fs": _SUBTYPE, "st": _STRATEGY_TYPE})
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "UPDATE strategy_versions v SET project_strategy_type_id = pt.id FROM strategies s, projects p, "  # noqa: S608
         "strategy_type_definitions t, project_strategy_types pt WHERE s.id = v.strategy_id AND s.project_id IS NOT NULL "
@@ -227,6 +233,7 @@ def _fold_prefixes_and_counters(conn: Connection) -> None:
 
 def _rename_counters(conn: Connection, table: str, owner: str, prefix_sql: str) -> None:
     """Renames each `future_state` counter of `table` to `strategy:<prefix>`, keeping the higher value on a clash."""
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     rows = conn.execute(text(
         f"SELECT c.id, c.{owner}, c.next_seq, COALESCE(({prefix_sql}), :d) FROM {table} c "  # noqa: S608
         "WHERE c.artefact_type = :old ORDER BY c.id"
@@ -234,16 +241,20 @@ def _rename_counters(conn: Connection, table: str, owner: str, prefix_sql: str) 
     for row_id, owner_id, next_seq, prefix in rows:
         target = f"{_NEW}:{prefix}"
         existing = conn.execute(
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             text(f"SELECT id, next_seq FROM {table} WHERE {owner} = :o AND artefact_type = :t"),  # noqa: S608
             {"o": owner_id, "t": target},
         ).first()
         if existing is None:
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(f"UPDATE {table} SET artefact_type = :t WHERE id = :i"), {"t": target, "i": row_id})  # noqa: S608
         else:
             conn.execute(
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 text(f"UPDATE {table} SET next_seq = :n WHERE id = :i"),  # noqa: S608
                 {"n": max(next_seq, existing[1]), "i": existing[0]},
             )
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(f"DELETE FROM {table} WHERE id = :i"), {"i": row_id})  # noqa: S608
 
 
@@ -270,6 +281,7 @@ def _widened_principals(conn: Connection) -> dict[Any, list[dict[str, Any]]]:
         alias = "g" if kind == "project_group" else module_tables[kind]
         module = f"{alias}.module_key = '{_MODULE}'"
         scoped = source + (f" WHERE {module}" if kind == "project_group" else f" WHERE {module}")
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         rows = conn.execute(text(
             f"SELECT organization_id, pid, project_id, replace(role_key, 'future_state', 'strategy') AS canonical, "  # noqa: S608
             f"bool_or(role_key LIKE '%future_state%') AS has_old FROM ({scoped}) r WHERE role_key IN ({keys}) "
@@ -312,10 +324,12 @@ def _move_role_rows(conn: Connection, table: str, owner_columns: str) -> None:
     same = " AND ".join(f"n.{c} IS NOT DISTINCT FROM o.{c}" for c in owner_columns.split(", "))
     for old_key in _ROLE_KEYS:
         new_key = old_key.replace("future_state", "strategy")
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"DELETE FROM {table} o WHERE o.module_key = '{_MODULE}' AND o.role_key = :old "  # noqa: S608
             f"AND EXISTS (SELECT 1 FROM {table} n WHERE n.module_key = o.module_key AND n.role_key = :new AND {same})"
         ), {"old": old_key, "new": new_key})
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"UPDATE {table} SET role_key = :new WHERE module_key = '{_MODULE}' AND role_key = :old"  # noqa: S608
         ), {"old": old_key, "new": new_key})
@@ -325,10 +339,12 @@ def _move_colon_roles(conn: Connection, table: str, owner: str, extra: str = "")
     """Renames `context_strategy:<future state role>` keys of a table that stores `<module>:<role>`, dropping duplicates."""
     for old_key in _ROLE_KEYS:
         old_value, new_value = f"{_MODULE}:{old_key}", f"{_MODULE}:{old_key.replace('future_state', 'strategy')}"
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"DELETE FROM {table} o WHERE o.role_key = :old AND EXISTS (SELECT 1 FROM {table} n "  # noqa: S608
             f"WHERE n.{owner} = o.{owner} AND n.role_key = :new AND n.role_kind = o.role_kind{extra})"
         ), {"old": old_value, "new": new_value})
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"UPDATE {table} SET role_key = :new WHERE role_key = :old"), {"old": old_value, "new": new_value})  # noqa: S608
 
 
@@ -419,19 +435,23 @@ def _merge_configuration_requirements(conn: Connection, log: merge.MergeLog) -> 
     table = "governance_configuration_requirements"
     rows = merge.fetch_rows(conn, table, "sub_component", _OLD)
     for row in rows:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         target = conn.execute(text(
             f"SELECT id, level, enforcement FROM {table} WHERE profile_id IS NOT DISTINCT FROM :pr AND project_id IS NOT DISTINCT FROM :p "  # noqa: S608
             "AND kind = :k AND key = :key AND sub_component = :new"
         ), {"pr": row["profile_id"], "p": row["project_id"], "k": row["kind"], "key": row["key"], "new": _NEW}).first()
         if target is None:
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(f"UPDATE {table} SET sub_component = :new WHERE id = :i"), {"new": _NEW, "i": row["id"]})  # noqa: S608
             continue
         level = max(row["level"], target[1], key=lambda v: levels.get(v, 0))
         enforced = max(row["enforcement"], target[2], key=lambda v: enforcement.get(v, 0))
         if (level, enforced) != (target[1], target[2]):
             log.tightened(row, table, "a configuration requirement of the Strategy part is now the stricter of the two")
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"UPDATE {table} SET level = :l, enforcement = :e WHERE id = :i"),  # noqa: S608
                      {"l": level, "e": enforced, "i": target[0]})
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"DELETE FROM {table} WHERE id = :i"), {"i": row["id"]})  # noqa: S608
 
 
@@ -554,14 +574,17 @@ def _restore_future_state_records(conn: Connection) -> str:
         "WHERE lower(COALESCE(ot.name, pt.name_override, pot.name, '')) = lower(:fs)"
     ), {"fs": _SUBTYPE})
     selection = "SELECT id FROM _moved_future_states"
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "INSERT INTO future_states (id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id) "
         "SELECT id, created_at, updated_at, scope, organization_id, project_id, unique_code, creator_id "
         f"FROM strategies WHERE id IN ({selection})"  # noqa: S608
     ))
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         f"UPDATE record_outcomes SET artefact_type = 'future_state' WHERE artefact_type = 'strategy' AND artefact_id IN ({selection})"  # noqa: S608
     ))
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "INSERT INTO future_state_versions (id, future_state_id, version_number, valid_from, valid_to, title, current_state, "
         "desired_state, target_date, outcomes, success_measures, constraints, assumptions, status, change_note, created_by, "
@@ -569,6 +592,7 @@ def _restore_future_state_records(conn: Connection) -> str:
         "target_date, expected_outcomes, measures_of_success, constraints, assumptions, status, change_note, created_by, "
         f"created_at FROM strategy_versions WHERE strategy_id IN ({selection})"  # noqa: S608
     ))
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "INSERT INTO future_state_files (id, future_state_id, file_id, linked_by, created_at) SELECT id, strategy_id, file_id, "
         f"linked_by, created_at FROM strategy_files WHERE strategy_id IN ({selection})"  # noqa: S608
@@ -586,6 +610,7 @@ def _downgrade_roles(conn: Connection) -> None:
             new_key = old_key.replace("future_state", "strategy")
             columns = owner.split(", ")
             select = ", ".join(columns)
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(
                 f"INSERT INTO {table} (id, created_at, updated_at, role_key, {select}) "  # noqa: S608
                 f"SELECT gen_random_uuid(), now(), now(), :old, {select} FROM {table} WHERE module_key = :m AND role_key = :new"
@@ -620,6 +645,7 @@ def downgrade() -> None:
         ("governance_traceability_rules", "source_subtype"),
     ):
         type_column = "source_type" if table == "governance_traceability_rules" else "artefact_type"
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"UPDATE {table} SET {type_column} = :o, {subtype_column} = NULL WHERE {type_column} = :n AND {subtype_column} = :s"  # noqa: S608
         ), {"o": _OLD, "n": _NEW, "s": _SUBTYPE})

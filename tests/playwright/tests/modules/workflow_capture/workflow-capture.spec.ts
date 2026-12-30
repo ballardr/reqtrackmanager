@@ -1663,7 +1663,10 @@ test.describe("Workflow Capture", () => {
     const keptFrame = (await pools.first().boundingBox())!;
     expect(Math.abs((kept.x - keptFrame.x) / keptFrame.width - (shape.x - frame.x) / frame.width)).toBeLessThan(0.01);
     const reviewShape = nodes.filter({ hasText: "Review the" });
-    await press(reviewShape, 0, -150);
+    // The canvas scale follows the window, so the drop is aimed at the middle of the lane and not a fixed distance away.
+    const lane = (await page.locator(`.react-flow__node[data-id="${pilot.id}"]`).boundingBox())!;
+    const from = (await reviewShape.boundingBox())!;
+    await press(reviewShape, 0, lane.y + lane.height / 2 - (from.y + from.height / 2));
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Changes saved.")).toBeVisible();
     const stored = await (await request.get(`${API}${base}`, { headers })).json() as { content: { steps: { name: string; lane_name: string | null }[] } };

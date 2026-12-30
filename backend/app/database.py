@@ -4,8 +4,9 @@ Module: database
 Provides the SQLAlchemy engine, session factory, and declarative base used
 throughout the application. This module has no knowledge of any specific
 domain model; it only wires up connectivity, DB statement metrics, the
-request lookup cache (`lookup_cache`) and the session whose commits can be
-held while one request does the work of several (`hold_commits`).
+request lookup cache (`lookup_cache`), the session whose commits can be
+held while one request does the work of several (`hold_commits`), and the
+error a null character in a text value raises (`NullCharacterError`).
 
 External dependencies: SQLAlchemy, PostgreSQL (via psycopg2).
 """
@@ -14,7 +15,8 @@ from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import ExceptionContext
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app import lookup_cache, profiling
@@ -38,6 +40,31 @@ engine = create_engine(
 instrument_engine(engine)
 if settings.profile_mode:
     profiling.instrument_engine(engine)
+
+#: PostgreSQL's code for a JSON value holding a character its text type cannot store.
+_UNTRANSLATABLE_CHARACTER = "22P05"
+
+
+class NullCharacterError(ValueError):
+    """A text value holds the null character, which PostgreSQL text cannot store."""
+
+
+@event.listens_for(engine, "handle_error")
+def _name_null_character_errors(context: ExceptionContext) -> None:
+    """Raises `NullCharacterError` for a statement refused because of a null character: by the driver for a text value, by
+    PostgreSQL for one inside JSON. Handled here because any text a caller sends can hold one, whatever the route.
+
+    Args:
+        context: The failed statement.
+
+    Raises:
+        NullCharacterError: The cause was a null character. The message holds no value.
+    """
+    error = context.original_exception
+    by_driver = isinstance(error, ValueError) and "NUL (0x00)" in str(error)
+    if by_driver or getattr(error, "pgcode", None) == _UNTRANSLATABLE_CHARACTER:
+        raise NullCharacterError("Text cannot contain a null character.") from None
+
 
 _HOLD_COMMITS = "hold_commits"
 

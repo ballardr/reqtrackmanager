@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { installCleanupHook, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { installCleanupHook, loginAs, logout, PASSWORD, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
@@ -90,6 +90,41 @@ test.describe("Governance overview", () => {
       await page.goBack();
       await table.getByRole("row", { name: /^End reasons/ }).getByRole("link", { name: "End reasons" }).click();
       await expect(page).toHaveURL(/\/admin\/fieldsActions$/);
+    });
+  });
+
+  test("a member who does not manage the project gets neither the overview nor a holder's name", async ({ page }) => {
+    const { suffix, org, project, adminHeaders } = await setUpOrg(page, "GovNames", false, MODULE_NAME);
+    const email = `e2e-govnames-member-${suffix}@example.com`;
+    const api = `${API_BASE_URL}/api/v1`;
+
+    const created = await page.request.post(`${api}/orgs/${org.id}/users`, {
+      headers: adminHeaders, data: { email, display_name: "E2E GovNames Member", password: PASSWORD, role: "member" },
+    });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const added = await page.request.post(`${api}/projects/${project.id}/roles`, {
+      headers: adminHeaders, data: { user_id: (await created.json()).user_id, role: "member" },
+    });
+    expect(added.ok(), await added.text()).toBeTruthy();
+
+    await logout(page);
+    await loginAs(page, email);
+
+    await test.step("the address opens the settings a member may read, not the overview", async () => {
+      await page.goto(`/projects/${project.id}/admin/governance/governance-overview`);
+      await expect(page.getByText("The roles of this project's members are visible to project managers only.")).toBeVisible();
+      await expect(page.getByRole("table", { name: "Governance settings of this project" })).toHaveCount(0);
+    });
+
+    await test.step("the API states the right each setting needs and names nobody", async () => {
+      const token = await page.evaluate(() => localStorage.getItem("reqtrack_token"));
+      const read = await page.request.get(`${api}/projects/${project.id}/modules/traceability/governance-overview`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(read.ok(), await read.text()).toBeTruthy();
+      const { rows } = await read.json();
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(row.changers).toMatchObject({ names: [], more: 0, names_hidden: true });
     });
   });
 });

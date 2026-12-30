@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { withRouter } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
-import { buildProfileView, OVERVIEW_PROJECT_ID, PROFILE_URL } from "./overviewFixtures";
+import { buildProfileView, HIDDEN_CHANGERS, OVERVIEW_PROJECT_ID, PROFILE_URL } from "./overviewFixtures";
 import { mockGets } from "./policyFixtures";
 import { ProfilePolicyPanel, ProfilePolicyView } from "./ProfilePolicyPanel";
 
@@ -52,7 +52,7 @@ export const AProfileOwnedByAProjectOpensOnThatProject: Story = {
   beforeEach: () => mockGets({
     [PROFILE_URL("profile-1")]: buildProfileView({
       owner_project_id: "project-9", owner_project_name: "Programme Atlas", can_open: true,
-      changers: { right: "Manage project governance", names: ["Ana Ruiz"], more: 0, complete: true },
+      changers: { right: "Manage project governance", names: ["Ana Ruiz"], more: 0, complete: true, names_hidden: false },
     }),
   }),
   play: async () => {
@@ -61,6 +61,16 @@ export const AProfileOwnedByAProjectOpensOnThatProject: Story = {
     await expect(panel.getByRole("link", { name: "Open the profile page" })).toHaveAttribute(
       "href", "/projects/project-9/admin/governance/governance-own-profiles?own_profile=profile-1",
     );
+  },
+};
+
+/** A member who may not see member roles reads the right that is needed and whom to ask, and no name. */
+export const HidesTheNamesFromAMemberWhoMayNotSeeRoles: Story = {
+  beforeEach: () => mockGets({ [PROFILE_URL("profile-1")]: buildProfileView({ changers: HIDDEN_CHANGERS }) }),
+  play: async () => {
+    const panel = within(await within(document.body).findByRole("dialog", { name: "Regulated delivery" }));
+    await expect(await panel.findByText("Requires Manage project governance. Ask a project manager.")).toBeInTheDocument();
+    await expect(panel.queryByText(/^Right:/)).not.toBeInTheDocument();
   },
 };
 
@@ -84,7 +94,7 @@ export const LongText: Story = {
             name: STRESS_TEXT.name, description: STRESS_TEXT.name, owner_project_name: STRESS_TEXT.word,
             required_groups: [{ name: STRESS_TEXT.word, defined: true, roles: [STRESS_TEXT.name] }],
             settings: [{ key: "traceability:approval", name: STRESS_TEXT.name, count: 12, row_key: "governance-approval" }],
-            changers: { right: "Manage organisation governance", names: [STRESS_TEXT.name, STRESS_TEXT.word], more: 4, complete: false },
+            changers: { right: "Manage organisation governance", names: [STRESS_TEXT.name, STRESS_TEXT.word], more: 4, complete: false, names_hidden: false },
           } : {})}
         />
       )}

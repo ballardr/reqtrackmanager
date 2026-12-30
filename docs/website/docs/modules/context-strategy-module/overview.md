@@ -73,17 +73,17 @@ Context & Strategy defines thirteen of its own roles, module-contributed rather 
 
 | Artefact | Role | Scope | Grants |
 | --- | --- | --- | --- |
-| Strategy | **Strategy Owner** | Project | Creates and manages a project's Strategy records of every type, Future state included. |
+| Strategy | **Strategy Owner** | Project | Creates, manages and links a project's Strategy records of every type, Future state included. |
 | Strategy | **Strategy Approver** | Project | Approves, activates, supersedes, and withdraws a project's Strategy records. |
 | Strategy | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | Strategy | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
-| Pain Point | **Pain Point Manager** | Project | Classifies and decides Pain Points (reject/accept/complete), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair. |
+| Pain Point | **Pain Point Manager** | Project | Classifies, decides (reject/accept/complete) and links Pain Points, and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair. |
 | Pain Point | **Pain Point Type Admin** | Organisation | Manages the organisation's shared Pain Point type vocabulary. |
-| Guiding Principle | **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
+| Guiding Principle | **Guiding Principle Owner** | Project | Creates, manages and links a project's Guiding Principle records. |
 | Guiding Principle | **Guiding Principle Approver** | Project | Approves, activates, supersedes, and withdraws a project's Guiding Principle records. |
 | Guiding Principle | **Organisation Guiding Principle Owner** | Organisation | The organisation-scoped equivalent of Guiding Principle Owner. |
 | Guiding Principle | **Organisation Guiding Principle Approver** | Organisation | The organisation-scoped equivalent of Guiding Principle Approver. |
-| Open Question | **Open Question Owner** | Project | Assigns, prioritises, edits, and changes an Open Question's status, including withdrawing it. Does not itself resolve one. |
+| Open Question | **Open Question Owner** | Project | Assigns, prioritises, edits, links, and changes an Open Question's status, including withdrawing it. Does not itself resolve one. |
 | Open Question | **Open Question Resolver** | Project | May mark an Open Question Completed — a deliberately separate role from Open Question Owner. |
 
 Every role above composes with roles that already carry equivalent authority elsewhere — an org admin, or (for a project-scoped role) that project's own Project Manager can do everything the corresponding module role can. Every other project member can read this module's content once it's enabled, and — for Pain Point and Open Question specifically — create a new record without needing any of the roles above.

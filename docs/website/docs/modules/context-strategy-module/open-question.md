@@ -51,7 +51,7 @@ A genuine three-tier split, unlike Pain Point's single elevated role:
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Open Question Owner** | Project | Assigns, prioritises, edits, and changes an Open Question's status, including abandoning it. Does not itself resolve one. |
+| **Open Question Owner** | Project | Assigns, prioritises, edits, links, and changes an Open Question's status, including abandoning it. Does not itself resolve one. |
 | **Open Question Resolver** | Project | May mark an Open Question Completed — a deliberately separate role from Open Question Owner. |
 
 Any project member may create an Open Question, without either role — the same broad-creation model Pain Point uses.
@@ -63,7 +63,7 @@ Any project member may create an Open Question, without either role — the same
 | Related to *(untyped)* | Strategy | — |
 | Related to *(untyped)* | Requirement | — |
 
-Both of an Open Question's own outgoing relationships are untyped, matching this artefact's own plain "Related Strategy"/"Related Requirements" field naming rather than a causal verb. An Open Question is also the target of two relationships built from the other side: [Strategy](./strategy.md)'s **Requires resolution of** and [Pain Point](./pain-point.md)'s **Raises** (shown here as "Resolution is required by"/"Is raised by"). Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
+Both of an Open Question's own outgoing relationships are untyped, matching this artefact's own plain "Related Strategy"/"Related Requirements" field naming rather than a causal verb. An Open Question is also the target of two relationships built from the other side: [Strategy](./strategy.md)'s **Requires resolution of** and [Pain Point](./pain-point.md)'s **Raises** (shown here as "Resolution is required by"/"Is raised by"). Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager and an Open Question Owner hold and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
 A [Decision](../decision-management-module/overview.md) can **resolve** an Open Question, and can be created from its Links panel; see [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions). The question itself is marked Resolved separately.
 

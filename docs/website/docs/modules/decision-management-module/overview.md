@@ -53,7 +53,7 @@ Decision Management defines two of its own roles, module-contributed rather than
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Decision Owner** | Project | Creates and manages Decision records and how this project uses the organisation's Decision types (from that project's own Project Admin page) — the module's management-level role. |
+| **Decision Owner** | Project | Creates, manages and links Decision records, and manages how this project uses the organisation's Decision types (from that project's own Project Admin page) — the module's management-level role. |
 | **Decision Approver** | Project | May approve, reject, and supersede Decisions in this project. |
 
 Both compose with roles that already carry equivalent authority elsewhere: an org admin, or the project's own Project Manager can do everything either role can, on that project. Every other project member has read access once the module is enabled, plus the ability to create a Decision and propose/submit their own for review — no role grant is needed just to participate.

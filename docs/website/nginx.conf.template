@@ -1,6 +1,9 @@
 # Rendered at container start by nginx's envsubst entrypoint (DOCS_BASE_URL).
 # Docusaurus is built with `trailingSlash: false`, so /a/b is the file a/b.html.
 server {
+    # The version of the server is not stated in a header or an error page.
+    server_tokens off;
+
     listen 8080;
     listen [::]:8080;  # keep: IPv6 is always supported
     root /usr/share/nginx/html;

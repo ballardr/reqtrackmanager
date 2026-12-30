@@ -21,6 +21,7 @@ sidebar_position: 63
 - **Rules and matrices count what exists now.** Nothing is stored for a past date.
 - **Exceptions take no links.** An exception names its record and rule in its own fields.
 - **An approval policy editor can make themselves an approver.** A holder of a governance permission can name a role they hold or a group they belong to. Approval separation still applies, and each change is audited.
+- **A project role of this module alone does not open the project's settings pages.** A Governance Manager or Traceability Manager who does not also manage the project's settings (project manager, project administrator or organisation administrator) uses the right through the API or an AI assistant.
 - **A project cannot relax an organisation's profile.** Policy otherwise only adds; the one restriction is **Only these may approve** on an approval policy.
 - **The right to grant a required group's roles is not checked by default.** An organisation administrator [switches it on](./required-groups.md#the-right-to-grant-a-groups-roles).
 - **A project's own profile binds the projects nested in it.** A project's governance managers can create an Enforced [profile](./profiles.md#profiles-a-project-owns) that applies to every project nested in it, without those projects' managers agreeing. They are notified, the owner can exempt a project, and the organisation can disallow the kind or allow it for named projects only.

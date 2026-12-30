@@ -21,7 +21,7 @@ import type { OverviewSource } from "./types";
  */
 export function GovernanceSourceBadges({ sources, onOpenProfile }: { sources: OverviewSource[]; onOpenProfile?: (profileId: string) => void }) {
   return (
-    <BadgeList>
+    <div data-wrap-ok="the sources of a setting are pills that wrap one under the other"><BadgeList>
       {sources.map((source) => {
         const pill = <Badge tone={overviewSourceTone(source)}>{overviewSourceLabel(source)}</Badge>;
         const profileId = source.profile_id;
@@ -34,6 +34,6 @@ export function GovernanceSourceBadges({ sources, onOpenProfile }: { sources: Ov
           </Tooltip>
         );
       })}
-    </BadgeList>
+    </BadgeList></div>
   );
 }

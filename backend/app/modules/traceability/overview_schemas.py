@@ -44,12 +44,15 @@ class OverviewChangersOut(BaseModel):
         names: Display names of the first holders, in name order.
         more: How many further holders were found.
         complete: Whether every candidate was examined; `False` means the count is a lower bound.
+        names_hidden: Whether the holders are withheld because the caller may not see who holds which role in the project.
+            `names` is then empty and `more` is 0, whoever holds the right.
     """
 
     right: str
     names: list[str]
     more: int
     complete: bool
+    names_hidden: bool = False
 
 
 class OverviewRowOut(BaseModel):

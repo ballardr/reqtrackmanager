@@ -22,7 +22,7 @@ cryptography==50.0.2
 prometheus-client==0.26.0
 markdown-it-py==3.0.0
 reportlab==5.1.2
-svglib==2.4.0
+svglib==2.6.0
 # Read directly by `services.svg_styles` (a drawing's style sheet applied as attributes); both are also what svglib reads style
 # sheets with, so these pins are the versions it already resolved to.
 tinycss2==1.5.1

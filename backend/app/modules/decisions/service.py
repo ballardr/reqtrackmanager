@@ -56,6 +56,10 @@ DECISION_CODE_PREFIX = "DEC"
 # (the decision's type name) for callers holding only a per-type grant.
 DECISION_APPROVE_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
 
+# The unscoped `(decision, link)` atom on the `decision_owner` role (`module.py`): whoever manages Decisions may link them to
+# other records, approved ones included.
+DECISION_LINK_PERMISSION = encode_permission(DECISION_ARTEFACT_TYPE, PermissionLevel.LINK.value)
+
 # This module's own key prefix for `OrgCreationChoiceOption.key` /
 # `run_on_org_created_hooks`'s `selected_choice_keys` — namespaced so a
 # future module's own choice keys can never collide with these.
@@ -467,11 +471,15 @@ def _withdraw_superseded(db: Session, old_decision: Decision, new_decision: Deci
     project = db.get(Project, old_decision.project_id)
     if project is None:
         raise ValueError("The Decision's project does not exist.")
+    owner = withdrawal.RecordOwner(organization_id=project.organization_id, project_id=project.id)
     withdrawal.record_withdrawal(
-        db, actor, DECISION_ARTEFACT_TYPE, old_decision.id,
-        withdrawal.RecordOwner(organization_id=project.organization_id, project_id=project.id),
+        db, actor, DECISION_ARTEFACT_TYPE, old_decision.id, owner,
         previous_state=previous, target_state=DecisionStatus.WITHDRAWN.value, previous_version_id=None,
-        reason=resolve_reason(db, None, REASON_SUPERSEDED, STATE_KIND_WITHDRAWN), note=None,
+        reason=resolve_reason(
+            db, None, REASON_SUPERSEDED, STATE_KIND_WITHDRAWN,
+            organization_id=owner.organization_id, project_id=owner.project_id,
+        ),
+        note=None,
         successor=(DECISION_ARTEFACT_TYPE, new_decision.id),
     )
 

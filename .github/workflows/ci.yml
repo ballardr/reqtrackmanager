@@ -60,7 +60,7 @@ permissions:
 
 env:
   # Pinned once; used by image-scan (amd64 images) and docker-build's arm64 legs so both apply the same scanner.
-  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.75.0
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0
 
 jobs:
   # Security-specific scans (docs/development.md, "Security scanning"). Each fails the run on a high finding, and a
@@ -76,13 +76,13 @@ jobs:
       # High severity only; the pinned version keeps a new rule from failing an unrelated change.
       - name: Bandit (Python, high severity)
         run: |
-          python3 -m pip install --quiet bandit==1.8.6
+          python3 -m pip install --quiet bandit==1.9.4
           python3 -m bandit -r backend/app mcp-server/server.py converter/converter.py converter/diagram_worker.py scripts \
             --severity-level high -x '*/tests/*' -q
 
       - name: Semgrep (Python, TypeScript and React, error severity)
         run: |
-          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.108.0 semgrep scan \
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.190.0 semgrep scan \
             --config p/python --config p/flask --config p/jwt --config p/javascript --config p/typescript --config p/react \
             --severity ERROR --error --metrics=off \
             --exclude tests --exclude node_modules --exclude storybook-static --exclude dist --exclude coverage \
@@ -99,12 +99,12 @@ jobs:
 
       - name: Gitleaks over the whole history
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo \
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo \
             --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
 
       - name: Gitleaks over the working tree
         run: |
-          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo \
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo \
             --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
 
   # The Storybook suite (616 files, ~5k tests, each a real Chromium test) is split over three jobs; each writes a
@@ -317,7 +317,7 @@ jobs:
         run: python3 ../scripts/junit_timing_summary.py vitest-report.xml --title "Storybook" --budget-minutes 8 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish frontend test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -527,7 +527,7 @@ jobs:
       # "Run backend tests with coverage" step above, is the pass/fail gate. These three are reporting
       # conveniences, and a GitHub API or artifact-service failure in one must not fail the job.
       - name: Publish backend test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -776,7 +776,7 @@ jobs:
         run: python3 scripts/junit_timing_summary.py tests/playwright/playwright-report*.xml --title "E2E shard ${{ matrix.shard }}" --budget-minutes 25 >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish E2E test results
-        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525 # v3.3.1
+        uses: dorny/test-reporter@14de1c42f731ff496d1e7aab59552145f4d84f13 # v3.3.3
         if: always()
         continue-on-error: true
         with:
@@ -1571,7 +1571,7 @@ jobs:
         run: python3 mcp-server/scripts/build_skill_zip.py
       - run: npm run build
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: docs/website/build
 

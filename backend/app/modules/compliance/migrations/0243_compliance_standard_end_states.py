@@ -9,6 +9,9 @@ columns are dropped. A standard and a requirement mapping keep their flag under 
 `withdrawn_by`). A standard version's `published` becomes `active` and `retired` becomes `withdrawn`. An assessment's
 `not_assessed` and `requires_reassessment` both become `needs_assessment`. The downgrade maps each back (a merged assessment
 state returns as `not_assessed`).
+
+Table names, column names and conditions formatted into a statement are literals of this file (the reason for every
+`nosemgrep`); values that come from rows are bound.
 """
 
 from collections.abc import Sequence
@@ -38,10 +41,12 @@ def upgrade() -> None:
         )
         conn.execute(text("UPDATE compliance_evidence SET status = 'withdrawn' WHERE is_archived"))
         for column in ("is_archived", "archived_at", "archived_by"):
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(f"ALTER TABLE compliance_evidence DROP COLUMN IF EXISTS {column}"))  # noqa: S608
     for table, _ in _RENAMED_FLAGS:
         for old, new in (("is_archived", "is_withdrawn"), ("archived_at", "withdrawn_at"), ("archived_by", "withdrawn_by")):
             if esm.column_exists(table, old):
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 conn.execute(text(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}"))  # noqa: S608
     esm.rename_states("compliance_standard_versions", "status", {"published": "active", "retired": "withdrawn"})
     esm.rename_states(
@@ -61,6 +66,7 @@ def downgrade() -> None:
     for table, _ in _RENAMED_FLAGS:
         for old, new in (("is_withdrawn", "is_archived"), ("withdrawn_at", "archived_at"), ("withdrawn_by", "archived_by")):
             if esm.column_exists(table, old):
+                # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
                 conn.execute(text(f"ALTER TABLE {table} RENAME COLUMN {old} TO {new}"))  # noqa: S608
     esm.restore_flag(_EVIDENCE)
     conn.execute(text("UPDATE compliance_evidence SET is_archived = true WHERE status = 'withdrawn'"))

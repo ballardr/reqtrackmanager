@@ -11,6 +11,9 @@ becomes `active`; a record carrying the archive flag becomes `withdrawn` (Retire
 `completed`; `duplicate` becomes `rejected` and names the record it duplicates as its successor; the archive flag becomes
 an end state. Open Question: `resolved` becomes `completed`, `ready_for_decision` becomes `investigating`, `withdrawn` and
 `cancelled` become `abandoned`. The archive columns are dropped; the downgrade restores each old value.
+
+Table names, column names and conditions formatted into a statement are literals of this file (the reason for every
+`nosemgrep`); values that come from rows are bound.
 """
 
 from collections.abc import Sequence
@@ -52,6 +55,7 @@ def upgrade() -> None:
             renames={"proposed": "under_review", "approved": "active"},
         )
         esm.rename_lifecycle_config(artefact_type, {"proposed": "under_review", "approved": "active"})
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             "UPDATE record_outcomes o SET successor_type = :t, successor_id = "
             + _link_successor(artefact_type, "Supersedes", "target", "source")
@@ -63,6 +67,7 @@ def upgrade() -> None:
         project_expr="r.project_id", organization_expr="NULL", reason_kind="", previous_state="triaged",
         when_expr="r.updated_at", end_kind="rejected",
     )
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         "UPDATE record_outcomes o SET successor_type = 'pain_point', successor_id = "
         + _link_successor("pain_point", "Duplicate of", "source", "target")

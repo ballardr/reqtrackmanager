@@ -8397,13 +8397,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/acorn/v/8.18.0",
+   "link": "https://www.npmjs.com/package/acorn/v/8.19.2",
    "name": "acorn",
    "review": "none",
    "texts": [
     "76a876cf886f"
    ],
-   "version": "8.18.0"
+   "version": "8.19.2"
   },
   {
    "components": [
@@ -9369,22 +9369,6 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/camel-case/v/4.1.2",
-   "name": "camel-case",
-   "review": "none",
-   "texts": [
-    "4eeb3271453a"
-   ],
-   "version": "4.1.2"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/camelcase/v/6.3.0",
    "name": "camelcase",
    "review": "none",
@@ -9568,22 +9552,6 @@
     "63cb98b3f6ab"
    ],
    "version": "2.0.1"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/cheerio/v/1.0.0-rc.12",
-   "name": "cheerio",
-   "review": "none",
-   "texts": [
-    "61c1e21d3a8f"
-   ],
-   "version": "1.0.0-rc.12"
   },
   {
    "components": [
@@ -9946,13 +9914,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/commander/v/10.0.1",
+   "link": "https://www.npmjs.com/package/commander/v/11.1.0",
    "name": "commander",
    "review": "none",
    "texts": [
     "04512a63dce4"
    ],
-   "version": "10.0.1"
+   "version": "11.1.0"
   },
   {
    "components": [
@@ -9970,6 +9938,22 @@
     "04512a63dce4"
    ],
    "version": "15.0.0"
+  },
+  {
+   "components": [
+    "docs"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/commander/v/15.1.0",
+   "name": "commander",
+   "review": "none",
+   "texts": [
+    "04512a63dce4"
+   ],
+   "version": "15.1.0"
   },
   {
    "components": [
@@ -10019,22 +10003,6 @@
     "04512a63dce4"
    ],
    "version": "7.2.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/commander/v/8.3.0",
-   "name": "commander",
-   "review": "none",
-   "texts": [
-    "04512a63dce4"
-   ],
-   "version": "8.3.0"
   },
   {
    "components": [
@@ -10570,6 +10538,22 @@
    ],
    "direct": false,
    "ecosystem": "npm",
+   "licence": "BSD-2-Clause",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/css-select/v/6.0.0",
+   "name": "css-select",
+   "review": "none",
+   "texts": [
+    "cb992345949c"
+   ],
+   "version": "6.0.0"
+  },
+  {
+   "components": [
+    "docs"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/css-tree/v/2.2.1",
@@ -10598,6 +10582,7 @@
   },
   {
    "components": [
+    "docs",
     "frontend"
    ],
    "direct": false,
@@ -12394,13 +12379,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dom-serializer/v/1.4.1",
+   "link": "https://www.npmjs.com/package/dom-serializer/v/2.0.0",
    "name": "dom-serializer",
    "review": "none",
    "texts": [
     "94cfe87de9b1"
    ],
-   "version": "1.4.1"
+   "version": "2.0.0"
   },
   {
    "components": [
@@ -12410,13 +12395,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/dom-serializer/v/2.0.0",
+   "link": "https://www.npmjs.com/package/dom-serializer/v/3.2.0",
    "name": "dom-serializer",
    "review": "none",
    "texts": [
-    "94cfe87de9b1"
+    "fd495b1bdd02"
    ],
-   "version": "2.0.0"
+   "version": "3.2.0"
   },
   {
    "components": [
@@ -12433,6 +12418,22 @@
     "cb992345949c"
    ],
    "version": "2.3.0"
+  },
+  {
+   "components": [
+    "docs"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "BSD-2-Clause",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/domelementtype/v/3.0.0",
+   "name": "domelementtype",
+   "review": "none",
+   "texts": [
+    "cb992345949c"
+   ],
+   "version": "3.0.0"
   },
   {
    "components": [
@@ -12468,6 +12469,22 @@
   },
   {
    "components": [
+    "docs"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "BSD-2-Clause",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/domhandler/v/6.0.1",
+   "name": "domhandler",
+   "review": "none",
+   "texts": [
+    "cb992345949c"
+   ],
+   "version": "6.0.1"
+  },
+  {
+   "components": [
     "docs",
     "frontend"
    ],
@@ -12492,29 +12509,13 @@
    "ecosystem": "npm",
    "licence": "BSD-2-Clause",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/domutils/v/2.8.0",
-   "name": "domutils",
+   "link": "https://www.npmjs.com/package/domutils-current/v/4.1.2",
+   "name": "domutils-current",
    "review": "none",
    "texts": [
     "cb992345949c"
    ],
-   "version": "2.8.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "BSD-2-Clause",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/domutils/v/3.2.2",
-   "name": "domutils",
-   "review": "none",
-   "texts": [
-    "cb992345949c"
-   ],
-   "version": "3.2.2"
+   "version": "4.1.2"
   },
   {
    "components": [
@@ -12826,22 +12827,6 @@
    "ecosystem": "npm",
    "licence": "BSD-2-Clause",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/entities/v/6.0.1",
-   "name": "entities",
-   "review": "none",
-   "texts": [
-    "cb992345949c"
-   ],
-   "version": "6.0.1"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "BSD-2-Clause",
-   "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/entities/v/7.0.1",
    "name": "entities",
    "review": "none",
@@ -12865,6 +12850,23 @@
     "cb992345949c"
    ],
    "version": "8.1.0"
+  },
+  {
+   "components": [
+    "docs",
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "BSD-2-Clause",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/entities/v/9.0.0",
+   "name": "entities",
+   "review": "none",
+   "texts": [
+    "cb992345949c"
+   ],
+   "version": "9.0.0"
   },
   {
    "components": [
@@ -12955,14 +12957,14 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/es-toolkit/v/1.52.0",
+   "link": "https://www.npmjs.com/package/es-toolkit/v/1.54.0",
    "name": "es-toolkit",
    "review": "none",
    "texts": [
     "11ee5e3bce9b",
     "51f3674294d9"
    ],
-   "version": "1.52.0"
+   "version": "1.54.0"
   },
   {
    "components": [
@@ -14199,13 +14201,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/hast-util-raw/v/9.1.0",
+   "link": "https://www.npmjs.com/package/hast-util-raw/v/9.2.2",
    "name": "hast-util-raw",
    "review": "none",
    "texts": [
     "dd1081884a92"
    ],
-   "version": "9.1.0"
+   "version": "9.2.2"
   },
   {
    "components": [
@@ -14295,22 +14297,6 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/he/v/1.2.0",
-   "name": "he",
-   "review": "none",
-   "texts": [
-    "483acb265f18"
-   ],
-   "version": "1.2.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/history/v/4.10.1",
    "name": "history",
    "review": "none",
@@ -14389,29 +14375,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/html-minifier-terser/v/6.1.0",
-   "name": "html-minifier-terser",
+   "link": "https://www.npmjs.com/package/html-minifier/v/5.7.0",
+   "name": "html-minifier",
    "review": "none",
    "texts": [
-    "20cc01510a65"
+    "1fae04c7ac20"
    ],
-   "version": "6.1.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/html-minifier-terser/v/7.2.0",
-   "name": "html-minifier-terser",
-   "review": "none",
-   "texts": [
-    "20cc01510a65"
-   ],
-   "version": "7.2.0"
+   "version": "5.7.0"
   },
   {
    "components": [
@@ -14492,22 +14462,6 @@
     "e7ef69b1061a"
    ],
    "version": "6.1.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/htmlparser2/v/8.0.2",
-   "name": "htmlparser2",
-   "review": "none",
-   "texts": [
-    "e7ef69b1061a"
-   ],
-   "version": "8.0.2"
   },
   {
    "components": [
@@ -16950,6 +16904,7 @@
   },
   {
    "components": [
+    "docs",
     "frontend"
    ],
    "direct": false,
@@ -18660,22 +18615,6 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/param-case/v/3.0.4",
-   "name": "param-case",
-   "review": "none",
-   "texts": [
-    "4eeb3271453a"
-   ],
-   "version": "3.0.4"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
    "link": "https://www.npmjs.com/package/parent-module/v/1.0.1",
    "name": "parent-module",
    "review": "none",
@@ -18734,35 +18673,20 @@
   },
   {
    "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/parse5/v/7.3.0",
-   "name": "parse5",
-   "review": "none",
-   "texts": [
-    "8c535800331e"
-   ],
-   "version": "7.3.0"
-  },
-  {
-   "components": [
+    "docs",
     "frontend"
    ],
    "direct": false,
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/parse5/v/8.0.1",
+   "link": "https://www.npmjs.com/package/parse5/v/8.1.1",
    "name": "parse5",
    "review": "none",
    "texts": [
     "8c535800331e"
    ],
-   "version": "8.0.1"
+   "version": "8.1.1"
   },
   {
    "components": [
@@ -18772,13 +18696,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/parse5-htmlparser2-tree-adapter/v/7.1.0",
+   "link": "https://www.npmjs.com/package/parse5-htmlparser2-tree-adapter/v/8.0.2",
    "name": "parse5-htmlparser2-tree-adapter",
    "review": "none",
    "texts": [
     "8c535800331e"
    ],
-   "version": "7.1.0"
+   "version": "8.0.2"
   },
   {
    "components": [
@@ -18788,13 +18712,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/parse5-parser-stream/v/7.1.2",
+   "link": "https://www.npmjs.com/package/parse5-parser-stream/v/8.1.1",
    "name": "parse5-parser-stream",
    "review": "none",
    "texts": [
     "8c535800331e"
    ],
-   "version": "7.1.2"
+   "version": "8.1.1"
   },
   {
    "components": [
@@ -18811,22 +18735,6 @@
     "11d017c3b9f1"
    ],
    "version": "1.3.3"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/pascal-case/v/3.1.2",
-   "name": "pascal-case",
-   "review": "none",
-   "texts": [
-    "4eeb3271453a"
-   ],
-   "version": "3.1.2"
   },
   {
    "components": [
@@ -20039,13 +19947,13 @@
    "ecosystem": "npm",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/postcss-selector-parser/v/7.1.6",
+   "link": "https://www.npmjs.com/package/postcss-selector-parser/v/7.2.1",
    "name": "postcss-selector-parser",
    "review": "none",
    "texts": [
     "2998094b38f7"
    ],
-   "version": "7.1.6"
+   "version": "7.2.1"
   },
   {
    "components": [
@@ -21267,22 +21175,6 @@
     "e18cf5173e92"
    ],
    "version": "1.0.0"
-  },
-  {
-   "components": [
-    "docs"
-   ],
-   "direct": false,
-   "ecosystem": "npm",
-   "licence": "MIT",
-   "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/relateurl/v/0.2.7",
-   "name": "relateurl",
-   "review": "none",
-   "texts": [
-    "4c97d11c3d10"
-   ],
-   "version": "0.2.7"
   },
   {
    "components": [
@@ -22912,6 +22804,22 @@
     "d2b5640808ae"
    ],
    "version": "3.3.5"
+  },
+  {
+   "components": [
+    "docs"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/svgo/v/4.1.0",
+   "name": "svgo",
+   "review": "none",
+   "texts": [
+    "d2b5640808ae"
+   ],
+   "version": "4.1.0"
   },
   {
    "components": [
@@ -24584,13 +24492,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/annotated-types/0.8.0/",
+   "link": "https://pypi.org/project/annotated-types/0.9.0/",
    "name": "annotated-types",
    "review": "none",
    "texts": [
     "fe1049884b1a"
    ],
-   "version": "0.8.0"
+   "version": "0.9.0"
   },
   {
    "components": [
@@ -24601,13 +24509,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/anyio/4.16.0/",
+   "link": "https://pypi.org/project/anyio/4.17.0/",
    "name": "anyio",
    "review": "none",
    "texts": [
     "5361ac9dc58f"
    ],
-   "version": "4.16.0"
+   "version": "4.17.0"
   },
   {
    "components": [
@@ -24764,13 +24672,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/caio/1.0.0/",
+   "link": "https://pypi.org/project/caio/1.0.1/",
    "name": "caio",
    "review": "none",
    "texts": [
     "c79de288bfd6"
    ],
-   "version": "1.0.0"
+   "version": "1.0.1"
   },
   {
    "components": [
@@ -24847,14 +24755,14 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/coverage/7.18.0/",
+   "link": "https://pypi.org/project/coverage/7.18.1/",
    "name": "coverage",
    "review": "none",
    "texts": [
     "0d542e0c8804",
     "80e177ab397d"
    ],
-   "version": "7.18.0"
+   "version": "7.18.1"
   },
   {
    "components": [
@@ -24916,13 +24824,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.7.6/",
+   "link": "https://pypi.org/project/cyclopts/5.10.0/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.7.6"
+   "version": "5.10.0"
   },
   {
    "components": [
@@ -25110,13 +25018,13 @@
    "ecosystem": "python",
    "licence": "ISC",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/griffelib/2.4.1/",
+   "link": "https://pypi.org/project/griffelib/2.5.0/",
    "name": "griffelib",
    "review": "none",
    "texts": [
     "d746d07b994c"
    ],
-   "version": "2.4.1"
+   "version": "2.5.0"
   },
   {
    "components": [
@@ -25176,13 +25084,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpcore2/2.18.1/",
+   "link": "https://pypi.org/project/httpcore2/2.18.4/",
    "name": "httpcore2",
    "review": "none",
    "texts": [
     "c4df125c807b"
    ],
-   "version": "2.18.1"
+   "version": "2.18.4"
   },
   {
    "components": [
@@ -25256,15 +25164,15 @@
    ],
    "direct": false,
    "ecosystem": "python",
-   "licence": "BSD-3-Clause",
+   "licence": "BSD-3-Clause AND MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/httpx2/2.18.1/",
+   "link": "https://pypi.org/project/httpx2/2.18.4/",
    "name": "httpx2",
    "review": "none",
    "texts": [
     "7e7d6dbaf7fe"
    ],
-   "version": "2.18.1"
+   "version": "2.18.4"
   },
   {
    "components": [
@@ -25581,13 +25489,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/mcp/2.3.0/",
+   "link": "https://pypi.org/project/mcp/2.4.1/",
    "name": "mcp",
    "review": "none",
    "texts": [
     "5e13dbbc1d12"
    ],
-   "version": "2.3.0"
+   "version": "2.4.1"
   },
   {
    "components": [
@@ -25597,13 +25505,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/mcp-types/2.3.0/",
+   "link": "https://pypi.org/project/mcp-types/2.4.1/",
    "name": "mcp-types",
    "review": "none",
    "texts": [
     "5e13dbbc1d12"
    ],
-   "version": "2.3.0"
+   "version": "2.4.1"
   },
   {
    "components": [
@@ -25728,13 +25636,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/opentelemetry-api/1.46.1/",
+   "link": "https://pypi.org/project/opentelemetry-api/1.46.2/",
    "name": "opentelemetry-api",
    "review": "none",
    "texts": [
     "c71d239df917"
    ],
-   "version": "1.46.1"
+   "version": "1.46.2"
   },
   {
    "components": [
@@ -25811,13 +25719,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/platformdirs/4.15.1/",
+   "link": "https://pypi.org/project/platformdirs/4.16.0/",
    "name": "platformdirs",
    "review": "none",
    "texts": [
     "29e0fd62e929"
    ],
-   "version": "4.15.1"
+   "version": "4.16.0"
   },
   {
    "components": [
@@ -25977,14 +25885,14 @@
    "ecosystem": "python",
    "licence": "BSD-2-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/pygments/2.21.0/",
+   "link": "https://pypi.org/project/pygments/2.21.1/",
    "name": "pygments",
    "review": "none",
    "texts": [
     "71a83872ad82",
     "a9d66f1d526d"
    ],
-   "version": "2.21.0"
+   "version": "2.21.1"
   },
   {
    "components": [
@@ -26183,8 +26091,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -26200,8 +26107,23 @@
   },
   {
    "components": [
-    "backend",
     "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "BSD-3-Clause",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/python-dotenv/1.2.5/",
+   "name": "python-dotenv",
+   "review": "none",
+   "texts": [
+    "80619b7049f0"
+   ],
+   "version": "1.2.5"
+  },
+  {
+   "components": [
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -26214,6 +26136,22 @@
     "cfc7749b96f6"
    ],
    "version": "0.0.34"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "Apache-2.0",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/python-multipart/0.0.37/",
+   "name": "python-multipart",
+   "review": "none",
+   "texts": [
+    "cfc7749b96f6"
+   ],
+   "version": "0.0.37"
   },
   {
    "components": [
@@ -26384,13 +26322,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/rpds-py/2026.9.1/",
+   "link": "https://pypi.org/project/rpds-py/2026.12.2/",
    "name": "rpds-py",
    "review": "none",
    "texts": [
     "314e4e91be3b"
    ],
-   "version": "2026.9.1"
+   "version": "2026.12.2"
   },
   {
    "components": [
@@ -26432,14 +26370,14 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/s3transfer/0.19.4/",
+   "link": "https://pypi.org/project/s3transfer/0.19.5/",
    "name": "s3transfer",
    "review": "none",
    "texts": [
     "cfc7749b96f6",
     "d8354e0fa7fb"
    ],
-   "version": "0.19.4"
+   "version": "0.19.5"
   },
   {
    "components": [
@@ -26500,14 +26438,14 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/sse-starlette/4.0.1/",
+   "link": "https://pypi.org/project/sse-starlette/5.0.0/",
    "name": "sse-starlette",
    "review": "none",
    "texts": [
     "80af6bfccbeb",
     "c2ff63d2ecf1"
    ],
-   "version": "4.0.1"
+   "version": "5.0.0"
   },
   {
    "components": [
@@ -26517,13 +26455,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/starlette/1.10.0/",
+   "link": "https://pypi.org/project/starlette/1.11.2/",
    "name": "starlette",
    "review": "none",
    "texts": [
     "dcb95677a022"
    ],
-   "version": "1.10.0"
+   "version": "1.11.2"
   },
   {
    "components": [
@@ -26549,13 +26487,13 @@
    "ecosystem": "python",
    "licence": "LGPL-3.0-or-later",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/svglib/2.4.0/",
+   "link": "https://pypi.org/project/svglib/2.6.0/",
    "name": "svglib",
    "review": "notice",
    "texts": [
     "9ccf26cfe845"
    ],
-   "version": "2.4.0"
+   "version": "2.6.0"
   },
   {
    "components": [
@@ -26726,13 +26664,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/types-webencodings/0.6.0.20261104/",
+   "link": "https://pypi.org/project/types-webencodings/0.6.0.20261223/",
    "name": "types-webencodings",
    "review": "none",
    "texts": [
     "295f8538c94a"
    ],
-   "version": "0.6.0.20261104"
+   "version": "0.6.0.20261223"
   },
   {
    "components": [
@@ -26792,13 +26730,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uncalled-for/0.7.0/",
+   "link": "https://pypi.org/project/uncalled-for/0.8.0/",
    "name": "uncalled-for",
    "review": "none",
    "texts": [
     "62e55653f657"
    ],
-   "version": "0.7.0"
+   "version": "0.8.0"
   },
   {
    "components": [

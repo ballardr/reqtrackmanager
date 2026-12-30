@@ -6,7 +6,7 @@ import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { GovernanceOverviewPanel } from "./GovernanceOverviewPanel";
-import { buildOverview, buildProfileView, OVERVIEW_PROJECT_ID, OVERVIEW_URL, PROFILE_URL } from "./overviewFixtures";
+import { buildOverview, buildProfileView, HIDDEN_CHANGERS, OVERVIEW_PROJECT_ID, OVERVIEW_URL, PROFILE_URL } from "./overviewFixtures";
 import { mockGets } from "./policyFixtures";
 
 const meta: Meta<typeof GovernanceOverviewPanel> = {
@@ -34,6 +34,29 @@ export const ListsEverySettingWithSourceLockAndChangers: Story = {
     await expect(within(rules).getByText("Parent project: Programme Atlas")).toBeInTheDocument();
     await expect(within(rules).getByText("Not locked")).toBeInTheDocument();
     await expect(table.getAllByRole("row")).toHaveLength(13);
+  },
+};
+
+/** A member who may not see member roles reads the right each setting needs and whom to ask, or that they hold it, and no name. */
+export const HidesTheNamesFromAMemberWhoMayNotSeeRoles: Story = {
+  beforeEach: () => {
+    const overview = buildOverview();
+    mockGets({
+      [OVERVIEW_URL]: {
+        ...overview,
+        rows: overview.rows.map((row) => ({ ...row, can_change: row.key === "traceability-rules", changers: { ...HIDDEN_CHANGERS, right: row.changers.right } })),
+        organisation_changers: { ...HIDDEN_CHANGERS, right: "Manage organisation governance" },
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const approval = (await canvas.findByRole("link", { name: "Approval policy" })).closest("tr")!;
+    await expect(within(approval).getByText("Requires Manage project governance. Ask a project manager.")).toBeInTheDocument();
+    await expect(within(approval).getByText("Enforced part: Requires Manage organisation governance. Ask a project manager.")).toBeInTheDocument();
+    const rules = canvas.getByRole("link", { name: "Traceability rules" }).closest("tr")!;
+    await expect(within(rules).getByText(/^You hold /)).toBeInTheDocument();
+    await expect(canvas.queryByText(/Ana Ruiz|Cara Doyle/)).not.toBeInTheDocument();
   },
 };
 

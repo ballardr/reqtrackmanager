@@ -1,0 +1,14 @@
+{
+  "name": "domutils-adapter",
+  "version": "4.1.2",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "domutils with the node tests that cheerio-select and css-select read from it",
+  "type": "module",
+  "main": "index.js",
+  "exports": "./index.js",
+  "dependencies": {
+    "domhandler": "^6.0.1",
+    "domutils-current": "npm:domutils@^4.1.2"
+  }
+}

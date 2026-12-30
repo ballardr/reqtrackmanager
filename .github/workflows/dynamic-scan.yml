@@ -1,8 +1,10 @@
 # Scheduled dynamic scan of the Compose test stack (docs/development.md, "Security scanning").
 #
-# Brings the local test stack up on the runner and runs the OWASP ZAP baseline against the front end and the API's
-# OpenAPI description: passive checks only (no attack payloads), against a stack that holds no real data and is
-# discarded afterwards. The run fails on any alert of High risk. It never targets a shared or public environment.
+# Brings the local test stack up on the runner and runs OWASP ZAP against it: passive checks of the front end and of every
+# operation in the API's OpenAPI description, and attack payloads against the operations that take a request without a
+# bearer token. The scan does not sign in, so on any other operation an attack would end at the sign-in check
+# (`backend/tests/test_route_access_walk.py` proves that it does). The stack holds no real data and is discarded
+# afterwards. The run fails on any alert of High risk. It never targets a shared or public environment.
 name: Dynamic scan
 
 on:
@@ -24,22 +26,31 @@ jobs:
 
       - name: Start the stack
         working-directory: tests/container
+        env:
+          # ZAP compares the answers to repeated sign-in attempts; a growing delay would differ between them and read as an
+          # injection.
+          LOGIN_DELAY_FREE_ATTEMPTS_ACCOUNT: "100000"
         run: docker compose up -d --build --wait frontend backend
 
-      - name: Scan the front end and the API description
+      - name: Scan the front end and the API
+        # A step that exceeds its limit fails the run; a job that exceeds its own is only cancelled.
+        timeout-minutes: 25
         run: |
           mkdir -p zap-out && chmod 777 zap-out
-          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.16.1 \
+          python3 scripts/unauthenticated_openapi.py http://localhost:8000 zap-out/open.json
+          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
+            zap-api-scan.py -t open.json -f openapi -J attack.json -I
+          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
             zap-baseline.py -t http://localhost:3000 -J frontend.json -I
-          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.16.1 \
-            zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi -J api.json -I
+          docker run --rm --network host -v "$PWD/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:2.17.1 \
+            zap-api-scan.py -t http://localhost:8000/openapi.json -f openapi -S -J api.json -I
 
       - name: Fail on a high-risk alert
         run: |
           python3 - <<'PY'
           import json, pathlib, sys
           high = []
-          for name in ("frontend.json", "api.json"):
+          for name in ("attack.json", "frontend.json", "api.json"):
               path = pathlib.Path("zap-out") / name
               if not path.exists():
                   sys.exit(f"{name} was not produced; the scan did not complete.")

@@ -52,7 +52,10 @@ def sync_overlay(
         write = withdrawal.record_abandonment if status == RecordStatus.ABANDONED else withdrawal.record_withdrawal
         write(
             db, actor, artefact_type, record_id, owner, previous_state=previous, target_state=status.value,
-            previous_version_id=None, reason=resolve_reason(db, None, kind, end_kind), note=None,
+            previous_version_id=None, note=None,
+            reason=resolve_reason(
+                db, None, kind, end_kind, organization_id=owner.organization_id, project_id=owner.project_id,
+            ),
         )
     elif previous in ended and status.value not in ended:
         withdrawal.delete_outcomes(db, artefact_type, [record_id])

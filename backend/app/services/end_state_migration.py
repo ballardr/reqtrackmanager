@@ -16,6 +16,9 @@ Responsibilities:
 
 Design decisions:
 - Plain SQL against table names, never ORM models: a migration must not depend on models later changes remove.
+- Identifiers and conditions cannot be bind parameters, so they are formatted into the statement; each is a literal of the
+  calling migration, never a stored or supplied value (the reason for every `nosemgrep` here). Values that come from rows
+  are always bound.
 - The overlay is written first, from the old values, then the states are renamed; the order matters and is the caller's.
 - A migrated end starts its reinstate window at the record's last change (`updated_at`), so a record retired long ago is
   not offered Reinstate.
@@ -97,6 +100,7 @@ def insert_outcomes(
     """
     conn = op.get_bind()
     successor_type, successor_id = successor_sql if successor_sql else ("NULL", "NULL")
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         f"""
         INSERT INTO record_outcomes (
@@ -137,6 +141,7 @@ def rename_states(table: str, column: str, mapping: Mapping[str, str], where: st
     conn = op.get_bind()
     for old, new in mapping.items():
         conn.execute(
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             text(f"UPDATE {table} SET {column} = :new WHERE {column} = :old AND ({where})"),  # noqa: S608
             {"old": old, "new": new},
         )
@@ -263,14 +268,20 @@ def _convert(
         )
     conn = op.get_bind()
     for old in withdrawn_from:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(shape.update("withdrawn", f"{shape.status} = '{old}' AND {ever_sql}")))
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(shape.update("abandoned", f"{shape.status} = '{old}' AND NOT ({ever_sql})")))
     for old in abandoned_from:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(shape.update("abandoned", f"{shape.status} = '{old}'")))
     if flagged:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(shape.update("withdrawn", in_force)))
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(shape.update("abandoned", working)))
         for column in _FLAG_COLUMNS:
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             conn.execute(text(f"ALTER TABLE {shape.record_table} DROP COLUMN IF EXISTS {column}"))  # noqa: S608
     if shape.version_table is None:
         rename_states(shape.record_table, shape.column, renames or {})
@@ -324,6 +335,7 @@ def migrate_versioned(
         "ORDER BY h.version_number DESC LIMIT 1)"
     )
     # Reinstate restores the last in-force state a record had, not the newest of the list.
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     op.get_bind().execute(text(
         f"UPDATE record_outcomes o SET previous_state = {last_approved} "  # noqa: S608
         f"WHERE o.artefact_type = :t AND o.end_kind = 'withdrawn' AND {last_approved} IS NOT NULL"
@@ -389,12 +401,15 @@ def restore_outcomes(
     """
     conn = op.get_bind()
     for kind, old in by_kind.items():
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"UPDATE {table} t SET {column} = :old FROM record_outcomes o "  # noqa: S608
             f"WHERE t.{id_column} = o.artefact_id AND o.artefact_type = :type AND o.reason_kind = :kind AND t.{column} = 'withdrawn'"
         ), {"old": old, "type": artefact_type, "kind": kind})
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(f"UPDATE {table} SET {column} = :old WHERE {column} = 'withdrawn'"), {"old": withdrawn_default})  # noqa: S608
     if abandoned_to is not None:
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(f"UPDATE {table} SET {column} = :old WHERE {column} = 'abandoned'"), {"old": abandoned_to})  # noqa: S608
 
 
@@ -422,10 +437,12 @@ def unmigrate_versioned(
     """
     conn = op.get_bind()
     restore_flag(record_table)
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         f"UPDATE {record_table} r SET is_archived = true FROM record_outcomes o "  # noqa: S608
         "WHERE o.artefact_type = :t AND o.artefact_id = r.id AND o.reason_kind IN ('retired', 'other')"
     ), {"t": artefact_type})
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         f"UPDATE {version_table} v SET status = o.previous_state FROM record_outcomes o "  # noqa: S608
         f"WHERE v.{fk} = o.artefact_id AND o.artefact_type = :t AND o.reason_kind IN ('retired', 'other') "
@@ -458,10 +475,12 @@ def unmigrate_flat(
     conn = op.get_bind()
     if flagged:
         restore_flag(table)
+        # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
         conn.execute(text(
             f"UPDATE {table} r SET is_archived = true FROM record_outcomes o "  # noqa: S608
             "WHERE o.artefact_type = :t AND o.artefact_id = r.id AND o.reason_kind IN ('retired', 'other')"
         ), {"t": artefact_type})
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     conn.execute(text(
         f"UPDATE {table} r SET {column} = o.previous_state FROM record_outcomes o "  # noqa: S608
         f"WHERE r.id = o.artefact_id AND o.artefact_type = :t AND o.reason_kind IN ('retired', 'other') "

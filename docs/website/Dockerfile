@@ -9,6 +9,8 @@ FROM node:26-alpine AS build
 
 WORKDIR /app
 COPY package.json package-lock.json* ./
+# A dependency of the lock file is a local package in this folder, so the install needs it.
+COPY shims ./shims
 RUN npm ci
 COPY . .
 RUN npm run build
