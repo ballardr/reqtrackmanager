@@ -9,7 +9,7 @@ The Traceability & Governance module has two halves that share one set of settin
 - **Governance** sets policy for lifecycles, approvals, reviews and baselines, once for the organisation as **profiles**, and shows how a project stands against it in **Governance health**.
 - **Traceability** states which links records are expected to have, shows where they are missing, handles approved exceptions, and produces matrices and coverage.
 
-Each half works without the other. The one dependency is that a missing link refuses a baseline or an approval only through the [baseline policy](./baseline-policies.md).
+Each half works without the other. They meet in the [baseline policy](./baseline-policies.md), through which a missing link refuses a baseline or an approval.
 
 For example, an organisation requires that every project passes a requirement through *Under review*, that Stakeholders may also decide change requests, that requirements are reviewed at least every 90 days, and that a stage baseline is refused when a requirement has no description. It writes this once as an Enforced profile; every project follows it, and one named project is exempt.
 
@@ -51,7 +51,7 @@ A module that is not enabled for a project contributes no types to it. A module 
 ## What Traceability is, and is not
 
 - **It reads the links; it does not own them.** Linking records is a [core feature](../../core-features/links-and-traceability.md). Switching Traceability off removes no link and stops no link being made.
-- **It computes status and blocks nothing.** Only the baseline policy refuses a baseline or an approval.
+- **It reports first, and refuses only where a rule says so.** A Blocking rule can refuse a link past its maximum and a forward change of status; the baseline policy decides whether it also refuses a baseline or an approval. See [Status and enforcement](./status-and-enforcement.md).
 - **It stores no copy of the links.** Statuses, matrices and coverage are generated when they are asked for.
 
 ```mermaid
@@ -61,6 +61,7 @@ flowchart LR
     EXC["Approved exceptions"] --> STATUS
     LINKS --> MATRIX["Matrices, orphans,<br/>link columns"]
     STATUS --> BASE["Baseline policy<br/>(Governance)"]
+    RULES -->|"Blocking rule"| REF["Refused link or<br/>change of status"]
 ```
 
 ## Parts of the module
@@ -95,7 +96,7 @@ flowchart LR
     MOD --> OADM["Organisation Administration<br/>Governance"]
     NAV --> TP["Traceability<br/>Coverage, Matrices, Rules, Exceptions"]
     NAV --> GH["Project status<br/>Stages, Governance health"]
-    PADM --> PSET["Governance overview, Profiles, Approval policy, Review policy,<br/>Baseline policy, Traceability rules, Health"]
+    PADM --> PSET["Governance overview, Profiles, Own profiles, Approval policy,<br/>Review policy, Link review policy, Baseline policy,<br/>Configuration requirements, Traceability rules, Health"]
     OADM --> OSET["Profiles, Project policies, Required groups,<br/>Cross-project traceability, Health"]
 ```
 

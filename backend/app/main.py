@@ -220,7 +220,7 @@ markdown_fields.install()
 
 app = FastAPI(
     title="ReqTrackManager API",
-    description="Formal engineering requirements management system API (Ossa v1).",
+    description="Formal engineering requirements management system API.",
     # The build-time version `app.version` exposes at `GET /api/v1/system/version`, so `/openapi.json`
     # and `/docs` track real releases.
     version=APP_VERSION,

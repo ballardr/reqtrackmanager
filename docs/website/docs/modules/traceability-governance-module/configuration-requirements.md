@@ -4,17 +4,18 @@ sidebar_position: 53.7
 
 # Configuration requirements
 
-A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, a **configuration check** that passes, such as a compliance standard being assigned, or a project **setting** that holds a value. Each requirement has a level, and a requirement at the **Blocking** level refuses a stage or manual baseline while it is not met. A governance profile can also write a module or setting to its projects and keep it there ([Applying and locking](#applying-and-locking)).
+A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, a **type name** that is offered, a **configuration check** that passes, such as a compliance standard being assigned, or a project **setting** that holds a value. Each requirement has a level, and a requirement at the **Blocking** level refuses a stage or manual baseline while it is not met. A governance profile can also write a module or setting to its projects and keep it there ([Applying and locking](#applying-and-locking)).
 
 ## Adding a requirement
 
-**Add requirement** offers **Require a module**, **Require a setting value** (profiles only) and **Require a check to pass**. Each dialog asks only the questions of its kind, and states in a sentence what the requirement will do.
+**Add requirement** offers **Require a module**, **Require a type name**, **Require a setting value** (profiles only) and **Require a check to pass**. Each dialog asks only the questions of its kind, and states in a sentence what the requirement will do.
 
 ## Rows
 
 | Kind | What it asks | Example |
 | --- | --- | --- |
 | **Module** | A module, or one part of it, is on in the project. | Compliance |
+| **Type name** | A record type offers a sub-type of that name. | A decision type named Architecture |
 | **Check** | A check provided by a module passes for the project. | A compliance standard is assigned; every workflow has a diagram |
 | **Setting** | A project setting holds a value. Only a governance profile requires a setting. | Workflow flow check: Steps required; Terminology: Stage is "Horizon" |
 
@@ -28,15 +29,15 @@ Where several sources name the same requirement, the strictest level applies and
 
 ## Applying and locking
 
-Each module row and setting row says what happens when a project does not meet it (the **Action** column). A check is always **Report only**.
+Each module, type name and setting row says what happens when a project does not meet it (the **Action** column). A check is always **Report only**.
 
-| Module | Setting | What it does |
-| --- | --- | --- |
-| **Report only** | **Report only** | A project that does not hold the value is reported, nothing is changed. |
-| **Turn on once** | **Set once** | The value is written to each project the profile reaches. The project may change it later; the status then shows the difference. |
-| **Turn on and lock** | **Set and lock** | The value is written and kept. The project cannot change it to anything weaker: the setting's own screen shows the field as unavailable and names the profile, and a change made through the API is refused. A project may set a stricter value. |
+| Module | Type name | Setting | What it does |
+| --- | --- | --- | --- |
+| **Report only** | **Report only** | **Report only** | A project that does not hold the value is reported, nothing is changed. |
+| **Turn on once** | **Add once** | **Set once** | The value is written to each project the profile reaches. The project may change it later; the status then shows the difference. |
+| **Turn on and lock** | **Add and lock** | **Set and lock** | The value is written and kept. The project cannot change it to anything weaker: the setting's own screen shows the field as unavailable and names the profile, and a change made through the API is refused. A project may set a stricter value. |
 
-The value is written when the profile is saved, when a project is created, moved, attached or imported, on the scheduled reconcile and on **Apply now** (a row of the actions menu on the profile's **Configuration** tab and on a project's status table). **Apply now** writes the value again, replacing a value the project has changed since.
+The value is written when the profile is saved, when a project is created, moved, attached or imported, on the scheduled reconcile and on **Apply now** (a row of the actions menu on the profile's **Required setup** tab and on a project's status table). **Apply now** writes the value again, replacing a value the project has changed since.
 
 Where several profiles require the same setting, none relaxes another: for an ordered choice the stricter value applies, a list of values takes the union, and for any other choice (and each entry of a mapping such as Terminology) the first source applies, an Enforced profile first and then by profile name.
 
@@ -88,7 +89,7 @@ flowchart TD
 
 - A **profile** holds requirements on its **Required setup** tab and applies them to the projects it reaches.
 - A **project** with requirements of its own uses them with those of its profiles; a project with none follows the nearest parent project. **Use inherited value** returns a project to its parent's requirements.
-- An organisation decides in **Control of what projects define** whether projects may keep requirements of their own.
+- An organisation decides under [Project policies](./project-policies.md) whether projects may keep requirements of their own.
 - Only modules the organisation has on are offered.
 
 A policy file and a setup file carry the requirements with the rest of the governance policy. They also travel in the project and organisation export, and a project made from a template keeps them.

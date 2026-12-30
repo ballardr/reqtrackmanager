@@ -64,7 +64,7 @@ def create_required_action(
     payload: ComplianceRequiredActionCreate,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Creates a required action under a requirement (§6). 409 if the
+    """Creates a required action under a requirement. 409 if the
     owning version is no longer a draft. `action_type_id` must be an
     organisation-scoped `ComplianceActionTypeDefinition` belonging to this
     same organisation."""

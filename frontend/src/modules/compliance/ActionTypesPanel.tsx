@@ -25,7 +25,7 @@ export function ActionTypesPanel({
   return (
     <div className="stack">
       <p className="text-muted">
-        The required-action types available when defining a required action on a compliance requirement (§6).
+        The required-action types available when defining a required action on a compliance requirement.
       </p>
       <DefinitionList<ComplianceActionType>
         items={items}

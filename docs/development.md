@@ -137,6 +137,8 @@ A pre-commit hook also backstops this automatically: `npm install` in `frontend/
 
 **Consistency report.** `docs/consistency-report.md` compares every module and record type on fixed dimensions; `python scripts/generate_consistency_report.py` (from `backend/`, project virtualenv) rewrites its generated matrices and `--check` fails when they are stale. Re-run it when a module's lifecycle, roles, navigation, vocabularies or registrations change.
 
+**Table inventory.** `python scripts/generate_table_inventory.py` (from `backend/`, project virtualenv) rewrites the list of every table, grouped by the model file or module that defines it, in `docs/solution-architecture.md`; `--check` and `backend/tests/test_table_inventory.py` fail when a table is missing from it. Run it when a model adds, renames or removes a table.
+
 **Comment style.** `scripts/check_comment_style.py` (pre-commit as `--staged`, which reads only the staged files and never the rest of the repository; CI `docs` job, `backend/tests/test_comment_style.py`) fails a source comment or docstring that refers to a conversation or review, carries a date, narrates history (`previously`, `no longer accepts`) or cites a plan phase, so comments state what the code does now; history belongs in `docs/decisions.md` and git. A comment that must keep such a word in its domain meaning carries `comment-style-ok: <reason>`. `--candidates` also lists comment blocks over three lines and module docstrings over ten lines, which are judged in review and never fail the check.
 
 **Query order.** `scripts/check_query_order.py` (pre-commit as `--staged`, CI `docs` job, `backend/tests/test_query_order.py`) scans `backend/` and fails a query that can return several rows and has no `ORDER BY`, because Postgres gives no defined order without one and a list, an export or an asserted sequence then passes on one run and fails on another. It follows a `select(...)` through a local variable and flags a result read as a sequence (`.all()`, iteration, `list(...)`, an index, `.first()` of an unordered query); aggregates, single-row reads, subqueries and results read through `set`, `sorted`, `len`, a dict or a set comprehension pass. A deliberate exception carries `query-order-ok: <reason>` on a line of the statement or the line above it. `--summary` counts the findings per directory. A statement built in one function and run in another, or by a helper that takes the statement as a parameter, is not seen.
@@ -153,19 +155,21 @@ npm start   # http://localhost:3000 (a separate dev server — stop the app's ow
 
 `npm run build` produces the static site in `docs/website/build/` and fails on any broken internal link or anchor (`onBrokenLinks`/`onBrokenAnchors: 'throw'` in `docusaurus.config.ts`) — this is what CI's `docs` job runs. `npm run serve` serves that production build locally (what the `docs` service in the dev/test Compose stack below also does, so a container-based preview exercises the same static output GitHub Pages will).
 
+The build does not check diagrams, because Docusaurus draws them in the browser. `node scripts/check_mermaid.mjs` (repository root, after `npm ci` in `docs/website`; CI `docs` job) parses every Mermaid block of every Markdown file and names the file and line of one that is not valid.
+
 For a preview that doesn't need a local Node install, or to see it alongside the rest of the running stack, the dev/test Compose stack above also runs it as the `docs` service (`docker compose up --build -d docs` from `tests/container/`) — see [Quick start](#quick-start--local-development--evaluation) above for the URL. It has no `depends_on`: the docs site is fully static and independent of `db`/`backend`/everything else in that stack.
 
 Changing `docs/website/package.json` follows the same lockfile-sync discipline as the frontend: run `docs/website/scripts/sync-lockfile.sh` (it refuses to run under the wrong Node major version, per `docs/website/.nvmrc`) rather than a bare `npm install`.
 
 ### Documentation screenshots
 
-The images in `docs/website/static/img/screenshots/` are taken by a script, never by hand, so every image shows the same demonstration data and is refreshed in one run when the interface changes.
+The images in `docs/website/static/img/screenshots/` are taken by a script, never manually, so every image shows the same demonstration data and is refreshed in one run when the interface changes.
 
 ```mermaid
 flowchart LR
     S["scripts/docs-screenshots.sh"] --> C["Throwaway Compose project docs-shots<br/>(ports 13000 and 18000, own volumes)"]
     C --> D["seed_demo_data.py --for-testing<br/>(about two minutes)"]
-    D --> P["Playwright: manifest.ts<br/>one entry per image"]
+    D --> P["Playwright: manifest files,<br/>one entry per image"]
     P --> I["docs/website/static/img/screenshots/"]
     P --> X["Stack removed (unless --keep)"]
 ```
@@ -179,14 +183,14 @@ python3 tests/playwright/docs-screenshots/compare.py <dir-of-new-images>   # whi
 ```
 
 - **It never touches the development stack.** The stack is its own Compose project with its own database, so the data of earlier test runs cannot leak into an image. Use `--out <dir>` to write elsewhere and compare with `compare.py` before replacing the committed images.
-- **An entry** in `tests/playwright/docs-screenshots/manifest.ts` is a file name and the steps that open the page or dialog: `ctx.project`, `ctx.rail`, `ctx.open`, `ctx.admin`, `ctx.orgAdmin`, `ctx.scrollTo` and `ctx.shot`. An entry states the record-type names it needs (`terms`): the demonstration project's own "Spec" and "ECR", or the product's names, which the run sets once.
+- **An entry** in `tests/playwright/docs-screenshots/` (`manifest.ts`, `manifestPages.ts` or, for reports, `manifestReports.ts`) is a file name and the steps that open the page or dialog: `ctx.project`, `ctx.rail`, `ctx.open`, `ctx.admin`, `ctx.orgAdmin`, `ctx.scrollTo` and `ctx.shot`. An entry states the record-type names it needs (`terms`): the demonstration project's own "Spec" and "ECR", or the product's names, which the run sets once.
 - **Add an image**: append an entry, run it with `--only`, read the image, then reference it from the page of `docs/website/docs/` that shows it. The images are 1440 x 900 unless the entry asks for the whole page.
-- **Not in the manifest yet**: `--list` names them. Entries that change data (the organisation's project policy control) put it back before they end.
+- **Every image has an entry**: `--list` names any that does not. Entries that change data (the organisation's project policy control) put it back before they end.
 - It uses the Playwright library directly; the MCP browser tools are not involved. Dismiss the demonstration notice before an image (the helper does).
 
 ## Performance profiling
 
-[perf/README.md](../perf/README.md) describes the portable profiling runner (`perf/run_profile.sh <host-label> --plan|--quick|--full`): an isolated Compose project, dataset tiers from 30 to 20,000 requirements per project, Locust scenarios, and anonymised results bundles under `perf/results/`. It is run by hand on the hosts that matter; CI never runs timed performance tests, only the tests that pin its safety and the dataset generator (`backend/tests/test_perf_runner.py`, `test_perf_dataset.py`).
+[perf/README.md](../perf/README.md) describes the portable profiling runner (`perf/run_profile.sh <host-label> --plan|--quick|--full`): an isolated Compose project, dataset tiers from 30 to 20,000 requirements per project, Locust scenarios, and anonymised results bundles under `perf/results/`. It is run manually on the hosts that matter; CI never runs timed performance tests, only the tests that pin its safety and the dataset generator (`backend/tests/test_perf_runner.py`, `test_perf_dataset.py`).
 
 To see where the backend's memory, CPU or database statements go, add `--profiling cpu|heap` to a run or merge `docker-compose.profile.yml` over the development stack (the `profile` image target with memray and py-spy, and `PROFILE_MODE`, which writes per-route statement counts as files and adds no endpoint); see "Profiling the backend" in [perf/README.md](../perf/README.md). The tests that pin it are `backend/tests/test_profiling.py` and `test_perf_runner.py`.
 

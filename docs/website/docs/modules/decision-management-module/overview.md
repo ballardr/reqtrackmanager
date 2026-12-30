@@ -11,7 +11,7 @@ For example, a project team choosing between two authentication approaches recor
 | The Decisions list |
 | --- |
 | A project's Decisions, filterable by status and type — a mix of Withdrawn, Approved, and Draft in this example (clear **Open only** to see the Approved and Withdrawn ones) |
-| ![Decisions list for a project with Open only cleared, showing five Decisions in Withdrawn, Approved, Draft and Under review status, with type and owner columns](../../../static/img/screenshots/decision-list.png) |
+| ![Decisions list for a project with Open only cleared, showing Decisions in Withdrawn, Approved, Draft and Under review status, with type and owner columns](../../../static/img/screenshots/decision-list.png) |
 
 The list opens on Decisions still to be made (Draft and Under review): **Open only** is ticked, and clearing it adds the Approved, Rejected, Withdrawn and Abandoned ones. A link that names a status opens the list with that status and **Open only** off.
 
@@ -21,11 +21,11 @@ Use a Decision Record for a choice worth being able to answer for later — one 
 
 ## Enabling the module
 
-Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Enabling it seeds each of that organisation's *root* projects with a default set of Decision types (see below); a project with a parent starts with none of its own and inherits its nearest ancestor's instead. Disabling the module hides its navigation and endpoints, but deletes no data. With [Context & Strategy](../context-strategy-module/overview.md#navigation-entries) also on, **Decisions** and **Open questions** share one navigation entry and one tab strip.
+Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Every organisation starts with a default list of Decision types; a project can hide, rename or add to it, and a child project with no changes of its own follows its nearest parent (see below). Disabling the module hides its navigation and endpoints, but deletes no data. With [Context & Strategy](../context-strategy-module/overview.md#navigation-entries) also on, **Decisions** and **Open questions** share one navigation entry and one tab strip.
 
 ## The lifecycle
 
-A Decision moves through a fixed sequence of statuses, enforced server-side — there is no way to skip a step or move backwards outside of the two terminal-ish exits:
+A Decision moves through a fixed sequence of statuses, enforced by the server. A step is passed over only where the project [allows it](../../core-features/lifecycles.md):
 
 ```mermaid
 stateDiagram-v2
@@ -91,10 +91,10 @@ An organisation can also define its own custom templates alongside (or instead o
 ## In this section
 
 - [Data model and lifecycle](./data-model-and-lifecycle.md) — fields, supersession semantics, and content-lock-after-approval.
-- [Relationships and templates](./relationships-and-templates.md) — Decision↔Requirement and Decision↔Decision links, and the relationship types still reserved for modules that don't exist yet.
+- [Relationships and templates](./relationships-and-templates.md) — links to requirements, other Decisions and the records behind a Decision, and the organisation's templates.
 - [Reports](./reports.md) — the decision register, approval ageing, decision log, and rationale coverage reports.
-- [AI assistant (MCP) integration](./mcp-integration.md) — the read-only tools an AI assistant can call against a project's Decisions.
-- [Known limitations](./known-limitations.md) — what this module deliberately doesn't do yet.
+- [AI assistant (MCP) integration](./mcp-integration.md) — how an AI assistant reads, writes and, where allowed, decides a project's Decisions.
+- [Known limitations](./known-limitations.md) — what this module does not do.
 
 ## Where this fits
 

@@ -18,7 +18,7 @@ Click your name in the top bar to open **Preferences**, a tabbed page:
 | Preferences page |
 | --- |
 | Profile tab: theme, pronouns, and landing-page-after-login mode |
-| ![Preferences page showing profile settings, theme, and landing page mode](../../static/img/screenshots/preferences-page.png) |
+| ![Preferences page showing the profile settings: names, theme, content width, record codes, default list scope, landing page and handle](../../static/img/screenshots/preferences-page.png) |
 
 The landing-page preference only takes effect at the moment you next log in, not on ordinary in-app navigation — clicking the brand logo always goes to the plain project list, regardless of what you've set here.
 

@@ -7,7 +7,7 @@ const meta: Meta<typeof ProfileSetsList> = {
   title: "Modules/Governance/ProfileSetsList",
   component: ProfileSetsList,
   args: {
-    contributions: [{ key: "traceability_rules", name: "Traceability rules", count: 3 }],
+    contributions: [{ key: "traceability:traceability_rules", name: "Traceability rules", count: 3 }],
     offered: new Set(["rules", "configuration", "approval"]),
     onOpen: fn(),
   },

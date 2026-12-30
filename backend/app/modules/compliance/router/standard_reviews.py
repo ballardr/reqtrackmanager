@@ -53,7 +53,7 @@ def create_standard_review(
     organization_id: UUID, standard_id: UUID, payload: ComplianceReviewCreate,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Schedules a new review of a compliance standard itself (§17) — e.g.
+    """Schedules a new review of a compliance standard itself — e.g.
     "Annual audit of this standard.\""""
     standard = _get_standard_or_404(db, organization_id, standard_id)
     _validate_org_principal(db, organization_id, payload.owner)
@@ -77,7 +77,7 @@ def list_standard_reviews(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Lists every review — `SCHEDULED` and `COMPLETED` — ever scheduled
-    against this standard, in creation order (§17's "Review history")."""
+    against this standard, in creation order: its review history."""
     _get_standard_or_404(db, organization_id, standard_id)
     reviews = db.scalars(
         select(ComplianceReview).where(ComplianceReview.standard_id == standard_id).order_by(ComplianceReview.created_at)

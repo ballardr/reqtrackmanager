@@ -8,7 +8,7 @@ System Architecture offers seven reports, a JSON file that carries a project's a
 
 ## Reports
 
-Each report is on the Reports page and is also available as a table in a custom report layout (a widget). A shared element (owned by another project or the organisation) appears as **Shared element**, with no code or name.
+Each report is in the Reports dialog and is also available as a table in a custom report layout (a widget). A shared element (owned by another project or the organisation) appears as **Shared element**, with no code or name.
 
 | Report | Shows | Parameters |
 | --- | --- | --- |

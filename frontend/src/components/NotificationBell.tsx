@@ -1,12 +1,12 @@
 import { useMutation } from "../hooks/useMutation";
 import { Bell } from "lucide-react";
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { api } from "../api/client";
 import type { Notification } from "../api/types";
-import { notificationOpenPath } from "../modules/notificationTargets";
 import { t } from "../i18n/strings";
+import { NotificationRow } from "./NotificationRow";
 import { Tooltip } from "./Tooltip";
 import { useResetOnChange } from "../hooks/useResetOnChange";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
@@ -19,7 +19,6 @@ export function NotificationBell() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  const navigate = useNavigate();
 
   // A failed read keeps the last list: the bell polls in the background, so a failure is not the person's to handle.
   async function reload() {
@@ -45,7 +44,6 @@ export function NotificationBell() {
   function openNotification(n: Notification) {
     if (!n.read_at) markRead(n.id);
     setOpen(false);
-    navigate(notificationOpenPath(n));
   }
 
   async function markAllRead() {
@@ -92,18 +90,7 @@ export function NotificationBell() {
             <p className="text-muted" style={{ margin: 0 }}>{strings.notifications.empty}</p>
           )}
           {notifications.map((n) => (
-            <div
-              key={n.id}
-              className="card"
-              style={{ cursor: "pointer", opacity: n.read_at ? 0.6 : 1 }}
-              onClick={() => openNotification(n)}
-            >
-              <div style={{ fontWeight: n.read_at ? 400 : 700 }}>{n.title}</div>
-              {n.body && <div className="text-muted" style={{ fontSize: "0.85rem" }}>{n.body}</div>}
-              <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                {new Date(n.created_at).toLocaleString()}
-              </div>
-            </div>
+            <NotificationRow key={n.id} notification={n} onOpen={() => openNotification(n)} />
           ))}
           <Link
             to="/notifications" className="btn" data-chrome-ok="a link in the panel the bell opens, which is page content"

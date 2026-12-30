@@ -4,7 +4,7 @@ sidebar_position: 11.5
 
 # Reports
 
-Decision Management adds four project-level reports to the project's **Reports** page: a register of every Decision, a view of what is waiting for a verdict, a log of decisions made in a period, and a check that decisions and requirements are tied together. They answer questions such as *what did we decide last quarter?* and *which approvals are stuck?*
+Decision Management adds four project-level reports to the project's **Reports** dialog: a register of every Decision, a view of what is waiting for a verdict, a log of decisions made in a period, and a check that decisions and requirements are tied together. They answer questions such as *what did we decide last quarter?* and *which approvals are stuck?*
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,7 @@ flowchart LR
     A --> D3["Decision log"]
     A --> D4["Rationale coverage"]
     L["Links to Requirements<br/>and other records"] --> D4
-    D1 & D2 & D3 & D4 --> E["On screen · PDF · Word · CSV · AI assistant"]
+    D1 & D2 & D3 & D4 --> E["On screen · PDF · Word · HTML · ODT · CSV · Excel · ODS · AI assistant"]
 ```
 
 Click **Reports** at the top of the project overview, and pick a report from the **Report** picker; the module's reports appear there only while Decision Management is enabled for the project. How the page works (options, figures, export, report look) is the same as for every module report; see [Context & Strategy → Reports](../context-strategy-module/reports.md#generating-a-report). A report covers only what you can read, and **Include child projects** adds readable sub-projects that have the module enabled.
@@ -38,7 +38,7 @@ Things worth knowing:
 
 ## Export and AI assistants
 
-Each report downloads as **PDF**, **Word** or **CSV** from **Export**; the CSV is the report's first table (the register, the awaiting list, the log, or the Decisions with no linked record). The same four reports are available to an [AI assistant](./mcp-integration.md) as read-only tools.
+Each report downloads as **PDF**, **Word**, **HTML**, **ODT**, **CSV**, **Excel** or **ODS**: choose the **Format** and press **Download**. The CSV is the report's first table (the register, the awaiting list, the log, or the Decisions with no linked record). The same four reports are available to an [AI assistant](./mcp-integration.md) as read-only tools.
 
 ## Limits
 

@@ -10,7 +10,7 @@ Layouts are written in the [designer](./designing-a-layout.md), opened from a pr
 
 | The Reports dialog running a custom layout: the layout is chosen from the Report picker and its Categories choice narrows the table |
 | --- |
-| ![The Reports page showing the Requirements by category layout with Functional and Performance chosen](../../../static/img/screenshots/custom-reports-picker.png) |
+| ![The Reports dialog showing the Requirements by category layout with Functional and Performance chosen](../../../static/img/screenshots/custom-reports-picker.png) |
 
 ```mermaid
 flowchart LR

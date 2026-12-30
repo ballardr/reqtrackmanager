@@ -1,13 +1,12 @@
 import { useMutation } from "../hooks/useMutation";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 
 import { api } from "../api/client";
 import type { Notification } from "../api/types";
-import { notificationOpenPath } from "../modules/notificationTargets";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { ListPageLayout } from "../components/ListPageLayout";
 import { LoadMoreButton } from "../components/LoadMoreButton";
+import { NotificationRow } from "../components/NotificationRow";
 import { Spinner } from "../components/Spinner";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { t } from "../i18n/strings";
@@ -24,7 +23,6 @@ const PAGE_SIZE = 30;
 /** Full notification history (C-N-02): searchable and lazy-loaded, beyond the header bell's dropdown. */
 export function NotificationsPage() {
   const run = useMutation();
-  const navigate = useNavigate();
   const { showToast } = useToast();
   const [notifications, setNotifications] = useState<Notification[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -69,11 +67,6 @@ export function NotificationsPage() {
     }
   }
 
-  function openNotification(n: Notification) {
-    if (!n.read_at) markRead(n.id);
-    navigate(notificationOpenPath(n));
-  }
-
   const unreadCount = notifications?.filter((n) => !n.read_at).length ?? 0;
 
   return (
@@ -110,18 +103,7 @@ export function NotificationsPage() {
           {notifications && notifications.length > 0 && (
             <div className="stack">
               {notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className="card"
-                  style={{ cursor: "pointer", opacity: n.read_at ? 0.7 : 1 }}
-                  onClick={() => openNotification(n)}
-                >
-                  <div style={{ fontWeight: n.read_at ? 400 : 700 }}>{n.title}</div>
-                  {n.body && <div className="text-muted" style={{ fontSize: "0.85rem" }}>{n.body}</div>}
-                  <div className="text-muted" style={{ fontSize: "0.75rem" }}>
-                    {new Date(n.created_at).toLocaleString()}
-                  </div>
-                </div>
+                <NotificationRow key={n.id} notification={n} onOpen={() => { if (!n.read_at) void markRead(n.id); }} />
               ))}
             </div>
           )}

@@ -107,11 +107,11 @@ def create_standard_version(
     organization_id: UUID, standard_id: UUID, payload: ComplianceStandardVersionCreate,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Creates a new (always `DRAFT`) version of a standard (§4). `version_number` is the next sequential number, never
+    """Creates a new (always `DRAFT`) version of a standard. `version_number` is the next sequential number, never
     caller-supplied.
 
-    `clone_from_version_id` deep-copies that version's requirement tree and required actions into the new draft. §4
-    requires changes to produce a new version rather than modify content assessments depend upon, and without cloning
+    `clone_from_version_id` deep-copies that version's requirement tree and required actions into the new draft.
+    A change produces a new version rather than modify content assessments depend upon, and without cloning
     every version would be rebuilt from scratch."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
 
@@ -246,7 +246,7 @@ def publish_standard_version(
     organization_id: UUID, standard_id: UUID, version_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Publishes a `DRAFT` version (§4) — after this, its requirements and
+    """Publishes a `DRAFT` version — after this, its requirements and
     required actions become immutable (`_require_draft_version`). 409 if
     the version isn't currently `DRAFT` (already published or withdrawn)."""
     standard, version = _get_version_or_404(db, organization_id, standard_id, version_id)
@@ -270,7 +270,7 @@ def retire_standard_version(
     organization_id: UUID, standard_id: UUID, version_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Withdraws a version — from either `DRAFT` or `ACTIVE` (§4). 409 if
+    """Withdraws a version — from either `DRAFT` or `ACTIVE`. 409 if
     already withdrawn. A withdrawn version is never deleted and stays
     addressable indefinitely."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)

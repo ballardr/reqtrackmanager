@@ -31,7 +31,7 @@ For your full notification history — searchable, and not limited to the dropdo
 | Notifications page |
 | --- |
 | Full notification history with search and an unread-only filter |
-| ![Notifications page listing two comment notifications, with search and unread filter](../../static/img/screenshots/notifications-page.png) |
+| ![Notifications page listing an approval request, an approval, two requested exceptions and a comment, with search and an Unread only filter](../../static/img/screenshots/notifications-page.png) |
 
 ## Announcements
 

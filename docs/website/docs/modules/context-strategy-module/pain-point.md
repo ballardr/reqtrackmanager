@@ -8,13 +8,13 @@ A **Pain Point** records a problem, deficiency, or improvement opportunity motiv
 
 | A project's Pain Points |
 | --- |
-| Falcon-3's Pain Points with their scores, filterable by status — including Addressed, Rejected, Duplicate, Blocker and Intentional examples (clear **Open only** to see the closed ones). The Blocker and Intentional badges follow the title |
-| ![Pain Points list for the Falcon-3 project showing seven Pain Points with status and score columns, a Blocker badge, and an Intentional badge](../../../static/img/screenshots/pain-point-list.png) |
+| Falcon-3's Pain Points with their scores, filterable by status — including Completed, Rejected, Blocker and Intentional examples (clear **Open only** to see the closed ones). The Blocker and Intentional badges follow the title |
+| ![Pain Points list for the Falcon-3 project showing eight Pain Points with status, score and traceability columns, a Blocker badge, and an Intentional badge](../../../static/img/screenshots/pain-point-list.png) |
 
-| An Addressed Pain Point with its persona scores |
+| A Completed Pain Point |
 | --- |
 | Falcon-3's "field inspectors re-key paper reports" Pain Point — description, source, impact, evidence, and the Scoring section (relationships, including the Duplicate-of link from another Pain Point, sit below it) |
-| ![Detail view of an Addressed Pain Point for the Falcon-3 project, showing its description, source, impact, evidence, and a Scoring section with a model selector and a persona score](../../../static/img/screenshots/pain-point-detail.png) |
+| ![Detail view of a Completed Pain Point for the Falcon-3 project, showing its tags, components and external reference, description, source, impact, evidence and owner](../../../static/img/screenshots/pain-point-detail.png) |
 
 The list opens on **open** Pain Points only (Under review and Accepted): **Open only** is ticked, and clearing it adds the Rejected, Completed, Withdrawn and Abandoned ones. A link that names a status, such as the Accepted figure in a report, opens the list with that status and **Open only** off.
 
@@ -75,7 +75,7 @@ By default only **Pain Point Managers** (project managers hold this tier too) ca
 | **Project Admin → Pain Points → Pain point submission** | Project administrator | Inherit, Any project member, Pain Point Managers only |
 | **Organisation Admin → Pain Points → Pain point submission** | Organisation administrator | Not set (Pain Point Managers only), Any project member, Pain Point Managers only |
 
-A project follows its own setting; otherwise its parent project's, then the organisation default, then Pain Point Managers only. The project panel shows which of these applies. Where submission is restricted to managers, a member sees the reason in place of **New Pain Point**, with a pointer to Enhancement Requests when Product Feedback is enabled; the same rule applies to list import, the Links panel and the MCP `create_pain_point` tool. The setting travels in project and organisation exports.
+A project follows its own setting; otherwise its parent project's, then the organisation default, then Pain Point Managers only. The project panel shows which of these applies. Where submission is restricted to managers, a member sees the reason in place of **New Pain Point**, with a pointer to Enhancement Requests when Product Feedback is enabled; the same rule applies to list import, the Links panel and the MCP `create_record` tool. The setting travels in project and organisation exports.
 
 ## Relationships
 
@@ -87,9 +87,9 @@ A project follows its own setting; otherwise its parent project's, then the orga
 | Related to *(untyped)* | Strategy (of type Future state) | — |
 | Duplicate of | Pain Point (another one) | Is duplicated by |
 
-A Pain Point has no supersession concept (unlike Strategy/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Creating a relationship from a Pain Point requires the **Pain Point Manager** role. See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all five artefact types.
+A Pain Point has no supersession concept (unlike Strategy/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
-`Pain Point → Addresses → Decision` is reserved but not yet built — see [Relationships → Reserved relationship types](./relationships-and-types.md#reserved-relationship-types-not-yet-available).
+A [Decision](../decision-management-module/overview.md) can **address** a Pain Point. See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 
 ## Pain Point type vocabulary
 
@@ -112,7 +112,7 @@ flowchart TD
 | Managing an organisation's Pain point types |
 | --- |
 | The org-scoped Pain point types panel, from Organisation Management |
-| ![Organisation Pain point types panel showing Market, User, and Operator types with reorder and disable controls](../../../static/img/screenshots/pain-point-types-org.png) |
+| ![Organisation Pain Point types panel showing Market, User and Operator types, each with a drag handle, its definition, an Active switch and a delete button](../../../static/img/screenshots/pain-point-types-org.png) |
 
 Guiding Principle, by contrast, has no type field or configurable vocabulary at all — see [Known limitations](./known-limitations.md).
 

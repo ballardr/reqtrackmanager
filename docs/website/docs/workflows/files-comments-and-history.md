@@ -17,7 +17,7 @@ Every record, whatever its type (Requirements, Change requests, Actions, Decisio
 - **Like this comment** adds your heart, and pressing it again removes it; the number beside the heart counts the people who reacted.
 - **Delete comment** removes a comment and its attachments after a confirmation. It is offered to the comment's author and to anyone who manages that type of record (a project manager, for Requirements, Change requests and Actions).
 
-Commenting on a requirement notifies the people subscribed to it; this works even on a locked requirement, since a comment is not part of the governed content.
+A comment notifies the record's owners and everyone [watching the record](../core-features/notifications-and-email.md#watching-a-record); a first comment subscribes its author. A locked record can still be commented on, because a comment is not part of its governed content.
 
 ## Ending, deleting and subscribing to a record
 
@@ -27,7 +27,7 @@ On every record's page (a requirement, action, change request, or a module recor
 | --- | --- |
 | **Withdraw** / **Abandon** | Ends the record with a reason: Withdraw for a record in force, Abandon for one that is still a Draft or Under review. Ended records leave the default lists. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-its-path). |
 | **Delete permanently** | Only on records that can be erased (an Engagement, a Stakeholder). Asks you to type the record's name first. |
-| **Subscribe** / **Unsubscribe** | On requirements and change requests; the page shows a **Subscribed** pill while you are. |
+| **Subscribe** / **Unsubscribe** | On requirements and change requests. Every record also has the button on its **Watching** tab. |
 
 A record that has states also shows its **lifecycle track** under the title, described in [The lifecycle track and Promote](#the-lifecycle-track-and-promote). You only see the menu items you are allowed to use; if you have none, there is no menu.
 
@@ -49,7 +49,7 @@ A record with states (a requirement, change request, Decision, Risk, Persona and
 
 - The **current** step is filled, earlier steps are tinted and later steps are plain. A padlock on a step means the record cannot be edited directly in that state; hover the padlock for the reason (for example, use a change request to modify).
 - A state outside the main path (Rejected, Withdrawn, Abandoned) appears as one extra step at the end while the record is in it.
-- The **next step** is a button. Press it and choose **Promote to \<step\>**; the same **Promote to \<step\>** is the first item of the **⋮ "\{Record\} actions"** menu. Moves that need an approval or a comment open the same dialog as before.
+- The **next step** is a button. Press it and choose **Promote to \<step\>**; the same **Promote to \<step\>** is the first item of the **⋮ "\{Record\} actions"** menu. A move that needs an approval or a comment opens a dialog.
 - Every other move (Reject, Send back, Withdraw, Reinstate, Restart, Reopen) is an item of the actions menu.
 - A padlock on the next step means you do not have permission to promote the record; the server checks the permission in every case.
 - On a narrow screen the track shows the current step and its position ("Step 2 of 4"); press it to see the whole track.
@@ -64,7 +64,7 @@ A project's **Files** page lists every file the project holds — attached to re
 
 | A picture's preview, opened from its thumbnail |
 | --- |
-| ![Preview dialog showing the picture bench-test-rig.png with a Download link and a close button](../../static/img/screenshots/picture-preview.png) |
+| ![Preview dialog showing the picture flight-controller-architecture.svg with a Download link and a close button](../../static/img/screenshots/picture-preview.png) |
 
 | Project files |
 | --- |

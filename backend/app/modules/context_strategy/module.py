@@ -809,11 +809,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Pain Point Manager",
             description=(
                 "Reviews Pain Points, changes their classification/type, sets priority, assigns an owner, and "
-                "rejects/accepts/closes them — a "
-                "single elevated role, unlike Strategy's owner+approver pair, since "
-                "§6.5 names one 'Pain Point Manager / Project Manager' role rather than a two-tier split. Also "
-                "manages this project's own Pain Point type overrides/local types (§6.2). Project-scoped only — "
-                "Pain Point itself has no organisation scope."
+                "accepts, rejects and closes them. Also manages this project's own Pain Point types."
             ),
             scope="project",
             # Fine-Grained Access Control: a holder of this flat module role gets the equivalent unscoped
@@ -825,10 +821,8 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="pain_point_type_admin",
             name="Pain Point Type Admin",
             description=(
-                "Manages this organisation's shared Pain Point type vocabulary (Market/User/Operator by default, "
-                "plus any org-added types) — add/rename/disable/remove, per §6.2 — and its Pain "
-                "Point scoring configuration (Severity/Frequency/Confidence levels, default model, rating bands). "
-                "Organisation-scoped; does not by itself grant any project-level Pain Point Manager capability."
+                "Manages this organisation's Pain Point types and its Pain Point scoring (levels, default model "
+                "and rating bands). Grants no rights over the Pain Points of a project."
             ),
             scope="org",
         ),
@@ -881,22 +875,16 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="open_question_owner",
             name="Open Question Owner",
             description=(
-                "Assigns, prioritises, edits, and changes the status of Open Questions — including withdrawing "
-                "them — but does not itself resolve one through a Decision — §9.4's "
-                "'Question Owner / Project Manager' tier. "
-                "Project-scoped only; Open Question has no organisation scope."
+                "Assigns, prioritises, edits and changes the status of Open Questions in this project, including "
+                "withdrawing them. Resolving one needs Open Question Resolver."
             ),
             scope="project",
         ),
         ModuleRoleDefinition(
             role_key="open_question_resolver",
             name="Open Question Resolver",
-            description=(
-                "May mark an Open Question Resolved (§9.4's 'Decision Maker: Resolve through a Decision' tier) — "
-                "deliberately a separate role from Open Question Owner, since §9.4 names this as "
-                "its own distinct persona rather than folding it into the Owner/Project Manager tier the way Pain "
-                "Point's single-role model does. Project-scoped only."
-            ),
+            # A role of its own, so the person who decides need not be the person who manages the question.
+            description="May mark an Open Question in this project as Resolved.",
             scope="project",
             # Fine-Grained Access Control: a holder of this flat module role gets the equivalent unscoped
             # `(open_question, approve_baseline)` permission atom via `get_effective_permissions`, mirroring

@@ -11,8 +11,8 @@ sidebar_position: 3
 
 | Project stages |
 | --- |
-| A project's stage sequence, with review/approve actions per stage |
-| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
+| The stage workflows a project can use, above its own stages and their current status |
+| ![Workflows and statuses page of project administration, listing the stage workflows with their number of steps above the project stages](../../static/img/screenshots/project-stages.png) |
 
 ## Workflows and statuses
 

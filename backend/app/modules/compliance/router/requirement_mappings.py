@@ -111,7 +111,7 @@ def list_requirement_mappings(
 ):
     """Lists this organisation's requirement mappings, optionally filtered
     to those touching one specific requirement (either side of the
-    mapping — §19's "must be visible from both requirements") via
+    mapping, which is visible from both) via
     `?requirement_id=`."""
     query = select(ComplianceRequirementMapping).where(ComplianceRequirementMapping.organization_id == organization_id)
     if not include_archived:
@@ -165,7 +165,7 @@ def archive_requirement_mapping(
     organization_id: UUID, mapping_id: UUID,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Withdraws a requirement mapping (§19: "must be... auditable" — retained, never hard-deleted)."""
+    """Withdraws a requirement mapping: it is retained for audit, never hard-deleted."""
     mapping = _get_mapping_or_404(db, organization_id, mapping_id)
     if mapping.is_withdrawn:
         raise HTTPException(status.HTTP_409_CONFLICT, "This mapping is already withdrawn.")

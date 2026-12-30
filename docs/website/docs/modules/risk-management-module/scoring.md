@@ -63,8 +63,8 @@ The list of Risks shows each Risk's inherent and residual rating as a coloured b
 
 | Organisation scoring settings |
 | --- |
-| The organisation's Risk scoring page: default model, then editable Likelihood levels with name, weight and guidance |
-| ![Organisation admin Risk scoring page showing the default model set to Likelihood × Consequence and the Likelihood levels Rare to Almost certain with weights and guidance text](../../../static/img/screenshots/risk-scoring-org.png) |
+| The organisation's Risk scoring page: default model, the levels of each axis, then the rating bands |
+| ![Organisation admin Risk scoring page showing the default model set to Likelihood × Consequence, the Levels card with one group per axis, and the Rating bands with their thresholds and colours](../../../static/img/screenshots/risk-scoring-org.png) |
 
 A project that hasn't overridden a setting inherits it, nearest parent project first, then the organisation, then the module default; the settings page says where each value comes from. Only a **Risk Type Admin** (or an organisation admin) edits organisation levels; a project manager, project administrator or organisation admin overrides a project's model, bands and cells.
 

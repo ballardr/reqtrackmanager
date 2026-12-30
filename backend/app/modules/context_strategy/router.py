@@ -487,7 +487,7 @@ def create_pain_point_type(
     organization_id: UUID, payload: PainPointTypeCreate,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Creates a new organisation-scoped Pain Point type (§6.2 "Add types")."""
+    """Creates a new organisation-scoped Pain Point type."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     try:
         pain_point_type = create_org_pain_point_type(db, organization_id, payload.name, payload.definition)
@@ -520,7 +520,7 @@ def move_pain_point_type(
     organization_id: UUID, pain_point_type_id: UUID, payload: OrderMove,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Changes a Pain Point type's place in display order, by one place or to a position (§6.2 "Reorder types")."""
+    """Changes a Pain Point type's place in display order, by one place or to a position."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     result = move_ordered(
         db, PainPointTypeDefinition, [PainPointTypeDefinition.organization_id == organization_id],
@@ -573,7 +573,7 @@ def delete_pain_point_type(
     organization_id: UUID, pain_point_type_id: UUID,
     current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Deletes an organisation-scoped Pain Point type (§6.2); 409 while any
+    """Deletes an organisation-scoped Pain Point type; 409 while any
     project still references it (`service.delete_org_pain_point_type`)."""
     require_pain_point_type_admin_role(db, current_user, organization_id=organization_id)
     pain_point_type = db.get(PainPointTypeDefinition, pain_point_type_id)

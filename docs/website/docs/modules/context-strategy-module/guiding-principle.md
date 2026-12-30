@@ -4,7 +4,7 @@ sidebar_position: 18
 
 # Guiding Principle
 
-A **Guiding Principle** records a standing statement of value or constraint a later decision should be checked against — e.g. "prefer proven hardware over novel hardware for flight-critical systems." It's kept versioned specifically so the reasoning behind a decision that cited a principle stays resolvable even after that principle is superseded — source overview §8.4 calls this "revision control here protects historical Decision rationale."
+A **Guiding Principle** records a standing statement of value or constraint a later decision should be checked against — e.g. "prefer proven hardware over novel hardware for flight-critical systems." It's kept versioned specifically so the reasoning behind a decision that cited a principle stays resolvable even after that principle is superseded.
 
 | A Guiding Principle in Active status |
 | --- |
@@ -67,13 +67,13 @@ Approving a Guiding Principle moves it from **Under review** to **Active** and t
 | Supports | Strategy | Is supported by |
 | Informs | Requirement | Is informed by |
 
-Creating a relationship from a Guiding Principle, or a supersession below, requires the **Guiding Principle Owner** role (or its organisation-scoped equivalent for an org-scoped Guiding Principle). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all five artefact types.
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Guiding Principle Owner** role (or its organisation-scoped equivalent). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
-`Guiding Principle → Guides → Decision` is reserved but not yet built — see [Relationships → Reserved relationship types](./relationships-and-types.md#reserved-relationship-types-not-yet-available).
+A Guiding Principle can **guide** a [Decision](../decision-management-module/overview.md). See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 
 ## Supersession
 
-A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy use: creating the link and having the new Guiding Principle itself reach Active is what withdraws the old one with the reason Superseded.
+A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism a Strategy uses: creating the link and having the new Guiding Principle itself reach Active is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

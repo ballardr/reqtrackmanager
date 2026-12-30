@@ -1179,7 +1179,7 @@ This is deliberately narrower than it might look next to Principle 9's rejected 
 
 ## Pattern: directories at scale (search, paginate, don't render everything at once)
 
-Not every list is the same shape. A *feed* (Notifications, Project History, a reviews-due list) is scanned roughly in order — pagination alone is the right fix, already applied consistently (see [docs/plans/completed/ux-audit-2026-08.md](plans/completed/ux-audit-2026-08.md#scale-two-unbounded-lists)). A *directory* (Org Admin's Users and Groups, Project Admin's Groups tab) is instead *searched* — someone opens it already looking for one specific record — and needs all three of the following together, not pagination on its own:
+Not every list is the same shape. A *feed* (Notifications, Project History, a reviews-due list; a row that opens something has a real link as its title, stretched over the row like `NotificationRow`, never an `onClick` on a `div`, which a keyboard cannot reach) is scanned roughly in order — pagination alone is the right fix, already applied consistently (see [docs/plans/completed/ux-audit-2026-08.md](plans/completed/ux-audit-2026-08.md#scale-two-unbounded-lists)). A *directory* (Org Admin's Users and Groups, Project Admin's Groups tab) is instead *searched* — someone opens it already looking for one specific record — and needs all three of the following together, not pagination on its own:
 
 ```mermaid
 flowchart TD

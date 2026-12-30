@@ -29,7 +29,7 @@ A kind that appears in several places is expanded once and marked **Shown above*
 | The hierarchy the rules describe |
 | --- |
 | Each kind of record with the kinds required to link to it, and the rule that requires it |
-| ![The rules of the Traceability page as a tree, showing requirement types as a tree, each branch naming the rule that requires the link](../../../static/img/screenshots/traceability-hierarchy.png) |
+| ![The rules of the Traceability page as a tree, each branch naming the rule that requires the link and its level](../../../static/img/screenshots/traceability-hierarchy.png) |
 
 ## Rank
 

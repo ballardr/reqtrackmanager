@@ -30,7 +30,7 @@ def create_action_type(
     organization_id: UUID, payload: ComplianceActionTypeCreate,
     current_user: User = Depends(_require_manage), db: Session = Depends(get_db),
 ):
-    """Creates a new organisation-scoped required-action type (§6)."""
+    """Creates a new organisation-scoped required-action type."""
     existing = db.scalar(
         select(ComplianceActionTypeDefinition.id).where(
             ComplianceActionTypeDefinition.organization_id == organization_id,

@@ -103,6 +103,11 @@ A server administrator or a **Platform subscription manager** can stop new files
 | **Large operations at once** | How many exports, imports, reports, governance health checks and traceability matrices the organisation may run at the same time. Empty follows **Default large operations at once**. |
 | **No limit on large operations** | The organisation may run any number, even when the server has a default limit. |
 
+| An organisation's limits |
+| --- |
+| File uploads, the storage limit and the large operations it may run at once, each with its current use |
+| ![The Limits section of an organisation's Server administration settings, with the file uploads switch, the storage limit and the number of large operations at once](../../static/img/screenshots/server-organisation-limits.png) |
+
 ### Storage
 
 ```mermaid

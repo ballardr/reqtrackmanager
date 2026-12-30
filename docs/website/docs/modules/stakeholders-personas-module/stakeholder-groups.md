@@ -61,7 +61,7 @@ The Stakeholders list (on the [People page](./people-page.md), with only Stakeho
 - a **Group** filter, which includes Stakeholders in that group's descendants unless **Directly in the group only** is ticked;
 - **Group by**, listing the top-level groups. Choosing one adds a column named for it showing each Stakeholder's branch and orders the list by branch, with Stakeholders outside it last.
 
-The same filters are available to an AI assistant through the `group_id` and `direct_only` options on `list_stakeholders`.
+The same filters are available to an AI assistant through the `group_id` and `direct_only` filters of `list_records` for the record type `stakeholder`.
 
 ## Creating groups from the free-text field
 

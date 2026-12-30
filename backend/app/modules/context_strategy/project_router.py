@@ -774,9 +774,8 @@ def create_project_pain_point(
 ):
     """Creates a Pain Point in `UNDER_REVIEW` status. Any project member with
     the module enabled may create one — no `pain_point_manager` grant
-    required (§6.5's broad-creation model: "restricting creation to
-    administrators would prevent the system from capturing problems
-    discovered by ordinary users and operators") — where the project (or its
+    required, so that problems found by ordinary users and operators are
+    recorded — where the project (or its
     organisation) opted in to it. The platform default restricts submission
     to Pain Point managers (`submission_policy`)."""
     project = db.get(Project, project_id)
@@ -1151,9 +1150,8 @@ async def upload_project_pain_point_file(
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
     """**Deliberately open to any project member**, not manager-gated —
-    unlike `upload_project_strategy_file` (owner-gated), §6.5 explicitly lists "Add
-    evidence" among the broad-creation-model capabilities every project
-    member gets for a Pain Point. Still 409s once the Pain Point has
+    unlike `upload_project_strategy_file` (owner-gated), every project member may add evidence to a
+    Pain Point. Still 409s once the Pain Point has
     reached a terminal outcome."""
     project = project_or_404(db, project_id)
     pain_point = _get_pain_point(db, project_id, pain_point_id)
@@ -1196,8 +1194,7 @@ def unlink_project_pain_point_file(
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
     """Manager-gated to remove — asymmetric with the open-to-all upload
-    above (§6.5 grants broad *adding* of evidence, not broad removal of
-    evidence someone else added)."""
+    above: a member may add evidence, not remove what someone else added."""
     project = project_or_404(db, project_id)
     pain_point = _get_pain_point(db, project_id, pain_point_id)
     require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
@@ -1614,7 +1611,7 @@ def create_project_open_question(
 ):
     """Creates an Open Question in `OPEN` status. Any project member with
     the module enabled may create one — no `open_question_owner` grant
-    required (§9.4's broad-creation model)."""
+    required."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
@@ -1687,8 +1684,7 @@ def investigate_project_open_question(
     project_id: UUID, open_question_id: UUID, payload: OpenQuestionTransitionRequest,
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
 ):
-    """`OPEN` -> `INVESTIGATING`. §9.4's "change status" tier — `open_
-    question_owner`-gated."""
+    """`OPEN` -> `INVESTIGATING`. Gated on `open_question_owner`."""
     project = project_or_404(db, project_id)
     open_question = _get_open_question(db, project_id, open_question_id)
     require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
@@ -1703,11 +1699,10 @@ def resolve_project_open_question(
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """`INVESTIGATING` -> `COMPLETED`. §9.4's "Decision Maker: Resolve
-    through a Decision" tier — gated separately from `open_question_owner`
+    """`INVESTIGATING` -> `COMPLETED`. Gated separately from `open_question_owner`
     (`_shared.require_open_question_resolve_permission`). A plain status
     transition here, not the actual "Create Decision from Open Question"
-    workflow (§9.5, a separate Decision Management workflow) — see `service.resolve_open_
+    workflow (a Decision Management workflow) — see `service.resolve_open_
     question`'s own docstring. MCP-reachable — same `require_ai_
     approvals_enabled` gate as `approve_project_strategy`, see that
     endpoint's own docstring."""
@@ -1803,9 +1798,8 @@ async def upload_project_open_question_file(
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
 ):
     """**Deliberately open to any project member**, not manager-gated —
-    same asymmetric shape as `upload_project_pain_point_file` (§9.4
-    explicitly lists "Add evidence" among the broad-creation-model
-    capabilities every project member gets for an Open Question). Still
+    same asymmetric shape as `upload_project_pain_point_file`: every project member may
+    add evidence to an Open Question. Still
     409s once the Open Question has reached a terminal outcome."""
     project = project_or_404(db, project_id)
     open_question = _get_open_question(db, project_id, open_question_id)

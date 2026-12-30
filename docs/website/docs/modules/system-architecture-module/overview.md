@@ -8,7 +8,7 @@ The **System Architecture** module records which parts a product is made of and 
 
 | Elements | Block diagram | State machine diagram |
 | --- | --- | --- |
-| ![The Elements tab of System Architecture, listing a System, a Subsystem, boards, sensors and a service with their folders and connection counts](../../../static/img/screenshots/architecture-elements.png) | ![A block diagram of an airframe: sensors, a flight controller, a radio and a ground station service joined by labelled lines, with two notes and review markers](../../../static/img/screenshots/architecture-block-diagram.png) | ![A state machine diagram of a flight controller: a self-test, a composite Flying state with Armed, Hovering and Returning home, and a Failsafe state](../../../static/img/screenshots/architecture-state-machine.png) |
+| ![The Elements tab of System Architecture, listing a System, a Subsystem, boards, sensors and a service with their type, folder, status and component](../../../static/img/screenshots/architecture-elements.png) | ![A block diagram of an airframe: sensors, a flight controller, a radio and a ground station service joined by labelled lines, with two notes and review markers](../../../static/img/screenshots/architecture-block-diagram.png) | ![A state machine diagram of a flight controller: a self-test, a composite Flying state with Armed, Hovering and Returning home, and a Failsafe state](../../../static/img/screenshots/architecture-state-machine.png) |
 
 ## What is recorded
 

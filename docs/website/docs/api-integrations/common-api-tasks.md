@@ -33,7 +33,7 @@ curl -s "http://localhost:8000/api/v1/projects/$PROJECT_ID/requirements?limit=2"
 
 With `limit=2` set, the response is sliced to 2 rows, but the response headers still report the true totals — `X-Total-Count: 11` and `X-Total-Unfiltered-Count: 11` on this project. See [REST API overview → Pagination](./rest-api-overview.md#pagination) for what each header means.
 
-The same call, run through Swagger UI's **Try it out**, with the real request/response visible:
+The same call can be made on the deployment's own `/docs` page: select **Authorize**, enter a token, then open the endpoint and select **Try it out**.
 
 | Common API task |
 | --- |

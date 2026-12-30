@@ -94,7 +94,7 @@ The picker used to add someone (or an organisation-level group) directly to the 
 | Project admin: Modules |
 | --- |
 | One switch per module; sub-components collapsed behind a summary |
-| ![Project admin Modules tab: Compliance, Decision Management and Context & Strategy each with one switch, Context & Strategy's sub-components collapsed](../../static/img/screenshots/project-admin-modules.png) |
+| ![Project admin Modules page with one switch for each module; several state that Blocking traceability rules keep them on](../../static/img/screenshots/project-admin-modules.png) |
 
 See [Administering an organisation → Modules](./administering-an-organisation.md#modules) for the organisation's availability settings, and [Modules → Overview](../modules/overview.md) for the full gating mechanics.
 

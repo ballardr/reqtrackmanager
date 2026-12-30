@@ -114,8 +114,8 @@ flowchart LR
 
 | A requirement's Links panel |
 | --- |
-| AV-PERF-001's links grouped by kind of record, each read from its own end, with the linked record's status; the Compliance section sits beneath |
-| ![A requirement page with the Links panel on the right listing a Decision it is implemented by and three requirements it is a dependency of, with status badges and remove buttons, above the Compliance requirement links section](../../static/img/screenshots/links-panel-requirement.png) |
+| FW-SAF-002's links grouped by kind of record, each read from its own end, with the linked record's status |
+| ![A requirement page with the Links panel on the right listing a Decision, two requirements and a Risk, each with its status and a remove button](../../static/img/screenshots/links-panel-requirement.png) |
 
 The same link reads correctly from all three pages, and any of them can add or remove it. On a narrow screen the panel moves below the page; on a wide one it sits to the right and can be collapsed (the choice is remembered for you).
 
@@ -165,7 +165,7 @@ flowchart LR
 
 ## Expected links, matrices and coverage
 
-Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). Switching it off changes nothing on this page.
+Linking is a core feature and needs no module. The optional [Traceability & Governance module](../modules/traceability-governance-module/overview.md) reads the same links to say which are missing ([traceability rules](../modules/traceability-governance-module/traceability-rules.md)) and to report what is linked to what ([matrices and coverage](../modules/traceability-governance-module/matrices-and-coverage.md)). A rule at the Blocking level can also [refuse a link](../modules/traceability-governance-module/status-and-enforcement.md#refusing-a-link-when-it-is-made) that exceeds its maximum. With the module off, every link described on this page is available.
 
 ## Carried-over links
 

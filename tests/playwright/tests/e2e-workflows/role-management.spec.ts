@@ -40,7 +40,7 @@ test.describe("Fine-Grained Access Control: Role Management", () => {
     // frontend, so finding these checkboxes at all proves that endpoint
     // populated the picker correctly.
     await createDialog.getByRole("checkbox", { name: "Grant Roles" }).check();
-    await createDialog.getByRole("checkbox", { name: "requirement — view", exact: true }).check();
+    await createDialog.getByRole("checkbox", { name: "Requirement: View", exact: true }).check();
     await createDialog.getByRole("button", { name: "Save" }).click();
 
     await expect(page.getByText("Custom role created")).toBeVisible();
@@ -124,7 +124,7 @@ test.describe("Fine-Grained Access Control: Role Management", () => {
     // never hardcoded by the frontend — so selecting "Standard" here at
     // all proves that endpoint returned Compliance's own registration.
     await createDialog.getByLabel("Scope").selectOption({ label: "Standard" });
-    await createDialog.getByRole("checkbox", { name: "project_compliance_requirement — manage", exact: true }).check();
+    await createDialog.getByRole("checkbox", { name: "Compliance requirement: Manage", exact: true }).check();
     await createDialog.getByRole("button", { name: "Save" }).click();
 
     await expect(page.getByText("Custom role created")).toBeVisible();

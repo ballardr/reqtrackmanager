@@ -82,6 +82,7 @@ export interface ProfileExemption {
 
 /** How many policy rows of one kind a profile holds. */
 export interface ProfileContribution {
+  /** The kind, qualified by the module that declares it (`traceability:approval`). */
   key: string;
   name: string;
   count: number;

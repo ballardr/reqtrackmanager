@@ -78,20 +78,22 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | F1 Comments | Fix, before Phase 8 | Done in Phase 2c (the shared table gained attachments and Markdown; thirteen types moved onto it; Delete added for every moved type) |
 | F2 Notifications | Fix, generically (approvals and comments) | Done in Phase 2d (`services/record_notices.py`; two core notification types and the existing `comment_added`); subscribers on every record follow in Phase 2d.2, since only requirements and change requests have them |
 | F3 State words | Labels now, stored keys in the status migration | Labels done in Phase 2b; `in_review` and `declined` keys in Phase 3c; `submitted` stays (Agent: it names the act in each domain) |
-| F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Phases 3b and 3c |
-| F5 Changing an approved record | Covered; added as a column of the 3b table | Phase 3b |
+| F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Done in Phases 3b, 3c, 12 and 13 |
+| F5 Changing an approved record | Covered; added as a column of the 3b table | Done in Phase 3b |
 | F6 Decision Types | Fix (organisation tier) | Phase 2e (done 2026-12-19) |
-| F7 Review dates | Fix for the approved-record types (Decision, Strategy, Guiding Principle, Workflow) | Phase 2f |
-| F8 Reports | Fix for both Compliance and Traceability | Phase 2g |
+| F7 Review dates | Fix for the approved-record types (Decision, Strategy, Guiding Principle, Workflow) | Done in Phase 2f |
+| F8 Reports | Fix for both Compliance and Traceability | Done in Phase 2g |
 | F9 Role naming | Display names and a naming rule for new roles; stored keys stay | Done in Phase 2b |
 | F10 Navigation labels | Plural for a list, sentence case; addresses stay (Agent: released addresses) | Done in Phase 2b; the grouped pages of Phase 7 take these names |
 | F11 Settings location | Accepted: a Standard is perpendicular to projects, so Standard settings are the counterpart of project settings; group names stay. The sentence-case rule still applies to every section label | none |
 | F12 Evidence tag filter | Fix | Done in Phase 2b |
-| F13 MCP shapes | Covered | Phase 11 |
-| F14 Documentation depth | Covered; System Architecture gains Known limitations and MCP pages | Phase 22 |
+| F13 MCP shapes | Covered | Done in Phases 11 and 11a (generic record tools) |
+| F14 Documentation depth | Covered; System Architecture gains Known limitations and MCP pages | Done in Phase 22 |
 | F15 Browser specifications | Check, then fill the gaps | Phase 2h (done: `scripts/check_route_specs.py`, `docs/modules.md` section 4l33) |
 | F16 Backend layout | Accepted (Agent: not visible to a user, and a move of released module files would churn imports and history for no behaviour) | none |
 | F17 Editor behaviour | Survey every editor and record action, triage, then fix; autosave for the Architecture editors first | Phase 2i (done: P1 to P3); Copy in Phase 2j; the remaining editors in Phase 2k |
+
+**State at the end of the plan.** Every finding is fixed or accepted: F11 and F16 are accepted for the reasons in the table, and F3 keeps `submitted` in two domains. The findings above describe what was measured on 2026-12-18; the appendix describes the product now. The remaining differences between modules are those under "Differences accepted as intended", and the module owner roles that hold no Link permission (Decision, Strategy, Guiding Principle and Open Question owners, while the Persona, Stakeholder, Need, Risk, Workflow and Architecture roles do hold it), which is a question for the user.
 
 ## Editor and record action parity (Phase 2i survey)
 
@@ -169,15 +171,15 @@ Registered modules and how each presents and configures itself.
 
 | Key | Name | Default | Rail entry (entries) | Sub-components | Roles project / other | Configuration sections | MCP tools | Reports | Notification types | Record types |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 87 | 2 | 0 | 4 |
-| decisions | Decision Management | off | Decisions (1) | 0 | 2 / 0 | 1 | 17 | 4 | 0 | 1 |
-| context_strategy | Context & Strategy | off | Strategies (3) | 4 | 7 / 6 | 2 | 62 | 9 | 0 | 4 |
-| stakeholders | Stakeholders & Personas | off | People (2) | 4 | 4 / 4 | 2 | 80 | 5 | 0 | 6 |
+| compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 85 | 2 | 0 | 4 |
+| decisions | Decision Management | off | Decisions (1) | 0 | 2 / 0 | 1 | 18 | 4 | 0 | 1 |
+| context_strategy | Context & Strategy | off | Strategies (3) | 4 | 7 / 6 | 2 | 64 | 9 | 0 | 4 |
+| stakeholders | Stakeholders & Personas | off | People (2) | 4 | 4 / 4 | 2 | 88 | 5 | 0 | 6 |
 | risk_management | Risk Management | off | Risks (1) | 1 | 2 / 1 | 1 | 19 | 4 | 3 | 1 |
 | product_feedback | Product Feedback | off | Enhancement requests (1) | 3 | 1 / 2 | 2 | 32 | 5 | 0 | 1 |
-| architecture | System Architecture | off | System Architecture (1) | 5 | 2 / 1 | 3 | 58 | 7 | 0 | 5 |
-| traceability | Traceability & Governance | off | Traceability (1) | 10 | 2 / 2 | 4 | 73 | 3 | 5 | 1 |
-| workflow_capture | Workflow Capture | off | Workflows (1) | 2 | 2 / 2 | 5 | 50 | 5 | 0 | 2 |
+| architecture | System Architecture | off | System Architecture (1) | 5 | 2 / 1 | 3 | 52 | 7 | 0 | 5 |
+| traceability | Traceability & Governance | off | Traceability (1) | 10 | 2 / 2 | 4 | 77 | 4 | 5 | 1 |
+| workflow_capture | Workflow Capture | off | Workflows (1) | 2 | 2 / 2 | 5 | 48 | 5 | 0 | 2 |
 
 ### Navigation and settings
 
@@ -208,7 +210,7 @@ Sections each module registers on the frontend, with the settings group they sha
 | risk_management | Risk Management | Risk types; Risk scoring | Risk types; Risk scoring | - | 2 |
 | product_feedback | Product Feedback | Submission policy; Request scoring; Request channels | Request scoring; Request channels | Request inbox | 2 |
 | architecture | System Architecture | Element types; Connection types; Domains; Symbols | Element types; Connection types; Domains | Architecture elements and collections; Architecture symbols | 12 |
-| traceability | Governance | Profiles; Own profiles; Approval policy; Review policy; Link review policy; Baseline policy; Configuration requirements; Traceability rules; Health | Profiles; Project policies; Required groups; Cross-project traceability; Health | - | 2 |
+| traceability | Governance | Governance overview; Profiles; Own profiles; Approval policy; Review policy; Link review policy; Baseline policy; Configuration requirements; Traceability rules; Health | Profiles; Project policies; Required groups; Cross-project traceability; Health | - | 2 |
 | workflow_capture | none | Workflow settings | Workflow settings | Workflows | 4 |
 
 ### Record types
@@ -252,27 +254,29 @@ The states of every governed record type. States outside the forward path are br
 
 | Module | Type | Forward path | Approval gate | Optional states | Other states | States with no way out |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | change_request | draft > submitted > approved | approved | - | under_review, rejected, cancelled, withdrawn | - |
+| core | change_request | draft > under_review > approved | approved | - | rejected, abandoned, withdrawn | - |
 | core | component_stage | open > review > locked > closed | - | review | on_hold | - |
 | core | project_stage | open > review > locked > closed | - | review | on_hold | - |
-| core | requirement | draft > reviewed > approved | approved | reviewed | withdrawn | - |
-| architecture | architecture_connection | draft > proposed > active > withdrawn | - | proposed | rejected | - |
-| architecture | architecture_diagram | draft > proposed > active > withdrawn | - | proposed | rejected | - |
-| architecture | architecture_element | draft > proposed > active > withdrawn | - | proposed | rejected | - |
-| architecture | architecture_state_machine_diagram | draft > proposed > active > withdrawn | - | proposed | rejected | - |
-| compliance | project_compliance_requirement | not_assessed > assessed > pending_approval > approved | approved | pending_approval | rejected, requires_reassessment, withdrawn | requires_reassessment |
-| context_strategy | guiding_principle | draft > proposed > approved > active | approved | proposed | under_review, withdrawn | - |
-| context_strategy | open_question | open > investigating > ready_for_decision > completed | - | investigating | cancelled | - |
-| context_strategy | pain_point | submitted > triaged > accepted > addressed > completed | accepted | triaged | rejected, withdrawn | - |
-| context_strategy | strategy | draft > proposed > under_review > approved > active | approved | proposed, under_review | withdrawn | - |
-| decisions | decision | draft > proposed > under_review > approved | approved | proposed, under_review | rejected, withdrawn | - |
-| product_feedback | enhancement_request | new > under_review > accepted > completed | - | under_review | rejected, withdrawn | - |
-| risk_management | risk | identified > assessed > treatment_planned > treatment_in_progress > mitigated > completed | accepted | treatment_planned, treatment_in_progress | accepted, transferred, avoided, realised, rejected, withdrawn | - |
-| stakeholders | persona | draft > active | - | - | withdrawn | - |
-| stakeholders | stakeholder | draft > active | - | - | withdrawn | - |
-| stakeholders | stakeholder_need | draft > active | - | - | withdrawn | - |
-| traceability | traceability_exception | requested > approved | approved | - | rejected, withdrawn, cancelled | - |
-| workflow_capture | workflow | draft > under_review > approved | approved | under_review | withdrawn | - |
+| core | requirement | draft > under_review > approved | approved | under_review | withdrawn, abandoned | - |
+| core | requirement_action | active | - | - | withdrawn | - |
+| architecture | architecture_connection | draft > under_review > active | - | under_review | withdrawn, rejected, abandoned | - |
+| architecture | architecture_diagram | draft > under_review > active | - | under_review | withdrawn, rejected, abandoned | - |
+| architecture | architecture_element | draft > under_review > active | - | under_review | withdrawn, rejected, abandoned | - |
+| architecture | architecture_state_machine_diagram | draft > under_review > active | - | under_review | withdrawn, rejected, abandoned | - |
+| compliance | compliance_evidence | active | - | - | withdrawn | - |
+| compliance | project_compliance_requirement | needs_assessment > assessed > pending_approval > approved | approved | pending_approval | rejected, withdrawn | - |
+| context_strategy | guiding_principle | draft > under_review > active | active | under_review | withdrawn, abandoned | - |
+| context_strategy | open_question | open > investigating > completed | - | investigating | abandoned | - |
+| context_strategy | pain_point | under_review > accepted > completed | accepted | - | rejected, withdrawn, abandoned | - |
+| context_strategy | strategy | draft > under_review > active | active | under_review | withdrawn, abandoned | - |
+| decisions | decision | draft > under_review > approved | approved | under_review | rejected, withdrawn, abandoned | - |
+| product_feedback | enhancement_request | new > under_review > accepted > completed | - | under_review | rejected, withdrawn, abandoned | - |
+| risk_management | risk | identified > assessed > treatment_planned > treatment_in_progress > mitigated > completed | accepted | treatment_planned, treatment_in_progress | accepted, transferred, avoided, realised, rejected, withdrawn, abandoned | - |
+| stakeholders | persona | draft > active | - | - | withdrawn, abandoned | - |
+| stakeholders | stakeholder | draft > active | - | - | withdrawn, abandoned | - |
+| stakeholders | stakeholder_need | draft > active | - | - | withdrawn, abandoned | - |
+| traceability | traceability_exception | under_review > approved | approved | - | rejected, withdrawn, abandoned | - |
+| workflow_capture | workflow | draft > under_review > approved | approved | under_review | withdrawn, abandoned | - |
 
 ### Types with no lifecycle
 
@@ -281,10 +285,8 @@ The reason each type gives for having no status path.
 | Module | Type | Reason |
 | --- | --- | --- |
 | architecture | architecture_state | A state is a drawn part of a state machine diagram and follows the status of its diagram. |
-| compliance | compliance_evidence | Evidence has a validity state derived from its expiry date and archive flag, not a path of steps a person moves it along. |
 | compliance | compliance_required_action_assessment | A required action's assessment is complete or not, with a due date; it has no path of steps. |
-| compliance | compliance_requirement | A requirement of a standard version has no status of its own: its version is Draft, Published or Retired, an immutability switch of the organisation's standard. |
-| core | requirement_action | An action is active or archived and has no outcome of its own: its Passed or Failed result is recorded per requirement it serves (`RequirementActionResult`), so there is no path of steps that can be turned off, required or skipped. |
+| compliance | compliance_requirement | A requirement of a standard version has no status of its own: its version is Draft, Active or Withdrawn, an immutability switch of the organisation's standard. |
 | stakeholders | engagement | An engagement is a dated record of contact; it has no status path. |
 | stakeholders | research_finding | A finding is a recorded observation with no status path. |
 | stakeholders | stakeholder_group | A group is a named set of stakeholders with no status. |
@@ -296,7 +298,7 @@ Which mechanisms of the governance engine each module uses.
 
 | Module | Lifecycles | Review adapters | Approval gates | Health providers | Baseline checks | Baseline snapshots | Profile contributors | Sub-type sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | project_compliance_requirement | - | project_compliance_requirement | 0 | 0 | - | 0 | 0 |
+| compliance | compliance_evidence, project_compliance_requirement | - | project_compliance_requirement | 0 | 0 | - | 0 | 0 |
 | decisions | decision | decision | - | 1 | 0 | - | 0 | 1 |
 | context_strategy | guiding_principle, open_question, pain_point, strategy | strategy, guiding_principle | - | 3 | 0 | - | 0 | 1 |
 | stakeholders | persona, stakeholder, stakeholder_need | - | - | 0 | 0 | - | 0 | 0 |
@@ -330,15 +332,15 @@ Tables a module keeps for comments, attachments, versions and archiving, counted
 
 | Module | Own comment tables | Types on shared comments | Own file-link tables | Own version tables | Archive flags |
 | --- | --- | --- | --- | --- | --- |
-| compliance | 0 | 0 | 1 | 1 | 4 |
-| decisions | 0 | 0 | 1 | 0 | 1 |
-| context_strategy | 0 | 0 | 4 | 2 | 4 |
-| stakeholders | 0 | 0 | 4 | 3 | 3 |
-| risk_management | 0 | 0 | 1 | 1 | 1 |
-| product_feedback | 0 | 0 | 1 | 1 | 1 |
-| architecture | 0 | 4 | 0 | 0 | 4 |
-| traceability | 0 | 0 | 1 | 0 | 1 |
-| workflow_capture | 0 | 2 | 1 | 1 | 1 |
+| compliance | 0 | 0 | 1 | 1 | 1 |
+| decisions | 0 | 0 | 1 | 0 | 0 |
+| context_strategy | 0 | 0 | 4 | 2 | 0 |
+| stakeholders | 0 | 0 | 4 | 3 | 0 |
+| risk_management | 0 | 0 | 1 | 1 | 0 |
+| product_feedback | 0 | 0 | 1 | 1 | 0 |
+| architecture | 0 | 4 | 0 | 0 | 0 |
+| traceability | 0 | 0 | 1 | 0 | 0 |
+| workflow_capture | 0 | 2 | 1 | 1 | 0 |
 
 ### Roles
 
@@ -397,15 +399,15 @@ Tools of each module by verb.
 
 | Module | Tools | Write tools | list | get | create | update | delete / archive | Other verbs | Guidance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | 87 | 64 | 18 | 5 | 11 | 13 | 10 | 28 | yes |
-| decisions | 17 | 6 | 6 | 5 | 1 | 1 | 0 | 3 | yes |
-| context_strategy | 62 | 37 | 11 | 14 | 10 | 4 | 0 | 20 | yes |
-| stakeholders | 80 | 48 | 23 | 9 | 6 | 7 | 1 | 8 | yes |
+| compliance | 85 | 62 | 18 | 5 | 11 | 13 | 9 | 27 | yes |
+| decisions | 18 | 7 | 6 | 5 | 1 | 1 | 0 | 3 | yes |
+| context_strategy | 64 | 35 | 15 | 14 | 10 | 4 | 0 | 14 | yes |
+| stakeholders | 88 | 52 | 27 | 9 | 6 | 7 | 1 | 8 | yes |
 | risk_management | 19 | 6 | 6 | 7 | 1 | 1 | 0 | 2 | yes |
 | product_feedback | 32 | 13 | 8 | 11 | 2 | 2 | 0 | 4 | yes |
-| architecture | 58 | 33 | 8 | 17 | 5 | 6 | 9 | 10 | yes |
-| traceability | 73 | 33 | 9 | 26 | 6 | 1 | 0 | 10 | yes |
-| workflow_capture | 50 | 33 | 5 | 10 | 1 | 6 | 7 | 11 | yes |
+| architecture | 52 | 27 | 8 | 17 | 5 | 6 | 6 | 7 | yes |
+| traceability | 77 | 35 | 10 | 27 | 6 | 1 | 0 | 10 | yes |
+| workflow_capture | 48 | 31 | 5 | 10 | 1 | 6 | 6 | 10 | yes |
 
 ### Bundles, seeds and profiling
 
@@ -432,18 +434,18 @@ Non-story source files of each module that use a shared piece of the interface.
 | RecordHeader | 3 | 1 | 4 | 4 | 1 | 1 | 6 | 2 | 2 |
 | LifecycleTrack | 0 | 1 | 4 | 3 | 1 | 1 | 4 | 1 | 1 |
 | DetailLayout | 1 | 1 | 4 | 4 | 1 | 1 | 5 | 1 | 1 |
-| ListPageLayout | 5 | 1 | 4 | 2 | 1 | 1 | 8 | 1 | 1 |
-| Column chooser | 3 | 1 | 6 | 1 | 1 | 0 | 6 | 9 | 4 |
-| Sort by | 2 | 1 | 7 | 1 | 1 | 1 | 6 | 1 | 4 |
+| ListPageLayout | 10 | 1 | 4 | 2 | 1 | 1 | 8 | 1 | 1 |
+| Column chooser | 4 | 1 | 6 | 1 | 1 | 0 | 6 | 10 | 4 |
+| Sort by | 3 | 1 | 7 | 1 | 1 | 1 | 6 | 1 | 5 |
 | TagField | 1 | 1 | 4 | 6 | 1 | 1 | 3 | 1 | 1 |
 | Quick links | 1 | 1 | 4 | 6 | 1 | 2 | 3 | 0 | 1 |
 | Record tags | 1 | 1 | 4 | 4 | 1 | 1 | 7 | 1 | 2 |
 | Tag filter | 1 | 1 | 4 | 8 | 1 | 1 | 4 | 2 | 1 |
 | Save and activate | 0 | 0 | 0 | 4 | 0 | 0 | 3 | 0 | 0 |
 | Comments | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Created toast | 1 | 1 | 4 | 2 | 1 | 0 | 3 | 1 | 1 |
+| Created toast | 1 | 1 | 4 | 2 | 1 | 0 | 5 | 1 | 1 |
 | Project scope | 0 | 1 | 4 | 1 | 1 | 1 | 4 | 3 | 1 |
-| Help text | 14 | 2 | 4 | 16 | 5 | 4 | 16 | 15 | 9 |
+| Help text | 14 | 2 | 4 | 16 | 5 | 4 | 16 | 16 | 9 |
 
 ### Tests and documentation
 
@@ -451,14 +453,14 @@ Tests, stories, browser specifications and documentation pages of each module.
 
 | Module | Backend tests | Stories | Browser specs | Docs pages | Docs screenshots | Docs diagrams | Known limitations page | MCP page | Reports page |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | 30 | 35 | 15 | 8 | 3 | 4 | yes | yes | yes |
-| decisions | 17 | 7 | 13 | 6 | 4 | 5 | yes | yes | yes |
-| context_strategy | 28 | 24 | 23 | 11 | 26 | 13 | yes | yes | yes |
-| stakeholders | 27 | 42 | 17 | 12 | 9 | 12 | yes | yes | yes |
-| risk_management | 13 | 10 | 5 | 9 | 7 | 6 | yes | yes | yes |
+| compliance | 30 | 39 | 18 | 8 | 3 | 4 | yes | yes | yes |
+| decisions | 18 | 7 | 13 | 6 | 4 | 6 | yes | yes | yes |
+| context_strategy | 29 | 24 | 23 | 11 | 25 | 13 | yes | yes | yes |
+| stakeholders | 28 | 44 | 18 | 12 | 9 | 12 | yes | yes | yes |
+| risk_management | 13 | 10 | 6 | 9 | 7 | 7 | yes | yes | yes |
 | product_feedback | 18 | 18 | 11 | 9 | 5 | 7 | yes | yes | yes |
-| architecture | 80 | 71 | 52 | 10 | 5 | 13 | no | no | yes |
-| traceability | 40 | 70 | 13 | 19 | 28 | 33 | yes | yes | no |
-| workflow_capture | 37 | 54 | 7 | 12 | 13 | 8 | yes | yes | yes |
+| architecture | 83 | 75 | 55 | 11 | 5 | 13 | yes | no | yes |
+| traceability | 54 | 77 | 18 | 20 | 30 | 37 | yes | yes | no |
+| workflow_capture | 37 | 55 | 7 | 12 | 13 | 9 | yes | yes | yes |
 
 <!-- END GENERATED -->

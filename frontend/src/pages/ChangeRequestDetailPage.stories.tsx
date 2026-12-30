@@ -521,6 +521,22 @@ export const ModifyRequirementShowsOnlyChangedFields: Story = {
   },
 };
 
+/** A proposed Markdown value reads as formatted text with its equations drawn, never as raw marks. */
+export const ProposedTextIsFormatted: Story = {
+  beforeEach: () => {
+    mockChangeRequestDetailApis(["project_manager"], {
+      kind: "modify_requirement", status: "under_review", requirement_id: "requirement-1",
+      changed_fields: ["reasoning"], proposed_reasoning: "The **target** follows from \\(t \\geq 42\\) minutes.",
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const bold = await within(canvasElement).findByText("target");
+    await expect(bold.tagName).toBe("STRONG");
+    await waitFor(() => expect(canvasElement.querySelector(".katex")).toBeTruthy());
+    await expect(canvasElement).not.toHaveTextContent("**target**");
+  },
+};
+
 export const VoteCommentsModal: Story = {
   beforeEach: () => {
     const cr = buildChangeRequest({ id: CR_ID, project_id: PROJECT_ID, status: "under_review", proposed_name: "Add password reset flow" });

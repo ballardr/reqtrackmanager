@@ -208,6 +208,7 @@ const sidebars: SidebarsConfig = {
             'modules/system-architecture-module/sharing-and-visibility',
             'modules/system-architecture-module/reports-and-interchange',
             'modules/system-architecture-module/ai-assistants',
+            'modules/system-architecture-module/known-limitations',
           ],
         },
         {

@@ -4,24 +4,43 @@ sidebar_position: 11
 
 # AI assistant (MCP) integration
 
-The module contributes 48 tools, named `workflow_capture_*`, to the [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They register when the module is enabled for an organisation.
+An AI assistant reads workflows and, in write mode, builds and revises them through the [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They are the [generic record tools](../../api-integrations/ai-assistants-mcp/overview.md#generic-record-tools) and [parts, settings, vocabularies and reports tools](../../api-integrations/ai-assistants-mcp/overview.md#parts-settings-vocabularies-and-reports) that every module shares, called with the names below; 14 further tools cover checks, copying, publishing and BPMN files. They work while the module is on.
 
-| Group | Tools |
+## What is available
+
+| Kind | Name | Notes |
+| --- | --- | --- |
+| Record type | `workflow` | List, read, create and edit. Moves: `transition` (to a status), `start_revision`, `publish`, `supersede` |
+| Record type | `workflow_step` | List, read and edit. The move `move` reorders or nests a step |
+| Parts of a workflow | `step`, `lane`, `area`, `stage`, `flow`, `version` | Added, edited and removed with the part tools. A new `version` is a saved copy |
+| Vocabulary | `workflow_capture.workflow_types` | The types a project offers |
+| Reports | The five [reports](./reports-and-export.md#reports) | Run with `run_report`, for example `workflow_capture.workflow-comparison` |
+
+| Purpose | Tools (each starts with `workflow_capture_`) |
 | --- | --- |
-| **Read** (12) | `list_workflows`, `list_workflow_types`, `get_workflow`, `list_steps`, `get_step`, `check_workflow`, `list_versions`, `get_linked_records`, `get_related_records`, `get_actor_options`, `list_call_targets`, `preview_publish` |
-| **Build an outline** (24) | `create_workflow`, `update_workflow`, `delete_workflow`, `add_lane`, `update_lane`, `set_lane_actor`, `delete_lane`, `add_area`, `add_standard_areas`, `update_area`, `delete_area`, `add_stage`, `update_stage`, `delete_stage`, `add_step`, `update_step`, `move_step`, `delete_step`, `add_flow`, `update_flow`, `delete_flow`, `set_views`, `preview_bpmn_import`, `import_bpmn` |
-| **Move and revise** (3) | `transition_workflow`, `start_revision`, `save_version` |
-| **Copy, replace and publish** (4) | `copy_workflow`, `supersede_workflow`, `link_addresses`, `publish_workflow` |
-| **Reports** (5, read) | One tool per [report](./reports-and-export.md#reports) |
+| Check and look up | `check_workflow`, `get_linked_records`, `get_related_records`, `get_actor_options`, `list_call_targets` |
+| Build | `set_lane_actor`, `add_standard_areas`, `set_views` |
+| Copy, relate and publish | `copy_workflow`, `link_addresses`, `preview_publish` |
+| BPMN files | `preview_bpmn_import`, `import_bpmn` |
+| Delete | `delete_workflow` |
+
+```mermaid
+flowchart LR
+    C["create_record<br/>workflow"] --> P["create_record_part<br/>lanes, steps, flows"] --> K["check_workflow"]
+    K -->|"errors"| P
+    K -->|"no errors"| T["transition_record<br/>submit for review"]
+```
 
 ## Rules
 
-- **Writes** need the server's writes switch and the **Workflow Author** role; the server refuses what the person could not do on screen. Links to Pain Points and Requirements use the core link tools.
-- **Approved workflows are read-only.** Every writing tool is refused, naming `start_revision`, until a draft revision exists. See [Approval, revisions and versions](./approval-and-versions.md).
-- **Approving through MCP** needs the project's and the organisation's AI approval settings both on, and an approver right. A draft is checked by `check_workflow` first; errors block submission and approval.
-- **Concurrent edits.** Each update quotes the `row_version` last read; a conflict means the record changed and must be read again.
-- **Import of BPMN** is previewed first (`preview_bpmn_import` lists what is dropped or implied) and creates a new draft; drawing positions are not kept. An assistant does not write BPMN XML to build a workflow.
-- **Deletion is permanent.** Prefer `transition_workflow` to Withdrawn, which is reversible; a record with links or comments is refused unless links are deleted explicitly.
-- A person's name reaches a report or drawing only where the organisation's personal-data policy allows it.
+- **Writes** need write mode and the **Workflow Author** role. Links to Pain Points and Requirements use the core link tools.
+- **An approved workflow is read only.** Every change is refused, naming `start_revision`, until a draft revision exists. See [Approval, revisions and versions](./approval-and-versions.md).
+- **Approving through MCP** needs an approver's right and [AI approval](../../api-integrations/ai-assistants-mcp/overview.md#write-mode) enabled on both the organisation and the project. Errors that `check_workflow` reports block submission and approval.
+- **Concurrent edits.** Each edit quotes the `row_version` last read. A conflict means that the record changed and must be read again.
+- **A BPMN import** is previewed first, which lists what is dropped or implied, and creates a new draft. Drawing positions are not kept. An assistant does not write BPMN XML to build a workflow.
+- **Deletion is permanent.** An assistant prefers `withdraw_record` or `abandon_record`, which can be reversed.
+- A person's name reaches a report or drawing only where the organisation's personal data policy allows it.
 
-See [AI assistants (MCP)](../../api-integrations/ai-assistants-mcp/overview.md) for connecting a client.
+## Where this fits
+
+[AI assistants (MCP) → Overview](../../api-integrations/ai-assistants-mcp/overview.md) describes connecting a client, write mode and default scope, and the [Agent skill](../../api-integrations/ai-assistants-mcp/agent-skill.mdx) carries the guidance an assistant follows.

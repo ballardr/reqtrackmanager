@@ -301,11 +301,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ModuleRoleDefinition(
             role_key="decision_approver",
             name="Decision Approver",
-            description=(
-                "May approve, reject, and supersede Decisions in this project — the "
-                "'simple placeholder role' for approval authority, expected to be superseded by a future "
-                "Governance-module policy mechanism rather than this module building its own."
-            ),
+            description="May approve, reject and supersede Decisions in this project.",
             scope="project",
             # A holder of this flat module role gets the unscoped
             # `(decision, approve_baseline)` permission via `get_effective_permissions`.

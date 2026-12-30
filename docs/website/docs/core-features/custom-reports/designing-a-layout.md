@@ -10,7 +10,7 @@ The designer shows the layout in three views you can switch between at any time:
 
 | The text view: icon buttons for the blocks and the page setup, one block per line, problems listed by line, and a live preview beside it |
 | --- |
-| ![The layout designer in the text view with a requirements layout, the Fields tab and the preview](../../../static/img/screenshots/layout-designer-text.png) |
+| ![The layout designer in the Text view with a requirements layout beside the Preview tab, which shows the layout run on the project's records](../../../static/img/screenshots/layout-designer-text.png) |
 
 ```text
 @layout document
@@ -91,7 +91,7 @@ stateDiagram-v2
 
 | History: any two versions compared line by line |
 | --- |
-| ![The History tab comparing two versions of a layout](../../../static/img/screenshots/layout-designer-history.png) |
+| ![The History tab of a layout, listing its versions with the note on each change and when it was made](../../../static/img/screenshots/layout-designer-history.png) |
 
 - Organisation administrators can design organisation layouts, and project administrators their own project's; others can run layouts but not open the designer.
 
@@ -276,7 +276,7 @@ Anything that has a colour in a layout (today a shape's fill and outline) is set
 
 | The Look group of the layout's settings: a colour scheme of named colours, then the body and heading fonts, size, weight and colour with a sample heading |
 | --- |
-| ![The Layout block's settings with the Look group open, listing the plate and highlight colours, the body font Serif at 11, the heading font Sans and the heading colour plate](../../../static/img/screenshots/layout-designer-layout-look.png) |
+| ![The Layout block's settings with the Header group and the Look group open, listing the margins, the three header cells and the plate and highlight colours](../../../static/img/screenshots/layout-designer-layout-look.png) |
 
 A colour you give a name is a **colour scheme**: set it once and use it by name wherever a colour is needed, so changing it changes the document.
 
@@ -289,7 +289,7 @@ A colour you give a name is a **colour scheme**: set it once and use it by name 
 
 ```mermaid
 flowchart LR
-  A[A block says "primary"] --> B{Layout's own colours}
+  A["A block says #quot;primary#quot;"] --> B{Layout's own colours}
   B -->|has it| Z[That colour]
   B -->|no| C{Organisation's colours}
   C -->|has it| Z

@@ -24,7 +24,7 @@ flowchart LR
 
 | Before downloading: what the zip will contain, with the records in each report for the chosen values |
 | --- |
-| ![The Reports page showing a pack run with the saved choice Safety only, and the number of records in each report](../../../static/img/screenshots/report-pack-preview.png) |
+| ![The Reports dialog showing a pack run with the saved choice Safety only, and the number of records in each report](../../../static/img/screenshots/report-pack-preview.png) |
 
 - **Reports in a pack.** Each is a custom layout (named, optionally the organisation's or a project's) or a module report, with its format (PDF, Word, OpenDocument text, HTML, Excel, OpenDocument spreadsheet or CSV; a layout offers the ones its kind can make, a module report all of them), the name of its file inside the zip, and optionally values it always uses. Files are numbered by their position (`01-overview.pdf`), so two reports can share a name, and a file name can never be a path. The pack's own **Zip file name** and each report's **File name** are templates with placeholders such as `{{report_title}}` and `{{generated_on}}` (see [naming downloaded reports](./naming-downloads.md)).
 - **Variables.** A pack declares the choices a person makes once, such as the categories to include. A layout in the pack that has a variable of the same name and type receives the choice; a value the pack entry fixes itself wins. Variables narrow what the reports show. They are not access control: every report runs with the access of the person downloading it, so the zip holds only what they may read.

@@ -2402,8 +2402,8 @@ export const ModuleContributedOrgAdminSectionHiddenWhenModuleNotReported: Story 
 // --- Fine-Grained Access Control (core): Role Management ---------------
 
 const fixturePermissions: Permission[] = [
-  { key: "requirement:view:", label: "requirement — view", artefact_type: "requirement", level: "view", subtype: null },
-  { key: "requirement:manage:", label: "requirement — manage", artefact_type: "requirement", level: "manage", subtype: null },
+  { key: "requirement:view:", label: "Requirement: View", artefact_type: "requirement", level: "view", subtype: null },
+  { key: "requirement:manage:", label: "Requirement: Manage", artefact_type: "requirement", level: "manage", subtype: null },
   { key: "grant_roles", label: "Grant Roles", artefact_type: null, level: null, subtype: null },
 ];
 
@@ -2448,7 +2448,7 @@ export const RoleManagementCreateFromLinkEditorPreset: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
       permissions: [
-        { key: "*:link:", label: "all record types — link", artefact_type: "*", level: "link", subtype: null },
+        { key: "*:link:", label: "All record types: Link", artefact_type: "*", level: "link", subtype: null },
         ...fixturePermissions,
       ],
       customRolePresets: [{
@@ -2467,7 +2467,7 @@ export const RoleManagementCreateFromLinkEditorPreset: Story = {
     await userEvent.selectOptions(await within(dialog).findByLabelText("Start from a preset"), "Link editor");
 
     await expect(within(dialog).getByLabelText("Name")).toHaveValue("Link editor");
-    await expect(within(dialog).getByRole("checkbox", { name: "all record types — link" })).toBeChecked();
+    await expect(within(dialog).getByRole("checkbox", { name: "All record types: Link" })).toBeChecked();
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/custom-roles`, {
@@ -2609,7 +2609,7 @@ export const RoleManagementEntityScopedGrantAndRevoke: Story = {
       permissions: [
         ...fixturePermissions,
         {
-          key: "project_compliance_requirement:manage:", label: "project_compliance_requirement — manage",
+          key: "project_compliance_requirement:manage:", label: "Compliance requirement: Manage",
           artefact_type: "project_compliance_requirement", level: "manage", subtype: null,
         },
       ],

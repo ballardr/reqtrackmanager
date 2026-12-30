@@ -24,7 +24,7 @@ export type ProfilePartTab =
 interface Part {
   tab: ProfilePartTab;
   name: string;
-  /** The contributions of the profile that count towards this row. */
+  /** The contributions of the profile that count towards this row, named as the API names them (`<module>:<kind>`). */
   keys: string[];
   action: string;
   /** What the section is asked to open, where the kind is built in a dialog. */
@@ -32,15 +32,15 @@ interface Part {
 }
 
 const PARTS: Part[] = [
-  { tab: "rules", name: "Traceability rules", keys: ["traceability_rules"], action: "Add a rule for a record type", add: "rule" },
-  { tab: "groups", name: "Required groups", keys: ["required_groups"], action: "Add a required group", add: "group" },
-  { tab: "lifecycle", name: "Lifecycle policy", keys: ["lifecycle", "stage_workflow"], action: "Set lifecycle policy" },
-  { tab: "approval", name: "Approval policy", keys: ["approval"], action: "Set approval policy" },
-  { tab: "review", name: "Review policy", keys: ["review"], action: "Set review policy" },
-  { tab: "link_review", name: "Link review policy", keys: ["link_review"], action: "Set link review policy" },
-  { tab: "baseline", name: "Baseline policy", keys: ["baseline"], action: "Set baseline policy" },
-  { tab: "configuration", name: "Configuration requirements", keys: ["configuration_requirements"], action: "Add requirement" },
-  { tab: "matrices", name: "Traceability matrices", keys: ["traceability_matrices"], action: "Add a matrix", add: "matrix" },
+  { tab: "rules", name: "Traceability rules", keys: ["traceability:traceability_rules"], action: "Add a rule for a record type", add: "rule" },
+  { tab: "groups", name: "Required groups", keys: ["traceability:required_groups"], action: "Add a required group", add: "group" },
+  { tab: "lifecycle", name: "Lifecycle policy", keys: ["traceability:lifecycle", "traceability:stage_workflow"], action: "Set lifecycle policy" },
+  { tab: "approval", name: "Approval policy", keys: ["traceability:approval"], action: "Set approval policy" },
+  { tab: "review", name: "Review policy", keys: ["traceability:review"], action: "Set review policy" },
+  { tab: "link_review", name: "Link review policy", keys: ["traceability:link_review"], action: "Set link review policy" },
+  { tab: "baseline", name: "Baseline policy", keys: ["traceability:baseline"], action: "Set baseline policy" },
+  { tab: "configuration", name: "Configuration requirements", keys: ["traceability:configuration_requirements"], action: "Add requirement" },
+  { tab: "matrices", name: "Traceability matrices", keys: ["traceability:traceability_matrices"], action: "Add a matrix", add: "matrix" },
 ];
 
 /**

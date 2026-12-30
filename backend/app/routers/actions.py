@@ -376,7 +376,7 @@ def unlink_action_file(
 ):
     """Removes a file from an action. Direct attachments are always deleted
     outright (unlike requirement attachments, actions have no shared
-    org-resource-linking path — see §4.5's endpoint list)."""
+    org-resource-linking path)."""
     _require_edit_role(db, current_user, project_id)
     action = get_requirement_action_in_project(db, project_id, action_id)
     link = db.scalar(

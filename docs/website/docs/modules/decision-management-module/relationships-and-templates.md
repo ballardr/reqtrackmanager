@@ -4,7 +4,16 @@ sidebar_position: 11
 
 # Relationships and templates
 
-A Decision Record earns most of its value from the trail it leaves, not from existing in isolation — this page covers how a Decision links to the Requirements it affects and to other Decisions, plus the relationship types reserved for modules that don't exist yet. For the Supersedes/Is-superseded-by relationship specifically, see [Data model and lifecycle → Supersession](./data-model-and-lifecycle.md#supersession).
+A Decision is linked to the records that led to it and the records it affects, in its **Links** panel. For the Supersedes relationship, see [Data model and lifecycle → Supersession](./data-model-and-lifecycle.md#supersession).
+
+```mermaid
+flowchart LR
+    PP["Pain Point"] & OQ["Open Question"] & ST["Strategy"] & GP["Guiding Principle"] & CA["Compliance assessment"] --- D["Decision"]
+    D -- "Implements / Affects" --> R["Requirement"]
+    D -- "Depends on / Conflicts with" --> D2["Another Decision"]
+    D -- Supersedes --> D3["A superseded Decision"]
+    D -- Addresses --> K["Risk"]
+```
 
 ## Decision ↔ Requirement
 
@@ -13,7 +22,7 @@ A Decision is linked to a Requirement in the **Links** panel of the Decision, wi
 | Relationship | Meaning |
 | --- | --- |
 | **Implements** | This Decision is realised by (or realises) the linked Requirement. |
-| **Affects** | This Decision has a bearing on the linked Requirement without directly implementing it. An organisation adds this type under **Link types**; it is not a default. |
+| **Affects** | This Decision has a bearing on the linked Requirement without directly implementing it. |
 
 ## Decision ↔ Decision
 
@@ -24,29 +33,19 @@ Beyond Supersedes, a Decision can be linked to another Decision in the **Links**
 | **Depends on** | This Decision only makes sense given the linked Decision. |
 | **Conflicts with** | This Decision and the linked Decision pull in different directions — recorded rather than silently left unreconciled. |
 
-```mermaid
-flowchart LR
-    D["Decision"] -- Implements / Affects --> R["Requirement"]
-    D -- Depends on / Conflicts with --> D2["Another Decision"]
-    D -- Supersedes --> D3["A superseded Decision"]
-```
+## Decision and the records behind it
 
-Creating any of the relationships above requires the **Decision Owner** role on the project (the same role that gates editing a Decision's own content) — mirroring how creating a traceability link between two Requirements is gated behind the role that gates other requirement edits, rather than being open to any viewer.
+These link types are available when the module that owns the other record is on in the project.
 
-## Reserved relationship types (not yet available)
-
-Six further relationship targets are reserved in the plan for this module but **not built yet** — they are blocked on other modules that don't exist in ReqTrackManager today:
-
-| Relationship | Blocked on |
+| Relationship | From a Decision to |
 | --- | --- |
-| Decision → Resolves → Open Question | Context & Strategy module |
-| Decision → Addresses → Pain Point | Context & Strategy module |
-| Decision → Supports/Implements → Strategy | Context & Strategy module |
-| Decision → Guided by/Constrained by → Guiding Principle | Context & Strategy module |
-| Decision → Addresses/Constrained by → Compliance | Integration work between this module and the Compliance module (Compliance itself already ships, but this specific link is not built) |
-| Decision → Selects/Constrains/Influences → Design | Engineering Design module |
+| **Addresses** | A Pain Point or a Risk |
+| **Resolves** | An Open Question |
+| **Supports** | A Strategy |
+| **Guided by** | A Guiding Principle |
+| **Constrained by** | A compliance assessment of a requirement of a standard |
 
-Don't rely on any of the six above being available in the product today — they're documented here only so the reserved scope is clear, not as a currently usable feature. See [Modules → Roadmap](../roadmap.md) for the modules these depend on.
+An organisation or a project can add further types under **Link types**; see [Links and traceability](../../core-features/links-and-traceability.md). Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). **Create a new record** in the Links panel makes the linked record in the same step, so a Decision can be created from an Open Question.
 
 ## Where this fits
 

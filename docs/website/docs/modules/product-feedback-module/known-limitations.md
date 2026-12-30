@@ -9,7 +9,6 @@ sidebar_position: 48
 - **No search within a request's requesters.** The Demand section pages through them, heaviest first. A name search would have to resolve which requesters you may see, or it would reveal that a hidden one exists.
 - **The Links panel is not paged.** A request asked for by a very large number of parties lists every link in the shared Links panel, grouped and collapsible. The Demand section is the paged view.
 - **The Grid view is for project requests.** The bulk-edit grid does not cover organisation-owned records, so inbox requests are scored one at a time, or after they are moved into a project.
-- **No References column or filter on the list.** References are on the request page, in the export and searchable by key.
 - **No channel on the create form's quick link.** Set a requester's channel from the Demand section after adding them.
 - **Chosen score models are not in the page address.** A shared link shows the recipient their own columns. Filters are in the address.
 - **Report F3 names no one.** Open the request to see who to tell.

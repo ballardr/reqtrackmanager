@@ -315,6 +315,7 @@ class RankedPainPoint:
     date_identified: date
     is_intentional: bool
     model_key: str
+    model_label: str
     score: float | None
     band: str | None
     band_tone: str | None
@@ -469,7 +470,8 @@ def _score_pain_points(
                 tags=pain_point_tags.get(pp.id, ""),
                 type_name=type_names[pp.pain_point_type_id], status=pp.status.value,
                 status_label=label(PAIN_POINT_STATUS_LABEL, pp.status.value), priority=pp.priority.value,
-                date_identified=pp.date_identified, is_intentional=pp.is_intentional, model_key=model.key,
+                date_identified=pp.date_identified, is_intentional=pp.is_intentional,
+                model_key=model.key, model_label=model.label,
                 score=summary.score.normalised if summary.score else None,
                 band=summary.score.band.label if summary.score and summary.score.band else None,
                 band_tone=summary.score.band.tone if summary.score and summary.score.band else None,
@@ -488,7 +490,7 @@ def _fmt_score(value: float | None) -> str:
 def _item_row(i: RankedPainPoint) -> list[str]:
     """The common Pain Point row used by the R1 tables."""
     return [
-        i.model_key, str(i.rank) if i.rank else "", i.label, i.project_name, i.type_name, i.status_label,
+        i.model_label, str(i.rank) if i.rank else "", i.label, i.project_name, i.type_name, i.status_label,
         label(PRIORITY_LABEL, i.priority), _fmt_score(i.score), i.band or "",
         "Blocker: " + (", ".join(i.blocker_personas) or "yes") if i.is_blocker else "",
         "Persona links degraded" if i.personas_degraded else "", i.tags,
@@ -526,7 +528,7 @@ def collect_pain_point_prioritisation(db: Session, req: ReportContext) -> Report
     result = _result(req, "r1", "Pain Point prioritisation", eligible=eligible, notes=[
         f"Persona roll-up: {label(ROLLUP_LABEL, _rollup(req).value)}. Unscored personas are excluded, not counted as zero.",
         "Items are ranked within one scoring model only; a Blocker is shown whatever the roll-up.",
-        "Intentional limitations are excluded from the ranking (see the Intentional section and R9).",
+        "Intentional limitations are excluded from the ranking (see the Intentional limitations section and the Upgrade drivers report).",
     ])
     ranking, unscored, blockers, intentional, breakdown, matrix = [], [], [], [], [], []
     ranking_items, unscored_items, blocker_items, intentional_items = [], [], [], []
@@ -548,7 +550,7 @@ def collect_pain_point_prioritisation(db: Session, req: ReportContext) -> Report
         )
         for i in group.items:
             breakdown += [
-                [i.model_key, i.label, i.project_name, p.persona, label(SCORE_TARGET_STATUS_LABEL, p.target_status),
+                [i.model_label, i.label, i.project_name, p.persona, label(SCORE_TARGET_STATUS_LABEL, p.target_status),
                  p.severity or "", p.frequency or "", p.confidence or "", _fmt_score(p.score), p.band or "",
                  "Yes" if p.is_blocker else ""]
                 for p in i.personas
@@ -635,7 +637,7 @@ def _matrix_rows(group: ScoredGroup, items: list[RankedPainPoint]) -> tuple[list
             count = f"{len(here)} ({', '.join(f'{k} ×{v}' for k, v in sorted(confidence.items()))})" if here else ""
             cells.append(" · ".join(part for part in (count, band.label if band else "") if part))
             cell_tones.append(band.tone if band else None)
-        rows.append([group.model_key, sev.name, *cells])
+        rows.append([group.model_label, sev.name, *cells])
         tones.append([None, None, *cell_tones])
     return rows, tones
 
@@ -669,7 +671,7 @@ def collect_upgrade_drivers(db: Session, req: ReportContext) -> ReportResult:
         for i in sorted(group.items, key=lambda i: (-(i.score or 0), i.title.lower())):  # ranked: the highest score first
             persona_severity = "; ".join(f"{p.persona}: {p.severity}" for p in i.personas if p.severity) or "Not scored"
             row = [
-                i.model_key, i.label, i.project_name, i.status_label, "", "", persona_severity, _fmt_score(i.score),
+                i.model_label, i.label, i.project_name, i.status_label, "", "", persona_severity, _fmt_score(i.score),
                 i.band or "", "Churn risk" if i.churn_risk else "Upsell lever", i.tags,
             ]
             rows.append(row)
@@ -1155,8 +1157,7 @@ def collect_guiding_principle_usage(db: Session, req: ReportContext) -> ReportRe
 
     A principle counts as applied when it is linked to at least one readable
     Requirement or Decision. Decision links are resolved through the generic
-    artefact-summary hook, so they show as zero until Decision Management
-    populates them.
+    artefact-summary hook, so they show as zero while Decision Management is off.
 
     Args:
         db: Database session.
@@ -1169,8 +1170,7 @@ def collect_guiding_principle_usage(db: Session, req: ReportContext) -> ReportRe
     names = _project_names(projects)
     project_ids = {p.id for p in req.projects}
     result = _result(req, "r6", "Guiding Principle register and usage", eligible=len(projects), notes=[
-        "Counts cover the readable projects in this report only. Decision links appear once Decision Management "
-        "links Decisions to principles.",
+        "Counts cover the readable projects in this report only.",
     ])
     principles = list(db.scalars(select(GuidingPrinciple).where(
         live(GuidingPrinciple),

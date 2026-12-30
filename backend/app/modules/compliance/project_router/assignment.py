@@ -65,8 +65,7 @@ router = APIRouter(tags=["compliance-project-assignment"])
 def list_project_compliance(
     project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Lists every standard assigned to this project (§21's "All compliance
-    standards assigned to the project"), including archived ones — a
+    """Lists every standard assigned to this project, including archived ones — a
     caller wanting only active assignments can filter client-side; unlike
     the org-wide standards listing, this project-scoped list is small enough
     that a query flag isn't worth adding yet. Each row names its standard and
@@ -109,7 +108,7 @@ def create_project_compliance_self_service(
     Payload and response match the organisation router's `create_project_compliance`; the endpoints differ in who may
     call them.
 
-    A Project Manager cannot use it to change a standard's `applicability_default` or exclusion list (§3), which stay
+    A Project Manager cannot use it to change a standard's `applicability_default` or exclusion list, which stay
     Compliance Manager and organisation admin territory in `router`: it only creates a `ProjectCompliance` for this
     project, so it changes which projects link to a standard, not who governs the standard."""
     project = db.get(Project, project_id)
@@ -172,17 +171,17 @@ def migrate_project_compliance_version(
     project_id: UUID, project_compliance_id: UUID, payload: ProjectComplianceMigrationRequest,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """§27's user-triggered version migration: adopts a newer published version of the standard this assignment tracks.
+    """Version migration, started by a person: adopts a newer published version of the standard this assignment tracks.
     Gated like every mutating endpoint here (`compliance_officer` or `PROJECT_MANAGER`), not `compliance_manager` as the
-    initial assignment is: choosing which standard a project tracks is a Compliance Manager decision (§26), rolling an
+    initial assignment is: choosing which standard a project tracks is a Compliance Manager decision, rolling an
     already-tracked standard forward is project-level maintenance.
 
-    The existing assignment's `standard_version_id` never changes (§27: existing assignments stay associated with their
+    The existing assignment's `standard_version_id` never changes (existing assignments stay associated with their
     original version): `service.migrate_project_compliance` creates a new `ProjectCompliance` (see it for which
     assessments are carried forward) and this endpoint archives the old one, keeping its history untouched.
 
     `payload.confirmed_replacement_requirement_ids` is the officer's per-migration opt-in to carry an assessment forward
-    across a `replaced` pair (§27). It is validated against a fresh diff before migrating: every id must name a
+    across a `replaced` pair. It is validated against a fresh diff before migrating: every id must name a
     new-version requirement in this migration's `replaced` set whose mapping's relationship type has
     `implies_equivalence=True`, or the request fails with 400 rather than ignoring a stale confirmation."""
     old_project_compliance = _get_project_compliance_or_404(db, project_id, project_compliance_id)
@@ -297,10 +296,10 @@ def get_project_status(
     project_id: UUID, project_scope: ProjectScope = Depends(),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """§20's overall status summary, one entry per active (non-archived)
+    """The overall status summary, one entry per active (non-archived)
     standard assigned to this project — the `compliance_get_project_status`
     MCP tool. A project may have several standards
-    assigned at once (§7's own worked example), so this returns a list
+    assigned at once, so this returns a list
     rather than inventing a single cross-standard aggregate nothing in the
     requirements asks for.
 
@@ -341,8 +340,7 @@ def list_pending_approvals(
     project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Every requirement currently `PENDING_APPROVAL` across this project's
-    active standard assignments (§12's "Pending Approval" as its own
-    drillable list) — the `compliance_list_pending_approvals` MCP tool.
+    active standard assignments — the `compliance_list_pending_approvals` MCP tool.
     Delegates to `service.py::list_pending_approvals_for_project`, shared
     verbatim with `router.py`'s org-wide aggregation."""
     return list_pending_approvals_for_project(db, project_id=project_id)
@@ -371,9 +369,9 @@ def get_project_compliance_report(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Generates this project's compliance report in `format` (PDF, Word, OpenDocument text, HTML, CSV, Excel or
-    OpenDocument spreadsheet; §29). The PDF has every requirement's assessment across the assigned standards plus
+    OpenDocument spreadsheet). The PDF has every requirement's assessment across the assigned standards plus
     evidence, review and cross-standard-mapping appendices; the CSV is a flat export, one row per requirement per
-    assigned standard. View-gated like every read here (§26): a report discloses nothing the caller cannot read through
+    assigned standard. View-gated like every read here: a report discloses nothing the caller cannot read through
     the JSON endpoints (see `app.modules.compliance.reports`).
 
     `standard_id`, `standard_version_id` and `requirement_id` are optional scoping filters (see

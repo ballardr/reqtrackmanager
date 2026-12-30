@@ -47,8 +47,8 @@ The list shows the date, channel, title, number of participants (named and anony
 
 | The project's Engagements |
 | --- |
-| Falcon-3's three Engagements, with channel, participant count and retention, and the filters beside them |
-| ![Engagements list for the Falcon-3 project showing an email, a focus group with four participants retained until 2027-09-18, and a meeting, with Channel, Participant, Persona covered and date filters](../../../static/img/screenshots/engagement-list.png) |
+| Falcon-3's Engagements, with channel, participant count and retention, and the filters beside them |
+| ![Engagements list for the Falcon-3 project showing email, focus group, meeting and interview engagements with their participants and retention date, and Channel, Participant, Persona covered and date filters](../../../static/img/screenshots/engagement-list.png) |
 
 ### Quick add: Log contact
 

@@ -91,6 +91,22 @@ export const DrawsEachBlockWithAReadOnlySummary: Story = {
   },
 };
 
+/** The zoom controls' picture comes from the application itself, because its security policy refuses other hosts. */
+export const ZoomControlsAreServedByTheApplication: Story = {
+  play: async ({ canvasElement }) => {
+    await workspaceOf();
+    const picture = await waitFor(() => {
+      const image = canvasElement.querySelector(".blocklyZoom image");
+      expect(image).toBeTruthy();
+      return image as SVGImageElement;
+    });
+    const address = new URL(picture.href.baseVal || picture.getAttributeNS("http://www.w3.org/1999/xlink", "href") || "", document.baseURI);
+    await expect(address.origin).toBe(window.location.origin);
+    const answer = await fetch(address);
+    await expect(answer.headers.get("content-type")).toContain("image/svg+xml");
+  },
+};
+
 /** Opening a layout must not rewrite it: tree to blocks and back is the identity, including keys the editor does not draw. */
 export const TreeToBlocksAndBackIsTheIdentity: Story = {
   play: async () => {

@@ -35,7 +35,7 @@ There's no `headersHelper` equivalent in VS Code today, so a token configured th
 
 ## Choosing the tools
 
-VS Code and GitHub Copilot accept at most 128 tools, and the complete list is more than 600, so give the connection a preset for the work: add `"X-Reqtrack-Preset": "governance"` to `"headers"`, or end the address with `?preset=governance`. The presets are listed in [Overview → Presets and the tool cap](./overview.md#presets-and-the-tool-cap). Add `"X-Reqtrack-Tool-Cap": "128"` as well, and a list that is still too long is refused with an error that names the cap and the presets, instead of tools disappearing without a message.
+VS Code and GitHub Copilot accept at most 128 tools, and the complete list is about 280, so give the connection a preset for the work: add `"X-Reqtrack-Preset": "governance"` to `"headers"`, or end the address with `?preset=governance`. The presets are listed in [Overview → Presets and the tool cap](./overview.md#presets-and-the-tool-cap). Add `"X-Reqtrack-Tool-Cap": "128"` as well, and a list that is still too long is refused with an error that names the cap and the presets, instead of tools disappearing without a message.
 
 ```json
 "headers": {

@@ -16,6 +16,8 @@ services:
       CORS_ORIGINS: http://localhost:13000
       PUBLIC_BACKEND_URL: http://localhost:18000
       FRONTEND_BASE_URL: http://localhost:13000
+      # Low enough that a demonstration project exports in the background, for the image of Recent exports.
+      EXPORT_BACKGROUND_ROWS: "100"
   frontend:
     ports: !override
       - "13000:3000"

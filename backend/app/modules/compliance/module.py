@@ -598,7 +598,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Compliance Manager",
             description=(
                 "Creates and manages compliance standards, versions, requirements, and required "
-                "actions; assigns standards to projects; views compliance across projects (§3)."
+                "actions; assigns standards to projects; views compliance across projects."
             ),
             scope="org",
             # The broadest role of the module, so it holds every level on every registered artefact type (§3: full
@@ -621,7 +621,7 @@ MODULE_DEFINITION = ModuleDefinition(
             name="Compliance Officer",
             description=(
                 "Modifies compliance assessments, applicability, and evidence, and performs "
-                "authorised approval/sign-off for the projects they are assigned to (§11/§26)."
+                "authorised approval/sign-off for the projects they are assigned to."
             ),
             scope="project",
             # Mapped from the role's responsibilities: evidence create and edit, assessment and applicability
@@ -730,7 +730,7 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="get_project_status",
             description=(
-                "Gets a project's overall compliance status (§20) against each of its currently "
+                "Gets a project's overall compliance status against each of its currently "
                 "assigned, active compliance standards — total/applicable/non-applicable requirement "
                 "counts, a per-status breakdown, the calculated compliance percentage, and the "
                 "overall compliance/approval state."

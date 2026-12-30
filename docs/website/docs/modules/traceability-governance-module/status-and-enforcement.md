@@ -56,13 +56,13 @@ A link carried over, for example when a requirement's alias is made independent,
 | --- | --- |
 | **Note** | Records that do not meet the rule are reported. |
 | **Warning** | They are highlighted. |
-| **Blocking** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. |
+| **Blocking** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. A link or a forward change of status can be refused too, by the rule's own options. |
 
-No level stops a record being created or edited. A Blocking rule with a maximum can also refuse a link: see [Refusing a link when it is made](#refusing-a-link-when-it-is-made).
+No level stops a record being created or edited. The rule's own options are described under [Refusing a link when it is made](#refusing-a-link-when-it-is-made) and [Refusing a change of status](#refusing-a-change-of-status).
 
 ## From status to refusal
 
-A Blocking rule refuses something only when a [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check. The rules table and each record say which it is:
+A Blocking rule refuses a baseline or an approval only when a [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check. The rules table and each record say which it is:
 
 | Shown | Meaning |
 | --- | --- |
@@ -85,6 +85,8 @@ flowchart TD
 
 Note and Warning rules never refuse. An **Inherited** record fails the check; an **Excepted** one passes it.
 
+A refused approval, move, baseline or link leaves a notice on the page. It names the check that failed and links to each record in the way that you may open; records you may not open are counted, not named. The notice stays until you close it, so the records can be opened one after another.
+
 ## Refusing a link when it is made
 
 A Blocking rule whose requirement has a **maximum** (for example "at most one Stakeholder Requirement") can refuse a link at the moment a person, the API or an AI client makes it. The option **Refuse a link that exceeds a maximum** is on for a new rule and off for a rule that existed before the option was added, so no link that was valid before is refused after an upgrade.
@@ -105,3 +107,20 @@ flowchart TD
 - A link made by a baseline, a change request approval, a project import or a template is not refused: those restore or replay links that were already accepted. The rule still reports the record as unmet at a baseline or an approval.
 - A deployment can switch off the log line each refusal writes with `LINK_REFUSAL_LOG_ENABLED=false`; see the [configuration reference](../../installation-deployment/configuration-reference.md).
 
+## Refusing a change of status
+
+A Blocking rule can refuse to move a record forward while the record does not meet it, for example "an Open Question cannot be completed until a Decision resolves it". The option **Refuse a forward change of status** is off until it is chosen, and needs no baseline policy.
+
+```mermaid
+flowchart TD
+    M["A record is moved forward"] --> S{"Does the rule check the new status,<br/>or one the move skips?"}
+    S -->|no| OK["The record moves"]
+    S -->|yes| R{"Is the rule met, as if the record<br/>were already in the new status?"}
+    R -->|yes| OK
+    R -->|no| E{"Does an approved exception<br/>cover the record?"}
+    E -->|yes| OK
+    E -->|no| NO["The move is refused, naming the rule<br/>and what is missing"]
+```
+
+- The rule is checked before **Every forward change**, or only before the statuses chosen.
+- A move back to an earlier status is never refused, and neither is withdrawing, abandoning or archiving a record.

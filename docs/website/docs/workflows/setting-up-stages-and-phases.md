@@ -24,7 +24,7 @@ Open **Stage workflows**. The organisation's workflows are listed with the proje
 
 | Edit workflow: one line per status, with an actions menu on each |
 | --- |
-| ![Edit workflow dialog listing six statuses from Concept to Production release, each with an order number, a name, a type and an actions menu](../../static/img/screenshots/stage-workflow-editor.png) |
+| ![Edit workflow dialog of the Safety-critical delivery workflow listing four statuses from Hazard analysis to Released, each with an order number, a name, a type and an actions menu](../../static/img/screenshots/stage-workflow-editor.png) |
 
 ## 2. Create the stages
 

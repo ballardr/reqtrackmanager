@@ -7,6 +7,7 @@ import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vite";
 
+import { blocklyMedia } from "./vite-plugins/blocklyMedia.ts";
 import { budgetProblems, CHUNK_EXEMPTIONS } from "./vite-plugins/bundleBudget.ts";
 
 // Frontend is loosely coupled to the backend (I-A-01): the API base URL is
@@ -48,7 +49,7 @@ function bundleBudget(): Plugin {
 // is a dependency. It does not negotiate shared-dependency versions (see docs/modules.md, "Tier C").
 
 export default defineConfig({
-  plugins: [react(), bundleBudget()],
+  plugins: [react(), bundleBudget(), blocklyMedia()],
   build: {
     // Vite's warning has one limit for every chunk, so it is set above the largest exempt library;
     // `bundleBudget` holds each other chunk to its own, lower limit and fails the build instead of warning.

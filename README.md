@@ -71,18 +71,18 @@ Captured from the seeded demo dataset (see [docs/development.md](docs/developmen
 |  |  |
 | --- | --- |
 | **Project dashboard** — favourites, role/stage filters, tile or list view | **Project overview** — status breakdown, change-request funnel, stage progress, activity feed |
-| ![Projects dashboard](docs/screenshots/projects-page.png) | ![Project overview](docs/screenshots/project-overview.png) |
+| ![Projects dashboard](docs/website/static/img/screenshots/projects-page.png) | ![Project overview](docs/website/static/img/screenshots/project-overview.png) |
 | **Requirements list** — status, target version, category filters | **Requirement detail** — version history, change log, links, discussion thread |
-| ![Requirements list](docs/screenshots/requirements-list.png) | ![Requirement detail](docs/screenshots/requirement-detail.png) |
+| ![Requirements list](docs/website/static/img/screenshots/requirements-list.png) | ![Requirement detail](docs/website/static/img/screenshots/requirement-detail.png) |
 | **Change request** — tasks, advisory stakeholder votes, discussion, approve/reject | **Organisation admin** — members, roles, 2FA status, access-review filters |
-| ![Change request detail](docs/screenshots/change-request-detail.png) | ![Organisation admin](docs/screenshots/org-admin.png) |
+| ![Change request detail](docs/website/static/img/screenshots/change-request-detail.png) | ![Organisation admin overview showing the usage table: users, active and archived projects, file storage, storage limit, file uploads and large operations](docs/website/static/img/screenshots/org-admin.png) |
 | **Reports** — filtered PDF/Word/CSV export with selectable org branding | **Reviews due** — requirements with a scheduled review date now overdue |
-| ![Reports](docs/screenshots/reports-page.png) | ![Reviews due](docs/screenshots/reviews-due.png) |
+| ![The Reports dialog with the Requirements report: Generate PDF and More formats, the chapter layout and the Resource sections](docs/website/static/img/screenshots/reports-page.png) | ![Scheduled reviews page listing a requirement with its component, review date and reviewer](docs/website/static/img/screenshots/reviews-due.png) |
 
 <details>
 <summary>Login page</summary>
 
-![Login page](docs/screenshots/login-page.png)
+![Login page](docs/website/static/img/screenshots/login-page.png)
 </details>
 
 Want to click through it yourself instead? [docs/development.md](docs/development.md#quick-start--local-development--evaluation) has a one-command local stack with this exact demo dataset, and [docs/demo.md](docs/demo.md) covers `scripts/demo.sh` (demonstration setup over HTTPS, reset, a daily schedule that can pull the latest published images, and a downloadable usage-metrics bundle).
@@ -267,7 +267,13 @@ Copyright (C) Richard Ballard. ReqTrackManager is offered under the [GNU Affero 
 
 Published container images are multi-arch (`linux/amd64` and `linux/arm64`, including a 64-bit Raspberry Pi); the `arm64` images are smoke tested in CI but the full test suites run on `amd64` only, and a Raspberry Pi 5 (8 GiB) ran one worker up to 20,000 requirements in 1.4 GiB of backend memory but serves only about 8 requests a second, and smaller boards and the default four workers are unmeasured (see [Supported platforms](docs/deployment.md#obtaining-container-images) and [Sizing](#sizing)).
 
-PDF reports print Latin, Latin Extended, Cyrillic and Greek text, but not Arabic, Indic or CJK scripts (use the Word export for those). Backups give a recovery point equal to the backup interval (nightly by default); there is no point-in-time recovery between backups, and the recovery time on a clean machine has not yet been measured (see [docs/disaster-recovery.md](docs/disaster-recovery.md)). Deferred to a follow-up session or later, per `docs/requirements.md`: the standalone separate-port provisioning API (E-P-02) — scoped as an implementable blueprint rather than built, since it's effectively its own project (see [docs/enterprise-integration.md](docs/enterprise-integration.md)) — plus Murchison (v4)'s AI-assisted authoring and legacy-tool import/export (E-C-01). (SCIM provisioning, E-U-02, was subsequently built — see the Enterprise-ready section above.) A small number of Ossa/Pelion/Massif-tagged items were implemented with a deliberately scoped-down approach (documented in [docs/decisions.md](docs/decisions.md)): login IP is logged but not geolocated, requirement/component/category ordering is move-up/move-down rather than drag-and-drop, the backend does not yet emit OpenTelemetry traces (the Alloy/Tempo pipeline is wired and ready for it), permission-revocation does not currently send a notification (only grant does), and notification email/digest delivery plus the disk-usage monitor and the review/stage-deadline scheduler run as in-process background tasks rather than a separate worker service. Project/organisation bundle export deliberately excludes Restricted secrets and project-level group *membership* (only group structure is recreated, to avoid a cross-tenant privilege-escalation path on import) — see [decisions.md](docs/decisions.md)'s "Bundle export/import" entry for the full reasoning and what a re-imported project/org needs re-entered manually. See [docs/soc2/](docs/soc2/) for the fuller, ongoing catalogue of known gaps against a SOC 2 Security + Confidentiality control set (e.g. no login rate limiting, no branch protection enforcing CI) and their remediation status. On the frontend UX side: [docs/plans/completed/ux-audit-2026-08.md](docs/plans/completed/ux-audit-2026-08.md) catalogues navigation/settings-hierarchy inconsistency, inconsistent destructive-action confirmation, custom terminology overrides only actually taking effect on a small fraction of the surface they claim to, and two list views (project change-history, the server-admin user directory) with no pagination — tracked in that document's roadmap against [docs/ux-style-guide.md](docs/ux-style-guide.md)'s rules, not yet all implemented.
+- **PDF scripts.** PDF reports print Latin, Latin Extended, Cyrillic and Greek text, but not Arabic, Indic or CJK scripts (use the Word export for those).
+- **Recovery.** A backup gives a recovery point equal to the backup interval (nightly by default). There is no point-in-time recovery between backups, and the recovery time on a clean machine has not been measured (see [docs/disaster-recovery.md](docs/disaster-recovery.md)).
+- **Not built.** The provisioning API on its own port (E-P-02) is a design only (see [docs/enterprise-integration.md](docs/enterprise-integration.md)); AI-assisted authoring and import from legacy tools (Murchison, E-C-01) have not started.
+- **Tracing.** The backend emits no OpenTelemetry traces; the Alloy and Tempo pipeline is ready for them.
+- **Scheduled work.** Digests, reminders and the disk-usage monitor run in the backend container, in one process at a time, not in a separate worker service.
+- **Exports.** A project or organisation bundle leaves out Restricted secrets and project group *membership*, so that an import cannot grant access (see [docs/decisions.md](docs/decisions.md), "Bundle export/import").
+- **Security controls.** [docs/soc2/](docs/soc2/) lists the known gaps against the SOC 2 Security and Confidentiality criteria and their status.
 
 ## Development workflow
 

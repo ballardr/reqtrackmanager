@@ -9,7 +9,7 @@ Reach an organisation's admin page via **Organisation settings** in the nav, or 
 | Organisation admin |
 | --- |
 | The overview's usage table, with the groups of settings beside it |
-| ![Organisation admin overview showing the usage table: users, active and archived projects, file storage, storage limit and file uploads](../../static/img/screenshots/org-admin.png) |
+| ![Organisation admin overview showing the usage table: users, active and archived projects, file storage, storage limit, file uploads and large operations](../../static/img/screenshots/org-admin.png) |
 
 ## Settings, resources and the overview
 
@@ -31,7 +31,7 @@ flowchart LR
 
 | Organisation resources: the organisation's Personas, with the other record lists, Reports and Tags in the section list |
 | --- |
-| ![Organisation resources page listing sections for architecture, strategy, personas, reports and tags, with the Personas list open](../../static/img/screenshots/org-resources.png) |
+| ![Organisation resources page listing sections for reports, tags, architecture, decision templates, guiding principles, personas, stakeholders, strategies and workflows, with the Personas list open](../../static/img/screenshots/org-resources.png) |
 
 **Organisation resources** is in the navigation beside **Organisation overview**. The page opens on **Reports**; **Reports** and **Tags** come first, and the modules' sections follow below a line, in alphabetical order. Organisation settings and project settings list their entries the same way. A module's sections appear only while the organisation has that module enabled, so a section disappears when its module is switched off. Moving a section from Settings to Resources changed no access: a person with only the report layout permission sees layouts, packs and snippets, and the report configuration appears only to organisation administrators. The Compliance status views (**By standard** and **Outstanding**) are tabs of the **Standards** page, not Resources sections.
 
@@ -151,7 +151,7 @@ Under **Projects → Record codes**, choose the letters new records of each type
 
 | Record codes: the prefix of each record type, grouped under Core and each module |
 | --- |
-| ![Record codes panel on the organisation's Projects page with Core and Decision Management groups open and an editable prefix beside each record type](../../static/img/screenshots/org-record-codes.png) |
+| ![Record codes panel on the organisation's Projects page with the Core group open and an editable prefix beside each record type](../../static/img/screenshots/org-record-codes.png) |
 
 A prefix applies to records created afterwards. A record keeps the code it was issued, and the numbering continues without reusing a number, so `DEC-001` to `DEC-005` is followed by `ADR-006`. A requirement is outside this setting: its code is built from its component and category prefixes. A change is recorded in the audit log with the type and the prefixes only.
 
@@ -171,12 +171,12 @@ Configure an identity provider for the organisation under **SSO** — see [API &
 
 Where something keeps a module on in some projects, such as an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), choosing **Off** first asks for confirmation, naming what does, with the number of projects using the module and a link to them.
 
-A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. Sub-components (as of this writing, only [Context & Strategy](../modules/context-strategy-module/overview.md)'s, one per artefact type) sit behind a collapsed summary under their module, each with the same dropdown.
+A default only applies to projects created afterwards — changing it never switches a module on or off in an existing project. [Sub-components](../modules/overview.md#sub-component-enablement-finer-grained-than-a-whole-module) sit behind a collapsed summary under their module, each with the same dropdown.
 
 | Organisation admin: Modules |
 | --- |
 | One availability dropdown per module; Context & Strategy's sub-components collapsed behind a summary |
-| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed "5 components" summary](../../static/img/screenshots/org-admin-modules.png) |
+| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed components summary](../../static/img/screenshots/org-admin-modules.png) |
 
 See [Administering a project → Modules](./administering-a-project.md#modules) for the per-project switch, and [Modules → Overview](../modules/overview.md) for the full gating mechanics.
 

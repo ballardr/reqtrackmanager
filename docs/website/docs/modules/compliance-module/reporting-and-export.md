@@ -28,9 +28,9 @@ Evidence is named by its code in both reports (`EVD-001 Test certificate`, with 
 
 In the Word, ODT and HTML versions a requirement is one cell: its section path in italics, its title in bold, then each of reasoning, clarification, justification and notes behind a bold label, separated by dots. The PDF shows the same text on separate lines in the cell.
 
-## Reports in the Reports page
+## Reports in the Reports dialog
 
-The same data is also offered as two reports in the project's **Reports** page (and in the organisation's, for the roll-up), so a report can be run on screen, saved, embedded as a table in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant.
+The same data is also offered as two reports in the project's **Reports** dialog (and in the organisation's, for the roll-up), so a report can be run on screen, saved, embedded as a table in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant.
 
 | Report | Answers | Options |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ sidebar_position: 35
 
 # Reports
 
-Risk Management adds four project-level reports to the project's **Reports** page. They answer the questions a Risk Manager is asked most: *what is our exposure?*, *which Risks have nothing proven against them?* and *which reviews have slipped?*
+Risk Management adds four project-level reports to the project's **Reports** dialog. They answer the questions a Risk Manager is asked most: *what is our exposure?*, *which Risks have nothing proven against them?* and *which reviews have slipped?*
 
 ```mermaid
 flowchart LR
@@ -13,7 +13,7 @@ flowchart LR
     T["Treatment verdicts<br/>on linked Requirements"] --> C["Treatment coverage"]
     R --> C
     V["Review dates and<br/>recorded reviews"] --> D["Review schedule"]
-    A & B & C & D --> E["On screen · PDF · Word · CSV · AI assistant"]
+    A & B & C & D --> E["On screen · PDF · Word · HTML · ODT · CSV · Excel · ODS · AI assistant"]
 ```
 
 Click **Reports** at the top of the project overview, and pick a report from the **Report** picker; the module's reports appear there only while Risks are enabled for the project. How the page works (options, figures, export, report look) is the same as for every module report; see [Context & Strategy → Reports](../context-strategy-module/reports.md#generating-a-report). A report covers only what you can read, and **Include child projects** adds readable sub-projects that have Risks enabled. Each project is rated by its own matrix, so a sub-project with its own bands or pinned cells is never rated by its parent's.
@@ -43,7 +43,7 @@ Things worth knowing:
 
 ## Export and AI assistants
 
-Each report downloads as **PDF**, **Word** or **CSV** from **Export**; the CSV is the report's first table (the register, the untreated Risks, the highest residual Risks, or the overdue reviews). The same four reports are available to an [AI assistant](./mcp-integration.md) as read-only tools.
+Each report downloads as **PDF**, **Word**, **HTML**, **ODT**, **CSV**, **Excel** or **ODS**: choose the **Format** and press **Download**. The CSV is the report's first table (the register, the untreated Risks, the highest residual Risks, or the overdue reviews). The same four reports are available to an [AI assistant](./mcp-integration.md) as read-only tools.
 
 ## Limits
 

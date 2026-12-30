@@ -14,7 +14,7 @@ flowchart LR
 
 ## Reports
 
-The five reports are on the Reports page of a project, and each is also an [MCP tool](./mcp-integration.md). Each covers the workflows the reader may open, names records by code, and states what was recorded rather than what is right: "No requirement linked" is a statement about links, not a defect, because some steps are deliberately free.
+The five reports are in a project's **Reports** dialog, and each is also an [MCP tool](./mcp-integration.md). Each covers the workflows the reader may open, names records by code, and states what was recorded rather than what is right: "No requirement linked" is a statement about links, not a defect, because some steps are deliberately free.
 
 | Report | Answers |
 | --- | --- |

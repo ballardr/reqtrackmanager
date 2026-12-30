@@ -32,7 +32,7 @@ flowchart TD
 
 - A **profile** holds rows under **Link review** on its **Lifecycle and review** tab and applies them to the projects it reaches, like its other policies.
 - A **project** with rows of its own uses them with those of its profiles; a project with none follows the nearest parent project. **Use inherited value** returns a project to its parent's rows.
-- An organisation decides in **Control of what projects define** whether projects may keep rows of their own.
+- An organisation decides under [Project policies](./project-policies.md) whether projects may keep rows of their own.
 
 A policy file and a setup file carry the rows with the rest of the governance policy. They also travel in the project and organisation export, and a project made from a template keeps them.
 

@@ -6,11 +6,12 @@
 
 ## Status / Resume Here
 
-101 / 105 phases complete. Phase 21 is open: the user reviews the live stack and each finding is added below as a lettered phase (21b to 21bb built; 21an is the separate query engine plan). A lettered phase added from here on that changes an MCP tool verifies that tool with an AI session itself, because 21ap has run. Next: Phase 22 (documentation), when the user ends the review.
+103 / 105 phases complete. The user closed the review (Phase 21) on 2026-12-30; its findings are the lettered phases 21b to 21bb, all built (21an is the separate query engine plan). Phase 22 (documentation) is done. Next: Phase 23 (security review).
 
 **To resume (2026-12-30):**
 
-- **Phases 21ba and 21bb** are built and in the working tree, not committed. They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show them.
+- **Phase 22** is done and in the working tree, not committed; see `docs/decisions.md` ("Phase 22, documentation"), which lists two open points for the user. It has no migration.
+- **Phases 21ba and 21bb** are built and committed (`ab6ccf37`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show them.
 - **Phases 21aw, 21ax, 21ay and 21az** are committed (`2736fc4c`). They have no migration and change the frontend only.
 - **Phases 21at, 21au and 21av** are committed (`86c665a2`). They have no migration. The review stack's backend and frontend images need a rebuild to show them.
 - **Phases 21ar and 21as** are committed (`b1676bd0`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
@@ -75,7 +76,7 @@
 | 18 | Forms: conformance harness and sweep | 7 | [x] |
 | 19 | Button outlines and chevrons review | 3 | [x] |
 | 20 | MCP verification with a fresh AI session | 14 | [x] |
-| 21 | **[R] Review**: the user reviews all changes together | all | [ ] |
+| 21 | **[R] Review**: the user reviews all changes together | all | [x] |
 | 21b | Review finding 1: a table never paints the card surface off a card | R1 | [x] |
 | 21c | Review finding 2: header icon spacing and navigation row density | R2 | [x] |
 | 21d | Review finding 3: organisation Lifecycles and Approval as tables with exemptions per row | R3 | [x] |
@@ -129,7 +130,7 @@
 | 21az | Review finding 50: a module switch that cannot be changed gives no reason when a person points at it; every unavailable switch states its reason in a tooltip | R50 | [x] |
 | 21ba | Review finding 51: the type lists in settings, and every other list a person puts in order, use up and down buttons or menu rows; they use the shared drag handle, as the style guide requires | R51 | [x] |
 | 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [x] |
-| 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [ ] |
+| 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [x] |
 | 23 | Security review | all | [ ] |
 | 24 | Local CI review | all | [ ] |
 
@@ -714,6 +715,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Why:** the user asked to review all changes together, not phase by phase.
 - **Decided by: User (2026-12-24):** the user reviews the running stack directly, so no review pack (screenshots, migration run on demo data, tables of counts) is built; the reports below remain the reference material. Findings are added as lettered phases.
 - **Original outcome (superseded by the line above):** a single review pack: a list of changes by review item with screenshots (project creation, merged pages, service users, header and chevrons, the Withdraw and Abandon dialogs, a marked link and the stale policy fields), the module consistency report with what Phase 2b changed and what was accepted, the rule editor with the new conditions, the MCP tool counts before and after, and the interface coverage report and the usability walkthrough results before and after (Phases 15 and 16), and an exported policy file and summary (Phase 17), and the migration result on a copy of demo data. The user's findings are recorded in this plan as new phases or fixes before Phase 22 starts. The phase closes when the user says so.
+- **Closed 2026-12-30 (Decided by: User).**
 
 ### Phase 21b. Review finding 1: a table never paints the card surface off a card (R1)
 
@@ -1647,6 +1649,14 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 
 ### Phase 22. Documentation website, README, architecture, decisions log, SOC 2 check
 
+- **Done 2026-12-30:** the coverage table, the corrected defects and the open points are in `docs/decisions.md` ("Phase 22, documentation"). Not done: the measured effect of a work limit, which needs the development stack stopped.
+- **Scope (Decided by: User, 2026-12-30):** besides the screenshots, every page that this plan may have affected is reviewed against the product, and content or whole pages are added where a phase of this plan is not described. Text noted below as written is reviewed too, not assumed correct. The work is done in this order:
+  1. **Coverage table:** each phase of this plan with a visible effect, the page or pages that describe it, and the result (correct, corrected, added, or no page needed with the reason). It is recorded in `docs/decisions.md`.
+  2. **Page review:** each page is read against the screens and the API, not against the plan. A page the plan did not change is checked for statements the plan made untrue. Outdated text is replaced, not annotated.
+  3. **New pages:** a subject that a reader would look for by name and that no page covers gets its own page, in `sidebars.ts` and linked from the pages beside it.
+  4. **Screenshots:** every image is compared with the current screen. An image that differs is retaken with `scripts/docs-screenshots.sh`; a new screen gets one where it helps the reader. Every image taken is looked at before the phase closes.
+  5. **Site build**, links, Mermaid diagrams and the wording checks pass.
+- **Reason for the scope:** the plan changed most screens over many phases, each of which updated only the pages it knew of. **Risk addressed:** a page that is correct in its new paragraph and wrong in its older ones, and a feature that is described nowhere. **Expected outcome:** the site describes the product as it is after this plan.
 - **Why:** documentation describes the behaviour after [R], so it is written once.
 - **From Phases 21z and 21aa:** the text is written (exports, limits, sizing, architecture). Remaining: a screenshot of Recent exports and of the Limits dialog, and the measured effect of a limit on the sizing page.
 - **From Phases 21s to 21u:** the governance pages describe the rules diagram, Refuse a forward change of status, Require a type name and what a rule requires or recommends; the glossary gains the terms; every screenshot of a diagram is retaken, since lines now show arrowheads. The traceability MCP tools that gained fields after Phase 20 are exercised in Phase 21ap, before this phase describes them.

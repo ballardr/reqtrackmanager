@@ -53,6 +53,9 @@ import { DetailCard } from "../components/DetailCard";
 import { MarkdownView } from "../components/MarkdownView";
 import { markdownPlainText } from "../utils/markdownPlain";
 
+/** The changeable fields whose proposed text is Markdown with equations, as the requirement's own fields are. */
+const MARKDOWN_FIELDS: ReadonlySet<ChangeableRequirementField> = new Set(["reasoning", "clarification", "description"]);
+
 /** Change request detail: submit/withdraw/decide and its discussion thread (C-R-01).
  *
  * A MODIFY_REQUIREMENT request renders only the fields listed in
@@ -389,7 +392,8 @@ export function ChangeRequestDetailPage() {
             <strong>{strings.changeRequests.fieldsToChange}</strong>
             {cr.changed_fields.map((field) => (
               <div key={field}>
-                <span className="text-muted">{CHANGEABLE_FIELD_LABEL[field]}:</span> {proposedValueDisplay(field)}
+                <span className="text-muted">{CHANGEABLE_FIELD_LABEL[field]}:</span>{" "}
+                {MARKDOWN_FIELDS.has(field) ? <MarkdownView text={proposedValueDisplay(field)} math /> : proposedValueDisplay(field)}
               </div>
             ))}
           </div>

@@ -4,15 +4,26 @@ sidebar_position: 1
 
 # Overview
 
-ReqTrackManager ships a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server — `mcp-server/` — that exposes requirements, change requests, notifications, and review schedules as tools an AI assistant can call directly, instead of a person copy-pasting content into a chat window. It runs as its own container, talks to the same REST API everything else uses, and is reachable by both local developer tools (Claude Code, VS Code Copilot Chat) and remote/hosted ones (Microsoft Copilot Studio) — see [Deploying for remote clients](./deploying-for-remote-clients.md).
+ReqTrackManager ships a [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server — `mcp-server/` — through which an AI assistant reads and, where allowed, changes the records of a project: requirements, change requests, actions, stages, reports and the records of every module. It runs as its own container, talks to the same REST API everything else uses, and is reachable by both local developer tools (Claude Code, VS Code Copilot Chat) and remote/hosted ones (Microsoft Copilot Studio) — see [Deploying for remote clients](./deploying-for-remote-clients.md).
 
-Read-only by default. An opt-in **write mode** (on by default) additionally lets an AI assistant *author* requirement content and, separately, perform an approval-type action once an org admin and a project manager/administrator have each explicitly enabled that for their own organisation/project. See [Write mode](#write-mode) below.
+**Write mode** is on by default and lets an assistant create and edit records; switching it off leaves the read tools only. An action that stands for a person's approval additionally needs the organisation and the project to have enabled AI approval. See [Write mode](#write-mode).
 
 Every tool call authenticates with the caller's own ReqTrackManager token — see [Authenticating](../authenticating.md), which covers this in full; this page and the rest of this section link back to it rather than repeating it.
 
+```mermaid
+flowchart LR
+    AI["AI assistant"] -->|"the caller's token"| MCP["MCP server"]
+    MCP --> CORE["Core tools<br/>requirements, changes,<br/>stages, reports"]
+    MCP --> GEN["Generic tools<br/>records, parts, settings,<br/>vocabularies, reports"]
+    MCP --> OWN["Tools a module<br/>keeps of its own"]
+    CORE --> API["REST API<br/>roles, locks, approval gate, audit"]
+    GEN --> API
+    OWN --> API
+```
+
 ## What it can do
 
-Read tools, always available:
+The main read tools, always available. The [Agent skill](./agent-skill.mdx) holds the complete, generated list:
 
 | Tool | Purpose |
 | --- | --- |
@@ -54,7 +65,7 @@ Read tools, always available:
 | `list_my_reviews_due` | Requirements assigned to the caller with a review date that has passed, across every project |
 | `list_project_reviews_due` | Every requirement in a project with a review date that has passed, regardless of assigned reviewer |
 
-Plus these write tools, only when write mode is enabled. A requirement's `owner` and `reviewer` are `{"type": "user" | "org_group" | "project_group", "id": …}` in both directions, so a team can be accountable:
+The main write tools, listed only when write mode is enabled. A requirement's `owner` and `reviewer` are `{"type": "user" | "org_group" | "project_group", "id": …}` in both directions, so a team can be accountable:
 
 | Tool | Purpose |
 | --- | --- |
@@ -72,7 +83,7 @@ Plus these write tools, only when write mode is enabled. A requirement's `owner`
 | `decide_change_request` | Approves or rejects a submitted change request — only when AI approval is enabled for the project and its organisation. `merge_link_ids` chooses which proposed links to create (omitted: every valid one; empty: none); a chosen link that is no longer valid fails the call with a conflict |
 | `complete_requirement` | Marks an approved requirement completed — only when AI approval is enabled for the project and its organisation |
 
-No tool, in any configuration, can vote, comment, or record a review outcome. See [Known limitations](./known-limitations.md) for what's deliberately still out of scope and why.
+Records are taken out of force, and brought back, with `withdraw_record`, `abandon_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record`; see [Lifecycles](../../core-features/lifecycles.md). `copy_record` makes a new draft from a record of any type that can be copied. [Known limitations](./known-limitations.md) lists what no tool does.
 
 ## Toolsets
 
@@ -117,7 +128,7 @@ A client that stops at a tool count can declare its cap with the `X-Reqtrack-Too
 
 ## Generic record tools
 
-Nine tools in the `records` toolset reach the records of every module, each taking `record_type`, so an assistant learns one set of verbs instead of one per module.
+The tools of the `records` toolset reach the records of every module, each taking `record_type`, so an assistant learns one set of verbs instead of one per module.
 
 | Tool | Does |
 | --- | --- |
@@ -214,18 +225,25 @@ On by default (`MCP_WRITES_ENABLED` unset, or anything other than `false`/`0`/`n
 
 **`create_requirement`/`update_requirement`: requirement content only, never workflow state.** `update_requirement` has no `status` parameter at all — there is no way to make it approve, complete, or otherwise transition a requirement through either tool, regardless of what the calling account's own role could do directly via the API. Editing an already-approved (locked) requirement is rejected with a clear error pointing at a change request instead.
 
-**`approve_requirement`/`decide_change_request`/`complete_requirement`: approval-type actions, gated by an explicit organisation-and-project opt-in.** ReqTrackManager's approval workflow is only meaningful if every approval represents a real person taking accountability for that decision, so this was originally kept entirely off-limits through this server. It's since been deliberately, narrowly reopened, under a two-level opt-in that must **both** be true:
+**Actions that stand for a person's approval need AI approval enabled.** An approval means that a person takes accountability for a decision, so both of these must be on:
 
 - The organisation's **Allow AI approval via MCP** setting (Org Admin → Security → Advanced settings), an org-admin-only toggle.
 - The specific project's own **Allow AI approval via MCP for this project** setting (Project Admin → Overview), a project-manager/administrator-only toggle.
 
-Both are off by default, and enabling either one requires the enabling admin/manager to explicitly acknowledge — via a dialog that blocks confirmation until an acknowledgment checkbox is checked — that an AI-made approval isn't necessarily a deliberate, in-the-moment human decision and may weaken the accountability the approval workflow is meant to represent. If either flag is off, calling one of these three tools fails with a clear error, even if the calling account's own role would normally allow the action directly through the UI — a plain UI/API call is entirely unaffected by these two flags either way.
+Both are off by default, and enabling either one requires an acknowledgement that an approval made by an AI may weaken that accountability. While either is off, the call is refused with the reason, even where the account could take the action on screen.
 
-Every approval/decision/completion performed this way is visibly marked "(via MCP)" wherever that requirement's or change request's activity is displayed, and approving a requirement this way records the change note "Approved via MCP." directly in its Version History.
+| Needs AI approval | Tools |
+| --- | --- |
+| Requirements and change requests | `approve_requirement`, `complete_requirement`, `decide_change_request` |
+| Ending a record that is in force, and bringing one back | `withdraw_record`, `archive_record`, `reinstate_record` |
+| Stages | A move into a locked or closed status, or out of a locked one |
+| Module records | Each module's approving and rejecting moves, through `transition_record` or the module's own tool; each module's page names them |
 
-**Still exactly the same pass-through authentication and authorization as every read tool** — write mode doesn't add a second permission model. The caller's own account still needs a requirement-editing project role for `create_requirement`/`update_requirement`, and the project-manager role for the three approval-type tools, exactly as the UI would require.
+Every approval/decision/completion performed this way is visibly marked "(via MCP)" wherever that requirement's or change request's activity is displayed, and approving a requirement this way records the change note "Approved via MCP." in its version history.
 
-**What's still not exposed, in any configuration** — a deliberately narrow set, not an oversight: submitting a change request, voting, commenting, recording a review outcome, withdrawing or abandoning, deleting, and uploading attachments.
+**Still exactly the same pass-through authentication and authorization as every read tool** — write mode doesn't add a second permission model. The caller's own account needs the role or permission that the same action needs on screen.
+
+See [Known limitations](./known-limitations.md) for what no tool does in any configuration.
 
 ## Default organisation/project scope
 
@@ -233,46 +251,31 @@ Two optional HTTP headers on the MCP connection — `X-Default-Organization-Id` 
 
 ## Module-contributed tools
 
-Module tools are numerous (over 300 across Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback, Traceability & Governance and System Architecture), so this page does not itemise them. The [Agent skill](./agent-skill.mdx) includes a generated, always-current list with usage guidance for each module.
+A module's records, settings, vocabularies and reports are reached through the [generic tools](#generic-record-tools). A module keeps a tool of its own only for what those do not cover.
 
-Beyond the tools above, a backend module can declare its own tools that this server registers automatically, without any module-specific code living in the MCP server itself — see [Modules → Building your own module](../../modules/building-your-own-module.md#module-contributed-mcp-tools) for the mechanism.
+| Module | Its page | Own tools |
+| --- | --- | --- |
+| Compliance | [AI assistant integration](../../modules/compliance-module/mcp-integration.md) | 61: standards, requirements, assessment, reviews and mappings |
+| Decision Management | [AI assistant integration](../../modules/decision-management-module/mcp-integration.md) | None |
+| Context & Strategy | [AI assistant integration](../../modules/context-strategy-module/mcp-integration.md) | 3: Pain Point scores |
+| Stakeholders & Personas | [AI assistant integration](../../modules/stakeholders-personas-module/mcp-integration.md) | 8: relationship lookups, visibility and removal |
+| Risk Management | [AI assistant integration](../../modules/risk-management-module/mcp-integration.md) | None |
+| Product Feedback | [AI assistant integration](../../modules/product-feedback-module/mcp-integration.md) | 8: demand, closing the loop and the inbox |
+| System Architecture | [AI assistants and architecture](../../modules/system-architecture-module/ai-assistants.md) | 14: diagram text, shared elements and deletion |
+| Traceability & Governance | [AI assistant integration](../../modules/traceability-governance-module/mcp-integration.md) | 19: health, coverage, matrices and files |
+| Workflow Capture | [AI assistant integration](../../modules/workflow-capture-module/mcp-integration.md) | 14: checks, copying, publishing and BPMN files |
 
-**Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance use this so far.** Compliance's MCP surface was write-enabled 2026-09-22 (see [decisions.md](https://github.com/ballardr/reqtrackmanager/blob/main/docs/decisions.md)'s "Compliance MCP write tools + generalized AI approval gate" entry); Decision Management's approve/reject actions got the identical gated treatment the same day, as an explicit follow-up (see that same doc's "Decision Management MCP approval gate" entry) — its other mutating actions remain undeclared.
+```mermaid
+flowchart LR
+    MOD["Module registration<br/>tools, record types, parts,<br/>settings, vocabularies, reports"] --> MAN["Backend manifest"]
+    MAN -->|"read with the caller's token,<br/>kept for up to 10 minutes"| SRV["MCP server"]
+    SRV --> LIST["Tools on the connection"]
+```
 
-Compliance contributes 76 tools: 10 read-only —
-
-| Tool | Purpose |
-| --- | --- |
-| `compliance_list_standards` | Lists an organisation's compliance standards |
-| `compliance_get_standard_version` | Fetches a single version of a compliance standard |
-| `compliance_list_requirements` | Lists the requirements defined in one version of a compliance standard |
-| `compliance_get_project_status` | Gets a project's overall compliance status against each of its currently assigned, active standards |
-| `compliance_list_non_compliant_requirements` | Lists every applicable, Non-Compliant requirement across a project's active standard assignments |
-| `compliance_list_expiring_evidence` | Lists a project's non-archived supporting evidence approaching or past its expiry date |
-| `compliance_list_pending_approvals` | Lists every requirement currently awaiting formal approval/sign-off across a project's active standard assignments |
-| `compliance_list_reviews_due` | Lists every scheduled compliance review currently due or overdue for a project |
-| `compliance_list_requirement_mappings` | Lists the cross-standard/cross-version mapping links for one compliance requirement |
-| `compliance_get_standard_version_diff` | Computes the added/removed/modified/replaced/re-mapped requirement diff between two versions of a standard |
-
-— plus 64 write tools covering essentially every mutating compliance endpoint (standards/versions/requirements/required-actions/action-types/mapping-relationship-types CRUD, project assignment/migration, assessment, evidence, reviews; full list in [Compliance module → AI assistant integration](../../modules/compliance-module/mcp-integration.md)), each gated the same as any other MCP write tool by write mode and the caller's own RBAC role. `compliance_approve_requirement`/`compliance_reject_requirement` are the one exception: they exist as tools but additionally require the target project's and its organisation's `allow_ai_approvals` opt-in (the same one `approve_requirement`/`decide_change_request`/`complete_requirement` above use, generalized for module reuse) — no longer a hard, no-opt-in-possible exclusion. Standard member/group role assignment and the two file-upload endpoints (`import_standard`, evidence file upload) still have no MCP tool — an RBAC role grant and a file upload respectively, neither of which this mechanism supports for any module.
-
-Decision Management contributes nine tools: seven read-only —
-
-| Tool | Purpose |
-| --- | --- |
-| `decisions_list_decision_types` | Lists the Decision types configured for a project |
-| `decisions_list_decisions` | Lists the Decision records in a project |
-| `decisions_get_decision` | Fetches a single Decision record, including its current status and content |
-| `decisions_list_decision_relationships` | Lists a Decision's relationship links (supersession, Decision↔Requirement, Decision↔Decision) |
-| `decisions_list_decision_comments` | Lists the comments on a Decision |
-| `decisions_list_decision_files` | Lists the files directly attached to a Decision |
-| `decisions_list_decision_templates` | Lists an organisation's Decision templates |
-
-— plus two write tools, `decisions_approve_decision`/`decisions_reject_decision` (2026-09-22, the explicit follow-up to Compliance's equivalent change above — "Yes, apply the same treatment"): both exist as tools but additionally require the target project's and its organisation's `allow_ai_approvals` opt-in, the same one `compliance_approve_requirement`/`compliance_reject_requirement` and the three core approval-type tools already use — no longer a hard, no-opt-in-possible exclusion. No tool exists for creating a Decision, proposing/submitting it for review, superseding, commenting, or attaching a file — `propose`/`submit-for-review` need no opt-in (they only queue a decision, they don't decide anything) and the rest simply weren't in this change's scope.
-
-**How it works, briefly:** the backend's `GET /api/v1/system/modules/mcp-tools` returns a manifest of every currently-registered module tool, built with the registered tool name always prefixed by its declaring module's key (e.g. `compliance_list_standards`), `mutates` derived from the HTTP method rather than declared by the module, and any tool that would resolve to a route still marked `openapi_extra=APPROVAL_ACTION_ROUTE_EXTRA` excluded from the manifest entirely regardless of what the module declares (neither Compliance's nor Decision Management's `approve`/`reject` routes carry this marker any longer — both resolve normally, then hit the same runtime `allow_ai_approvals` opt-in described above). This server fetches that manifest lazily and authenticated (never at an unauthenticated boot-time call), caching it in-process for up to 10 minutes by default (`MODULE_TOOLS_REFRESH_SECONDS`). Each declarative tool is a plain proxy call to the module's own REST endpoint — no module code ever runs inside this server's own process. A mutating module tool is only ever registered when write mode is enabled, the same gate this server's own write tools use.
-
-For a deployment with no module registered, this section has no visible effect — the manifest is simply empty.
+- A module's own tool is named `<module>_<tool>`, for example `compliance_list_standards`.
+- Every call goes to the module's own REST endpoint. No module code runs in the MCP server.
+- `MODULE_TOOLS_REFRESH_SECONDS` sets how long the manifest is kept.
+- A deployment with no module registered lists the core tools only.
 
 ## Running it
 

@@ -227,8 +227,8 @@ def get_risk_scoring_scheme(project_id: UUID, current_user: User = Depends(_requ
 def create_risk(
     project_id: UUID, payload: RiskCreate, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Proposes a risk in `IDENTIFIED`. Any project member may do so (overview
-    §11.7); assessing and managing it afterwards needs the Risk Manager role."""
+    """Proposes a risk in `IDENTIFIED`. Any project member may do so;
+    assessing and managing it afterwards needs the Risk Manager role."""
     project = _project(db, project_id)
     return sh.create_risk_from_payload(db, payload, current_user, project)
 

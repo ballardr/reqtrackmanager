@@ -312,6 +312,9 @@ def test_r1_model_switch_reorders_and_unknown_model_is_400(client, admin_token):
     by_sxf = _report(client, token, pid, "pain-point-prioritisation", model_key="sxf")
     assert _titles(_section(by_sxf, "ranking"), "Pain point")[0] == "Unsure but severe"
     assert {g["model_key"] for g in by_sxf["data"]["groups"]} == {"sxf"}
+    # Tables name the model as the picker does, never by its key.
+    named = [section for section in by_sxf["sections"] if "Model" in section["columns"] and section["rows"]]
+    assert named and {row[section["columns"].index("Model")] for section in named for row in section["rows"]} == {"Severity × Frequency"}
 
     _report(client, token, pid, "pain-point-prioritisation", expect=400, model_key="nope")
     _report(client, token, pid, "pain-point-prioritisation", expect=400, rollup="nope")

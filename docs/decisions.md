@@ -29143,3 +29143,90 @@ The stored order of every list was read after each session and matched the tasks
 **Backend failures corrected.** Five access and lock sweeps did not know the new move body or route. Two scaling probes paired the first component with the first category of any component. The statement ceiling of a requirement's approval is 64 instead of 67, which is what it runs now.
 
 **Playwright failures.** One was caused by this change: a specification looked for a button whose name contains "ID", and the handle "Move Must validate all external input" contains it too; the name is now exact. Two needed parts the temporary stack lacked (the file converter and a logo file). Four, and one in an earlier run, exceeded a limit while the backend suite and the type check ran on the same computer (load average 69 on 12 cores). Measured then, eight reads of a new project's settings page sent at once took about half a second each, and the first read of a new project was no slower than the second. On a quiet computer the same tests take 8 to 17 s of their 30 s. The structure test, whose requests this change more than halved, is also split into independent tests; no limit was changed.
+
+## Platform review, December 2026 (second review): Phase 22, documentation (2026-12-30)
+
+**Decided by: User.** Besides the screenshots, every page the plan may have affected is reviewed, and content or pages are added where a phase is not described.
+
+**Decided by: Agent**
+
+- **One set of pictures.** `README.md` shows the images of the documentation website. `docs/screenshots/`, a second set of nine that nothing refreshed, is removed.
+- **The table list of the architecture document is generated** (`backend/scripts/generate_table_inventory.py`, pinned by `test_table_inventory.py`). The list kept manually named 126 of 296 tables.
+- **Every Mermaid diagram is parsed in CI** (`scripts/check_mermaid.mjs`, `docs` job). The site build does not check them; one of 710 was not valid and showed an error to the reader.
+- **The Modules overview lists the nine modules**, and the Roadmap no longer lists reporting, which exists.
+- **No page needed** means that a phase changed appearance, wording or internals and that no page states otherwise.
+
+### Coverage: each phase with a visible effect
+
+| Phase | Subject | Pages | Result |
+| --- | --- | --- | --- |
+| 1, 2, 2h, 2i, 2k | File ownership, consistency report, specifications, editor parity | `docs/consistency-report.md`, `docs/modules.md`, `docs/development.md` | Report generated again; no site page needed |
+| 2b | State labels and names | Module data model pages, glossary | Corrected |
+| 2c, 2d, 2d.2 | Comments, notices, subscribers on every record | Files, comments and history; Notifications and email; Discussions, notifications and audit | Corrected (an older page still named the types without comments) |
+| 2e | Decision types of an organisation | Decision Management: overview, relationships | Corrected |
+| 2f | Review dates on approved records | Lifecycles; Strategy; Guiding Principle; Decision data model | Correct |
+| 2g | Compliance and Traceability reports | Compliance reporting; Matrices and coverage; Reports and export | Correct |
+| 2j | Copying a record or a diagram | Copying a record | Correct |
+| 3, 5, 21u, 21v | Conditions at the far end, refusing a link or a status, engagement conditions | Traceability rules; Status and enforcement | Correct |
+| 3b, 3c, 12, 13 | Standard end states, Abandoned | Lifecycles; glossary; each module's data model page | Corrected |
+| 3d, 16c | Links to records that left force; asking for a link to be changed | Links and traceability; Link review policies | Correct |
+| 4, 4b, 21t | Required modules and configuration | Configuration requirements; Profiles | Correct |
+| 6 | Modules step when a project is created | Organisations and projects | Correct |
+| 7, 8, 9 | Page groups; Future State as a Strategy type | Context & Strategy: overview, Strategy, Future State, relationships | Corrected |
+| 10 | Service user tokens | Personal access tokens; Administering an organisation; Authenticating | Correct |
+| 11, 11a, 20, 21ao, 21ap, 21ar | MCP: generic tools, presets, what governance expects, action types | AI assistants (MCP) pages; the MCP page of each module; `docs/mcp-server.md`; agent skill | Corrected; the System Architecture page is in its section's order |
+| 13a | Approving a diagram with its parts | Block diagram editor; State machine diagrams | Correct |
+| 14 | Stale reminders and automatic abandon | Lifecycles; Lifecycle and approval policies | Correct |
+| 15 to 15f | Interface coverage and its gaps | Architecture overview (link to the report); Compliance and Stakeholders pages | Added |
+| 16 to 16f | Governance overview, refusals that name records, successors | Governance overview; Status and enforcement; Lifecycles | Corrected |
+| 17 | Policy files | Profiles; Setup files; Configuration requirements | Correct |
+| 18, 19, 21b to 21e, 21j, 21k, 21m, 21n, 21p to 21r, 21au, 21az, 21bb | Forms, buttons, cards, tabs, tables, reasons, wording | `docs/ux-style-guide.md` | No site page needed; screenshots taken again |
+| 21f to 21i, 21l, 21o, 21s, 21aj to 21am, 21aw | Profile and policy screens, the rules diagram, Coverage and Rules tabs | Traceability & Governance pages | Correct; pictures of the diagram and of an exemption added |
+| 21w, 21x, 21y | Combined page reads, demonstration policy, performance | Sizing and performance | Added: rules in force, exports, two organisations. These figures were in `docs/performance.md` only |
+| 21z, 21aa, 21ab | Background exports, work limits, digest | Exporting and importing; Server administration; Notifications and email | Pictures of Recent exports and Limits added |
+| 21ac, 21at | Organisation settings for a server administrator | Server administration; Administering an organisation | Correct |
+| 21ad to 21ai, 21ax | Page width, tiles, filters, view buttons, States tab | Search, filtering and view mode; System Architecture pages | Correct |
+| 21aq, 21ay | Link types | Links and traceability | Correct |
+| 21as | Blank and long names | Exporting and importing | Correct |
+| 21av | Trace map | Links and traceability | Correct |
+| 21ba | Drag handle | Requirements management; Administering a project; Stages and phases | Correct |
+| - | Known limitations of System Architecture | New page | Added |
+
+All 188 pictures were taken from one demonstration data set without its banner, and each was looked at. Three are new.
+
+### Defects found by reading the product against its pages, and corrected
+
+| Defect | Correction |
+| --- | --- |
+| **Authorize** on the API page (`/docs`) could never work: it offered a password form, and sign-in takes JSON | It asks for a bearer token (`deps.bearer_token`; `test_openapi_security.py`). Which tokens are accepted is unchanged |
+| A notification could not be opened from the keyboard | Each row is a link (`NotificationRow`) |
+| "What this profile sets" always read "None set" | The list reads the profile's own values |
+| A change request showed the Markdown marks of its changed fields | They are rendered |
+| Custom role permissions were listed by internal names | They have labels |
+| The report layout editor asked another company's server for its images, which the content security policy refused | The application serves them |
+| The report layout editor's drawing covered dialogs and menus | It keeps to its own layer |
+| The Pain Point reports named the scoring model by its key (`sxf`) and cited "R9" | Both use the name the reader sees |
+| The Decision Approver role and one report described earlier behaviour | Reworded |
+| Role descriptions, help texts and 54 descriptions on the API page cited section numbers ("§6.5") of a document the reader does not have | Each states the rule itself; `check_formal_wording.py` refuses a bare section number |
+
+### Security check (identify, verify, remediate)
+
+- **Bearer scheme.** Identify: the dependency that reads the credential changed. Verify: a missing, empty, non-bearer or bare credential is refused with 401, and the access token suites pass. No remediation needed.
+- **Blockly images.** One request to a third party fewer; no new external address.
+- `docs/soc2/` states nothing that these changes make untrue.
+
+### Checks run
+
+| Check | Result |
+| --- | --- |
+| Backend tests of the areas changed | 664 and 522 passed |
+| Four changed Playwright specifications, on a temporary stack | 32 of 35 passed in the first complete run; the other three passed twice each afterwards |
+| Site build, Mermaid (710 diagrams), links, wording and comment checks, type checks, lint | No findings |
+| Not run | The complete backend, Storybook and Playwright suites (Phase 24) |
+
+**The three Playwright failures.** One was the test's own: it began to wait for a picture that the page had already loaded, and now waits from before the page opens. Two exceeded a limit while a backend suite, a type check and two builds ran on the same computer (load 26 on 12 cores); the page's combined read took 2.0 to 2.5 s then. Measured afterwards on the same stack: 95 to 140 ms alone and about 0.4 s with eight at once. Of 800 project lists read eight at a time, two took more than a second. Connecting took 7 ms at most; database lock waits were not examined. No product defect was found, so nothing in the product was changed for them. The complete suite in Phase 24 is their next run.
+
+### Open
+
+- **Five roles cannot add links.** Decision Owner, Strategy Owner, Guiding Principle Owner and Open Question Owner (and the organisation version of each that has one) hold neither Link nor Manage, and nor does Pain Point Manager, while the equivalent roles of the other modules do. This is access control, so it is not changed without the user's decision. The pages describe the present behaviour.
+- **The effect of a work limit is not measured.** The sizing page says so. The run needs the development stack stopped: `ONLY="11" perf/run_governance.sh <host-label>`.

@@ -4,7 +4,7 @@ sidebar_position: 27.5
 
 # Reports
 
-Stakeholders & Personas adds five project-level reports to the project's **Reports** page. They answer the questions a stakeholder manager is asked most: *who matters most?*, *which Personas are only assumptions?*, *which Needs went nowhere?*, *who haven't we spoken to?* and *did our research change anything?*
+Stakeholders & Personas adds five project-level reports to the project's **Reports** dialog. They answer the questions a stakeholder manager is asked most: *who matters most?*, *which Personas are only assumptions?*, *which Needs went nowhere?*, *who haven't we spoken to?* and *did our research change anything?*
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
     E["Engagements and<br/>target cadence"] --> S4["S4 Engagement staleness"]
     ST --> S4
     E --> S5["S5 Engagement & research yield"]
-    S1 & S2 & S3 & S4 & S5 --> O["On screen · PDF · Word · CSV · AI assistant"]
+    S1 & S2 & S3 & S4 & S5 --> O["On screen · PDF · Word · HTML · ODT · CSV · Excel · ODS · AI assistant"]
 ```
 
 Click **Reports** at the top of the project overview, and pick a report from the **Report** picker; the reports appear while the module is enabled for the project. How the page works (options, export, report look) is the same for every module report; see [Context & Strategy → Reports](../context-strategy-module/reports.md#generating-a-report). **Include child projects** adds readable sub-projects that also have the module on. Each report covers only what you can read, and there is no organisation-wide version.
@@ -89,7 +89,7 @@ What the contact log produced: Engagements by channel and by Persona, Pain Point
 
 Rows that name a record lead with its code and end with its tags; see [Reports and export → How reports name records](../../core-features/reports-and-export.md#how-reports-name-records). A Persona or Stakeholder the organisation owns shows the organisation's code (`ACME-PER-001`), so it is never mistaken for a project's own.
 
-Each report downloads as **PDF**, **Word** or **CSV** from **Export**; the CSV is the report's first table. All five are also available to an [AI assistant](./mcp-integration.md) as read-only tools.
+Each report downloads as **PDF**, **Word**, **HTML**, **ODT**, **CSV**, **Excel** or **ODS**: choose the **Format** and press **Download**. The CSV is the report's first table. All five are also available to an [AI assistant](./mcp-integration.md) as read-only tools.
 
 ## Who can see them
 

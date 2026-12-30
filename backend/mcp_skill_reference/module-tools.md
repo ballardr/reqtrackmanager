@@ -262,7 +262,7 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 
 #### `compliance_get_project_status` (read)
 
-Gets a project's overall compliance status (§20) against each of its currently assigned, active compliance standards — total/applicable/non-applicable requirement counts, a per-status breakdown, the calculated compliance percentage, and the overall compliance/approval state.
+Gets a project's overall compliance status against each of its currently assigned, active compliance standards — total/applicable/non-applicable requirement counts, a per-status breakdown, the calculated compliance percentage, and the overall compliance/approval state.
 
 Parameters: `project_id*` (uuid, in path)
 

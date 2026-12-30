@@ -78,7 +78,7 @@ flowchart LR
 
 - **Activity** is any change by a person: an edit, a new version, a move, a comment, a link made or removed, an attachment, a tag, or **Still needed**. Opening a record is not activity, and neither is anything the product itself does.
 - **Still needed** is a row of the record's actions menu. It is offered to a person who may abandon the record, its creator and its owners, and it records that the record is still wanted, which starts the count again.
-- A threshold is a number of whole days **Remind after** and, optionally, **Abandon after**, which must be later. It is set for one record type or for every record type, under **Lifecycles, Inactive records** in Organisation administration and Project administration, and in a governance profile's **Lifecycle** tab. The shortest threshold set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten a threshold but not lengthen it. The group lists the thresholds in force with the source of each.
+- A threshold is a number of whole days **Remind after** and, optionally, **Abandon after**, which must be later. It is set for one record type or for every record type, under **Lifecycles, Inactive records** in Organisation administration and Project administration, and in a governance profile's **Lifecycle and review** tab. The shortest threshold set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten a threshold but not lengthen it. The group lists the thresholds in force with the source of each.
 - The reminder is sent once for each period of inactivity, as a notification to the record's owners (a user, or every member of a group) and, for a record under review, to its approvers. A threshold can also post the reminder as a comment by the **System** user, which never counts as activity.
 - The automatic abandon always follows a reminder sent at least a day earlier, so a threshold switched on over old records first reminds. The record is abandoned with the reason **Inactive** (or an organisation reason of the Abandoned kind that the threshold names), the history names the thresholds and the source that decided them, and the owner is notified.
 - Only records in a working state are affected. An approved, completed or ended record is never inactive, and a record type that cannot be abandoned (a Compliance requirement assessment) is reminded only. Template and archived projects are not checked.
@@ -90,7 +90,7 @@ A project administrator opens **Project administration, Lifecycles**. The page l
 
 | Project Admin → Lifecycles: optional states per record type, each with its track |
 | --- |
-| ![Lifecycles page with a Use Under review checkbox for Decisions, and the resulting track of states under each record type](../../static/img/screenshots/project-admin-lifecycles.png) |
+| ![Lifecycles page with the Allow skipping steps rule, a Use Under review checkbox for Requirements kept by a governance profile, the resulting track of states, and the Inactive records and Approval sections](../../static/img/screenshots/project-admin-lifecycles.png) |
 
 - A record that already sits in a state you turn off can still be opened, edited and moved on. Turning the state back on restores it.
 - **Risks:** a step that is passed over still applies its checks. Moving a risk from Assessed to Mitigated with Treatment planned turned off still needs an owner and a treatment strategy.
@@ -102,7 +102,7 @@ An organisation administrator opens **Organisation administration, Lifecycles**,
 
 | Organisation administration → Lifecycles |
 | --- |
-| ![Organisation Lifecycles page listing record types with their states and the Require setting](../../static/img/screenshots/org-admin-lifecycles.png) |
+| ![Organisation Lifecycles page with the Rules table for skipped steps, the Inactive records thresholds and the Approval table with its Separate approver setting](../../static/img/screenshots/org-admin-lifecycles.png) |
 
 To let one project keep its own choice, open the row's actions menu, select **Exempt a project**, choose the project and, if its nested projects are exempt too, **Include nested projects**. The **Exempt projects** column lists the exempt projects of the row. **Remove an exemption** in the same menu makes the requirement bind the project again. Both, and **Remove record type row**, take effect at once and need no **Save**.
 

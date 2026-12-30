@@ -92,11 +92,11 @@ Both compose with roles that already carry equivalent authority elsewhere — an
 | Contributes to | Strategy (another one) | Is contributed to by |
 | Defines | Strategy (another one, for example of type Future state) | Is defined by |
 
-`Contributes to` is the mechanism for a project Strategy to reference the organisation Strategy (or another Strategy) it implements a slice of. A Strategy is also the target of two relationships built from the other side: [Pain Point](./pain-point.md)'s **Drives** (shown here as "Is driven by") and [Guiding Principle](./guiding-principle.md)'s **Supports** (shown here as "Is supported by"). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all five artefact types.
+`Contributes to` is the mechanism for a project Strategy to reference the organisation Strategy (or another Strategy) it implements a slice of. A Strategy is also the target of two relationships built from the other side: [Pain Point](./pain-point.md)'s **Drives** (shown here as "Is driven by") and [Guiding Principle](./guiding-principle.md)'s **Supports** (shown here as "Is supported by"). See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all four artefact types.
 
-Creating a relationship from a Strategy, or supersession below, requires the **Strategy Owner** role (or its organisation-scoped equivalent for an org-scoped Strategy).
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role). Supersession, below, needs the **Strategy Owner** role (or its organisation-scoped equivalent).
 
-`Strategy → Informs → Decision` is reserved but not yet built — see [Relationships → Reserved relationship types](./relationships-and-types.md#reserved-relationship-types-not-yet-available).
+A [Decision](../decision-management-module/overview.md) can **support** a Strategy. See [Relationships → Links to Decisions](./relationships-and-types.md#links-to-decisions).
 
 ## Supersession
 

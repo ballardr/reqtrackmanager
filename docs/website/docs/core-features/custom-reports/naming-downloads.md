@@ -8,7 +8,7 @@ A downloaded or stored report is named by a **file name template**: text with `{
 
 | The organisation's Default report file name in Organisation resources, Reports, Configuration, with a placeholder picker and a worked example |
 | --- |
-| ![The Configuration panel of the Reports page of Organisation resources with the Default report file name set to the project code, report title and generated date, an Insert placeholder list and an example file name](../../../static/img/screenshots/report-file-name-default.png) |
+| ![The Configuration panel of the Reports page of Organisation resources with the Default report file name, an Insert placeholder list, how long background report files are kept and the default footer text](../../../static/img/screenshots/report-file-name-default.png) |
 
 ```mermaid
 flowchart LR

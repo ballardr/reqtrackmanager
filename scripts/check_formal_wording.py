@@ -43,6 +43,7 @@ PHRASES: list[tuple[re.Pattern[str], str]] = [
         (r"\b(?:gonna|wanna|gotta|kinda|sorta)\b", "the full words"),
         (r"\bout of the box\b", "by default"),
         (r"\bunder the hood\b", "internally"),
+        (r"§ ?\d+(?![\da-z])", "the rule itself: a reader has no document with that section"),
     )
 ]
 

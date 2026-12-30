@@ -9,7 +9,7 @@ A **profile** is a named set of policy that an organisation applies to projects.
 | Organisation admin: a profile |
 | --- |
 | The Regulated programmes profile, Enforced and reaching all projects, with a tab for each kind of policy, rules and matrices |
-| ![Profile page of the Enforced profile Regulated programmes with its name, description, Mode and Reaches fields and the Overview, Required groups, Lifecycle, Approval, Review, Baseline, Rules and Matrices tabs](../../../static/img/screenshots/governance-profile.png) |
+| ![Overview tab of the Enforced profile Regulated programmes: What this profile sets lists each kind of policy with the number set and a button to add one, above the profile name and Mode](../../../static/img/screenshots/governance-profile.png) |
 
 ## Modes
 

@@ -13,7 +13,7 @@ from urllib.parse import unquote
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query, Request, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,10 +26,28 @@ from app.models.user import User
 from app.security import PAT_PREFIX, decode_access_token, decode_module_frame_token, hash_pat
 from app.services.acting_user import remember_actor
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
+_bearer_scheme = HTTPBearer(
+    auto_error=False, scheme_name="BearerToken",
+    description="A Personal access token, or the access token `POST /api/v1/auth/login` returns.",
+)
 settings = get_settings()
 
 INVALID_TOKEN_CODE = "invalid_token"
+
+
+def bearer_token(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme)) -> str | None:
+    """The token of the `Authorization: Bearer` header.
+
+    Declared as a bearer scheme, not an OAuth2 password flow, because sign-in takes JSON and may ask for a second factor:
+    the Authorize dialog of the API page asks for the token itself.
+
+    Args:
+        credentials: The parsed header, or `None` when it is missing or of another scheme.
+
+    Returns:
+        The token, or `None`.
+    """
+    return credentials.credentials if credentials else None
 
 
 class InvalidTokenError(HTTPException):
@@ -175,7 +193,7 @@ def _resolve_user_from_token(token: str | None, db: Session, request: Request) -
 
 
 def get_current_user(
-    request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request, token: str | None = Depends(bearer_token), db: Session = Depends(get_db)
 ) -> User:
     """Resolves the current authenticated user from a bearer token (a
     session JWT or a Personal access token).
@@ -199,7 +217,7 @@ LIFECYCLE_SKIP_HEADER = "X-Lifecycle-Skip-Reason"
 
 
 def capture_lifecycle_skip(
-    request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request, token: str | None = Depends(bearer_token), db: Session = Depends(get_db)
 ) -> None:
     """Route dependency that reads a request to skip steps of a record's lifecycle.
 
@@ -221,7 +239,7 @@ def capture_lifecycle_skip(
 _PAT_REFUSED = "Personal access tokens cannot manage account security or other access tokens; sign in to do this."
 
 
-def refuse_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> None:
+def refuse_personal_access_token(token: str | None = Depends(bearer_token)) -> None:
     """Route dependency (`dependencies=[Depends(...)]`) refusing a Personal access token.
 
     For an action whose effect outlives or widens the token: granting or revoking a role, creating an account
@@ -235,7 +253,7 @@ def refuse_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> 
         raise HTTPException(status.HTTP_403_FORBIDDEN, _PAT_REFUSED)
 
 
-def used_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> bool:
+def used_personal_access_token(token: str | None = Depends(bearer_token)) -> bool:
     """Whether the request's bearer token is a Personal access token, for a route that must refuse one only when the
     change would do what a token may not (`services.managed_grants.refuse_access_change_by_token`).
 
@@ -249,7 +267,7 @@ def used_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> bo
 
 
 def get_current_session_user(
-    request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request, token: str | None = Depends(bearer_token), db: Session = Depends(get_db)
 ) -> User:
     """Like `get_current_user`, but accepts only an interactive session token, never a Personal access token.
 
@@ -300,7 +318,7 @@ def get_current_user_or_module_frame(module_key: str):
     """
 
     def _dependency(
-        request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
+        request: Request, token: str | None = Depends(bearer_token), db: Session = Depends(get_db)
     ) -> User:
         if token and not token.startswith(PAT_PREFIX):
             frame_claims = decode_module_frame_token(token)
@@ -347,7 +365,7 @@ def resolve_user_from_media_token(token: str, db: Session) -> User:
 def get_current_user_header_or_query(
     request: Request,
     query_token: str | None = Query(default=None, alias="token"),
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(bearer_token),
     db: Session = Depends(get_db),
 ) -> User:
     """Like `get_current_user`, but also accepts a short-lived media token as a `?token=` query parameter
@@ -369,7 +387,7 @@ def get_current_user_header_or_query(
 def get_current_user_header_or_query_optional(
     request: Request,
     query_token: str | None = Query(default=None, alias="token"),
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(bearer_token),
     db: Session = Depends(get_db),
 ) -> User | None:
     """Like `get_current_user_header_or_query`, but returns `None` when no token is presented.

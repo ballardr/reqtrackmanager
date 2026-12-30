@@ -111,7 +111,7 @@ def create_requirement(
     organization_id: UUID, standard_id: UUID, version_id: UUID, payload: ComplianceRequirementCreate,
     current_user: User = Depends(_require_standard_manage_or_contribute), db: Session = Depends(get_db),
 ):
-    """Creates a requirement under a version (§5). 409 if the version is no
+    """Creates a requirement under a version. 409 if the version is no
     longer a draft. `sort_order` is always append-to-end within the
     requirement's sibling group (same `standard_version_id` AND same
     `parent_requirement_id` — top-level requirements and each parent's own
@@ -161,7 +161,7 @@ def list_requirements(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Lists a version's requirements as a flat, depth-first-ordered list
-    with `parent_requirement_id` populated (§5's hierarchy) — see
+    with `parent_requirement_id` populated — see
     `_flatten_requirements_dfs`."""
     _, version = _get_version_or_404(db, organization_id, standard_id, version_id)
     requirements = db.scalars(
@@ -220,7 +220,7 @@ def clarify_requirement(
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
     """Applies a non-substantive correction or elaboration to a requirement of a `PUBLISHED` version: a narrower sibling
-    of `update_requirement` for the one case its `_require_draft_version` gate forbids. §4 and §31 forbid silently
+    of `update_requirement` for the one case its `_require_draft_version` gate forbids. The rule is against silently
     altering a published version's assessed wording, not every change, so this is restricted and audited:
 
     - 409 if the version is `DRAFT` (use `update_requirement`) or `RETIRED` (retired stays frozen).

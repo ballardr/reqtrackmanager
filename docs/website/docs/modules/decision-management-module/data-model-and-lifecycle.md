@@ -51,7 +51,7 @@ Once a Decision reaches **Approved** or **Withdrawn**, every content field above
 
 | An Approved Decision's detail view |
 | --- |
-| Content fields and the locked-attachments notice on an Approved Decision, with its Supersedes link in the Links panel |
+| Lifecycle track, review date and content fields of an Approved Decision, with its links in the Links panel |
 | ![Detail view of an Approved Decision with its lifecycle track, its content fields and a Links panel with a "Supersedes" link to an earlier Decision](../../../static/img/screenshots/decision-detail.png) |
 
 ## Supersession

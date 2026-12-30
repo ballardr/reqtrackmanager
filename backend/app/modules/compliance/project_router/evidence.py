@@ -163,7 +163,7 @@ def get_expiring_evidence(
     project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Every non-archived piece of evidence approaching or past its
-    expiry (§14) — the `compliance_list_expiring_evidence` MCP tool
+    expiry — the `compliance_list_expiring_evidence` MCP tool
     (`module.py`)."""
     return build_evidence_outs(db, list(list_expiring_or_expired_evidence(db, project_id=project_id)))
 
@@ -184,7 +184,7 @@ def update_evidence(
     current_user: User = Depends(_require_evidence_manage), db: Session = Depends(get_db),
 ):
     """Updates evidence metadata — deliberately excludes `expiry_date`;
-    see `ComplianceEvidenceUpdate`'s own docstring for §15's
+    see `ComplianceEvidenceUpdate`'s own docstring for the
     revalidation-only rule."""
     evidence = _get_evidence_or_404(db, project_id, evidence_id)
     stage_evidence_update(db, evidence, current_user, {name: getattr(payload, name) for name in EDITABLE_FIELDS})
@@ -198,11 +198,10 @@ def revalidate_evidence(
     project_id: UUID, evidence_id: UUID, payload: ComplianceEvidenceRevalidateRequest,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """Revalidates a piece of evidence (§15) — records the *previous*
+    """Revalidates a piece of evidence — records the *previous*
     expiry in an append-only `ComplianceEvidenceRevalidation` row before
     updating `expiry_date` in place, so revalidating a second time never
-    loses the first revalidation's own "previous" value (§15: "must not
-    overwrite the historical record")."""
+    loses the first revalidation's own "previous" value."""
     evidence = _get_evidence_or_404(db, project_id, evidence_id)
     previous_expiry_date = evidence.expiry_date
     now = datetime.now(UTC)
@@ -234,7 +233,7 @@ def list_evidence_revalidations(
     project_id: UUID, evidence_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """This evidence's full revalidation history (§15), oldest first —
+    """This evidence's full revalidation history, oldest first —
     never overwritten, only ever appended to."""
     evidence = _get_evidence_or_404(db, project_id, evidence_id)
     return db.scalars(

@@ -10,8 +10,8 @@ sidebar_position: 6
 
 | Project stages |
 | --- |
-| A project's stage sequence, with review/approve actions per stage |
-| ![Workflows and statuses page of project administration, listing the organisation's workflows with their number of steps](../../static/img/screenshots/project-stages.png) |
+| The stage workflows a project can use, above its own stages and their current status |
+| ![Workflows and statuses page of project administration, listing the stage workflows with their number of steps above the project stages](../../static/img/screenshots/project-stages.png) |
 
 ## Moving a stage through review to approval
 
@@ -37,10 +37,10 @@ Separately from a stage's own review deadline above, a single requirement can ca
 
 until someone records an outcome: met, or failed with a required comment explaining why.
 
-| Reviews due |
+| Scheduled reviews |
 | --- |
 | Requirements past their review date, filterable by component and reviewer |
-| ![Reviews due page listing overdue requirement reviews](../../static/img/screenshots/reviews-due.png) |
+| ![Scheduled reviews page listing a requirement with its component, review date and reviewer](../../static/img/screenshots/reviews-due.png) |
 
 Recording an outcome is restricted to the assigned reviewer or a project manager — a plain member attempting it is rejected, both in the UI and by the server directly.
 

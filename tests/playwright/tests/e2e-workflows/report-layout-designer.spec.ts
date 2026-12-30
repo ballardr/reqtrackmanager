@@ -107,9 +107,20 @@ test.describe("Report layout designer", () => {
 
   test("a layout is built in the block editor, previewed, saved and read back as text", async ({ page, request }) => {
     const { project, requirements, suffix } = await setup(page, request);
+    // The designer opens on the block editor, so what it loads is watched from before it opens.
+    const refused: string[] = [];
+    page.on("console", (message) => { if (message.text().includes("Content Security Policy")) refused.push(message.text()); });
+    const zoomControls = page.waitForResponse((r) => r.url().endsWith("/sprites.svg"));
     await createFromProjectAdmin(page, project.id, `E2E blocks layout ${suffix}`);
     const inspector = page.getByLabel("Block details");
     const where = page.getByRole("combobox", { name: "Where to add the block" });
+
+    await test.step("the canvas's zoom controls load from the application, which its security policy requires", async () => {
+      const picture = await zoomControls;
+      expect(picture.ok()).toBeTruthy();
+      expect(picture.headers()["content-type"]).toContain("image/svg+xml");
+      expect(refused).toEqual([]);
+    });
 
     await test.step("the block editor starts empty and has the canvas beside a panel on the block editor tab, with no palette column", async () => {
       await page.getByRole("tab", { name: "Blocks" }).click();

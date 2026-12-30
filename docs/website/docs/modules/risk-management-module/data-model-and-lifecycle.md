@@ -67,7 +67,7 @@ The diagram shows the usual forward moves and the reopen. The outcomes are also 
 
 | A Risk's detail page |
 | --- |
-| The Risk's content, inherent and residual ratings, and the matrix with both plotted; **Change status** below offers only the moves legal from the current status |
+| The Risk's content, inherent and residual ratings, and the matrix with both plotted; the lifecycle track shows the current step and offers the next |
 | ![Risk detail page for RSK-001 showing its statement, cause, event, consequence and acceptance criteria, the High inherent and Medium residual ratings with one effective treatment, the rating matrix, and a Links panel](../../../static/img/screenshots/risk-detail.png) |
 
 ### What a move requires

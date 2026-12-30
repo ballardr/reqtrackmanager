@@ -15,7 +15,7 @@ Click **Reports** at the top of the project overview, and pick the **Requirement
 | Reports dialog |
 | --- |
 | PDF/Word/CSV export with the organisation's report look |
-| ![The Reports dialog with the Requirements report: Generate PDF and More formats, the chapter layout and the Resource sections list](../../static/img/screenshots/reports-page.png) |
+| ![The Reports dialog with the Requirements report: Generate PDF and More formats, the chapter layout and the Resource sections](../../static/img/screenshots/reports-page.png) |
 
 ## Exporting requirements to CSV
 
@@ -49,7 +49,7 @@ The **Actions** and **Change requests** lists have the same **List actions** men
 
 ## Strategy, Pain Points, People and the rest of the module lists
 
-The lists of the Context & Strategy and Stakeholders & Personas modules have the same **List actions** menu: Strategy, Guiding Principle, Pain Point, Open Question, Persona, Stakeholder, Stakeholder Group, Stakeholder Need and Engagement. A list that shows several kinds at once (the **People** list) offers one group of items per kind in the same menu, under a heading for it (**Personas**, **Stakeholders**); pick one kind with the kind chips to export it with that kind's own filters. Research findings have no list of their own; export them from the **Reports** page's **Record list** report.
+The lists of the Context & Strategy and Stakeholders & Personas modules have the same **List actions** menu: Strategy, Guiding Principle, Pain Point, Open Question, Persona, Stakeholder, Stakeholder Group, Stakeholder Need and Engagement. A list that shows several kinds at once (the **People** list) offers one group of items per kind in the same menu, under a heading for it (**Personas**, **Stakeholders**); pick one kind with the kind chips to export it with that kind's own filters. Research findings have no list of their own; export them with the **Record list** report in the **Reports** dialog.
 
 Each file follows the page's filters (status, priority, type, search, "Open only", archived, tags, a Stakeholder group, an engagement's participant or date range, the nested-project scope), and an import is a preview first, then an apply, exactly as for requirements.
 

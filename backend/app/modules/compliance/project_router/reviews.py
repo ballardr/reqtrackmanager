@@ -68,7 +68,7 @@ def create_project_review(
     project_id: UUID, project_compliance_id: UUID, payload: ComplianceReviewCreate,
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
-    """Schedules a new review of a project's compliance assignment (§17)."""
+    """Schedules a new review of a project's compliance assignment."""
     project_compliance = _get_project_compliance_or_404(db, project_id, project_compliance_id)
     _validate_project_principal(db, project_id, payload.owner, "owner")
     review = ComplianceReview(
@@ -92,8 +92,7 @@ def list_project_reviews(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Lists every review — `SCHEDULED` and `COMPLETED` — ever scheduled
-    against this assignment, in creation order; §17's "Review history" is
-    exactly this listing (see `models.py`'s review design decisions)."""
+    against this assignment, in creation order: its review history."""
     project_compliance = _get_project_compliance_or_404(db, project_id, project_compliance_id)
     reviews = db.scalars(
         select(ComplianceReview)
@@ -137,7 +136,7 @@ def update_project_review(
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
     """Edits a still-`SCHEDULED` review's schedule/owner/notes (409 for an
-    already-`COMPLETED` one — §17's retained history must not be edited in
+    already-`COMPLETED` one — a retained history must not be edited in
     place). Resets `due_reminder_sent_at`/`overdue_notified_at` whenever
     `next_due_date` actually changes, the same reschedule convention
     `update_required_action_assessment` above already established."""
@@ -167,7 +166,7 @@ def delete_project_review(
     current_user: User = Depends(_require_officer), db: Session = Depends(get_db),
 ):
     """Deletes a still-`SCHEDULED` review scheduled by mistake (409 for an
-    already-`COMPLETED` one — §17's retained history must never be
+    already-`COMPLETED` one — a retained history must never be
     deleted)."""
     review = _get_project_review_or_404(db, project_id, review_id)
     if review.status != ComplianceReviewStatus.SCHEDULED:

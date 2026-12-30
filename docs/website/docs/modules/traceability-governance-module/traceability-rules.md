@@ -6,7 +6,7 @@ sidebar_position: 56
 
 A **traceability rule** states which links a record of one type is expected to have, for example "every Project Requirement derives from at least one Stakeholder Requirement". Rules are judged against the [links](../../core-features/links-and-traceability.md) that exist; they create, change and remove none.
 
-**Switching traceability off never affects linking.** With the module or the **Traceability rules** part disabled, records are linked, traced and listed exactly as in a project that never enabled it. Rules are kept and are judged again when the part is switched back on. No rule refuses a link: a rule only says what is missing.
+**Switching traceability off never affects linking.** With the module or the **Traceability rules** part disabled, records are linked, traced and listed exactly as in a project that never enabled it. Rules are kept and are judged again when the part is switched back on.
 
 ## What does what
 
@@ -18,9 +18,16 @@ flowchart LR
     LINKS --> RULES
     RULES -->|"status per rule and record"| BASE
     BASE -->|"refuses"| STOP["A baseline or an approval"]
+    RULES -->|"a Blocking rule can refuse"| NOW["A link past a maximum<br/>A forward change of status"]
 ```
 
-Traceability computes and shows status. A rule refuses in two places only: a [baseline policy](./baseline-policies.md) that runs the **Traceability rules** check refuses a baseline or an approval, and a Blocking rule that keeps **Refuse a link that exceeds a maximum** on refuses a link when it is made (see [Refusing a link when it is made](./status-and-enforcement.md#refusing-a-link-when-it-is-made)).
+Traceability computes and shows status. Only a Blocking rule refuses anything, in three places:
+
+| What is refused | When |
+| --- | --- |
+| A baseline or an approval | A [baseline policy](./baseline-policies.md) in force runs the **Traceability rules** check |
+| A link that exceeds a maximum | The rule's option is on: see [Refusing a link when it is made](./status-and-enforcement.md#refusing-a-link-when-it-is-made) |
+| A forward change of status | The rule's option is on: see [Refusing a change of status](./status-and-enforcement.md#refusing-a-change-of-status) |
 
 ## The parts of a rule
 
@@ -32,6 +39,7 @@ The **New rule** dialog asks in this order: **Which records**, **What each one m
 | **Level** | **Note**, **Warning** or **Blocking**: see [Status and enforcement](./status-and-enforcement.md#enforcement-levels). |
 | **Enforced at** | The points where a Blocking rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. Empty means every point the baseline policy enables. Offered for a Blocking rule. See [Status and enforcement](./status-and-enforcement.md#from-status-to-refusal). |
 | **Refuse a link that exceeds a maximum** | Whether a Blocking rule also refuses a link that would take a requirement past its maximum when the link is made. On for a new rule; a rule that existed before the option was added keeps it off. |
+| **Refuse a forward change of status** | Whether a Blocking rule also refuses to move a record forward while the record does not meet the rule: before every forward change, or before chosen statuses. Off for a new rule. |
 | **Switched on** | A rule that is switched off is kept and not evaluated. |
 | **Record type** and **Sub-type** | The records the rule judges, for example Requirement, limited to Project Requirement. |
 | **Applies when** | Optional conditions that narrow those records further. Without one the rule judges all of them. |
@@ -109,6 +117,21 @@ flowchart TD
 | A project's rules, each with its level, what it requires, its source and where it is enforced |
 | ![The Traceability rules page of Project Administration for the Falcon-3 Inspection Drone project, listing the rules with their level, requirement, source, Enforced at and State](../../../static/img/screenshots/traceability-rules.png) |
 
+## What a rule needs
+
+A rule names record types, and sometimes sub-types such as a requirement type or a decision type, that a project must have before the rule can be met. The rule and the [required setup](./configuration-requirements.md) are therefore linked.
+
+```mermaid
+flowchart TD
+    R["A rule names a module<br/>or a sub-type"] --> B{"Blocking, and cannot be<br/>met without it?"}
+    B -->|yes| K["Kept: the module is switched on<br/>and the sub-type is added"]
+    B -->|no| S["Recommended:<br/>Add to required setup"]
+```
+
+- **Kept**: in every project the rule applies to, the module cannot be switched off and the sub-type cannot be renamed, removed, hidden or disabled. Its screen shows the control as unavailable, with the reason. Changing the rule releases it.
+- **Recommended**: what a Note or Warning rule names, and what is only one of several alternatives, is listed with **Add to required setup**.
+- A module that the organisation does not have is listed as unavailable and is not switched on.
+
 ## Starting from a template
 
 **New rule** opens the full editor, empty. Its second choice, **New rule from template**, starts from a complete built-in rule: choose the template, say which of your requirement types and link types it means, and **Continue**. The rule opens in the editor, filled in, and nothing is saved before **Create**. It keeps no tie to the template.
@@ -171,6 +194,11 @@ The rules table names each rule's record type, level, requirement, source, what 
 - **Diagram**: every rule with its alternatives and conditions. An arrow points to the record a rule needs, so the context a project starts from is on the left. Select an arrow to read its rule.
 
 The view chosen last is the one the tab opens with.
+
+| The Diagram view of the Rules tab |
+| --- |
+| Each box is a kind of record and each arrow a rule, from the record that has the rule to the record it needs |
+| ![Part of the rules diagram of the Product traceability profile: boxes for record types such as Requirement, Open Question and Decision, joined by arrows labelled with their link types](../../../static/img/screenshots/traceability-rules-diagram.png) |
 
 ## Permissions
 

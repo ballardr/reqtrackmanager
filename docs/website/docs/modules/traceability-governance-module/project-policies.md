@@ -21,7 +21,7 @@ The settings are under **Organisation administration, Governance, Project polici
 | Organisation admin: Project policies | Saving a change |
 | --- | --- |
 | The All kinds row, one kind with a row of its own, and the Exempt projects list with its Add exemption button | Saving lists each project where policy would stop applying |
-| ![The Project policies page of Organisation Administration with an All kinds row, a row for the governance profiles kind, and an Exempt projects list with an Add exemption button](../../../static/img/screenshots/governance-project-policies.png) | ![The What this change does dialog listing the Falcon-3 Avionics Subsystem project, whose traceability rules would stop applying, with a Save change button](../../../static/img/screenshots/governance-project-policies-confirm.png) |
+| ![The Project policies page of Organisation Administration with an All kinds row, a row for the governance profiles kind, and an Exempt projects list with an Add exemption button](../../../static/img/screenshots/governance-project-policies.png) | ![The What this change does dialog listing the Falcon-3 Avionics Subsystem and Falcon-3 Inspection Drone projects, whose traceability rules would stop applying, with a Save change button](../../../static/img/screenshots/governance-project-policies-confirm.png) |
 
 ## Settings and exemptions
 
@@ -35,6 +35,10 @@ The settings are under **Organisation administration, Governance, Project polici
 
 The nearest exemption applies: the project's own, then that of a parent which includes nested projects, then the kind's own row, then the All kinds row. The settings and exemptions are saved together, so a project about to be allowed never loses its policy in between.
 
+| Adding an exemption |
+| --- |
+| ![The Add exemption dialog of the Project policies page with its project, nested projects, effect, kinds and reason fields](../../../static/img/screenshots/governance-project-policies-exemption.png) |
+
 ## Governance profiles are different
 
 A project's [governance profile](./profiles.md#profiles-a-project-owns) reaches the projects nested in it by its own targets. For that kind, **Takes a parent project's** and **Share with child projects** do not apply: a project that is not allowed to define profiles keeps its own and they do not apply, but it is still bound by the profiles of a parent project that is allowed to.
@@ -44,7 +48,7 @@ A project's [governance profile](./profiles.md#profiles-a-project-owns) reaches 
 | Project admin: Traceability rules where the organisation does not allow own rules |
 | --- |
 | The notice names what decided, and the rules of the profiles still apply |
-| ![The Traceability rules page of the Falcon-3 Inspection Drone project with a notice that the organisation does not allow the project to define its own traceability rules and the two rules that come from profiles](../../../static/img/screenshots/governance-project-policy-refused.png) |
+| ![The Traceability rules page of the Falcon-3 Inspection Drone project with a notice that the organisation does not allow the project to define its own traceability rules, above the rules that come from profiles](../../../static/img/screenshots/governance-project-policy-refused.png) |
 
 
 On each policy screen of a project that is not allowed, a notice says so and names what decided. The project's own rows are **kept and not in effect**: they are marked, cannot be edited and can only be removed. The new policy buttons are not offered, and a request to add or change one is refused. Organisation profiles and the built-in defaults still apply.

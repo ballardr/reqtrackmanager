@@ -28,5 +28,5 @@ Larger organisations run several projects — sometimes with parent/child relati
 
 | Organisation admin |
 | --- |
-| Members, roles, 2FA status, and access-review filters — access control enforced independently of project content |
-| ![Organisation users page showing member roles, 2FA status, and access-review filters](../../static/img/screenshots/org-admin-users.png) |
+| Members, roles, handles and 2FA status — access control enforced independently of project content |
+| ![Organisation users page showing each member's roles, handle, status, last login and 2FA status, with the Handles settings below](../../static/img/screenshots/org-admin-users.png) |

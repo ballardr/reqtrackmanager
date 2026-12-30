@@ -59,7 +59,7 @@ For each record type it gives the number of records, **orphans**, the share link
 | Coverage |
 | --- |
 | Record types with their orphans and rule standing |
-| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types and Matrices tables](../../../static/img/screenshots/traceability-coverage.png) |
+| ![The Coverage tab of the Falcon-3 Inspection Drone project with the Record types table](../../../static/img/screenshots/traceability-coverage.png) |
 
 The rules themselves, with the results of each, are on the [Rules tab](./traceability-rules.md).
 
@@ -76,7 +76,7 @@ A title that your organisation's [personal data policy](../../core-features/repo
 
 ## Reports
 
-The **Reports** page offers the same figures as three reports (and a fourth for the policy), so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
+The **Reports** dialog offers the same figures as three reports (and a fourth for the policy), so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
 
 | Report | Contents | Options |
 | --- | --- | --- |

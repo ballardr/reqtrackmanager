@@ -1188,6 +1188,7 @@ select.input[aria-disabled="true"] {
 
 .stat-link {
   color: inherit;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -5172,6 +5173,8 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
 }
 
 .blocks-stage {
+  /* Blockly gives its scrollbars their own stacking order; it stays inside the canvas and below the page header. */
+  isolation: isolate;
   position: relative;
   height: 70vh;
   min-height: 26rem;

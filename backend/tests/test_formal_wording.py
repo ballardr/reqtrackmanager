@@ -36,7 +36,7 @@ def test_no_text_a_person_reads_uses_an_informal_phrase():
 @pytest.mark.parametrize("text", [
     "Chosen by hand", "A total worked out from its parts", "Get rid of a column", "Who asked for the request", "It cannot be chosen away",
     "The project is excused from the profile.", "Not a choice", "The option is greyed out", "Lots of rows", "Kicks off a run",
-    "Works out of the box", "Under the hood it is a link",
+    "Works out of the box", "Under the hood it is a link", "Manages the types (§6.2)",
 ])
 def test_an_informal_phrase_has_a_formal_term(text):
     assert checker.finding(text)
@@ -44,7 +44,7 @@ def test_an_informal_phrase_has_a_formal_term(text):
 
 @pytest.mark.parametrize("text", [
     "Selected manually", "Not set: the project has recorded no choice.", "The requesters of a request", "See `by hand` in the source",
-    "The project is exempt from an Enforced profile.", "Handled by handover", "A stage works outside its workflow",
+    "The project is exempt from an Enforced profile.", "Handled by handover", "A stage works outside its workflow", "See `docs/modules.md` §4l24.",
 ])
 def test_formal_text_is_not_reported(text):
     assert checker.finding(text) is None

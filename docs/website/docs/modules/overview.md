@@ -4,9 +4,21 @@ sidebar_position: 1
 
 # Overview
 
-Some capabilities are large, optional, and not every organisation wants them — Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback, Workflow Capture and Traceability & Governance are the first eight, with more planned. Rather than bolt each one directly into the core application (a bespoke enable/disable switch per feature, roles permanently added to the core enums whether or not an organisation ever uses them, a UI either crammed into the core bundle or built as a second, inconsistent way of extending it), ReqTrackManager plugs optional capabilities in through one small, fixed mechanism: a **module**.
+A **module** is an optional capability an organisation can switch on. Nine are included:
 
-A module is a self-contained unit — backend endpoints, database tables, RBAC roles, frontend pages, and optionally AI-assistant tools — that plugs into the application through this mechanism rather than through edits scattered across core code. A module can ship inside this repository ("first-party") or be built and installed independently ("third-party"). Either way it's gated the same way, uses the same RBAC and UI conventions as the core application, and can be turned on or off per deployment and per organisation without any code changes.
+| Module | What it records |
+| --- | --- |
+| [Compliance](./compliance-module/overview.md) | Versioned standards, and each project's assessment against the ones assigned to it |
+| [Context & Strategy](./context-strategy-module/overview.md) | Strategies, future states, guiding principles, open questions and pain points |
+| [Decision Management](./decision-management-module/overview.md) | Decisions with their reasoning, options and approval |
+| [Product Feedback](./product-feedback-module/overview.md) | Enhancement requests, who stands behind them and how they rank |
+| [Risk Management](./risk-management-module/overview.md) | Risks, their rating, treatments and review |
+| [Stakeholders & Personas](./stakeholders-personas-module/overview.md) | Stakeholders, personas, their needs and engagements |
+| [System Architecture](./system-architecture-module/overview.md) | Elements and connections, with diagrams, allocation and sharing |
+| [Traceability & Governance](./traceability-governance-module/overview.md) | Traceability rules, matrices and coverage, and the policies a project follows |
+| [Workflow Capture](./workflow-capture-module/overview.md) | How work is done, step by step, as an outline or a diagram |
+
+Each is a self-contained unit — backend endpoints, database tables, RBAC roles, frontend pages, and optionally AI-assistant tools — that plugs into the application through one mechanism rather than through edits scattered across core code. A module can ship inside this repository ("first-party") or be built and installed independently ("third-party"). Either way it's gated the same way, uses the same RBAC and UI conventions as the core application, and can be turned on or off per deployment and per organisation without any code changes.
 
 ```mermaid
 flowchart TD
@@ -72,14 +84,14 @@ A module can declare independently-toggleable pieces (Context & Strategy: one pe
 | Organisation admin: Modules |
 | --- |
 | One availability dropdown per module; Context & Strategy's sub-components collapsed behind a summary |
-| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed "5 components" summary](../../static/img/screenshots/org-admin-modules.png) |
+| ![Organisation admin Modules page: each module row has a name, version, short description and one availability dropdown; Context & Strategy shows a collapsed components summary](../../static/img/screenshots/org-admin-modules.png) |
 
 **Project admin → Modules**: one on/off switch per module (and per sub-component, behind the same collapsed summary). A hint shows when the project differs from the org's default for new projects; a module the org has turned Off is unavailable, with an explanation. Point at any switch that cannot be changed to read the reason.
 
 | Project admin: Modules |
 | --- |
 | One switch per module; sub-components collapsed behind a summary |
-| ![Project admin Modules tab: Compliance, Decision Management and Context & Strategy each with one switch, Context & Strategy's sub-components collapsed](../../static/img/screenshots/project-admin-modules.png) |
+| ![Project admin Modules page with one switch for each module; several state that Blocking traceability rules keep them on](../../static/img/screenshots/project-admin-modules.png) |
 
 Both pages call the same REST endpoints, which remain directly callable:
 
@@ -94,20 +106,8 @@ Both pages call the same REST endpoints, which remain directly callable:
 
 Org `PUT` bodies carry `enabled` (Off = `false`) and an optional `default_project_enabled` (omit to keep the current value). Project `GET`/`PUT` responses include `effective_enabled`, `org_default_enabled` (the default for new projects), `org_hard_enabled` (the floor) and `kept_on_by` (what keeps it on). Each server module setting has a `.../preview` `POST` that reports the organisations a change would affect without making it.
 
-## Roadmap
-
-Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance are the modules built on this system today, and more are planned to follow the same pattern — each one an optional, self-contained capability an organisation can entitle and enable independently, rather than a feature permanently bolted into the core application. See [Roadmap](./roadmap.md) for a brief look at what's currently being explored — none of it is scheduled or committed yet.
-
 ## Where this fits
 
-- [Compliance module](./compliance-module/overview.md) — what it does and how to work with it.
-- [Decision Management module](./decision-management-module/overview.md) — what it does and how to work with it.
-- [Context & Strategy module](./context-strategy-module/overview.md) — what it does and how to work with it.
-- [Stakeholders & Personas module](./stakeholders-personas-module/overview.md) — what it does and how to work with it.
-- [Risk Management module](./risk-management-module/overview.md) — what it does and how to work with it.
-- [Product Feedback module](./product-feedback-module/overview.md) — what it does and how to work with it.
-- [Traceability & Governance module](./traceability-governance-module/overview.md) — governance profiles and lifecycle, approval, review and baseline policy with project health; traceability rules, exceptions, matrices and coverage.
-- [System Architecture module](./system-architecture-module/overview.md) — elements, connections, block and state machine diagrams, allocation, baselines and sharing.
 - [Building your own module](./building-your-own-module.md) — the contract for a module that ships inside this repository (Tier A).
 - [Third-party and federated modules](./third-party-and-federated-modules.md) — building and installing a module that was never compiled into this deployment's own images.
 - [Roadmap](./roadmap.md) — modules being explored beyond what's shipped today.

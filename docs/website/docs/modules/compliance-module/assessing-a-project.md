@@ -25,7 +25,7 @@ Once a standard version is [published](./data-model-and-lifecycle.md#standards-l
 | Assessing a standard |
 | --- |
 | One standard's assignment: overall compliance status, per-status breakdown, and the requirement tree with each requirement's applicability, status, and approval state |
-| ![ASA-1 assignment detail showing overall Non-compliant status, a status breakdown, and its requirement tree](../../../static/img/screenshots/compliance-assessment-view.png) |
+| ![ASA-1 assignment page with an Overall compliance status card showing Non-compliant and a status breakdown, and the Requirements tab listing the clauses of the standard](../../../static/img/screenshots/compliance-assessment-view.png) |
 
 ```mermaid
 stateDiagram-v2

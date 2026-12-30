@@ -4,7 +4,7 @@ sidebar_position: 5
 
 # Finding and organising reports
 
-The **Reports** page picks a report from a dialog, not a long drop-down, and the people who look after a project or an organisation can arrange that list for their team.
+The **Reports** dialog picks a report from a searchable list of folders, and the people who look after a project or an organisation can arrange that list for their team.
 
 ## Choosing a report
 
@@ -15,7 +15,7 @@ The button at the top of the Reports dialog (opened from the **Reports** menu on
 | ![The Reports picker open, with search, the Show filter and reports in folders](../../../static/img/screenshots/report-picker.png) |
 
 - **A file-style list.** The picker reads like a file manager's list view: a **Name** header (select it to reverse the order; folders always stay first), a folder icon and chevron on each folder, a small icon on each report that says whether it is a report, a sheet or a pack, and each level indented under its folder. With the keyboard, Up and Down move between rows, Right opens a folder (and then steps into it), Left closes it or goes back to its folder, and Enter opens a folder or chooses a report.
-- **Folders.** Reports are filed in folders, which can hold folders (up to three levels, such as *Handover / Quarterly*). A module's reports start in a folder named after the module; your own layouts and packs are in the folder you gave them, or in **Custom reports** and **Report packs** when you gave none. Every folder starts collapsed the first time, so a long list stays short; after that the picker opens with the folders you left open (each place that offers reports, such as the Reports page and a record list's **Download report**, remembers its own).
+- **Folders.** Reports are filed in folders, which can hold folders (up to three levels, such as *Handover / Quarterly*). A module's reports start in a folder named after the module; your own layouts and packs are in the folder you gave them, or in **Custom reports** and **Report packs** when you gave none. Every folder starts collapsed the first time, so a long list stays short; after that the picker opens with the folders you left open (each place that offers reports, such as the Reports dialog and a record list's **Download report**, remembers its own).
 - **Search** finds a report by its title, description or folder; every folder that still holds a match opens.
 - **Show** narrows to **Reports**, **Sheets** (layouts made of tables, for Excel or CSV) or **Packs**.
 - **Favourites.** The star on the right of a report's row adds it to your **Favourites** folder, which is listed first. Favourites belong to you, are kept on the server, and follow you to another browser.

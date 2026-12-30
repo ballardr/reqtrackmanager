@@ -137,11 +137,11 @@ erDiagram
     PROJECT_CATEGORY ||--o{ REQUIREMENT : classifies
     REQUIREMENT ||--o{ REQUIREMENT_VERSION : has_history
     PROJECT_STAGE ||--o{ REQUIREMENT_VERSION : targeted_by
-    REQUIREMENT ||--o{ REQUIREMENT_LINK : relates_to
+    REQUIREMENT ||..o{ ARTEFACT_LINK : relates_to
     REQUIREMENT ||--o{ REQUIREMENT_REVIEW : reviewed_in
-    PROJECT_STAGE ||--o{ BASELINE : snapshot_of
+    PROJECT_STAGE |o--o{ BASELINE : snapshot_of
     BASELINE ||--o{ BASELINE_ITEM : captures
-    REQUIREMENT_VERSION ||--o{ BASELINE_ITEM : captured_as
+    REQUIREMENT_VERSION |o--o{ BASELINE_ITEM : captured_as
     PROJECT ||--o{ CHANGE_REQUEST : has
     REQUIREMENT |o--o{ CHANGE_REQUEST : targets
     CHANGE_REQUEST ||--o{ CHANGE_REQUEST_VERSION : has_history
@@ -150,9 +150,9 @@ erDiagram
     CHANGE_REQUEST |o--o{ REQUIREMENT_VERSION : produces
 ```
 
-Read the two dashed-duality (`|o--o{`) relationships as the two places a zero-or-one matters: a `NEW_REQUIREMENT`-kind change request has no target requirement yet (it creates one on approval), and most requirement versions come from a direct edit rather than an approved change request — only the ones that are do carry that link.
+A line that starts with a circle (`|o--o{`) means the parent is optional: a change request that proposes a new requirement has no target yet, most requirement versions come from a direct edit instead of a change request, and a manual baseline has no stage. A dashed line is a reference without a database foreign key, because a link can join records of any type.
 
-This is one of six diagrams covering the full schema (roughly 70 tables at last count) in the repository's own [`docs/solution-architecture.md`](https://github.com/ballardr/reqtrackmanager/blob/main/docs/solution-architecture.md) — requirement actions, discussion/engagement/files, identity and access control, and platform administration/audit each get their own diagram there, along with the exhaustive table-by-table inventory. That document, and [`docs/decisions.md`](https://github.com/ballardr/reqtrackmanager/blob/main/docs/decisions.md) alongside it, are written for someone implementing against this codebase rather than for a general audience — worth a look if you're contributing code, not required reading to use the product.
+This is one of several diagrams. The repository's [`docs/solution-architecture.md`](https://github.com/ballardr/reqtrackmanager/blob/main/docs/solution-architecture.md) has the others and the list of every table, and [`docs/decisions.md`](https://github.com/ballardr/reqtrackmanager/blob/main/docs/decisions.md) records why the design is as it is. Both are written for contributors.
 
 ## Observability and operations
 
@@ -162,17 +162,29 @@ Every service exposes health endpoints for container orchestration. The backend 
 
 - **Scalability** — see [Deployment architecture](#deployment-architecture) above: the initial single-container model has an explicit, documented path to more services once needed, rather than a rewrite.
 - **Maintainability** — the domain-driven module structure and containerised, documented deployment model keep the codebase approachable for new contributors.
-- **Extensibility** — SSO, external object storage, and multi-tenant enterprise features (per-organisation branding, SCIM, the module system) are already built, not just left extensible in the abstract. The one item still genuinely future rather than built: dedicated notification/scheduler worker services — the notification digest, disk-usage monitor, and review-deadline scheduler all still run in-process in the single backend container today.
+- **Extensibility** — SSO, external object storage, and multi-tenant enterprise features (per-organisation branding, SCIM, the module system) are already built, not just left extensible in the abstract. Scheduled work (digests, reminders, the disk-usage monitor) runs inside the backend container, in one process at a time, not in a separate worker service.
+
+## Reports on the product itself
+
+The repository holds reports that describe the version you are reading. They are written for contributors and evaluators.
+
+| Report | What it shows |
+| --- | --- |
+| [Interface coverage](https://github.com/ballardr/reqtrackmanager/blob/main/docs/interface-coverage.md) | Each operation of the API and the screen that reaches it, or the reason no screen does. Generated from the code |
+| [Consistency report](https://github.com/ballardr/reqtrackmanager/blob/main/docs/consistency-report.md) | Every module and record type compared on the same points: states, roles, search, export, AI tools. Its tables are generated from the code |
+| [Usability report](https://github.com/ballardr/reqtrackmanager/blob/main/docs/usability-report.md) | Seventeen governance tasks carried out by a tester without prior knowledge of the product |
+
+To find your way around governance in the product, start with [Governance overview](../modules/traceability-governance-module/governance-overview.md).
 
 ## Known limitations
 
-A candid, non-exhaustive list of what's deliberately scoped down or not yet built, mirroring the [README](https://github.com/ballardr/reqtrackmanager#known-limitations)'s own "Known limitations" section:
+The main limits of the current version; the [README](https://github.com/ballardr/reqtrackmanager#known-limitations) and each module's own **Known limitations** page hold the rest.
 
-- A standalone separate-port provisioning API is documented as an implementable blueprint rather than built — SCIM provisioning itself is built; see [SCIM provisioning](../api-integrations/scim-provisioning.md).
-- The backend does not yet emit OpenTelemetry traces — the Alloy/Tempo pipeline is wired and ready to receive them, but nothing currently sends any.
-- Login IP is logged but not geolocated; requirement/component/category ordering is move-up/move-down rather than drag-and-drop; permission revocation does not send a notification (only granting one does).
-- Notification/digest delivery, the disk-usage monitor, and the review/stage-deadline scheduler run as in-process background tasks in the backend container rather than a separately-scaled worker service.
-- Project/organisation bundle export deliberately excludes Restricted secrets and project-level group membership — see [Core Features → Zip export/import](../core-features/zip-export-import.md).
+- **Provisioning API.** SCIM provisioning is available ([SCIM provisioning](../api-integrations/scim-provisioning.md)); a provisioning API on its own port is a documented design, not a feature.
+- **Tracing.** The backend emits no OpenTelemetry traces. The Alloy and Tempo configuration is ready to receive them.
+- **Scheduled work.** Digests, reminders and the disk-usage monitor run in the backend container and cannot be scaled separately from it.
+- **Exports.** A project or organisation bundle leaves out secrets and project group membership; see [Zip export/import](../core-features/zip-export-import.md).
+- **PDF scripts.** A PDF report prints Latin, Cyrillic and Greek text, but not Arabic, Indic or CJK scripts; use the Word format for those.
 
 See [Enterprise & Security → SOC 2 compliance posture](../enterprise-security/soc-2-compliance-posture.md) for the fuller, ongoing catalogue of security-control gaps.
 

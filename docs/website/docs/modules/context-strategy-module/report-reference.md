@@ -47,8 +47,8 @@ Traces organisation Strategy → project Strategy → Future State → Requireme
 
 | R2 with its alignment gaps |
 | --- |
-| One Strategy with no organisation Strategy above it, and a Draft Future State with no Strategy |
-| ![Strategy cascade report showing summary figures, the cascade from Strategy to Future State to Requirement, and gap tables for Strategies with no organisation parent and Future States with no Strategy](../../../static/img/screenshots/cs-report-r2-cascade.png) |
+| Three Strategies with no organisation Strategy above them, and a Draft Future State with no Strategy |
+| ![Strategy cascade report showing summary figures, the cascade from Strategy to Future State to Requirement, and the start of the gap table for Strategies with no organisation Strategy](../../../static/img/screenshots/cs-report-r2-cascade.png) |
 
 | Gap table | Means | Fix by |
 | --- | --- | --- |
@@ -60,10 +60,10 @@ Traces organisation Strategy → project Strategy → Future State → Requireme
 
 Shows whether Accepted Pain Points are actually being addressed. Available per project and across the organisation.
 
-| R3 with an uncovered Accepted Pain Point |
+| R3 with every Accepted Pain Point covered |
 | --- |
-| One Accepted Pain Point has no Requirement; another is linked to an Approved one |
-| ![Pain Point coverage report with summary figures, a type by status matrix, a table of Accepted Pain Points with no Requirement, linked Requirements, and the age of open Pain Points](../../../static/img/screenshots/cs-report-r3-coverage.png) |
+| The Accepted Pain Point has a linked Requirement, so its gap table is empty |
+| ![Pain Point coverage report with summary figures, a type by status matrix, an empty table of Accepted Pain Points with no Requirement and the linked Requirements](../../../static/img/screenshots/cs-report-r3-coverage.png) |
 
 | Table | Holds | Act on it by |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ Lists unresolved Open Questions, with overdue and unowned ones flagged on the ro
 | R4 with an overdue, unowned question |
 | --- |
 | **Overdue** and **Unowned** badges appear on the rows themselves, as well as in their own gap tables |
-| ![Open Question register with summary figures and a table of two open questions, one marked Overdue and both marked Unowned, followed by a By priority table](../../../static/img/screenshots/cs-report-r4-register.png) |
+| ![Open Question register with summary figures and a table of two open questions, one owned by the Architecture Board and one marked Unowned and Overdue](../../../static/img/screenshots/cs-report-r4-register.png) |
 
 | Table | Holds | Act on it by |
 | --- | --- | --- |

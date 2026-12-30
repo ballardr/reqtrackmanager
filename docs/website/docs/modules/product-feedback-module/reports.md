@@ -4,7 +4,7 @@ sidebar_position: 46
 
 # Reports
 
-Product Feedback adds five reports to the **Reports** page. They answer the questions a product owner is asked most: *what do people want most?*, *which asks rest on no problem?*, *who still needs telling?*, *what is waiting too long?* and *which problems are most asked about?*
+Product Feedback adds five reports to the **Reports** dialog. They answer the questions a product owner is asked most: *what do people want most?*, *which asks rest on no problem?*, *who still needs telling?*, *what is waiting too long?* and *which problems are most asked about?*
 
 ```mermaid
 flowchart LR
@@ -37,7 +37,7 @@ Open requests (New, Under review, Accepted) ranked by weighted demand, then scor
 | Demand ranking |
 | --- |
 | Five open requests with the headline counts of unscored and unlinked ones |
-| ![Demand ranking report showing five open requests, total weighted demand 20, one request not scored and one with no Pain Point linked, above a ranked table with requesters, weighted demand and score](../../../static/img/screenshots/feedback-report-demand-ranking.png) |
+| ![Demand ranking report showing five open requests, their total weighted demand, one request not scored and one with no Pain Point linked, above a ranked table with requesters, weighted demand and score](../../../static/img/screenshots/feedback-report-demand-ranking.png) |
 
 ### Unlinked requests (F2)
 

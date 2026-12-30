@@ -4,7 +4,7 @@ sidebar_position: 20
 
 # Relationships and types
 
-Each of Context & Strategy's four artefact types has its own dedicated page — [Strategy](./strategy.md), [Pain Point](./pain-point.md), [Guiding Principle](./guiding-principle.md), [Open Question](./open-question.md) — with the shared [Links panel](../../core-features/links-and-traceability.md#the-links-panel) beside it, covering the links that artefact has. This page is the bird's-eye view across all four at once, plus the relationships still reserved pending other modules.
+Each of Context & Strategy's four artefact types has its own dedicated page — [Strategy](./strategy.md), [Pain Point](./pain-point.md), [Guiding Principle](./guiding-principle.md), [Open Question](./open-question.md) — with the shared [Links panel](../../core-features/links-and-traceability.md#the-links-panel) beside it, covering the links that artefact has. This page is the bird's-eye view across all four at once, with the links that a Decision makes to them.
 
 ## Cross-artefact relationships
 
@@ -47,26 +47,26 @@ Solid arrows are typed (causal) relationships; dashed arrows are untyped "relate
 
 `Strategy → Contributes to → Strategy` is the mechanism for a project Strategy to reference the organisation Strategy (or another Strategy) it implements a slice of — see [Overview → The chain](./overview.md#the-organisation-strategy--project-strategy--requirements--implementation-chain).
 
-Creating any relationship above from a given artefact requires that artefact's own management-level role (Strategy Owner, Pain Point Manager, Guiding Principle Owner, and so on — see each artefact's own page, or [Overview → Roles](./overview.md#roles) for the full list) — mirroring how creating a Requirement traceability link requires an edit-capable role, not just view access.
+Adding a link needs the **Link** or **Manage** permission on the record, which a Project Manager holds and an organisation can give to others with the [Link editor role](../../core-features/role-management.md#the-link-editor-role).
 
 Strategy and Guiding Principle additionally support **Supersedes** / **Is superseded by** the same way Decision Management's own Decisions do: creating the link and having the new record itself reach Approved is what flips the old one's status to Superseded. Pain Point and Open Question have no supersession concept — a Pain Point declared obsolete by another is instead recorded with the untyped **Duplicate of** relationship above.
 
-## Reserved relationship types (not yet available)
+## Links to Decisions
 
-Several relationships name a Decision Management **Decision** as their target and are reserved in this module's own source spec, but **not built yet**:
+With the [Decision Management module](../decision-management-module/overview.md) on, a [Decision links to these records](../decision-management-module/relationships-and-templates.md#decision-and-the-records-behind-it). Each reads from both sides:
 
-| Relationship | Blocked on |
-| --- | --- |
-| Strategy → Informs → Decision | Decision Management module's own Phase 7 (reserved-relationship wiring) |
-| Guiding Principle → Guides → Decision | Decision Management module's own Phase 7 |
-| Open Question → Resolved by → Decision | Decision Management module's own Phase 7 |
-| Pain Point → Addresses → Decision | Decision Management module's own Phase 7 |
+| From a Decision | To | Read from the other side |
+| --- | --- | --- |
+| Addresses | Pain Point | Is addressed by |
+| Resolves | Open Question | Is resolved by |
+| Supports | Strategy | Is supported by |
+| Guided by | Guiding Principle | Guides |
 
-Both modules exist today, but the relationship itself is not — Decision Management's own docs describe the identical boundary from its side; see [Decision Management → Relationships and templates → Reserved relationship types](../decision-management-module/relationships-and-templates.md#reserved-relationship-types-not-yet-available). Don't rely on "Open Question becomes a Decision" or any Decision-target relationship above being available in the product today.
+**Create a new record** in an Open Question's Links panel makes the Decision and the link in one step. Marking the Open Question Resolved stays a separate act.
 
 ## Pain Point type vocabulary
 
-Pain Point is the only one of the five artefact types with a configurable type — see [Pain Point → Pain Point type vocabulary](./pain-point.md#pain-point-type-vocabulary) for the org-shared-base/project-override model and the Market/User/Operator defaults.
+Pain Point is the only one of the four artefact types with a configurable type — see [Pain Point → Pain Point type vocabulary](./pain-point.md#pain-point-type-vocabulary) for the org-shared-base/project-override model and the Market/User/Operator defaults.
 
 ## Where this fits
 

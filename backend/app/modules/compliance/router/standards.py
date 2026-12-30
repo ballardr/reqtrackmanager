@@ -143,7 +143,7 @@ def list_standards(
     organization_id: UUID, include_archived: bool = Query(False),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Lists this organisation's compliance standards (§2). Any org member
+    """Lists this organisation's compliance standards. Any org member
     with the module enabled may list — see this module's own docstring for
     why viewing isn't manage-gated."""
     query = select(ComplianceStandard).where(ComplianceStandard.organization_id == organization_id)
@@ -187,10 +187,10 @@ def get_standard_project_summary(
     organization_id: UUID, standard_id: UUID, include_archived: bool = Query(False),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """This standard's slice of §20's per-assignment status (the Overview "projects this standard applies to" and
+    """This standard's slice of the per-assignment status (the Overview "projects this standard applies to" and
     "compliant" tiles): `list_all_project_compliance`'s `build_status_out` computation narrowed to the assignments whose
     version belongs to this standard. View-gated like `get_standard`, not manage-gated, because these are the standard's
-    own Overview stats, not the cross-standard reporting §26 restricts."""
+    own Overview stats, not the cross-standard reporting, which is restricted."""
     _get_standard_or_404(db, organization_id, standard_id)
     query = (
         select(ProjectCompliance)
@@ -232,7 +232,7 @@ def archive_standard(
     organization_id: UUID, standard_id: UUID,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Withdraws a standard (§2's "Status" attribute): it is no longer offered for assignment."""
+    """Withdraws a standard: it is no longer offered for assignment."""
     standard = _get_standard_or_404(db, organization_id, standard_id)
     standard.is_withdrawn = True
     standard.withdrawn_at = datetime.now(UTC)
@@ -355,12 +355,12 @@ def update_standard_applicability_default(
     organization_id: UUID, standard_id: UUID, payload: ComplianceStandardApplicabilityDefaultUpdate,
     current_user: User = Depends(_require_standard_manage), db: Session = Depends(get_db),
 ):
-    """Switches a standard's default project-assignment mode (§3): Compliance Manager only (or organisation or server
+    """Switches a standard's default project-assignment mode: Compliance Manager only (or organisation or server
     admin through `require_module_role`), never a Project Manager.
 
     Switching to `APPLIES_TO_ALL_PROJECTS` reconciles a real `ProjectCompliance` for every current, non-archived,
     non-excluded project of the organisation (`service.reconcile_standard_applicability`), because a real row carries
-    the assessment and audit trail (§8, §16). Switching to `OPT_IN` reconciles nothing and never archives rows an
+    the assessment and audit trail. Switching to `OPT_IN` reconciles nothing and never archives rows an
     earlier reconciliation created. Setting the same mode again is harmless; re-setting `APPLIES_TO_ALL_PROJECTS` re-runs
     reconciliation."""
     standard = _get_standard_or_404(db, organization_id, standard_id)

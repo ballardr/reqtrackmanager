@@ -1528,6 +1528,9 @@ jobs:
         working-directory: .
         run: python3 scripts/check_health_probes.py
       - run: npm ci
+      - name: Check every Mermaid diagram is valid
+        working-directory: .
+        run: node scripts/check_mermaid.mjs
       - run: npm run typecheck
       # The agent-skill downloads are built from mcp-server/skill and backend/mcp_skill_reference, not committed.
       - name: Build agent-skill downloads
