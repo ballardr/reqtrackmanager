@@ -288,7 +288,7 @@ Everything is declared through `ModuleDefinition` and `TierAModuleDefinition`; n
 
 - `Describes` belongs to System Architecture and is not declared here. Names that another module already seeds merge.
 - **Change notices.** The owner is told when a linked record changes while it stays in force (a new requirement version, a changed risk rating, an edited element). Records leaving force are already covered by link review and must not cause a second notice. Today only requirement versions and the end-state service announce changes, so this phase adds the generic announcement to the other sources. The notice never invalidates anything.
-- Risk's `Impacts` and Stakeholders' `Uses` cannot reach an architecture element today; Phase 21aq of the [platform review plan](platform-review-2026-12-b-plan.md) corrects that. This phase only checks that both accept a `design`.
+- Risk's `Impacts` and Stakeholders' `Uses` cannot reach an architecture element today; Phase 21aq of the [platform review plan](completed/platform-review-2026-12-b-plan.md) corrects that. This phase only checks that both accept a `design`.
 - **Tests:** each link in both directions in the Links panel and trace; one notice per change; group owner reaches its members; an Interface Design complete with System Architecture off; traceability rules, matrices and coverage accept `design`.
 
 ### Phase 7 — Frontend

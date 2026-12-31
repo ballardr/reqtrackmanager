@@ -71,7 +71,7 @@ Rank follows user-visible impact first, then how much later work the difference 
 
 ## Triage
 
-Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the record is `docs/decisions.md`, "Platform review, December 2026 (second review): Phase 2, consistency review". Phases are in `docs/plans/platform-review-2026-12-b-plan.md`.
+Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the record is `docs/decisions.md`, "Platform review, December 2026 (second review): Phase 2, consistency review". Phases are in `docs/plans/completed/platform-review-2026-12-b-plan.md`.
 
 | # | Verdict | Where it is done |
 | --- | --- | --- |

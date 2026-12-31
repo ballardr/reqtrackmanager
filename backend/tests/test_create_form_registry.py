@@ -26,7 +26,9 @@ REGISTRY_PATH = Path(__file__).resolve().parents[2] / "scripts" / "create_form_r
 
 @pytest.fixture(scope="module")
 def registry() -> dict[str, dict]:
-    """The registry without its `_comment` key."""
+    """The registry without its `_comment` key. Skips where only `backend/` is present (the backend image)."""
+    if not REGISTRY_PATH.is_file():
+        pytest.skip("repository checkout not available (backend-only image)")
     raw = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
     return {key: value for key, value in raw.items() if not key.startswith("_")}
 

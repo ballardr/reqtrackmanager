@@ -26438,14 +26438,14 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/sse-starlette/5.0.0/",
+   "link": "https://pypi.org/project/sse-starlette/5.0.1/",
    "name": "sse-starlette",
    "review": "none",
    "texts": [
     "80af6bfccbeb",
     "c2ff63d2ecf1"
    ],
-   "version": "5.0.0"
+   "version": "5.0.1"
   },
   {
    "components": [

@@ -5,7 +5,8 @@
 #                         (real Chromium) with coverage, run as three `frontend-shard` jobs whose
 #                         blob reports `frontend` merges (it keeps the required check name).
 #   2. backend-tests    - the dev/test Docker Compose services backend pytest needs (db, storage,
-#                         mailhog, backend); pytest with coverage and JUnit reporting, ruff, mypy.
+#                         mailhog, backend); pytest with coverage and JUnit reporting, then the tests that
+#                         skipped for want of the whole repository, with the checkout mounted; ruff, mypy.
 #   3. e2e-tests        - three shards on the full dev/test stack (adds frontend, mcp-server,
 #                         keycloak): the mcp-server integration suite (shard 1) and each shard's
 #                         share of Playwright; `e2e-suite` reports the combined result under the
@@ -448,6 +449,33 @@ jobs:
           docker compose cp backend:/app/coverage.xml ./coverage.xml
           docker compose cp backend:/app/pytest-report.xml ./pytest-report.xml
           docker compose cp backend:/app/htmlcov ./htmlcov
+
+      # The image holds only backend/, so every test that reads another part of the repository (the front end's sources,
+      # the check scripts, this file) skips itself above. They run here with the checkout mounted read-only, in the same
+      # image plus the git their checkers list files with; scripts/checkout_tests.py picks them from the report of the
+      # run above and fails the step if one still finds no repository.
+      - name: Backend tests that read the whole repository
+        run: |
+          python3 scripts/checkout_tests.py select tests/container/pytest-report.xml > "$RUNNER_TEMP/checkout-tests.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/checkout-tests.txt") tests need the whole repository"
+          docker build -t container-backend-checkout:ci - <<'DOCKERFILE'
+          FROM container-backend:latest
+          USER root
+          RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+          USER app
+          DOCKERFILE
+          mkdir -m 777 "$RUNNER_TEMP/checkout-report"
+          docker run --rm --network container_default \
+            -v "$PWD:/repo:ro" -w /repo/backend \
+            -v "$RUNNER_TEMP/checkout-tests.txt:/checkout-tests.txt:ro" \
+            -v "$RUNNER_TEMP/checkout-report:/report" \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
+            -e DATABASE_URL=postgresql://reqtrack:reqtrack@db:5432/reqtrack_test \
+            -e JWT_SECRET=test-secret-not-for-production \
+            -e APP_SECRET_ENCRYPTION_KEY=test-encryption-key-not-for-production \
+            --entrypoint python container-backend-checkout:ci \
+            -m pytest @/checkout-tests.txt -n 4 -q -p no:cacheprovider --junitxml=/report/report.xml
+          python3 scripts/checkout_tests.py verify "$RUNNER_TEMP/checkout-report/report.xml"
 
       # Duration and slowest tests in the job summary, so a slower suite is seen on the run that slowed it. The budget is
       # the target, a warning and never a failure (see scripts/junit_timing_summary.py).

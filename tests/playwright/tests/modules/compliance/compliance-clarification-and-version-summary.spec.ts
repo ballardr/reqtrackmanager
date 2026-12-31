@@ -1,7 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { loginAs, ORG_NAMES, PERSONAS } from "../../e2e-workflows/helpers";
 import { createStandardWithVersion } from "./helpers";
+
+/** Saves the version summary and waits for the answer: the button is unavailable while the save runs as well as after it. */
+async function saveSummary(page: Page) {
+  const saved = page.waitForResponse((r) => /\/versions\/[0-9a-f-]+$/.test(r.url()) && r.request().method() === "PATCH");
+  await page.getByRole("button", { name: "Save summary" }).click();
+  expect((await saved).ok()).toBeTruthy();
+  await expect(page.getByRole("button", { name: "Save summary" })).toBeDisabled();
+}
 
 /**
  * Job to be done: post-publish clarification edits to a requirement, and a standard version's always-editable
@@ -25,8 +33,7 @@ test.describe("Compliance Module: post-publish clarification + version summary",
 
     // --- Version summary is editable on a draft version too.
     await page.getByPlaceholder(/This version's current standing/).fill("Initial draft summary.");
-    await page.getByRole("button", { name: "Save summary" }).click();
-    await expect(page.getByRole("button", { name: "Save summary" })).toBeDisabled();
+    await saveSummary(page);
 
     // --- Add a requirement, then publish — requirements become immutable,
     // but "Clarify" is offered in place of the ordinary edit controls.
@@ -45,8 +52,7 @@ test.describe("Compliance Module: post-publish clarification + version summary",
     // "current standing" field, distinct from the draft-only content below.
     await expect(page.getByRole("button", { name: "Save summary" })).toBeDisabled();
     await page.getByPlaceholder(/This version's current standing/).fill("Published; superseded by nothing yet.");
-    await page.getByRole("button", { name: "Save summary" }).click();
-    await expect(page.getByRole("button", { name: "Save summary" })).toBeDisabled();
+    await saveSummary(page);
     await page.reload();
     await expect(page.getByPlaceholder(/This version's current standing/)).toHaveValue("Published; superseded by nothing yet.");
 

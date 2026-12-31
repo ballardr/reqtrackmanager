@@ -281,6 +281,9 @@ NO_SORTED_LIST = {
 #: Columns the engine adds to every type that has the feature, so a provider's own columns do not list them.
 SHARED_COLUMNS = {"external_refs", "placements", "review_date"}
 _FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "src"
+needs_frontend_sources = pytest.mark.skipif(
+    not _FRONTEND.is_dir(), reason="frontend sources are not available (backend-only image)"
+)
 
 
 def screen_keys(screen: _Screen) -> set[str]:
@@ -312,6 +315,7 @@ def test_every_type_with_a_table_says_which_list_sorts_it():
     assert set(SCREENS) | set(NO_SORTED_LIST) == set(get_record_table_providers())
 
 
+@needs_frontend_sources
 @pytest.mark.parametrize("artefact_type", sorted(SCREENS))
 def test_every_sort_a_list_offers_is_honoured_by_its_export(world, artefact_type):
     """A key the export does not know is ignored, so the file would come out in code order while the screen shows another:

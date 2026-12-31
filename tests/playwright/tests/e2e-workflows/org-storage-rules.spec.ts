@@ -130,6 +130,8 @@ test("a server administrator limits large operations and the organisation sees i
     await expect(work.getByRole("spinbutton", { name: "Large operations at once" })).toHaveValue("3");
     await work.getByRole("checkbox", { name: "No limit on large operations" }).check();
     await work.getByRole("button", { name: "Save limit on large operations" }).click();
+    // The button is unavailable while the save runs too, so the message is what says the limit is stored.
+    await expect(page.getByText("The limits were saved.")).toBeVisible();
     await expect(work.getByRole("button", { name: "Save limit on large operations" })).toBeDisabled();
     expect(await (await page.request.get(address, { headers })).json()).toMatchObject({ effective_limit: null, limit_source: "organization" });
   });

@@ -27,6 +27,7 @@ from app.services.perf_dataset.context import insert_rows, uuid_from
 from app.services.perf_dataset.spec import ProfileError, build_spec
 from tests.conftest import auth_headers, create_component_and_category, create_project
 from tests.perf_dataset_world import SMALL, generate_small, reset_database
+from tests.test_list_sort import SCREENS, SHARED_COLUMNS, needs_frontend_sources, screen_keys
 
 # One of the slowest files of the suite; a quick local run leaves it out with `-m "not slow"` (CI runs everything).
 pytestmark = pytest.mark.slow
@@ -736,13 +737,13 @@ def test_every_overview_type_has_a_count_hook(client):
 _NO_VALUE_GENERATED = {"kind", "visibility", "group-by", "pool", "stage", "calls"}
 
 
+@needs_frontend_sources
 def test_every_sort_of_a_list_reads_a_value_in_a_fixed_number_of_statements(client):
     """Each key a type's list sorts by is read for the records the generator wrote: it raises nothing, finds a value for
     at least one record, and runs as many statements for half the records as for all of them."""
     from app.models.user import User
     from app.modules.registry import RecordFilters, SortRequest, get_record_table_providers
     from app.services.record_tables import sort_value_reader
-    from tests.test_list_sort import SCREENS, SHARED_COLUMNS, screen_keys
 
     manifest = generate_small(client, "single")
     statements: list[str] = []

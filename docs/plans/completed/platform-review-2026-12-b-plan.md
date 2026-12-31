@@ -1,31 +1,19 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21bb are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** complete 2026-12-31 (105 of 105); planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20, and Phases 15 and 16 serve items 21 and 22, and Phase 17 serves item 23 (added 2026-12-22). Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a, 12, 13, 13a, 14, 15, 15d, 15e, 15f, 16, 16b, 16c, 16d, 16e, 16f, 17, 18, 19, 20, 21b to 21bb are done (21b and 21c are findings of the Phase 21 review); Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k, and the triage of Phase 15 added Phases 15b to 15f (2026-12-22), and the triage of Phase 16 added Phases 16b to 16f (2026-12-23). **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-104 / 105 phases complete. The user closed the review (Phase 21) on 2026-12-30; its findings are the lettered phases 21b to 21bb, all built (21an is the separate query engine plan). Phases 22 (documentation) and 23 (security review) are done. Next: Phase 24 (local CI review).
+105 / 105 phases complete. The user closed the review (Phase 21) on 2026-12-30; its findings are the lettered phases 21b to 21bb, all built (21an is the separate [query engine plan](../query-engine-plan.md)).
 
-**To resume (2026-12-30):**
+**Open after the plan, none of them a phase:**
 
-- **Phase 23** is done and in the working tree, not committed; see `docs/decisions.md` ("Phase 23, security review"). It has no migration. The CI dependency scan stays red until Pillow 13.1.0 is released (announced for 2027-01-02) and pinned in `backend/requirements.txt` and `perf/requirements-plots.txt`; Phase 24 pins it.
-- **Phase 22** is committed (`9dc4c3cd`). It has no migration.
-- **Phases 21ba and 21bb** are built and committed (`ab6ccf37`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show them.
-- **Phases 21aw, 21ax, 21ay and 21az** are committed (`2736fc4c`). They have no migration and change the frontend only.
-- **Phases 21at, 21au and 21av** are committed (`86c665a2`). They have no migration. The review stack's backend and frontend images need a rebuild to show them.
-- **Phases 21ar and 21as** are committed (`b1676bd0`). They have no migration. The review stack's backend, frontend and MCP server images need a rebuild to show it.
-- **Phases 21ao, 21ap and 21aq** are committed (`4739b0bc`). A local database needs migration 0259, and the review stack's backend and MCP server images need a rebuild to show them.
-- **Phases 21aj, 21ak, 21al and 21am** are committed (`92fe8778`).
-- **Phases 21ag, 21ah and 21ai** are committed (`6d71b614`).
-- **Phases 21ac to 21af** are committed (`41c13df8`). A local database needs migration 0258, and the review stack's images need a rebuild to show them.
-- **Waiting for the user:** the two-organisation and export measurements of 21z and 21aa on the Mac, which need the review stack stopped (`ONLY=11 perf/run_governance.sh <label>`, and with `--work-limit 1` and `--work-limit 2`; `ONLY=4 perf/run_governance.sh <label>`). Question 3 of 21z is answered: a stored export counts in the storage figure and is refused at the limit.
-- **State of the work:** Phase 21y is committed (`2ed9af31`). The Linux results and Phases 21z, 21aa and 21ab are in the working tree, not committed. The user commits.
-- **Not run for 21y:** the full backend, Storybook and Playwright suites (Phase 24). The affected backend tests, type check, lint and documentation checks pass.
-- **Linux comparison: done 2026-12-28** (all 11 runs, commit `2ed9af31`), recorded in `docs/performance.md` ("The same runs on a Linux server"). Still unknown: the most that server can carry, because 64 requests a second did not fill it.
-- **Review stack:** running on images built before the 21y fixes; rebuild the backend image before reviewing them.
-- **Open from 21y with no phase:** over budget on the Mac only, within it on the Linux server: health with every check at 1,000 requirements (1.3 s, budget 1 s) and the panels of a heavily linked requirement (up to 390 ms at 1,000 links, budget 300 ms), O30 in `docs/performance.md`.
+- **Pillow 13.1.0** (announced for 2027-01-02) is to be pinned in `backend/requirements.txt` and `perf/requirements-plots.txt`. Until then `dependency-scan` fails, and the branch rules of `main` do not allow a merge.
+- **Measurements of 21z and 21aa on the Mac**, which need the review stack stopped: `ONLY=11 perf/run_governance.sh <label>`, the same with `--work-limit 1` and `--work-limit 2`, and `ONLY=4 perf/run_governance.sh <label>`.
+- **Panels of a heavily linked requirement and health at 1,000 requirements** are over budget on the Mac only (O30 in `docs/performance.md`).
+- **A module's project role does not open the project's settings pages**: a design decision for the user (`docs/decisions.md`, "Phase 23, security review").
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -116,7 +104,7 @@
 | 21ak | Review finding 35: the Coverage tab's Record types table has no search, while its Rules and Matrices tables have one | R35 | [x] |
 | 21al | Review finding 36: the Rules card of the Coverage tab and the Hierarchy tab show the same rules in effect, so they become one Rules tab with a table, a tree and a diagram view | R36 | [x] |
 | 21am | Review finding 37: the rules diagram flows left to right with its arrows pointing right; context starts on the left, so it flows right to left and the arrows point left | R37 | [x] |
-| 21an | Review finding 38: a query engine (saved queries, multiple queries joined and transformed) is recorded as its own plan, [query-engine-plan.md](query-engine-plan.md); nothing is built in this plan | R38 | [x] |
+| 21an | Review finding 38: a query engine (saved queries, multiple queries joined and transformed) is recorded as its own plan, [query-engine-plan.md](../query-engine-plan.md); nothing is built in this plan | R38 | [x] |
 | 21ao | Review finding 39: a record created through MCP is returned with no word of the links and fields the project's governance expects, so an AI leaves traceability for a second round | R39 | [x] |
 | 21ap | Review finding 40: a second MCP verification with a fresh AI session, over every tool family, since much has changed after Phase 20; it runs after every other lettered phase | R40 | [x] |
 | 21aq | Review finding 41: the Risk "Impacts" and Stakeholder "Uses" link types name the target `system_element`, but System Architecture registers `architecture_element`, so neither can link to an element | R41 | [x] |
@@ -133,7 +121,7 @@
 | 21bb | Review finding 52: "Not a choice" on the project's Profiles page is replaced by the switch, unavailable with its reason; other informal wording is corrected and a check guards it | R52 | [x] |
 | 22 | Documentation website, README, architecture, decisions log, SOC 2 check | all | [x] |
 | 23 | Security review | all | [x] |
-| 24 | Local CI review | all | [ ] |
+| 24 | Local CI review | all | [x] |
 
 A phase that a later decision closes counts as complete, with the decision cited. Phases 18 and 19 follow every phase that adds interface, so new screens are swept too.
 
@@ -986,7 +974,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
   5. The file holds confidential content, so only the requester downloads it, access is checked again at download, it is deleted at expiry, and the request, the download and the deletion are audited (counts only).
   6. The released addresses `GET /projects/{id}/export` and `GET /orgs/{id}/export` keep answering with the file, for scripts and backups that call them.
 - **Where to start in the code:**
-  - What comes after: [horizontal-scaling-and-saas-plan.md](horizontal-scaling-and-saas-plan.md) extends this queue to pools of workers on several servers, so a job names its kind and organisation, the process is started by a role setting, and nothing assumes a single worker.
+  - What comes after: [horizontal-scaling-and-saas-plan.md](../horizontal-scaling-and-saas-plan.md) extends this queue to pools of workers on several servers, so a job names its kind and organisation, the process is started by a role setting, and nothing assumes a single worker.
   - The queue: `services/report_run_jobs.py` (`_claim`, `run_next`, `run_job_loop`, `MAX_ACTIVE_PER_USER`, `MAX_OUTPUT_BYTES` of 200 MiB) and its row, `models/generated_report.py`, whose `layout_id`, `layout_version` and `tree_hash` are required and belong to reports only. The loop is started by `start_singletons` in `main.py`, in whichever web worker is leader.
   - The exports: `export_project` in `routers/projects/core.py` and `export_organization` in `routers/orgs/core.py`. Keep the `memoize_module_state()` and `memoize_user_lookups()` blocks around the build; without them the statement count grows with the records.
   - Memory: the backend reached 3,304 MiB of its 3,562 MiB limit during the export runs at 5,000 requirements. On the Linux server it reached a 4,513 MiB limit and a process was killed: each web worker that serves such an export keeps about 800 MiB afterwards. A process that ends after its job, or is replaced after a large one, gives that memory back. A separate process needs its own share of that limit, so measure it.
@@ -1031,7 +1019,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk of the fix:** an affected installation may hold months of unsent notifications, and `pending` has no age limit and includes notifications already read. The first digest after the upgrade could be very large.
 - **Open questions:** (1) what the first digest after the upgrade contains (recommended: unread notifications of the last seven days; older ones stay in the application and are marked as not to be emailed); (2) whether later digests also leave out notifications already read (recommended: yes).
 - **Where to start in the code:** `run_digest_loop` and `send_daily_digests` in `backend/app/services/notifications.py`; started by `start_singletons` in `backend/app/main.py`; tests in `backend/tests/test_digest.py`, which call `send_daily_digests` directly and so do not cover the timer. A new column or table needs a migration, and a stated reason for being left out of the organisation bundle.
-- **Relation to other work:** Phase 1 of [horizontal-scaling-and-saas-plan.md](horizontal-scaling-and-saas-plan.md) later moves every scheduled job to one stored schedule. Keep this fix small and in a shape that can move to it.
+- **Relation to other work:** Phase 1 of [horizontal-scaling-and-saas-plan.md](../horizontal-scaling-and-saas-plan.md) later moves every scheduled job to one stored schedule. Keep this fix small and in a shape that can move to it.
 - **Verification to run:** first a test that fails today: several restarts within a day and one digest sent. Then: two processes at once send one; a failure for one person leaves the others sent once; the first run after an upgrade with old notifications; `test_digest.py` and `test_notification_targets.py`; the notification pages of the documentation website checked for what they promise.
 
 ### Phase 21ac. Review finding 27: server administration of an organisation belongs in its own settings (R27)
@@ -1047,7 +1035,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Where to start in the code:** `OrgAdminPage.tsx` (the not-a-member branch near `joinAsAdmin`, and the menu assembly), `adminMenu.ts`, `ServerOrganisationsPage.tsx` (row menu), `OrgLimitsDialog.tsx`, `OrgUsageTable.tsx`, `routers/orgs/storage.py`.
 - **Verification to run:** backend tests that a server administrator who is not a member reads only what the view lists and nothing else of the organisation; Storybook for the menu with and without server rights and for the non-member view; Playwright that a server administrator opens an organisation they have not joined, sees the limited menu, sets a limit and has not become a member. The change is reviewed against the access control policy.
 
-- **Done (2026-12-29, uncommitted).** Built as proposed, with no new backend read. The operator view lists only what a server role already reads; the two subscription roles reach the pages of their role; Limits has a Save per group. The access review and every choice are in [docs/decisions.md](../decisions.md).
+- **Done (2026-12-29, uncommitted).** Built as proposed, with no new backend read. The operator view lists only what a server role already reads; the two subscription roles reach the pages of their role; Limits has a Save per group. The access review and every choice are in [docs/decisions.md](../../decisions.md).
 
 ### Phase 21ad. Review finding 28: list pages are narrower than the window (R28)
 
@@ -1674,6 +1662,7 @@ The rows are pills with no headings, so nothing on the row says what "Target is 
 
 ### Phase 24. Local CI review
 
+- **Done 2026-12-31:** every job that runs on this computer passes except `dependency-scan` (Pillow). Results, defects and the jobs not run are in `docs/decisions.md` ("Phase 24, local CI review").
 - **Why and outcome:** every job in `.github/workflows/` run locally against this branch (with `act` where it works, otherwise the same commands), each failure fixed in the phase, flakes root-caused; backend `pytest` one invocation at a time. Skipped jobs (Dependabot, registry pushes, `docker-publish`) listed with reasons in the close-out note.
 
 ## 6. Standing checklist per phase

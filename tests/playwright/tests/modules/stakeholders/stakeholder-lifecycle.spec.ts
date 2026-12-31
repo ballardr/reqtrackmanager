@@ -86,10 +86,11 @@ test.describe("Stakeholders & Personas: Stakeholder lifecycle", () => {
     await addDialog.getByLabel("Persona to represent").selectOption({ label: personaName });
     await addDialog.getByRole("button", { name: "Add", exact: true }).click();
     await expect(page.getByText("Link added.")).toBeVisible();
-    await expect(page.getByRole("link", { name: personaName })).toBeVisible();
+    // Exact: the Links panel shows the name again, with its code.
+    await expect(page.getByRole("link", { name: personaName, exact: true })).toBeVisible();
 
     // --- The Persona's page lists the Stakeholder, read-only.
-    await page.getByRole("link", { name: personaName }).click();
+    await page.getByRole("link", { name: personaName, exact: true }).click();
     await expect(page.getByRole("heading", { name: personaName })).toBeVisible();
     // The Stakeholder appears in the Persona's own list and again in the generic Links panel.
     await expect(page.getByRole("link", { name: stakeholderName }).first()).toBeVisible();

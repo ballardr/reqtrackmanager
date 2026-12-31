@@ -4,7 +4,7 @@
 
 ## Status / Resume Here
 
-0 / 25 phases complete. Next: Phase 0, which needs the user's answers to section 4. Phases 21z and 21aa of [platform-review-2026-12-b-plan.md](platform-review-2026-12-b-plan.md) come first: Phases 2 and 11 extend them.
+0 / 25 phases complete. Next: Phase 0, which needs the user's answers to section 4. Phases 21z and 21aa of [platform-review-2026-12-b-plan.md](completed/platform-review-2026-12-b-plan.md) come first: Phases 2 and 11 extend them.
 
 | # | Phase | Milestone | Status |
 |---|-------|-----------|--------|
@@ -164,7 +164,7 @@ None is answered. Ask before building.
 - **Why:** scheduled and background work runs inside a web worker, so it slows pages and stops when web replicas are scaled down. **Risk addressed:** missed digests and reviews in an installation that restarts often. **Outcome:** each kind of work runs where the operator puts it, and none is missed.
 - One setting names the roles a process takes: `web`, `scheduler`, `worker` (with its pools), or all, the default. Same image, one entry point.
 - A schedule table records when each job was last due and last run. A job missed during a restart runs once on return; a job never runs twice for one due time. The digest moves to it, as do the module jobs, without a change to how a module declares one.
-- **The digest fault is a defect today, in any installation restarted daily.** It is fixed on its own first, as Phase 21ab of [platform-review-2026-12-b-plan.md](platform-review-2026-12-b-plan.md).
+- **The digest fault is a defect today, in any installation restarted daily.** It is fixed on its own first, as Phase 21ab of [platform-review-2026-12-b-plan.md](completed/platform-review-2026-12-b-plan.md).
 - **Tests:** a leader that dies before, during and after a job; a digest over several restarts in a day; daylight-saving changes; two schedulers at once.
 
 ### Phase 2. Pools of workers on a durable queue, across servers
@@ -398,7 +398,7 @@ How the published facts bear on this product (how the intruder entered Yotpo has
 - **The digest fault:** Phase 21ab of the review plan. It affects today's single-server customers and is a small change on its own.
 - **21z is built with Phase 2 in mind:** a job names its kind and organisation, workers are started by a role setting, and nothing assumes one worker. This costs little now and avoids a rewrite.
 - **Released migrations follow the rule of Phase 5** from now on, since a schema cannot be made compatible afterwards.
-- **Open dependency alerts:** 12 on 2026-12-29, 7 of them high: `svglib` (backend), `parse5` and `es-toolkit` (frontend and documentation site), `domutils` (documentation site). All have a fixed release. `svglib` matters most to check first, since it draws pictures that users supply. They are due in Phase 23 of [platform-review-2026-12-b-plan.md](platform-review-2026-12-b-plan.md).
+- **Open dependency alerts:** 12 on 2026-12-29, 7 of them high: `svglib` (backend), `parse5` and `es-toolkit` (frontend and documentation site), `domutils` (documentation site). All have a fixed release. `svglib` matters most to check first, since it draws pictures that users supply. They are due in Phase 23 of [platform-review-2026-12-b-plan.md](completed/platform-review-2026-12-b-plan.md).
 - **Repository settings:** turn on secret push protection, limit which Actions may run and require commit pins. Minutes of work for the repository owner, with no code.
 - **The sign-in location lookup** (off by default) sends network addresses over plain HTTP (`services/geoip.py`). Keep it off until Phase 19, and add it to the vendor policy.
 - **No email address or file name in new audit entries.** Each one written now is one more for Phase 16 to deal with.
