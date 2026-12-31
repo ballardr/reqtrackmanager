@@ -314,6 +314,7 @@ def create_project_scoring_model(
     scoring_custom.create_model(
         db, project.organization_id, registered.scheme, project_id=project.id, label=payload.label,
         combination=payload.combination, axes=_model_axes(payload.axes), actor_id=current_user.id,
+        judgements=scoring_custom.to_judgements(payload.pairwise_judgements),
     )
     db.commit()
     return _config(db, project, registered)
@@ -330,7 +331,7 @@ def update_project_scoring_model(
     scoring_custom.update_model(
         db, project.organization_id, registered.scheme, model_key, project_id=project.id, label=payload.label,
         combination=payload.combination, axes=None if payload.axes is None else _model_axes(payload.axes),
-        actor_id=current_user.id,
+        actor_id=current_user.id, judgements=scoring_custom.to_judgements(payload.pairwise_judgements),
     )
     db.commit()
     return _config(db, project, registered)

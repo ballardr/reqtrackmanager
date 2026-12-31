@@ -980,6 +980,14 @@ flowchart LR
   …/axes[/{key}]`, `POST/PATCH/DELETE …/models[/{key}]`, `POST/DELETE
   …/hidden-criteria`. A module carries a tier's definitions in its bundle with
   `export_definitions` / `import_definitions`.
+- **Pairwise importances.** A weighted-sum model takes its importances directly
+  or from `pairwise_judgements` (`[{preferred, other, strength}]`, strength 1 to
+  9), which are stored in the model's `definition["pairwise"]` beside the
+  percentages they give, so scoring reads the percentages only. The server
+  calculates them (`services.scoring_custom`) and refuses a sent importance that
+  differs; an import recalculates them. A `PATCH` with `axes` and no judgements
+  enters the importances directly and discards the stored judgements. Every
+  scheme with `allow_custom_criteria` has this with no code of its own.
 - **Enabled models (Module 14 Phase 3b).** A scheme can show several models
   at once. `scoring_enabled_models` holds the set per organisation or
   project (all-or-nothing like bands); `resolve_enabled_models` resolves
@@ -1040,6 +1048,40 @@ flowchart LR
   your scheme key. `ScoringLevelPicker`, `ScoringModelSwitcher` and
   `ScoringMatrixChart` are the shared scoring/viewing components;
   `ScoringCellRatingsEditor` (inside `ScoringModelBands`) edits cell ratings.
+
+#### Pairwise comparison (the Analytic Hierarchy Process)
+
+Core turns answers to "which of these two matters more" into weights for any
+set of items; a module calls it and stores the judgements in its own rows.
+
+```mermaid
+flowchart LR
+    UI["PairwiseJudgements<br/>(controlled component)"] -->|"judgements"| M["Module's own row"]
+    M --> PY["services/pairwise.py<br/>evaluate()"]
+    PY --> R["weights · missing · conflicts<br/>close · consistency · next question"]
+    TS["utils/pairwise.ts<br/>evaluatePairwise()"] --> UI
+    G["scripts/generate_pairwise_cases.py"] -->|"shared cases"| TS
+    PY --> G
+```
+
+- **Judgement:** `{preferred, other, strength}`, one per pair, strength 1
+  (equal) to 9 (extremely more).
+- **Result:** `evaluate(items, judgements, max_items=)` returns weights by
+  logarithmic least squares, which works on a partial set; `None` and the
+  `missing` items until the judgements connect every item. The consistency
+  ratio is given for a complete set of 3 to 15 items. Nothing in it blocks a
+  save.
+- **Percentages:** `to_percentages` rounds to one decimal place and totals
+  exactly 100.
+- **Limit:** pass `settings.pairwise_max_items` (`PAIRWISE_MAX_ITEMS`); a larger
+  set raises `PairwiseError`.
+- **Two implementations, one set of cases.** The browser calculates what it
+  shows and the server what is stored. A change to either runs
+  `python scripts/generate_pairwise_cases.py` in `backend/`;
+  `tests/test_pairwise.py` and `utils/pairwise.stories.tsx` fail when they
+  differ.
+- **UI:** `PairwiseJudgements` takes `items`, `judgements`, `onChange` and
+  optionally the `question` it asks.
 
 ---
 

@@ -81,6 +81,17 @@ class ScoringCellRatingOut(ScoringCellRatingIn):
     """One resolved cell rating."""
 
 
+class ScoringPairwiseJudgement(BaseModel):
+    """One answer of a pairwise comparison of a weighted sum's criteria: `preferred` matters `strength` times as much
+    as `other`."""
+
+    preferred: str = Field(min_length=1, max_length=64, description="Key of the axis that matters more.")
+    other: str = Field(min_length=1, max_length=64, description="Key of the axis it is compared with.")
+    strength: int = Field(
+        ge=1, le=9, description="1 equal, 3 moderately more, 5 strongly more, 7 very strongly more, 9 extremely more.",
+    )
+
+
 class ScoringModelOut(BaseModel):
     """A model with its effective bands, cell ratings and where each came
     from. `cell_ratings` is always empty for a model that isn't two-axis."""
@@ -93,6 +104,9 @@ class ScoringModelOut(BaseModel):
     exponents: dict[str, float] = {}
     importance: dict[str, float] = {}
     inverted_axis_keys: list[str] = []
+    pairwise_judgements: list[ScoringPairwiseJudgement] | None = Field(
+        default=None, description="The judgements `importance` was calculated from, or `None` when it was entered directly.",
+    )
     origin: Literal["built_in", "org", "project"] = "built_in"
     owner_project_id: UUID | None = None
     bands: list[ScoringBandOut]
@@ -222,19 +236,24 @@ class ScoringModelAxisIn(BaseModel):
 
 
 class ScoringModelCreate(BaseModel):
-    """Defines a model: a name, how it combines its axes and which axes it uses."""
+    """Defines a model: a name, how it combines its axes and which axes it uses. A weighted sum takes an importance for
+    each summed axis, or `pairwise_judgements` from which the server calculates them."""
 
     label: Annotated[str, name_of(ScoringCustomModel.label)]
     combination: Literal["product", "weighted_sum"]
     axes: list[ScoringModelAxisIn] = Field(min_length=1, max_length=20)
+    pairwise_judgements: list[ScoringPairwiseJudgement] | None = Field(default=None, max_length=190)
 
 
 class ScoringModelUpdate(BaseModel):
-    """Renames a model and/or replaces its axes (and, optionally, its combination)."""
+    """Renames a model and/or replaces its axes (and, optionally, its combination). `axes` without
+    `pairwise_judgements` sets the importances directly and discards any stored judgements; `pairwise_judgements` without
+    `axes` recalculates the importances of the axes the model has."""
 
     label: Annotated[str, name_of(ScoringCustomModel.label)] | None = None
     combination: Literal["product", "weighted_sum"] | None = None
     axes: list[ScoringModelAxisIn] | None = Field(default=None, min_length=1, max_length=20)
+    pairwise_judgements: list[ScoringPairwiseJudgement] | None = Field(default=None, max_length=190)
 
 
 class ScoringCriterionRef(BaseModel):

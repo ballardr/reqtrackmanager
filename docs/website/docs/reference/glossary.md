@@ -134,6 +134,10 @@ The kind of interface a connection is, such as REST API, message queue or I2C bu
 
 A Pain point scoring model that adds User/business value, Time criticality and Risk reduction / opportunity enablement with equal importance. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
 
+#### Consistency ratio
+
+A measure of how far the answers of a [pairwise comparison](#pairwise-comparison) contradict each other. 0 is no contradiction, and it is usual to review the answers above 0.10. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#importance-by-pairwise-comparison).
+
 #### Contributor licence agreement (CLA)
 
 The agreement a contributor signs before a contribution is accepted. It lets the licensor offer the contribution under both the AGPL and the commercial licence. See [Licensing](licensing.md) and [Contributing](contributing.md).
@@ -365,6 +369,10 @@ The page where an organisation keeps what it owns and shares with its projects: 
 #### Organisation role
 
 A role governing organisation-wide administration (`org_admin`, `project_creator`, `member`) — distinct from a [project role](#project-role). See [Roles, groups, and access control](../concepts/roles-groups-and-access-control.md).
+
+#### Pairwise comparison
+
+A method of finding how much each item of a set matters by comparing two at a time, also known as the Analytic Hierarchy Process (AHP). It gives the importance of the criteria in a weighted-sum scoring model. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#importance-by-pairwise-comparison).
 
 #### Personal access token (PAT)
 

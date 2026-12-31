@@ -224,6 +224,27 @@ def test_custom_criteria_and_scores_travel_in_the_project_bundle(client, admin_t
     assert set(by_status["active"]["levels"]) == {"severity", axis["key"]}
 
 
+def test_a_models_importances_come_from_pairwise_judgements_and_travel_in_the_project_bundle(client, admin_token):
+    org, project, token = _setup(client, admin_token, "PP Pairwise Co")
+    pid = project["id"]
+    judgements = [{"preferred": "severity", "other": "job_size", "strength": 4}]
+    scheme = _call(client, token, "post", _project_url(pid, "/models"), json={
+        "label": "Judged", "combination": "weighted_sum", "pairwise_judgements": judgements, "axes": [
+            {"axis_key": "severity", "role": "sum"}, {"axis_key": "job_size", "role": "sum", "lower_is_better": True}],
+    }).json()
+    model = next(m for m in scheme["models"] if m["key"] == "m_judged")
+    assert model["importance"] == {"severity": 80, "job_size": 20} and model["pairwise_judgements"] == judgements
+    levels = _levels(client, token, pid)
+    pain_point = _pain_point(client, token, pid)
+    assert _put(client, token, pid, pain_point["id"], [_entry(levels, None, severity="Blocker", job_size="Tiny")]).status_code == 200
+    # Both criteria are at their best level, so the shares add up to the whole score.
+    assert _get(client, token, pid, pain_point["id"], model_key="m_judged")["score"]["normalised"] == pytest.approx(1)
+
+    imported = _import(client, token, org["id"], _export(client, token, pid), "PP Pairwise Restored")
+    restored = _call(client, token, "get", _project_url(imported["project"]["id"])).json()
+    copy = next(m for m in restored["models"] if m["owner_project_id"] == imported["project"]["id"])
+    assert copy["pairwise_judgements"] == judgements and copy["importance"] == model["importance"]
+
 
 # --- the report's scoring model is chosen from the models on offer --------------------------------------------
 

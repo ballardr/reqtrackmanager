@@ -463,6 +463,16 @@ export const SHOTS: Shot[] = [
       await ctx.shot("project-status-calendar");
     },
   },
+  {
+    file: "scoring-model-pairwise",
+    viewport: { width: 1440, height: 1100 },
+    run: async (ctx) => {
+      await ctx.admin(DRONE, "Request scoring", "Product Feedback");
+      await ctx.page.getByRole("button", { name: "Edit Impact, demand and safety" }).click();
+      await ctx.page.getByRole("dialog").getByRole("table", { name: "Answers" }).scrollIntoViewIfNeeded();
+      await ctx.shot("scoring-model-pairwise");
+    },
+  },
   adminPage("project-stages", "Workflows and statuses"),
   {
     file: "stage-workflow-editor",

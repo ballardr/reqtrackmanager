@@ -115,6 +115,8 @@ services:
       # install (0 = no limit; later changed in Server settings), and how long one waits for a place before a 429.
       DEFAULT_ORGANIZATION_WORK_LIMIT: ${DEFAULT_ORGANIZATION_WORK_LIMIT:-2}
       HEAVY_WORK_WAIT_SECONDS: ${HEAVY_WORK_WAIT_SECONDS:-5}
+      # Items that one pairwise comparison may hold; the calculation grows with the cube of the number.
+      PAIRWISE_MAX_ITEMS: ${PAIRWISE_MAX_ITEMS:-200}
       # What one write request keeps of its configuration and permission lookups (results, and rows in total); 0 results
       # switches reuse off.
       LOOKUP_CACHE_MAX_ENTRIES: ${LOOKUP_CACHE_MAX_ENTRIES:-128}

@@ -60,8 +60,13 @@ An organisation administrator (or Organisation Feedback Triager) edits scoring a
 
 - **Models shown**: which models are enabled and score every request side by side.
 - **Levels**: names, weights and guidance, and the Demand thresholds. Levels an administrator inherits are shown read-only in the same columns.
-- **Criteria**: add your own criteria and models. A model either multiplies criteria (with a divisor and an exponent for each) or takes a **weighted sum** (an importance percentage per criterion, with a "lower is better" option that inverts one). A weighted sum scales each criterion to its top level first, so the best possible score is always 100%.
+- **Criteria**: add your own criteria and models. A model either multiplies criteria (with a divisor and an exponent for each) or takes a **weighted sum** (an importance percentage per criterion, with a "lower is better" option that inverts one). A weighted sum scales each criterion to its top level first, so the best possible score is always 100%. The percentages are typed, or calculated from answers to "Which matters more?" for two criteria at a time: see [Importance by pairwise comparison](../context-strategy-module/pain-point-scoring.md#importance-by-pairwise-comparison), which works the same way here.
 - **Hide and restore**: the built-in criteria and models can be hidden, never deleted.
+
+| Importance by pairwise comparison |
+| --- |
+| The "Impact, demand and safety" model of the demonstration project: two answers of three give the percentages, and the form suggests the remaining pair |
+| ![Edit scoring model dialog with Pairwise comparison selected, the question Which matters more, a result table of three criteria with their importance and order, and a table of the two answers](../../../static/img/screenshots/scoring-model-pairwise.png) |
 
 Each block on these pages folds, and each criterion's levels start folded with a count, so a long scheme stays short to scan; the open or folded state is remembered per person.
 

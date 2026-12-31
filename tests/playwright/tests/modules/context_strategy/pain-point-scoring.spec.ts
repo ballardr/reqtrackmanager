@@ -1,6 +1,7 @@
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
 import { addDefinition, deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, selectOrgAdminGroup, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { answerSuggestedPair } from "../pairwiseAnswers";
 import { expandScoringLevels } from "../scoringLevels";
 
 const API_BASE_URL = "http://localhost:8000";
@@ -182,6 +183,53 @@ test.describe("Context & Strategy: Pain point scoring configuration", () => {
       await expect(page.getByText("Cell ratings reset.")).toBeVisible();
       // A cell's text includes its picker options, so check its accessible name (which names the band).
       await expect(bands.getByRole("cell", { name: blockerRare })).toHaveAttribute("aria-label", /: Medium, /);
+    });
+  });
+
+  /**
+   * Job to be done: an org admin finds the importance of a weighted-sum model's criteria by comparing them two at a
+   * time, changes one answer later, and a project scores with the result.
+   */
+  test("org admin sets a model's importances by pairwise comparison, then changes an answer", async ({ page, request }) => {
+    const { org, child } = await setup(page, request);
+    const dialog = page.getByRole("dialog", { name: /scoring model$/ });
+    const result = dialog.getByRole("table", { name: "Result" });
+    await page.goto(`/orgs/${org.id}/admin`);
+    await selectOrgAdminGroup(page, "Pain point scoring", "Pain points");
+
+    await test.step("compares the three criteria and saves", async () => {
+      await page.getByRole("button", { name: "Add model" }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill("Judged pain");
+      await dialog.getByLabel("Combination").selectOption({ label: "Weighted sum" });
+      for (const axis of ["Severity", "Frequency", "Confidence"]) await dialog.getByLabel(`${axis} role`).selectOption({ label: "Add" });
+      await dialog.getByRole("radio", { name: "Pairwise comparison" }).check();
+      const worth = { Severity: 4, Frequency: 2, Confidence: 1 };
+      await answerSuggestedPair(dialog, worth);
+      await answerSuggestedPair(dialog, worth);
+      await expect(result.getByRole("row", { name: /^Severity 57\.1%/ })).toBeVisible();
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Model added.")).toBeVisible();
+    });
+
+    await test.step("changes one answer, and the percentages follow", async () => {
+      await page.getByRole("button", { name: "Edit Judged pain" }).click();
+      await dialog.getByRole("button", { name: /^Edit answer for .*Severity|^Edit answer for Severity/ }).first().click();
+      await dialog.getByLabel("How much more").selectOption({ label: "Extremely more (9)" });
+      await dialog.getByRole("button", { name: "Record answer" }).click();
+      await expect(result.getByRole("row", { name: /^Severity 57\.1%/ })).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(dialog).toHaveCount(0);
+    });
+
+    await test.step("a project offers the model with the new percentages", async () => {
+      const headers = { Authorization: `Bearer ${await page.evaluate(() => localStorage.getItem("reqtrack_token"))}` };
+      const scheme = await (
+        await request.get(`${API_BASE_URL}/api/v1/projects/${child.id}/scoring-schemes/pain_point`, { headers })
+      ).json();
+      const model = scheme.models.find((m: { label: string }) => m.label === "Judged pain");
+      expect(model.pairwise_judgements.map((j: { strength: number }) => j.strength)).toContain(9);
+      expect(model.importance.severity).toBeGreaterThan(60);
+      expect(model.importance.severity + model.importance.frequency + model.importance.confidence).toBeCloseTo(100, 5);
     });
   });
 });

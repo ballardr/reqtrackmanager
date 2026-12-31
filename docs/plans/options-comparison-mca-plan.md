@@ -1,6 +1,6 @@
 # Options comparison (MCA) in Decision Management — Plan
 
-**Status:** planned 2026-12-29, nothing is built. The next work after the branch in progress. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** in progress since 2026-12-31. Pairwise comparison (Phase 1) is built; nothing of the comparison record is. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-12-29 (**Decided by: User**): multi-criteria analysis (MCA) for comparing architectures, designs, off-the-shelf products, tenders or any other solutions against weighted criteria drawn from requirements, decisions and other records; with pairwise comparison (AHP), independent scoring by several evaluators, and an AI that drafts the analysis and asks people for the judgements.
 
@@ -8,12 +8,12 @@ It extends the Decision Management module ([Module 4](module-04-decision-managem
 
 ## Status / Resume Here
 
-1 / 17 phases complete. Phase 1 is next.
+2 / 17 phases complete. Phase 2 is next.
 
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Sign-off (section 6) | [x] Complete (2026-12-29) |
-| 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [ ] |
+| 1 | Pairwise comparison (AHP): core engine, judging component, criteria weights in Pain Point and Enhancement Request scoring models | [x] Complete (2026-12-31) |
 | 2 | Skeleton and data model: sub-components, shared assessment parts in core, tables, migration | [ ] |
 | 3 | Comparison record API: lifecycle, codes, types, links, search, record table, copy, audit | [ ] |
 | 4 | Options, evaluation criteria, weights, scores, ranking and sensitivity API | [ ] |
@@ -300,6 +300,7 @@ A comparison type can carry the scale, weighting method, scoring mode and evalua
 ### Phase 1 — Pairwise comparison (core and scoring models)
 - **Why:** people find it hard to say "cost is 40%" and easier to say which of two criteria matters more; the reasoning behind a weight is then on record. **Risk:** a second set of weights that disagrees with the first; three modules each building their own; rounding that breaks the total of 100. **Outcome:** `services/pairwise.py`, the `PairwiseJudgements` component, the choice of the next judging question, the option in the scoring model form for schemes with custom criteria, judgements in `ScoringCustomModel.definition` and so in the organisation and project bundles, the API and MCP guidance of both modules, and their docs website pages. It needs nothing from options comparisons and can be released alone.
 - **Tests:** published worked examples for weights and consistency ratio; one, two, 15 and 200 items, and the ceiling refused; least squares equal to the geometric mean on a complete set; partial sets from a known order recover it; unconnected set gives no weights and names the missing items; the next question connects the items in *n* − 1 answers and never repeats a pair; perfectly consistent and contradictory judgements; percentages total exactly 100 after rounding; an existing model scores the same before and after; manual change discards judgements; bundle round trip; a criterion hidden or deleted later; Python and TypeScript results against one shared fixture; Storybook stories including keyboard use and long labels; Playwright setting a Pain Point model's and an Enhancement Request model's weights.
+- **Close-out (2026-12-31).** Built as specified; decisions and test results are in `docs/decisions.md`, "Options comparison: pairwise comparison and the importance of scoring criteria". For Phases 2 and 4: `evaluate(items, judgements)` takes any keys, so criteria and options use it unchanged; `PairwiseJudgements` takes the question's words, but its table headings and help say "criterion", so comparing options needs them as a parameter. "Close" is shown as "Could change". The judgement has no `basis` yet (Phase 6 adds it in the comparison's own rows).
 
 ### Phase 2 — Skeleton and data model
 - **Why:** everything else needs the tables, and the shared parts must fit a second module. **Risk:** Decisions behaviour changing for existing organisations; shared parts shaped for comparisons only. **Outcome:** the two sub-components, the two roles with their permissions and the linking setting; the second artefact type `options_comparison`; core mixins and assessment service; tables for the comparison, types and their templates, options, criteria, scores, judgements, evaluators with assigned criteria, and references; one migration, numbered at build time from the maximum across the core and module directories (0258 on 2026-12-29).

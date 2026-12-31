@@ -29382,3 +29382,33 @@ The four corrected files ran five times with three workers: 64 of 65 passed, and
 ### Open
 
 - **The pull request cannot be merged until Pillow 13.1.0 is pinned.** The rules of `main` require "Dependency vulnerability scan", and its failure also stops the required image job. The ruleset has no bypass.
+
+## Options comparison: pairwise comparison and the importance of scoring criteria (2026-12-31)
+
+People find "cost is 40%" hard to state and "cost matters more than support" easy, and a typed percentage records no reason. A weighted-sum scoring model can therefore take the importance of its criteria from answers about two criteria at a time (the Analytic Hierarchy Process). Pain Points and Enhancement Requests have it, and any later scheme with custom criteria gets it with no code of its own. No database migration: the answers are stored in the model's `definition`.
+
+```mermaid
+flowchart LR
+    A["Answers<br/>(definition.pairwise)"] --> E["services/pairwise.py"]
+    E --> P["Importance percentages<br/>(definition.axes)"]
+    P --> S["Scores, as before"]
+    A --> B["utils/pairwise.ts<br/>(shown while answering)"]
+```
+
+| Decision | Reason | Decided by |
+| --- | --- | --- |
+| The server calculates the importances from the answers. A sent importance that differs is refused, and an import calculates them again | Two sets of weights in one model could otherwise disagree | Agent |
+| The browser calculates what it shows. Both implementations are checked against one generated file of cases | Each answer shows its effect at once, with no request | Agent |
+| Weights by logarithmic least squares | Equal to the geometric mean of the rows for a complete set, and it also works when pairs are missing | Agent |
+| Percentages have one decimal place and are rounded by largest remainder, with 0.1 as the least | They total exactly 100, and a used criterion never counts for nothing | Agent |
+| Sending `axes` without answers enters the importances directly and discards the stored answers; the form asks first | Answers that no longer give the percentages would mislead | Agent |
+| An answer is named as disagreeing when it differs from the result by a factor of two or more, at most five of them. It never prevents saving | A person may have a reason; the review is theirs | Agent |
+| "Could change" marks neighbours that are not compared directly and that one answer of "Moderately more" could exchange | It says where another answer is worth giving | Agent |
+| The question shows neither the present result nor a suggested answer | Either would steer the answer | Agent |
+| `PAIRWISE_MAX_ITEMS`, 200 by default | The calculation grows with the cube of the number of items; 200 items with every pair compared take about one second | Agent |
+| The audit event gives the method and the number of answers, and who and when; the answers do not name a person | A model has one agreed set, edited by whoever may edit the model | Agent |
+| MCP reads the answers and does not change them | Defining scoring criteria is not available through MCP today | Agent |
+
+**Rights.** No new permission or endpoint: the answers are read and written with the model, under the rights it already has. An answer may name only the criteria that the model adds, so it cannot refer to another organisation's.
+
+@@VERIFY@@

@@ -94,7 +94,8 @@ def seed_records(ctx: SeedContext) -> None:
     feedback_url = f"{BASE}/projects/{drone['id']}/modules/product_feedback"
     inbox_url = f"{BASE}/orgs/{org['id']}/modules/product_feedback"
     # Falcon-3's own scoring criteria, added to the built-in ones: a "Safety relevance" axis and a weighted-sum model
-    # that trades impact against it (the project layer of the scoring scheme).
+    # that trades impact and demand against it, with its importances calculated from pairwise answers that leave one pair
+    # open (the project layer of the scoring scheme).
     scoring_url = f"{BASE}/projects/{drone['id']}/scoring-schemes/enhancement_request"
     web.post(f"{scoring_url}/axes", json={
         "label": "Safety relevance", "description": "How much the request matters for safe operation.",
@@ -102,9 +103,13 @@ def seed_records(ctx: SeedContext) -> None:
                    {"name": "Safety critical", "weight": 4}],
     }, headers=h_pm, timeout=30).raise_for_status()
     web.post(f"{scoring_url}/models", json={
-        "label": "Impact and safety", "combination": "weighted_sum", "axes": [
-            {"axis_key": "impact", "role": "sum", "importance": 60},
-            {"axis_key": "c_safety_relevance", "role": "sum", "importance": 40}],
+        "label": "Impact, demand and safety", "combination": "weighted_sum", "axes": [
+            {"axis_key": "impact", "role": "sum"},
+            {"axis_key": "demand", "role": "sum"},
+            {"axis_key": "c_safety_relevance", "role": "sum"}],
+        "pairwise_judgements": [
+            {"preferred": "c_safety_relevance", "other": "impact", "strength": 2},
+            {"preferred": "impact", "other": "demand", "strength": 3}],
     }, headers=h_pm, timeout=30).raise_for_status()
     request_levels = get_request_levels(h_pm, drone["id"])
     request_channels = {

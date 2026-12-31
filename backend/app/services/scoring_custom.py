@@ -18,6 +18,9 @@ Design decisions:
   it uses is: deleting such an axis is refused, hiding quietly drops the model.
 - Deleting an axis that scores use needs `clear_scores`, since levels cannot move to another axis (**Decided by: Agent**).
 - A custom axis's levels are ordinary `ScoringLevel` rows; a project-owned axis's levels carry the project.
+- A weighted sum's importances are entered directly or calculated here from pairwise judgements (`services.pairwise`).
+  The judgements are stored beside the percentages they gave, which a caller cannot set separately, so the two always
+  agree and scoring reads the percentages alone.
 
 Writers add to the session and audit via `services.audit.log_event`; callers commit.
 """
@@ -26,14 +29,16 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models.scoring import (
     ScoringBand,
     ScoringCellRating,
@@ -54,6 +59,7 @@ from app.modules.registry import (
     validate_scoring_model_maths,
 )
 from app.services import definition_suppression as suppression
+from app.services import pairwise
 from app.services.audit import log_event
 from app.services.lookups import affected_rows
 from app.services.scoring import _flush_or_conflict, _positive_weight, list_levels  # shared level rules
@@ -61,6 +67,8 @@ from app.services.scoring import _project_lookup_chain as project_chain
 
 AXIS = "axis"
 MODEL = "model"
+#: The key of a model's `definition` that holds the judgements its importances were calculated from.
+PAIRWISE = "pairwise"
 MAX_CUSTOM_LEVELS = 12
 _AXIS_PREFIX, _MODEL_PREFIX = "c_", "m_"
 _ID_NAMESPACE = uuid.UUID("5f3a3c1e-7a0b-4c5e-9c7e-2f6d8e1a4b90")
@@ -109,6 +117,7 @@ class Criteria:
         scheme: The effective scheme (registered + custom, minus hidden).
         axis_origin / model_origin: `key -> (origin, owner project id)`, origin being `"built_in"`, `"org"` or
             `"project"`.
+        pairwise: `model key -> judgements` for each model whose importances came from pairwise comparison.
         hidden: What this tier hid and can restore: `{"kind", "key", "label"}` entries.
         degraded: True when hiding left no model, so the registered scheme is returned unchanged rather than one
             that cannot score; a write that would cause this is refused.
@@ -117,6 +126,7 @@ class Criteria:
     scheme: ScoringSchemeDefinition
     axis_origin: dict[str, tuple[str, uuid.UUID | None]] = field(default_factory=dict)
     model_origin: dict[str, tuple[str, uuid.UUID | None]] = field(default_factory=dict)
+    pairwise: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     hidden: list[dict[str, str]] = field(default_factory=list)
     degraded: bool = False
 
@@ -230,6 +240,8 @@ def resolve_criteria(
         ):
             models.append(model)
             criteria.model_origin[model_row.key] = ("org" if model_row.project_id is None else "project", model_row.project_id)
+            if PAIRWISE in model_row.definition:
+                criteria.pairwise[model_row.key] = model_row.definition[PAIRWISE]
     models = [m for m in models if {*m.axis_keys, *m.divisor_axis_keys} <= axis_keys]
     if models:
         default_key = scheme.default_model_key if any(m.key == scheme.default_model_key for m in models) else models[0].key
@@ -353,12 +365,69 @@ def _decimal(value: float) -> Decimal:
     return Decimal(str(value))
 
 
-def _model_definition(visible: ScoringSchemeDefinition, combination: str, axes: list[ModelAxisSpec]) -> dict:
+class SentJudgement(Protocol):
+    """A judgement as a request sends it (`schemas.scoring.ScoringPairwiseJudgement`)."""
+
+    preferred: str
+    other: str
+    strength: int
+
+
+def to_judgements(sent: Iterable[SentJudgement] | None) -> list[pairwise.Judgement] | None:
+    """The judgements of a request as the pairwise engine takes them (`None` when none were sent)."""
+    return None if sent is None else [pairwise.Judgement(j.preferred, j.other, j.strength) for j in sent]
+
+
+def _calculated_importance(
+    visible: ScoringSchemeDefinition, axes: list[ModelAxisSpec], judgements: list[pairwise.Judgement],
+) -> list[ModelAxisSpec]:
+    """Gives each summed axis the importance the judgements produce.
+
+    Raises:
+        HTTPException: 400 for an invalid judgement, judgements that do not connect every summed axis, or an importance
+            that was sent and is not the calculated one.
+    """
+    def name(key: str) -> str:
+        axis = visible.axis(key)
+        return axis.label if axis is not None else key
+
+    try:
+        result = pairwise.evaluate(
+            [a.axis_key for a in axes if a.role == "sum"], judgements, max_items=get_settings().pairwise_max_items,
+        )
+    except pairwise.PairwiseError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    if result.weights is None:
+        missing = ", ".join(name(key) for key in result.missing)
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"The pairwise judgements do not connect every criterion yet. Not connected: {missing}.")
+    percentages = pairwise.to_percentages(result.weights)
+    for axis in axes:
+        if axis.role == "sum" and axis.importance is not None and abs(axis.importance - percentages[axis.axis_key]) > 0.01:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"The importance of {name(axis.axis_key)} is calculated from the pairwise judgements ({percentages[axis.axis_key]:g}%); "
+                "leave it out, or leave the judgements out to set it directly.",
+            )
+    return [replace(a, importance=percentages[a.axis_key]) if a.role == "sum" else a for a in axes]
+
+
+def _model_definition(
+    visible: ScoringSchemeDefinition, combination: str, axes: list[ModelAxisSpec],
+    judgements: list[pairwise.Judgement] | None,
+) -> dict:
     """Validates a model's axes against what the tier can see and returns the stored `definition`.
+
+    Args:
+        visible: The scheme as the tier sees it.
+        combination: `"product"` or `"weighted_sum"`.
+        axes: How the model uses each axis.
+        judgements: Pairwise judgements of the summed axes to calculate their importance from; `None` to use the
+            importances in `axes`.
 
     Raises:
         HTTPException: 400 for an unknown or repeated axis, a role that does not suit the combination, no
-            multiplied axis, or invalid exponents or importances.
+            multiplied axis, invalid exponents or importances, or judgements that give no importances.
     """
     keys = [a.axis_key for a in axes]
     if len(set(keys)) != len(keys) or not axes:
@@ -373,7 +442,11 @@ def _model_definition(visible: ScoringSchemeDefinition, combination: str, axes: 
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A product needs at least one multiplied axis.")
     if combination == "weighted_sum" and not any(a.role == "sum" for a in axes):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A weighted sum needs at least one summed axis.")
-    definition = {"combination": combination, "axes": [
+    if judgements is not None:
+        if combination != "weighted_sum":
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Only a weighted sum takes pairwise judgements.")
+        axes = _calculated_importance(visible, axes, judgements)
+    definition: dict[str, Any] = {"combination": combination, "axes": [
         {
             "axis_key": a.axis_key, "role": a.role, "exponent": a.exponent if combination == "product" else 1.0,
             "importance": a.importance if a.role == "sum" else None,
@@ -386,7 +459,18 @@ def _model_definition(visible: ScoringSchemeDefinition, combination: str, axes: 
         validate_scoring_model_maths(_model_from_row(probe))
     except (ValueError, TypeError) as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    if judgements is not None:
+        definition[PAIRWISE] = [{"preferred": j.preferred, "other": j.other, "strength": j.strength} for j in judgements]
     return definition
+
+
+def _importance_detail(definition: dict) -> dict[str, Any]:
+    """How a weighted sum's importances were set, for an audit event (empty for a product)."""
+    if definition["combination"] != "weighted_sum":
+        return {}
+    judged = definition.get(PAIRWISE)
+    return {"importance_method": "direct"} if judged is None else {
+        "importance_method": "pairwise", "judgements": len(judged)}
 
 
 # --- Axes -----------------------------------------------------------------------------------------------------------
@@ -511,11 +595,15 @@ def delete_axis(
 def create_model(
     db: Session, organization_id: uuid.UUID, scheme: ScoringSchemeDefinition, *, project_id: uuid.UUID | None,
     label: str, combination: str, axes: list[ModelAxisSpec], actor_id: uuid.UUID | None,
+    judgements: list[pairwise.Judgement] | None = None,
 ) -> ScoringCustomModel:
     """Defines a new model for the organisation or a project (flushed, not committed).
 
+    Args:
+        judgements: Pairwise judgements to calculate a weighted sum's importances from; `None` to use those in `axes`.
+
     Raises:
-        HTTPException: 400 for a name a visible model has, or invalid axes, roles, exponents or importances.
+        HTTPException: 400 for a name a visible model has, or invalid axes, roles, exponents, importances or judgements.
     """
     _require_custom_allowed(scheme)
     label = _clean_label(label)
@@ -525,26 +613,33 @@ def create_model(
     row = ScoringCustomModel(
         organization_id=organization_id, project_id=project_id, scheme_key=scheme.key,
         key=_unique_key(db, organization_id, scheme, _MODEL_PREFIX, label), label=label,
-        definition=_model_definition(visible, combination, axes),
+        definition=_model_definition(visible, combination, axes, judgements),
     )
     db.add(row)
     _flush_or_conflict(db)
     log_event(db, entity_type="scoring_model", entity_id=row.id, action="created", actor_id=actor_id,
               organization_id=organization_id, project_id=project_id,
-              detail={"scheme": scheme.key, "model": row.key, "label": label, "combination": combination})
+              detail={"scheme": scheme.key, "model": row.key, "label": label, "combination": combination,
+                      **_importance_detail(row.definition)})
     return row
 
 
 def update_model(
     db: Session, organization_id: uuid.UUID, scheme: ScoringSchemeDefinition, model_key: str, *,
     project_id: uuid.UUID | None, label: str | None, combination: str | None, axes: list[ModelAxisSpec] | None,
-    actor_id: uuid.UUID,
+    actor_id: uuid.UUID, judgements: list[pairwise.Judgement] | None = None,
 ) -> ScoringCustomModel:
     """Renames a custom model owned by this tier and/or replaces how it combines its axes. A change to its axes
     drops its per-cell ratings (they name levels of the old axes); bands are kept (they are normalised).
 
+    Args:
+        axes: The new axes; without `judgements` their importances are used as sent and stored judgements are discarded.
+        judgements: Pairwise judgements to calculate the importances from, of `axes` or, without it, of the axes the
+            model has.
+
     Raises:
-        HTTPException: 404 for an unknown model or one another tier owns; 400 for invalid axes or a repeated name.
+        HTTPException: 404 for an unknown model or one another tier owns; 400 for invalid axes or judgements, or a
+            repeated name.
     """
     row = _owned_model(db, organization_id, scheme.key, model_key, project_id)
     visible = effective_scheme(db, organization_id, scheme, project_id)
@@ -555,11 +650,16 @@ def update_model(
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "A model with this name already exists here.")
         row.label = label
         changes["label"] = label
+    if axes is None and judgements is not None:
+        axes = [
+            ModelAxisSpec(a["axis_key"], a["role"], float(a["exponent"]), None, bool(a.get("lower_is_better")))
+            for a in row.definition["axes"]
+        ]
     if axes is not None:
-        definition = _model_definition(visible, combination or row.definition["combination"], axes)
+        definition = _model_definition(visible, combination or row.definition["combination"], axes, judgements)
         if definition != row.definition:
             row.definition = definition
-            changes["definition"] = "updated"
+            changes |= {"definition": "updated", **_importance_detail(definition)}
             db.execute(delete(ScoringCellRating).where(
                 ScoringCellRating.organization_id == organization_id, ScoringCellRating.scheme_key == scheme.key,
                 ScoringCellRating.model_key == row.key,
@@ -742,18 +842,23 @@ def import_definitions(
         except HTTPException as exc:
             warnings.append(f"Scoring axis {entry['label']!r} skipped — {exc.detail}")
     for entry in data.get("models", []):
+        judged = entry["definition"].get(PAIRWISE)
         axes = [
             ModelAxisSpec(
                 mapping.get(a["axis_key"], a["axis_key"]), a["role"], float(a.get("exponent") or 1.0),
-                a.get("importance"), bool(a.get("lower_is_better")),
+                a.get("importance") if judged is None else None, bool(a.get("lower_is_better")),
             )
             for a in entry["definition"]["axes"]
+        ]
+        judgements = None if judged is None else [
+            pairwise.Judgement(mapping.get(j["preferred"], j["preferred"]), mapping.get(j["other"], j["other"]), j["strength"])
+            for j in judged
         ]
         try:
             with db.begin_nested():
                 create_model(
                     db, organization_id, scheme, project_id=project_id, label=entry["label"],
-                    combination=entry["definition"]["combination"], axes=axes, actor_id=actor_id,
+                    combination=entry["definition"]["combination"], axes=axes, actor_id=actor_id, judgements=judgements,
                 )
         except HTTPException as exc:
             warnings.append(f"Scoring model {entry['label']!r} skipped — {exc.detail}")

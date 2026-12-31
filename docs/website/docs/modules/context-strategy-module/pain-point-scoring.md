@@ -167,6 +167,31 @@ Levels belong to the organisation (a project can edit the levels of a criterion 
 
 Under **Criteria**, **Add axis** defines a criterion with its own levels and chooses how it is **Scored**: once for the whole record, or separately for each persona. That choice is fixed when the criterion is added, because scores already stored depend on it. **Add model** combines criteria as a product (multiplied, or divided by an axis), or as a weighted sum by importance (totalling 100%) that can also be divided by an axis, as WSJF divides by Job size. A built-in criterion or model can be hidden and restored, never deleted; a level already stored on a hidden criterion is kept and ignored until it is restored. Deleting a criterion that scores use asks whether to drop those scores.
 
+### Importance by pairwise comparison
+
+It is hard to say "severity is 40%" and easier to say which of two criteria matters more. When a weighted sum adds two or more criteria, **Importance** in the model form offers two methods:
+
+- **Entered directly**: type each percentage.
+- **Pairwise comparison**: answer "Which matters more?" for two criteria at a time and say how much more, from **Equal to moderately more (2)** to **Extremely more (9)**. The percentages are calculated from the answers.
+
+```mermaid
+flowchart LR
+    Q["Suggested pair"] --> A["Answer:<br/>which, and how much more"]
+    A --> C{"Every criterion<br/>connected?"}
+    C -->|no| Q
+    C -->|yes| P["Percentages<br/>(total 100%)"]
+    P -->|"continue, if the order<br/>could still change"| Q
+    P --> S["Save the model"]
+```
+
+Read left to right: each answer returns to a new suggested pair until the answers connect every criterion, and you can save from then on.
+
+- **Not every pair needs an answer.** Five criteria have ten pairs, and four answers are enough for a first result. The form says how many pairs the result rests on. A criterion marked **Could change** may still exchange places with its neighbour after one more answer.
+- **Example.** Severity is moderately more important than Frequency (3), and Frequency is equally important as Confidence. The result is Severity 60%, Frequency 20% and Confidence 20%.
+- **Answers that disagree** with the rest are named, so that you can review them. When every pair of 3 to 15 criteria is compared, the form also shows the **consistency ratio**; above 0.10 it is usual to review the answers. Neither prevents saving, because there may be a reason.
+- **The answers are kept with the model.** Edit the model to see, change or remove them; they travel with it in project and organisation exports. Returning to **Entered directly** keeps the percentages and discards the answers after a confirmation.
+- **Scoring does not change.** A score uses the percentages, whichever method gave them.
+
 **Rating bands** (Low, Medium, High, Critical by default) label a score by where it sits as a percentage of the model's highest possible score, so they keep working when you change level weights. The module's starting points differ by model:
 
 | Model | Medium from | High from | Critical from |

@@ -112,6 +112,8 @@ class Settings(BaseSettings):
         default_organization_work_limit: The number of heavy operations each organisation may run at once that a fresh install
             starts with (0 for no limit). Afterwards the value is the server setting `ServerSettings.default_work_limit`; an
             upgraded deployment starts with no limit.
+        pairwise_max_items: The most items one set of pairwise judgements may compare (`services.pairwise`). A safety
+            ceiling, not a product rule: the calculation grows with the cube of the number of items.
         heavy_work_wait_seconds: How long a request waits for a place when its organisation is at that limit, before it is
             answered 429 (`services.heavy_work`).
         report_run_record_retention_days: How long the provenance row of a custom report run is kept
@@ -322,6 +324,7 @@ class Settings(BaseSettings):
     background_job_processes: int = Field(default=1, ge=0)
     default_organization_work_limit: int = Field(default=2, ge=0)
     heavy_work_wait_seconds: float = Field(default=5.0, ge=0)
+    pairwise_max_items: int = Field(default=200, ge=2)
     two_factor_max_failed_attempts: int = 5
     two_factor_lockout_minutes: int = 15
     force_password_change_on_admin_set: bool = True

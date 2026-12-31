@@ -1081,6 +1081,7 @@ def build_scheme_config(
             "divisor_axis_keys": list(model.divisor_axis_keys),
             "combination": model.combination, "exponents": dict(model.exponents),
             "importance": dict(model.importance), "inverted_axis_keys": list(model.inverted_axis_keys),
+            "pairwise_judgements": criteria.pairwise.get(model.key),
             "origin": criteria.model_origin.get(model.key, ("built_in", None))[0],
             "owner_project_id": criteria.model_origin.get(model.key, ("built_in", None))[1],
             "bands": [b.__dict__ for b in bands], "bands_source": source,

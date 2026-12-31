@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { installCleanupHook, selectOrgAdminGroup, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { answerSuggestedPair } from "../pairwiseAnswers";
 import { expandScoringLevels } from "../scoringLevels";
 import { API_BASE_URL, setUpOrg } from "./helpers";
 
@@ -90,6 +91,56 @@ test.describe("Enhancement requests: scoring administration", () => {
       await page.getByRole("button", { name: "Delete Strategic fit" }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Delete axis" }).click();
       await expect(page.getByText(/Model\(s\) still use this axis: Weighted value/)).toBeVisible();
+    });
+  });
+
+  test("the organisation sets a model's importances by pairwise comparison and later returns to typing them", async ({ page }) => {
+    const { org, adminHeaders } = await setUpOrg(page, "FeedbackPairwise");
+    const storedModel = async () => {
+      const scheme = await (
+        await page.request.get(`${API_BASE_URL}/api/v1/orgs/${org.id}/scoring-schemes/enhancement_request`, { headers: adminHeaders })
+      ).json();
+      return scheme.models.find((m: { label: string }) => m.label === "Judged value");
+    };
+    await page.goto(`/orgs/${org.id}/admin`);
+    await selectOrgAdminGroup(page, "Request scoring", "Product Feedback");
+    const dialog = page.getByRole("dialog", { name: /scoring model$/ });
+
+    await test.step("two answers about three criteria are enough for a result", async () => {
+      await page.getByRole("button", { name: "Add model" }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill("Judged value");
+      await dialog.getByLabel("Combination").selectOption({ label: "Weighted sum" });
+      for (const axis of ["Reach", "Impact", "Confidence"]) await dialog.getByLabel(`${axis} role`).selectOption({ label: "Add" });
+      await dialog.getByRole("radio", { name: "Pairwise comparison" }).check();
+      await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+      const worth = { Impact: 4, Reach: 2, Confidence: 1 };
+      await answerSuggestedPair(dialog, worth);
+      await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+      await answerSuggestedPair(dialog, worth);
+      const result = dialog.getByRole("table", { name: "Result" });
+      await expect(result.getByRole("row", { name: /^Impact 57\.1%/ })).toBeVisible();
+      await expect(result.getByRole("row", { name: /^Confidence 14\.3%/ })).toBeVisible();
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Model added.")).toBeVisible();
+    });
+
+    await test.step("the calculated percentages and the answers are stored", async () => {
+      const model = await storedModel();
+      expect(model.pairwise_judgements).toHaveLength(2);
+      const total = Object.values(model.importance as Record<string, number>).reduce((sum, share) => sum + share, 0);
+      expect(total).toBeCloseTo(100, 5);
+    });
+
+    await test.step("the model opens with its answers, and typing the percentages discards them once confirmed", async () => {
+      await page.getByRole("button", { name: "Edit Judged value" }).click();
+      await expect(dialog.getByRole("radio", { name: "Pairwise comparison" })).toBeChecked();
+      await expect(dialog.getByRole("table", { name: "Answers" }).getByRole("row")).toHaveCount(3);
+      await dialog.getByRole("radio", { name: "Entered directly" }).click();
+      await page.getByRole("dialog", { name: "Discard the answers?" }).getByRole("button", { name: "Discard answers" }).click();
+      await expect(dialog.getByLabel("Impact importance")).toHaveValue("57.1");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await storedModel()).pairwise_judgements).toBeNull();
     });
   });
 

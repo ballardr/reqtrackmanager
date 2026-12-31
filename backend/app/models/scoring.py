@@ -296,7 +296,8 @@ class ScoringCustomModel(UUIDPKMixin, TimestampMixin, RequestCached, Base):
         label: Display name.
         definition: `{"combination": "product" | "weighted_sum", "axes": [{"axis_key", "role": "multiply" |
             "divide" | "sum", "exponent", "importance", "lower_is_better"}]}`, validated by
-            `services.scoring_custom` against the axes visible to its owner.
+            `services.scoring_custom` against the axes visible to its owner. A weighted sum whose importances were
+            calculated from pairwise comparison also holds `"pairwise": [{"preferred", "other", "strength"}]`.
     """
 
     __tablename__ = "scoring_custom_models"

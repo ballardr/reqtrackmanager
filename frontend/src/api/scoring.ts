@@ -13,6 +13,7 @@
  * win over the thresholds for their cell only.
  */
 import { api } from "./client";
+import type { PairwiseJudgement } from "../utils/pairwise";
 import type { BadgeTone } from "./types";
 
 /** Where an effective value came from, most specific first. */
@@ -110,6 +111,8 @@ export interface ScoringModel {
   importance?: Record<string, number>;
   /** Weighted sum only: axes where a lower level scores higher. */
   inverted_axis_keys?: string[];
+  /** The answers `importance` was calculated from; null/absent when it was entered directly. */
+  pairwise_judgements?: PairwiseJudgement[] | null;
   origin?: ScoringCriterionOrigin;
   owner_project_id?: string | null;
   bands: ScoringBand[];
@@ -202,6 +205,8 @@ export interface ScoringModelInput {
   label: string;
   combination: "product" | "weighted_sum";
   axes: ScoringModelAxisInput[];
+  /** Weighted sum only: the server calculates every importance from these, so the axes carry none; absent to enter them directly. */
+  pairwise_judgements?: PairwiseJudgement[];
 }
 
 /** An axis or model a tier hid, or is asked to hide or restore. */
